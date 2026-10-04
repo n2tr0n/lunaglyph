@@ -16,8 +16,13 @@ a public release requires Windows and macOS validation too.
 Collaboration and unrelated legacy formats are deferred. Half-block drawing is
 a research item, not a first-release requirement.
 
-## Git and commits
+## Repository changes and commits
 
+- Create and edit repository files as needed for the user's requested task,
+  including new documentation, plans, tests, and source files. New files do not
+  need separate permission merely because they are in the repository.
+- Respect active harness restrictions such as Plan mode and keep changes within
+  the requested scope. Preserve unrelated user work.
 - The user manages commits through VS Code.
 - Do not stage changes, create or amend commits, or push changes unless the user
   explicitly requests the specific Git action. Approval to edit files is not approval
@@ -34,8 +39,9 @@ a research item, not a first-release requirement.
 Before architectural work, read:
 
 - [Living project specification](docs/architecture/project-spec.md): product scope,
-  foundation tasks, milestones, and acceptance gates. Currently a draft awaiting
-  user review; its existence does not approve implementation.
+  foundation tasks, milestones, and acceptance gates. Approved by the user as the
+  initial living roadmap; its document status still says draft. Roadmap approval
+  does not approve every future implementation or settle provisional designs.
 - [Big5 architecture research](docs/architecture/big5-design.md): detailed rationale,
   candidate designs, and open questions. Draft proposals are not settled APIs.
 
