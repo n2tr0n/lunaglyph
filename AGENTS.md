@@ -23,6 +23,10 @@ a research item, not a first-release requirement.
   need separate permission merely because they are in the repository.
 - Respect active harness restrictions such as Plan mode and keep changes within
   the requested scope. Preserve unrelated user work.
+- Keep project plans in the repository under `docs/superpowers/plans/`.
+  If Plan mode requires a temporary external plan location, move the plan into
+  the repository once file edits are permitted; do not leave the authoritative
+  plan outside the repository.
 - The user manages commits through VS Code.
 - Do not stage changes, create or amend commits, or push changes unless the user
   explicitly requests the specific Git action. Approval to edit files is not approval

@@ -15,7 +15,7 @@ and rendering hypotheses. No intake application or codec is needed for this batc
 **Tech stack:** Markdown, Python 3 standard library for byte inspection and SHA-256,
 and read-only Git inspection. No new dependencies.
 
-**Spec:** `docs/architecture/project-spec.md`, principally F1.1, F1.4, and F1.6.
+**Spec:** `docs/architecture/project-spec.md`, principally F1.1, F1.3, F1.4, and F1.6.
 Read `AGENTS.md` and the corpus guidance in `docs/architecture/big5-design.md` too.
 
 ## Global constraints
@@ -41,7 +41,8 @@ Read `AGENTS.md` and the corpus guidance in `docs/architecture/big5-design.md` t
 | Path | Responsibility |
 | --- | --- |
 | `.gitignore` | Add the root-local corpus exclusion before receiving restricted material. |
-| `.local-corpus/intake/` | User-provided raw files, preserved in their supplied directory structure; ignored and never staged. |
+| `.local-corpus/intake/ANS/` | User-provided ANS/raw files, preserved unchanged with supplied filenames and subfolders; ignored and never staged. |
+| `.local-corpus/intake/PNG/` | Supplied PNG reference images, preserved unchanged and linked to raw files by matching numeric identifiers; ignored and never staged. |
 | `.local-corpus/intake-manifest.json` | Local inventory and baseline/final hashes, including private provenance if needed. |
 | `docs/architecture/test-corpus.md` | Publishable corpus inventory, storage policy, coverage gaps, and follow-up task IDs. |
 
@@ -51,25 +52,63 @@ Do not move or delete originals. If a destination already exists, stop and resol
 the collision rather than overwrite it. Public fixture copies are a separate task
 after rights are verified; none are planned here.
 
+## Confirmed first-batch arrangement
+
+- The user has gathered 5,000+ ANS/raw examples and selected 31 examples for
+  this first batch. The larger collection remains in reserve; additional material
+  requires a separately identified batch. Count actual uploaded files during intake:
+  31 examples does not necessarily mean 31 total files.
+- Upload destination: `.local-corpus/intake/` in this checkout, with `ANS/` and
+  `PNG/` subfolders. The user will supply raw files and images with matching numbers.
+- Preserve filenames; inspect the actual naming convention before extracting numeric
+  identifiers. Matching numbers establish candidate relationships only, not proof of
+  encoding, rendering correctness, or a known reference-client configuration.
+- Wait for the user to confirm upload completion and authorize inventory before
+  starting Task 2. Empty prepared folders mean awaiting upload, not unavailable F1.1.
+- Raw artwork and images have independent provenance and rights assessments. Unknown
+  permissions keep both local. PNGs do not replace authentic raw-byte evidence.
+
+### Preparation progress (2026-10-04)
+
+The completed [upload-preparation addendum](2026-10-04-corpus-intake-addendum.md)
+is stored alongside this plan; project plans remain repository-local.
+
+- Scope authorized: ignore protection, upload folders, and this plan update only;
+  inventory and reporting remain pending user upload completion and authorization.
+- Ruling: prepare the requested upload destination in the current `first-intake`
+  checkout rather than a separate worktree, so the user's destination stays stable.
+  If wrong, preparation would need repeating in the desired checkout; no assets
+  are moved and no Git index changes are authorized.
+- Preparation verified: both upload directories exist without symlinks; both example
+  paths pass `git check-ignore`; `git ls-files -- .local-corpus` returns no tracked
+  files; `git diff --check` passes. Only `.gitignore` and this plan are modified,
+  unstaged. No inventory, asset inspection, or rendering validation has begun.
+
 ---
 
 ## Task 1: Establish intake storage and request F1.1
 
-**Files:** Modify `.gitignore`; create the local intake directory when needed.
+**Files:** Modify `.gitignore`; create `.local-corpus/intake/ANS/` and
+`.local-corpus/intake/PNG/` without overwriting existing material.
 
 **Consumes:** User-selected source directory or supplied files.
 **Produces:** An identified batch and a verified ignored destination.
 
-- [ ] Ask only for the existing raw artwork batch (F1.1), its location, and any
-  already-known source/permission notes. Do not require screenshots or font material.
-- [ ] Inspect `.gitignore` and existing intake paths. Add `/.local-corpus/` without
+- [x] Identify the existing raw artwork batch (F1.1) and its upload destination:
+  31 selected examples, using the folders above. PNGs are voluntarily supplied;
+  no additional screenshots or font material are required.
+- [ ] Record any already-known source/permission notes for the supplied batch.
+- [x] Inspect `.gitignore` and existing intake paths. Add `/.local-corpus/` without
   changing other rules; do not overwrite existing local material.
-- [ ] Run `git check-ignore .local-corpus/intake/example.ans`.
-  Expected: `.local-corpus/intake/example.ans` is reported as ignored.
-- [ ] Use `git ls-files -- .local-corpus` to check for already-tracked material.
+- [x] Create `.local-corpus/intake/ANS/` and `.local-corpus/intake/PNG/` without
+  overwriting material or traversing symlinks.
+- [x] Run `git check-ignore .local-corpus/intake/ANS/example.ans .local-corpus/intake/PNG/example.png`.
+  Expected: both paths are reported as ignored.
+- [x] Use `git ls-files -- .local-corpus` to check for already-tracked material.
   Expected: no output. If there is output, stop and consult the user; ignoring a
   path does not untrack it, and the agent must not change the index.
-- [ ] Confirm the batch is accessible and nonempty. Report unreadable entries and
+- [ ] Wait for user confirmation that uploading is complete and authorization to inventory.
+- [ ] Then confirm the batch is accessible and nonempty. Report unreadable entries and
   symlinks; do not follow links outside the supplied scope without authorization.
   If no raw files are available, record F1.1 as unavailable and plan acquisition
   instead of claiming intake completion.
@@ -86,20 +125,32 @@ after rights are verified; none are planned here.
 Use a JSON object with `batch_id` and a `files` array. Each file record has:
 `sample_id`, `relative_path`, `byte_size`, `sha256_before`, `sha256_after`,
 `source_note`, `redistribution_status`, `encoding_hypothesis`, `observations`,
-`candidate_categories`, `reference_ids`, and `intake_issue`.
+`candidate_categories`, `reference_ids`, and `intake_issue`. Also include
+`file_role` (`raw`, `reference-image`, or `other`), `supplied_number`, and
+`reference_configuration` (a source-supported note about client/version, OS,
+font/settings, and capture procedure, or `null`). Numeric identifiers are strings
+preserving supplied digits, not replacements for stable sample IDs.
 Use `null` for unknown scalar fields, empty arrays for absent observations/references,
 and permission values `unknown`, `restricted`, or `verified-redistributable`.
 Verified permission requires a supporting source/license note.
 
 - [ ] Enumerate supplied regular files deterministically by relative path and assign
   stable IDs `B5-0001`, `B5-0002`, etc. Continue existing IDs if an inventory exists.
-  Record inaccessible entries separately; do not assign invented hashes.
+  Include raw files, PNGs, and any other supplied files. Record inaccessible entries
+  separately; do not assign invented hashes.
 - [ ] Read each original as bytes and calculate byte size and SHA-256 with Python's
   `Path.read_bytes()` and `hashlib.sha256(data).hexdigest()` before further inspection.
 - [ ] If copying files locally, compare the original and copied hashes immediately.
   Expected: equal hashes for every copy; preserve original directory structure.
-- [ ] Inspect byte-level features such as ESC sequences, line endings, high-byte
+- [ ] For raw files, inspect byte-level features such as ESC sequences, line endings, high-byte
   patterns, and possible metadata. Do not open/save artwork as decoded text.
+- [ ] Inspect the filename convention and link raw/image records with matching numeric
+  identifiers through `reference_ids`. Record missing, duplicate, or ambiguous matches
+  explicitly; do not guess, rename files, or silently collapse identifiers such as
+  `01` and `1`. Preserve a separate record and hash for every image.
+- [ ] Record image provenance, permission status, and known reference configuration
+  independently of raw artwork. Unknown configuration remains `null`; images have
+  `null` encoding hypotheses and no inferred raw-stream coverage categories.
 - [ ] Record suspected encoding and candidate coverage categories as hypotheses.
   Dual-colour appearance and correct rendering remain unvalidated without references.
 - [ ] Link duplicate-content records by their identical hashes while preserving
@@ -131,6 +182,10 @@ intake issue. No encoding, rendering, or permission claim exceeds its evidence.
 - [ ] List F1.2 (dual-colour contribution), F1.3 (reference-image contribution), and
   F5.1 (font research contribution) separately as pending unless independently
   completed. Cross-reference incidental supplied evidence without conflating tasks.
+- [ ] For F1.3, record which PNGs were actually supplied and their candidate raw-file
+  links. Distinguish image contribution from validated reference evidence; unknown
+  client/font/settings or capture provenance must remain explicit. Report unmatched
+  or ambiguous pairs and keep private image records local.
 - [ ] Create individually owned acquisition/reference follow-ups for observed gaps.
   Name the evidence needed and the validation method, not a speculative software fix.
 - [ ] Review the report for sensitive information and unsupported claims. Unknown
@@ -149,10 +204,10 @@ material or presenting hypotheses as validated compatibility.
   completion and are investigated without overwriting or restoring user files.
 - [ ] Reconcile the supplied path list with the manifest. Expected: every entry has
   a record or an explicit intake issue; duplicate content is not silently dropped.
-- [ ] Re-run `git check-ignore .local-corpus/intake/example.ans` and
+- [ ] Re-run `git check-ignore .local-corpus/intake/ANS/example.ans .local-corpus/intake/PNG/example.png` and
   `git ls-files -- .local-corpus`; expect the ignored path and no tracked entries.
 - [ ] Run `git diff --check` and inspect `git status --short --untracked-files=all`.
-  Expected: no whitespace errors; no raw intake assets appear as new Git files.
+  Expected: no whitespace errors; no raw intake assets or images appear as new Git files.
   Account for unrelated existing changes without modifying them.
 - [ ] Read the newly created report directly (untracked files are not included in
   ordinary `git diff`). Check sample IDs, permission evidence, links, and coverage claims.
@@ -167,4 +222,5 @@ This does not mark the authentic compatibility corpus foundation complete.
 Review this plan before execution. The recommended method is inline execution with
 the executing-plans skill: this is a small, sequential research/documentation task
 with user-provided inputs, not independent implementation work needing subagents.
-The batch location remains a user input to Task 1, not an assumed filesystem path.
+The first batch's upload location is confirmed above. Storage preparation does not
+authorize inventory before the user confirms upload completion and authorizes it.
