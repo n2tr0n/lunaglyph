@@ -2,16 +2,23 @@
 
 ## Purpose and scope
 
-MoeB5ius is a pre-alpha fork of Moebius for creating, editing, loading,
-rendering, and saving authentic Taiwanese Big5 ANSI/BBS artwork.
+MoeB5ius is a pre-alpha fork of Moebius for Taiwanese Big5-family artwork.
+The near-term priority is drawing, split-colour editing, editable save/reopen,
+and PNG export against a documented converter-aligned visual baseline.
 It is not a generic Unicode terminal editor with Chinese font support.
+
+Real PTT/PCMan compatibility and faithful BBS ANSI export are deferred, not
+abandoned. Do not block the PNG-first experiment on reference-client access or
+describe converter-baseline agreement as proven BBS compatibility.
 
 Preserve Moebius's useful workflow and UI while developing an independently
 testable Big5 core. Upstream SBCS internals must not dictate Big5 behavior.
 Validate that integration direction at the fork viability checkpoint.
 
 The intended artist-ready release includes essential drawing tools, Chinese IME,
-and dual-colour / 雙色字 creation and editing. Linux is the development platform;
+dual-colour / 雙色字 creation/editing, lossless editable save/reopen, and PNG export.
+The editable file format remains a design decision; PNG alone is not editable storage.
+Linux is the development platform;
 a public release requires Windows and macOS validation too.
 Collaboration and unrelated legacy formats are deferred. Half-block drawing is
 a research item, not a first-release requirement.
@@ -44,14 +51,18 @@ Before architectural work, read:
 
 - [Living project specification](docs/architecture/project-spec.md): product scope,
   foundation tasks, milestones, and acceptance gates. Approved by the user as the
-  initial living roadmap; its document status still says draft. Roadmap approval
+  initial living roadmap, with PNG-first priorities subsequently agreed; its document
+  status still says draft. Roadmap approval
   does not approve every future implementation or settle provisional designs.
 - [Big5 architecture research](docs/architecture/big5-design.md): detailed rationale,
   candidate designs, and open questions. Draft proposals are not settled APIs.
 
+Also read the [PNG-first handoff](docs/superpowers/plans/2026-10-04-png-first-handoff.md),
+[completed intake](docs/architecture/test-corpus.md), and
+[converter research](docs/architecture/converter-research.md) for the next task.
 Read relevant subsystem specifications and compatibility evidence when available.
-`docs/architecture/big5-compatibility.md` and
-`docs/architecture/test-corpus.md` are planned documents, not existing authorities.
+`docs/architecture/big5-compatibility.md` remains planned, not an existing authority.
+The intake records observations, not settled encoding or terminal rules.
 Do not treat code, unchecked tasks, or illustrative object shapes as validation.
 If documents conflict, surface the conflict rather than silently choosing a rule.
 
@@ -68,6 +79,8 @@ If documents conflict, surface the conflict rather than silently choosing a rule
   as an independent glyph or let control parsing destroy encoded content.
 - **Do not finalize dual-colour behavior speculatively.** A two-cell glyph may need
   per-cell attributes or more detailed history; one shared fg/bg pair is not assumed.
+  Converter/corpus experiments can validate a working visual/editing profile;
+  historical BBS behavior remains separate until independently tested.
 - **Keep editing semantics evidence-based.** Continuation cells, cursor snapping,
   whole-character edits, and selection expansion remain candidate rules until
   validated. Ordinary edits must preserve the agreed integrity invariants;
@@ -85,35 +98,57 @@ If documents conflict, surface the conflict rather than silently choosing a rule
 
 ## Compatibility target and unknowns
 
-The working target is PTT/PCMan-style Taiwanese ANSI, approximately 80 columns,
-with Big5/CP950-compatible encoding and traditional ANSI colours.
+The current visual target is the local Big5 ANSI converter's useful rendering
+abilities, with explicit mapping/font/geometry/palette settings and limitations.
+The user will help compare useful characters and drawing workflow against
+https://ansi.azurewebsites.net/ . Do not treat that site as encoding/terminal
+authority or copy its code/assets without a rights review.
+
+CP950 and Big5-UAO mappings differ in the corpus; successful CP950 decoding is
+not proof of character identity. Select/test an explicit working profile rather
+than silently freezing CP950 or adopting every UAO extension. Retain encoded bytes.
+
+The later BBS target remains PTT/PCMan-style Taiwanese ANSI, approximately 80
+columns and traditional ANSI colours, with exact mappings still under research.
 An 80-column row has exactly 80 terminal cells, not 80 logical characters.
 
 The reference client/version, exact encoding mappings, font/geometry, wrapping,
 boundary behavior, blink/brightness, and dual-colour semantics require research.
 Do not broaden the target to every Big5 extension or modern Unicode terminal.
 
-When behavior is unknown: preserve bytes, find an authentic example, compare
-reference clients, document the observation, add a regression case, then implement.
+When working behavior is unknown: preserve bytes, use corpus/converter evidence,
+document a provisional choice and its limits, and add tests before implementation.
+For BBS compatibility claims, compare reference clients before settling their behavior.
 Record client disagreements explicitly rather than assuming all clients agree.
 
 ## Development priorities
 
-Start with the five foundations, each backed by documented evidence:
+Use the completed starter intake and converter research; do not repeat acquisition
+or require client setup before the next PNG-first task. The immediate next step is
+to design a narrow Moebius integration proof: ordinary and split-colour examples,
+one supported character/colour edit, undo/redo, editable save/reopen, and PNG export.
+Inspect the existing code and review the written milestone design/implementation
+plan before building it. Detailed representations and file formats are not approved.
+
+Develop the relevant foundation contracts together, backed by documented evidence:
 
 1. Authentic raw-file corpus with provenance and reference output
-2. Defined compatibility profile and reproducible reference-client setup
+2. Explicit converter-aligned working profile; reference-client setup later
 3. Validated DBCS-aware document model and editing semantics
-4. Tested codec and I/O rules, including preservation and error policies
-5. Reference rendering geometry and legally viable font baseline
+4. Tested mappings, editable storage, and I/O preservation/error rules
+5. Reproducible working rendering geometry and legally viable font baseline
 
-These are validation workstreams, not a requirement to build the whole editor first.
-Corpus collection, client selection, and font research inform model/codec experiments.
+These are validation workstreams, not an all-or-nothing precondition for integration.
+Candidate behavior must be tested for each milestone's supported scope; not every
+historical terminal question must be answered before that milestone can proceed.
 Track each user material contribution separately; unavailable material opens a
 specific acquisition task rather than making an evidence gap disappear.
 
-Follow the project roadmap: foundations → fork viability → import/render → safe
-editing and IME → faithful export → artist tools → cross-platform release readiness.
+Follow the PNG-first roadmap: working-profile experiments → narrow fork viability
+→ import/render → safe editing/IME → editable save/reopen and PNG → artist tools
+→ cross-platform readiness. The narrow proof includes minimal storage/PNG early;
+later milestones harden that workflow. BBS validation/faithful ANSI export are a
+separate later workstream, not prerequisites for PNG-first work.
 Plan and review work per milestone; do not polish UI around an unvalidated model.
 
 Reuse canvas/UI infrastructure, palettes, tool algorithms, history, and ANSI concepts
@@ -125,11 +160,15 @@ without Electron; avoid unrelated refactoring or expanding deferred scope.
 
 - Use authentic raw Big5 files; synthetic tests supplement rather than replace them.
 - Compare placement, colours, glyph geometry, and dual-colour effects with documented
-  reference configurations. Tolerances must not conceal semantic errors.
+  converter-aligned configurations now; compare independent clients when pursuing
+  BBS fidelity. Tolerances must not conceal placement or attribute errors.
 - Test codecs, control/DBCS interaction, malformed input, boundaries, editing,
   clipboard, undo/redo, and unsupported input independently where practical.
-- Verify unchanged and edited exports in the reference client. Internal parse/save/
-  reparse alone is insufficient because importer and exporter may share a bug.
+- Test editable save/reopen and continued editing without lost layout, encoded
+  identities, per-cell/split attributes, or necessary rendering configuration.
+- Verify PNG output against the editor's documented rendering path.
+- For later BBS exports, verify unchanged and edited files in the reference client.
+  Internal parse/save/reparse alone is insufficient for that compatibility claim.
 - Validate IME, fonts, rendering, and packaging on all three release platforms.
 - Run relevant checks before claiming success; report untested behavior and gaps.
 
@@ -143,5 +182,7 @@ and one-byte serialization assumptions in:
 - `app/document/input/keyboard.js`
 - `app/document/tools/{cursor,select,clipboard,brushes,shifter}.js`
 
-The goal is authentic terminal-art creation without exposing encoding complexity
-to artists—not merely displaying recognizable Chinese characters.
+The near-term goal is usable Big5-family drawing and editable/PNG output without
+exposing encoding complexity to artists—not merely recognizable Chinese text.
+Keep the core suitable for later BBS fidelity work without making that work an
+early blocker.

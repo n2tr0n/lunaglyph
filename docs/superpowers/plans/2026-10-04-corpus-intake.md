@@ -80,25 +80,54 @@ after rights are verified; none are planned here.
 - Classify these PNGs as converter-generated comparisons, not independently captured
   reference-client output. Big5-UAO decoding and converter defaults do not establish
   the project's compatibility profile or actual settings for each image.
-- User authorized the documentation import only and explicitly deferred artwork
-  analysis. Tasks 2–4 remain unstarted; do not hash, parse, or regenerate artwork
-  until the user authorizes that next step.
+- User initially authorized documentation import only and deferred artwork analysis.
+  The subsequent request to analyze the images/raw files authorized Tasks 2–4;
+  completion and remaining evidence gaps are recorded below.
 
 ### Preparation progress (2026-10-04)
 
 The completed [upload-preparation addendum](2026-10-04-corpus-intake-addendum.md)
 is stored alongside this plan; project plans remain repository-local.
 
-- Scope authorized: ignore protection, upload folders, and this plan update only;
+- Initial scope authorized: ignore protection, upload folders, and this plan update only;
   inventory and reporting remain pending user upload completion and authorization.
 - Ruling: prepare the requested upload destination in the current `first-intake`
   checkout rather than a separate worktree, so the user's destination stays stable.
   If wrong, preparation would need repeating in the desired checkout; no assets
   are moved and no Git index changes are authorized.
-- Preparation verified: both upload directories exist without symlinks; both example
+- At preparation handoff: both upload directories existed without symlinks; both example
   paths pass `git check-ignore`; `git ls-files -- .local-corpus` returns no tracked
   files; `git diff --check` passes. Only `.gitignore` and this plan are modified,
-  unstaged. No inventory, asset inspection, or rendering validation has begun.
+  unstaged. At that stage, no inventory, asset inspection, or rendering validation
+  had begun.
+
+### Analysis progress (2026-10-04)
+
+- User authorized analysis of this uploaded batch. Tasks 1–4 are complete for
+  first-batch intake, not compatibility acceptance; raw/image rights remain unknown.
+- Local manifest: 62 files (31 raw + 31 PNG), stable per-file IDs and reciprocal
+  numeric pair links. No duplicates or inaccessible/symlink entries; no copies made.
+- Byte/PNG inspection and visual overview of all 31 PNGs are recorded in the
+  ignored local manifest. All 62 originals match baseline/final SHA-256 values.
+- Safe public report: [test-corpus.md](../../architecture/test-corpus.md); it
+  withholds filenames, raw/image hashes, artwork text, and private provenance.
+- Ruling: retain the current requested checkout and use local-only inspection
+  helpers, not production-code changes or a worktree that relocates the assets.
+  If wrong, repeat preparation elsewhere; no originals are changed.
+- Ruling: keep supplied identifiers and private provenance local pending publication
+  permission. If overly cautious, permitted identifiers can be published later.
+- Ruling: report physical printable-byte slots, not terminal columns; reference
+  control/wrap behavior is unknown. If wrong, revisit measurements with client evidence.
+- Local helper regression: incomplete final ESC-[ initially inflated a row count
+  by treating `[` as printable. A failing synthetic test reproduced it; the helper
+  now excludes incomplete CSI prefixes from byte-slot counts. Originals were untouched.
+- Local helper checks: 10/10 pass; PNG structure checks pass for all 31 images.
+  No application test script exists and no Electron/build validation is claimed.
+- Remaining tasks and ownership are listed as IN-01–IN-11 in the report. None of
+  F1–F5, encoding profile, reference rendering, or editing semantics is marked complete.
+- Independent read-only review reproduced the counts, report rows, preservation,
+  and PNG checks with no critical/important findings. Deferred tooling limitation:
+  the local inspector is initial-batch-only, not an ID-preserving extension workflow.
 
 ---
 
@@ -113,7 +142,8 @@ is stored alongside this plan; project plans remain repository-local.
 - [x] Identify the existing raw artwork batch (F1.1) and its upload destination:
   31 selected examples, using the folders above. PNGs are voluntarily supplied;
   no additional screenshots or font material are required.
-- [ ] Record any already-known source/permission notes for the supplied batch.
+- [x] Record known PNG generator provenance; original source/permissions remain
+  explicitly unknown and are tracked as IN-01, not inferred from numeric names.
 - [x] Inspect `.gitignore` and existing intake paths. Add `/.local-corpus/` without
   changing other rules; do not overwrite existing local material.
 - [x] Create `.local-corpus/intake/ANS/` and `.local-corpus/intake/PNG/` without
@@ -124,8 +154,8 @@ is stored alongside this plan; project plans remain repository-local.
   Expected: no output. If there is output, stop and consult the user; ignoring a
   path does not untrack it, and the agent must not change the index.
 - [x] Receive user confirmation that uploading is complete.
-- [ ] Receive authorization to inventory; user has explicitly deferred file analysis.
-- [ ] Then confirm the batch is accessible and nonempty. Report unreadable entries and
+- [x] Receive subsequent user authorization to analyze the images/raw files.
+- [x] Confirm the batch is accessible and nonempty. Report unreadable entries and
   symlinks; do not follow links outside the supplied scope without authorization.
   If no raw files are available, record F1.1 as unavailable and plan acquisition
   instead of claiming intake completion.
@@ -155,30 +185,30 @@ Use `null` for unknown scalar fields, empty arrays for absent observations/refer
 and permission values `unknown`, `restricted`, or `verified-redistributable`.
 Verified permission requires a supporting source/license note.
 
-- [ ] Enumerate supplied regular files deterministically by relative path and assign
+- [x] Enumerate supplied regular files deterministically by relative path and assign
   stable IDs `B5-0001`, `B5-0002`, etc. Continue existing IDs if an inventory exists.
   Include raw files, PNGs, and any other supplied files. Record inaccessible entries
   separately; do not assign invented hashes.
-- [ ] Read each original as bytes and calculate byte size and SHA-256 with Python's
+- [x] Read each original as bytes and calculate byte size and SHA-256 with Python's
   `Path.read_bytes()` and `hashlib.sha256(data).hexdigest()` before further inspection.
-- [ ] If copying files locally, compare the original and copied hashes immediately.
+- [x] No copies made. If copying files locally, compare the original and copied hashes immediately.
   Expected: equal hashes for every copy; preserve original directory structure.
-- [ ] For raw files, inspect byte-level features such as ESC sequences, line endings, high-byte
+- [x] For raw files, inspect byte-level features such as ESC sequences, line endings, high-byte
   patterns, and possible metadata. Do not open/save artwork as decoded text.
-- [ ] Inspect the filename convention and link raw/image records with matching numeric
+- [x] Inspect the filename convention and link raw/image records with matching numeric
   identifiers through `reference_ids`. Record missing, duplicate, or ambiguous matches
   explicitly; do not guess, rename files, or silently collapse identifiers such as
   `01` and `1`. Preserve a separate record and hash for every image.
-- [ ] Record image provenance, permission status, and known reference configuration
+- [x] Record image provenance, permission status, and known reference configuration
   independently of raw artwork. Unknown configuration remains `null`; images have
   `null` encoding hypotheses and no inferred raw-stream coverage categories.
-- [ ] Record suspected encoding and candidate coverage categories as hypotheses.
+- [x] Record suspected encoding and candidate coverage categories as hypotheses.
   Dual-colour appearance and correct rendering remain unvalidated without references.
-- [ ] Link duplicate-content records by their identical hashes while preserving
+- [x] Check duplicate-content records by their hashes (none found) while preserving
   separate sample IDs, paths, and provenance. Confirm same-name files in different
   directories remain distinct and no destination was overwritten.
-- [ ] Record available source/permission notes. Ask only targeted provenance questions
-  needed for this batch; never infer redistribution rights from public availability.
+- [x] Record available source/permission notes and the targeted IN-01 follow-up
+  for this batch; never infer redistribution rights from public availability.
 
 **Gate:** Every supplied entry is accounted for, with original hashes or an explicit
 intake issue. No encoding, rendering, or permission claim exceeds its evidence.
@@ -190,29 +220,29 @@ intake issue. No encoding, rendering, or permission claim exceeds its evidence.
 **Consumes:** Task 2's local manifest, with private information filtered out.
 **Produces:** A reviewable inventory and individual follow-up tasks.
 
-- [ ] Document public/local-only separation, the ignored storage convention, and the
+- [x] Document public/local-only separation, the ignored storage convention, and the
   rule that public fixture additions require verified redistribution rights.
-- [ ] Add a public inventory with sample ID, safe label, byte size/hash where permitted,
+- [x] Add a public inventory with sample ID, safe label, byte size/hash where permitted,
   publishable source, rights status, encoding hypothesis, candidate categories,
   reference availability, and validation status. Keep private paths/source notes local.
   Use a neutral label if an original filename contains sensitive information.
-- [ ] Build a coverage table for ASCII-only ANSI, ordinary Chinese, mixed content,
+- [x] Build a coverage table for ASCII-only ANSI, ordinary Chinese, mixed content,
   graphical characters/punctuation, colour-heavy art, cursor/erase controls,
   backgrounds, boundaries, malformed/incomplete bytes, historical art, and dual-colour.
   Distinguish candidate evidence, validated evidence, and missing evidence.
-- [ ] List F1.2 (dual-colour contribution), F1.3 (reference-image contribution), and
+- [x] List F1.2 (dual-colour contribution), F1.3 (reference-image contribution), and
   F5.1 (font research contribution) separately as pending unless independently
   completed. Cross-reference incidental supplied evidence without conflating tasks.
-- [ ] For F1.3, record which PNGs were actually supplied and their candidate raw-file
+- [x] For F1.3, record which PNGs were actually supplied and their candidate raw-file
   links. Distinguish image contribution from validated reference evidence; unknown
   client/font/settings or capture provenance must remain explicit. Report unmatched
   or ambiguous pairs and keep private image records local.
-- [ ] Label the supplied batch's PNGs as converter-generated comparison images;
+- [x] Label the supplied batch's PNGs as converter-generated comparison images;
   independent reference-client captures remain a separate evidence gap. Do not
   describe comparison against these PNGs as a PTT/PCMan rendering pass.
-- [ ] Create individually owned acquisition/reference follow-ups for observed gaps.
+- [x] Create individually owned acquisition/reference follow-ups for observed gaps.
   Name the evidence needed and the validation method, not a speculative software fix.
-- [ ] Review the report for sensitive information and unsupported claims. Unknown
+- [x] Review the report for sensitive information and unsupported claims. Unknown
   permissions must leave raw assets local; absent reference output must not be
   described as a rendering pass.
 
@@ -223,19 +253,19 @@ material or presenting hypotheses as validated compatibility.
 
 **Files:** Update final hashes in the local manifest and completion notes in the report.
 
-- [ ] Recalculate SHA-256 for every original and retained copy. Compare against the
+- [x] Recalculate SHA-256 for every original and retained copy. Compare against the
   baseline. Expected: all accessible originals/copies unchanged; mismatches block
   completion and are investigated without overwriting or restoring user files.
-- [ ] Reconcile the supplied path list with the manifest. Expected: every entry has
+- [x] Reconcile the supplied path list with the manifest. Expected: every entry has
   a record or an explicit intake issue; duplicate content is not silently dropped.
-- [ ] Re-run `git check-ignore .local-corpus/intake/ANS/example.ans .local-corpus/intake/PNG/example.png` and
+- [x] Re-run `git check-ignore .local-corpus/intake/ANS/example.ans .local-corpus/intake/PNG/example.png` and
   `git ls-files -- .local-corpus`; expect the ignored path and no tracked entries.
-- [ ] Run `git diff --check` and inspect `git status --short --untracked-files=all`.
+- [x] Run `git diff --check` and inspect `git status --short --untracked-files=all`.
   Expected: no whitespace errors; no raw intake assets or images appear as new Git files.
   Account for unrelated existing changes without modifying them.
-- [ ] Read the newly created report directly (untracked files are not included in
+- [x] Read the newly created report directly (untracked files are not included in
   ordinary `git diff`). Check sample IDs, permission evidence, links, and coverage claims.
-- [ ] Summarize changed repository files, preservation results, unresolved issues,
+- [x] Summarize changed repository files, preservation results, unresolved issues,
   and the next individual request for user review. Do not stage or commit anything.
 
 **Completion:** The first batch is safely inventoried and gaps are explicit.
@@ -243,8 +273,16 @@ This does not mark the authentic compatibility corpus foundation complete.
 
 ## Review and execution handoff
 
-Review this plan before execution. The recommended method is inline execution with
+First-batch analysis is complete. The user subsequently chose PNG-first drawing,
+split colours, editable save/reopen, and PNG export; reference-client compatibility
+and faithful BBS ANSI export are deferred. Continue with the
+[PNG-first handoff](2026-10-04-png-first-handoff.md), not another intake or a mandatory
+client-setup task. Existing rights and compatibility gaps remain tracked.
+
+For this completed intake, the selected method was inline execution with
 the executing-plans skill: this is a small, sequential research/documentation task
 with user-provided inputs, not independent implementation work needing subagents.
 The first batch's upload location is confirmed above. Storage preparation does not
 authorize inventory before the user confirms upload completion and authorizes it.
+See completion notes and the report before starting any further batch or
+compatibility experiment. Do not repeat completed tasks.

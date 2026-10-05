@@ -4,6 +4,26 @@ Date: 2026-10-04
 
 Status: Source-inspection findings, not a compatibility specification or rendering validation.
 
+## Chosen role in PNG-first development
+
+The user selected this converter as the **initial visual comparison target** for
+Moebius drawing, split-colour characters, and PNG output. Independent BBS validation
+is deferred; it is not a blocker to model/rendering or integration experiments.
+This changes development priorities, not the evidence about converter correctness.
+
+Document the configuration used for each comparison, choose explicit character
+mappings, preserve originals, and retain all limitations below. A match may be
+claimed against the converter baseline, not against real PTT/PCMan behavior.
+Do not adopt its replacement decoding, ignored controls, or width heuristic blindly.
+See the [PNG-first handoff](../superpowers/plans/2026-10-04-png-first-handoff.md).
+
+The user will help compare useful characters and drawing workflow with
+https://ansi.azurewebsites.net/ . The initial fetched page identifies itself as
+“PTT ANSI共繪” but also includes an unhandled-error notice. Its interactive tools,
+character repertoire, byte mappings, font, exports, and licensing were not audited.
+Use user-supplied examples as character/workflow evidence; do not treat this site
+as terminal authority or presume permission to import its code/assets.
+
 ## Scope and provenance
 
 The user reports that the first batch's PNGs were generated with the local
@@ -11,7 +31,9 @@ The user reports that the first batch's PNGs were generated with the local
 [albb0920/big5-ansiart](https://github.com/albb0920/big5-ansiart).
 This document imports useful findings and generation-context notes only.
 No converter code, font, artwork, dependency, or generated image is vendored.
-Artwork inventory and byte/image analysis are deferred at the user's request.
+Artwork inventory and byte/image analysis were deferred during this import. The
+subsequently authorized [first intake](test-corpus.md) records those findings
+separately, without converting this source review into compatibility authority.
 
 The upstream `master` commit observed during review was
 [`f1c363273da72e89ef51ef88fad305eb68a50cf5`](https://github.com/albb0920/big5-ansiart/tree/f1c363273da72e89ef51ef88fad305eb68a50cf5)
@@ -59,7 +81,8 @@ identity and selected collection face, and OS configuration remain unverified.
 No conversion or regeneration was run for this documentation import.
 
 Treat supplied PNGs as **converter-generated comparison images**, not independent
-PTT/PCMan captures or golden tests. Matching numeric names establish candidate
+PTT/PCMan captures or golden terminal tests. They can anchor a declared working
+visual baseline with limitations and reviewed comparison criteria. Matching numeric names establish candidate
 raw/image links only. Their appearance may incorporate converter limitations.
 
 ## Useful research mechanisms
@@ -83,8 +106,9 @@ editing semantics, or the document model.
 The PNG renderer explicitly advances by half/full font-size units and clips the
 left glyph half. Its palette and geometric block/triangle handling are useful
 comparison candidates for foundation F5. Retain the principle of controlled cell
-placement, but do not adopt its Unicode-based width heuristic or geometry as the
-project's compatibility profile without external evidence.
+placement. Its geometry may inform an explicitly declared working visual baseline;
+its Unicode-based width heuristic is not authoritative for encoded cell occupancy.
+Neither establishes historical BBS compatibility without independent evidence.
 
 ## Reasons not to adopt the production parser
 
@@ -97,7 +121,7 @@ project's compatibility profile without external evidence.
 | Carriage return is ignored | Not terminal carriage-return positioning |
 | Only SGR 0, 1, 30–37, and 40–47 are applied | Cursor/erase controls and other attributes are not faithfully interpreted |
 | Horizontal advance follows decoded Unicode ASCII status | Byte identity does not determine occupancy; no validated 80-column wrapping |
-| Input mapping is Big5-UAO | Must not silently broaden or replace the provisional Big5/CP950 target |
+| Input mapping is Big5-UAO | Choose explicit tested mappings for the working baseline; do not silently equate them with CP950 or universal Big5/BBS support |
 
 The local regression tests cover basic Chinese decoding, invalid-byte replacement,
 and a decodable PNG with expected dimensions. They do not establish dual-colour,
@@ -123,7 +147,10 @@ Unknown artwork/image permissions keep those assets local-only.
 
 ## Deferred follow-ups
 
-These are individually scoped evidence tasks, not completed foundation gates:
+These are individually scoped evidence tasks, not completed foundation gates.
+CR-1/CR-4/CR-5 inform PNG-first baseline design; CR-3 is later compatibility work,
+not a prerequisite to the next experiment. CR-2's initial-batch records are now
+in the completed intake; exact image/raw regeneration equivalence remains untested.
 
 | ID | Owner | Next evidence and completion gate |
 | --- | --- | --- |
@@ -135,4 +162,6 @@ These are individually scoped evidence tasks, not completed foundation gates:
 | CR-6 | Joint | If regeneration becomes necessary, review a separately scoped attributed/pinned research-tool snapshot and dependencies; keep it outside the production core |
 
 See the [project specification](project-spec.md) for milestone authority and the
-[intake plan](../superpowers/plans/2026-10-04-corpus-intake.md) for deferred inventory.
+[intake plan](../superpowers/plans/2026-10-04-corpus-intake.md) for completed first-batch
+inventory and its evidence gaps. Future batches and compatibility experiments
+require their own scope and authorization.
