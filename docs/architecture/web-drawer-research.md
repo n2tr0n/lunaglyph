@@ -16,6 +16,8 @@ and does not establish the drawer's complete repertoire or Big5 byte semantics.
 
 Use this report alongside [converter research](converter-research.md) when designing
 the [narrow PNG-first integration proof](../superpowers/plans/2026-10-04-png-first-handoff.md).
+The subsequent [AAC data intake](aac-data-research.md) supplies machine-readable
+symbol/mapping candidates for further checks; it does not verify screenshot identities.
 The converter remains the initial visual comparison target. The drawer is an
 additional character/workflow reference, not a replacement baseline or proof of
 PTT/PCMan fidelity. The [living specification](project-spec.md) retains authority
