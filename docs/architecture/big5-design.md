@@ -2,6 +2,21 @@
 
 Status: Draft / Pre-alpha
 
+## Direction update — 2026-10-04
+
+The user has chosen PNG-first development: Moebius drawing, appropriate Big5-family
+characters, split colours, editable save/reopen, and PNG export against the existing
+converter's documented visual baseline. Real BBS compatibility and faithful ANSI
+export are deferred, not prerequisites for the next integration experiment.
+
+The [living specification](project-spec.md) owns the revised milestone order and
+acceptance gates; the [PNG-first handoff](../superpowers/plans/2026-10-04-png-first-handoff.md)
+records the next design task. The older BBS-first dependencies, release ordering,
+and preferred representations below remain historical research, not instructions
+to block PNG-first work or approved APIs. In particular, editable storage is now
+required, but a specific native format is not selected. Byte identity, fixed-grid
+placement, source retention, and per-cell/split-colour needs remain relevant.
+
 This document describes the initial architecture for adding Taiwanese Big5 ANSI support to MoeB5ius.
 
 It is intentionally a design document rather than a final specification.

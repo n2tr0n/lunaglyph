@@ -4,20 +4,35 @@ Status: Draft for review
 
 Date: 2026-10-04
 
+Direction update: PNG-first priorities agreed by the user on 2026-10-04.
+Detailed model, renderer, mapping, and editable-storage designs remain unapproved.
+
 ## 1. Purpose and success
 
-MoeB5ius is a modern, drawing-oriented editor for authentic Taiwanese Big5
-ANSI/BBS artwork. It preserves the useful workflow and UI of Moebius while
+MoeB5ius is a modern, drawing-oriented editor for Taiwanese Big5-family artwork.
+Its near-term goal is drawing, editable save/reopen, and PNG export against a
+documented converter-aligned visual baseline. It preserves the useful workflow
+and UI of Moebius while
 replacing its single-byte assumptions with a byte-aware, terminal-cell-based core.
 
 The first artist-ready release succeeds when an artist can:
 
-1. Open authentic artwork within the documented compatibility profile.
-2. See the intended character placement, colours, and dual-colour effects.
+1. Open selected authentic artwork within the documented working profile, with
+   unsupported content preserved and limitations explicit.
+2. See character placement, colours, and split-colour effects consistent with
+   the documented visual baseline; this is not a verified BBS rendering claim.
 3. Edit Chinese and ASCII naturally, including through an OS-level IME.
 4. Create artwork with the essential drawing tools and dual-colour controls.
-5. Save Big5 ANSI that reproduces the intended result in the selected reference client.
-6. Export an image reflecting the editor's documented rendering configuration.
+5. Save and reopen editable artwork without losing layout, encoded identities,
+   per-cell/split-colour attributes, or the rendering configuration needed to continue.
+6. Export a PNG reflecting the same documented rendering configuration as the editor.
+
+Faithful BBS ANSI export and real PTT/PCMan compatibility remain later goals.
+Reference-client access is not a prerequisite for the next experiment or this
+PNG-first workflow. A milestone may claim converter-baseline agreement only;
+independent client evidence is required before claiming faithful BBS compatibility.
+Editable storage is required now; its format is a design decision, not assumed
+to be the existing ANSI serializer or a particular native project format.
 
 Artists should not need to understand lead/trail bytes, continuation cells, or
 ANSI serialization to use the ordinary editing workflow.
@@ -30,19 +45,36 @@ do not establish cross-platform readiness.
 
 ### Confirmed requirements
 
-- Focus on Taiwanese PTT/PCMan-style Big5 ANSI, not generic Unicode terminal editing.
-- Preserve meaningful byte identity and terminal semantics; never silently normalize
-  historical content through Unicode.
+- Focus on Taiwanese Big5-family drawing and converter-aligned PNG output, not
+  generic Unicode terminal editing. PTT/PCMan compatibility is deferred.
+- Preserve meaningful byte identity and declared grid/interpretation semantics;
+  never silently normalize historical content through Unicode.
 - The terminal grid owns placement, width, and wrapping; fonts render into that grid.
 - Support dual-colour / 雙色字 import, rendering, editing, creation, and export.
 - Reuse the Moebius workspace and workflow where practical, with a new independently
   testable Big5 core. Upstream internals are not authoritative for Big5 behavior.
-- Establish compatibility through authentic raw files and reproducible reference output.
+- Use authentic raw files and reproducible converter comparisons for the working
+  visual baseline. Establish BBS compatibility independently when that work begins.
+- Provide editable save/reopen as well as PNG export; an image is not editable storage.
+- Use user-assisted character/workflow comparisons with the web drawer at
+  https://ansi.azurewebsites.net/ . It is not established terminal or encoding authority.
 - Check provenance and redistribution rights before bundling third-party artwork or fonts.
 
-### Initial working target, not yet a settled profile
+### Initial visual target and later compatibility target
 
-PTT/PCMan-style Taiwanese ANSI, approximately 80-column terminal semantics,
+The [converter](converter-research.md) is the chosen initial visual comparison
+target. Document a reproducible mapping, font, geometry, palette, and split-colour
+configuration before claiming a match. Do not silently inherit its replacement
+decoding, ignored controls, clipping, or Unicode-based width heuristic.
+
+The corpus contains CP950/Big5-UAO differences. Choose and test an explicit
+converter-aligned mapping profile for the supported examples; CP950 acceptance
+alone does not establish the intended character. This is not blanket approval
+to support every UAO or Big5 extension. The user can help check useful characters
+against the web drawer; identity, encoded bytes, and glyph geometry remain distinct.
+
+The later compatibility research target remains PTT/PCMan-style Taiwanese ANSI,
+approximately 80-column terminal semantics,
 Big5/CP950-compatible encoding, and traditional ANSI colour behavior.
 The exact client/version, encoding mappings, geometry, and control semantics are
 research outputs, not defaults to silently freeze into code.
@@ -66,7 +98,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
-- A richer native project format, unless a demonstrated fidelity requirement needs it
+- Independent PTT/PCMan validation, faithful BBS ANSI export, and PTT-oriented
+  serialization optimization; deferred until the later compatibility workstream
+- Advanced project-format features beyond the required lossless editable save/reopen
 - Advanced convenience features that do not support the agreed baseline
 
 ### Documentation roles
@@ -76,11 +110,16 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
   helper APIs, and rendering preferences are proposals, not approved interfaces.
 - Foundation work will produce focused compatibility, corpus, model, codec/I/O,
   and rendering documents, linked here when created.
+- [First corpus intake](test-corpus.md) records local starter-material coverage,
+  preservation checks, converter-image limitations, and owned evidence gaps.
+  Intake completion is not foundation or reference-client validation.
 - [Converter research](converter-research.md) records the source and limitations
   of supplied converter-generated PNGs and candidate dual-colour/rendering techniques.
   It is supporting research, not a compatibility profile or completed foundation gate.
 - `AGENTS.md` supplies agent guidance. Shortening its repeated architectural material
   is a separate documentation task, not a prerequisite for this roadmap.
+- [PNG-first handoff](../superpowers/plans/2026-10-04-png-first-handoff.md) records
+  the direction change and next-session design task; it is not an implementation plan.
 
 ## 3. Working method
 
@@ -98,8 +137,11 @@ its coverage and gaps. Every newly discovered compatibility case can expand it.
 
 ## 4. Milestone F — Five foundations
 
-This milestone establishes evidence and validates candidate rules. It does not
-require completing the production editor, IME integration, or serializer first.
+These workstreams establish evidence and validate candidate rules. They are not
+an all-or-nothing barrier to the PNG-first experiment. Each milestone needs tested
+candidate contracts for its supported scope, not every historical compatibility
+question resolved. Unavailable client access remains a deferred research gap, not
+a reason to halt model, rendering, editable-storage, or Moebius integration work.
 
 ### F1. Authentic compatibility corpus
 
@@ -107,7 +149,7 @@ require completing the production editor, IME integration, or serializer first.
 | --- | --- | --- |
 | F1.1 Provide existing raw Big5 artwork | User | Original byte files, source notes, and any known permissions; explicitly identify unavailable material. |
 | F1.2 Provide existing dual-colour samples | User | Raw samples and notes about their intended appearance or origin. |
-| F1.3 Provide available reference images | User | Images linked to the corresponding raw files and known client/font configuration. |
+| F1.3 Provide available reference images | User | Images linked to raw files, distinguishing converter generation/settings from independent client captures; unknown settings explicit. |
 | F1.4 Inventory and inspect supplied material | Agent | Hashes, provenance, permission status, observed features, and encoding hypotheses; originals retained unchanged. |
 | F1.5 Find missing corpus coverage | Joint | Individually tracked acquisition tasks for uncovered cases, with lawful sources or locally held references. |
 | F1.6 Define fixture metadata and storage | Agent | Reproducible corpus inventory, public/local-only separation, and fixture acquisition instructions. |
@@ -121,19 +163,20 @@ and reference evidence where available. Missing evidence is explicit and blocks
 claims about the corresponding behavior. Restricted files remain local; hashes
 and source notes may be recorded where permitted.
 
-### F2. Defined compatibility profile
+### F2. Working profile now; BBS compatibility profile later
 
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
-| F2.1 Identify available reference-client access | User | Existing clients/environments and access constraints, or a recorded lack of access. |
-| F2.2 Research and select reference client/version | Joint | Comparison of candidates and documented rationale for the initial authority. |
-| F2.3 Establish reproducible reference setup | Joint | Client/version, OS, settings, fonts, capture procedure, and usable setup instructions. |
-| F2.4 Investigate terminal and encoding behavior | Agent | Corpus-backed observations of mappings, SBCS behavior, controls, wrapping, boundaries, blink/brightness, and dual-colour. |
-| F2.5 Publish initial compatibility profile | Joint | Versioned supported behavior, explicit exclusions, and disposition of client disagreements. |
+| F2.1 Identify available reference-client access (later) | User | Existing clients/environments and access constraints, or a recorded lack of access; not a PNG-first blocker. |
+| F2.2 Research and select reference client/version (later) | Joint | Comparison of candidates and documented rationale for BBS compatibility authority. |
+| F2.3 Establish reproducible reference setup (later) | Joint | Client/version, OS, settings, fonts, capture procedure, and usable setup instructions. |
+| F2.4 Define working interpretation and investigate mappings | Agent | Corpus/converter-backed mapping and split-colour observations; explicit limits for controls, boundaries, and blink; independent terminal investigation later. |
+| F2.5 Publish working profile; compatibility profile later | Joint | Versioned visual/mapping behavior and exclusions now; named-client support and disagreements when BBS work begins. |
 
-**Gate:** expected behavior is testable against a named reference configuration.
-Unresolved cases are excluded or explicitly experimental, not implicitly supported.
-Choosing the client is an early research task; no client is preselected by this spec.
+**PNG-first gate:** working behavior is testable against a documented converter-aligned
+configuration. Unresolved cases are excluded or explicitly experimental, not implicitly
+supported. **Later BBS gate:** expected behavior is independently testable against a
+named client configuration. No client is preselected or required before the next experiment.
 
 ### F3. DBCS-aware document model
 
@@ -144,72 +187,87 @@ Choosing the client is an early research task; no client is preselected by this 
 | F3.3 Validate the candidate with focused experiments | Agent | Tests exercising authentic difficult cases and the proposed invariants. |
 | F3.4 Specify model interfaces | Agent | Responsibilities, operation contracts, dependencies, and documented invariants. |
 
-**Gate:** the candidate represents required corpus behavior without discarding
+**Gate:** the candidate represents required working-profile corpus behavior without discarding
 byte/cell information. Ordinary editing preserves documented integrity rules;
-specialized operations can express required historical effects. Continuation cells,
+specialized operations can express required split-colour effects. Historical BBS
+effects are validated later. Continuation cells,
 whole-character deletion, and selection expansion remain proposals until validated.
 
-### F4. Big5/CP950 codec and I/O rules
+### F4. Big5-family mappings, editable storage, and I/O rules
 
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
 | F4.1 Evaluate mapping sources and codec candidates | Agent | Profile fit, licensing, duplicate mappings, extensions, and encode/decode limitations. |
 | F4.2 Define preservation and error policies | Joint | Original-byte retention, malformed/unmapped input, unsupported Unicode input, and explicit warning/failure rules. |
 | F4.3 Investigate ANSI/DBCS interaction | Agent | Tests and observations covering control changes, pending bytes, boundaries, and dual-colour sequences. |
-| F4.4 Define import/export and input contracts | Agent | Raw stream handling, IME/clipboard conversion rules, metadata policy, and exact-byte versus semantic fidelity guarantees. |
+| F4.4 Define import, editable-storage, PNG, and input contracts | Agent | Source retention, lossless editable save/reopen, rendering metadata, IME/clipboard conversion rules; BBS serialization contracts later. |
 | F4.5 Validate the rules independently of UI | Agent | Codec and parser experiments using corpus cases and targeted synthetic tests. |
 
-**Gate:** tested rules preserve required byte identity and terminal semantics.
+**Gate:** tested rules preserve required byte identity and the declared working
+interpretation; editable saves restore the state needed to continue editing.
 Retention of character bytes alone is not treated as preservation of the complete
 ANSI stream; control history and source retention requirements are explicitly assessed.
 
-### F5. Reference rendering and font baseline
+### F5. Working rendering and font baseline
 
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
 | F5.1 Provide existing font research | User | Sources, notes, candidate names, and known licensing information. |
 | F5.2 Evaluate fonts and redistribution options | Agent | Provenance/license assessment; bundled versus user-installed strategy. Restricted font files are not committed. |
-| F5.3 Establish reference geometry and appearance | Joint | Cell dimensions, glyph placement, palette, rasterization configuration, and dual-colour reference captures. |
+| F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
 
-**Gate:** a reproducible reference configuration and legally viable font strategy
+**Gate:** a reproducible working visual configuration and legally viable font strategy
 enable meaningful comparisons. A tolerance must not hide placement, attribute,
 or dual-colour errors. Cross-platform appearance remains a later release gate.
 
 ### Foundation dependencies
 
-Begin corpus contributions, reference-client selection/setup, and font research
-together. Use the resulting observations to refine the profile. Model and codec
-experiments then inform each other; neither should be finalized in isolation.
-Return to the corpus/reference setup whenever an experiment exposes missing evidence.
+Use the completed starter intake and converter research to refine a bounded working
+profile. Model, mapping, font/rendering, and editable-storage experiments inform
+each other and feed the narrow Moebius integration proof. Do not finalize them in
+isolation. Missing evidence limits claims and creates follow-ups; it need not block
+unrelated PNG-first capabilities. Client selection/setup and historical terminal
+coverage remain in the later BBS workstream.
 
 ## 5. Milestone V — Fork viability checkpoint
 
-Connect the candidate core to one narrow Moebius workflow:
-display a fixture, replace a character, undo the replacement, and export.
-Include a difficult dual-colour case in the feasibility assessment.
+Connect the candidate core to one narrow Moebius workflow: display an ordinary
+example and a split-colour/pattern example; place/replace a supported character,
+change colours deliberately, undo/redo, save editable work, close/reopen it, and
+export PNG using the editor's rendering path. Compare unchanged examples against
+the documented converter baseline. Final fixtures and format/interfaces need a
+reviewed milestone design; complete tool migration and IME are not required here.
 
-**Gate:** demonstrate clear integration boundaries and identify the required tool/UI
+**Gate:** demonstrate reproducible visual comparisons and lossless editable-state
+restoration, clear integration boundaries, and the required tool/UI
 migration surface. Avoid dispersed encoding special cases. If adaptation requires
 pervasive workarounds or cannot express validated behavior, review the architecture
 with the user before proceeding. A fresh application remains an option, not an
 automatic fallback.
 
+V requires tested candidate behavior for selected examples, not completion of all
+F1–F5 compatibility gates. It is a PNG-first viability experiment, not proof of
+faithful BBS export or corpus-wide support.
+
 ## 6. Production delivery milestones
 
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
-| P1. Reliable import and rendering | Production byte-aware import, terminal interpretation, fixed-grid rendering, source retention, and unsupported-case diagnostics. | Supported starter-corpus files match reference placement, colours, and required dual-colour behavior under the comparison procedure. Unsupported content is not silently corrupted. |
+| P1. Converter-baseline import and rendering | Byte-aware import under a declared working profile, fixed-grid rendering, source retention, and unsupported-case diagnostics. | Supported examples match documented converter-baseline placement/colours/split effects within reviewed criteria; unsupported content is retained and limitations explicit. No BBS fidelity claim. |
 | P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, and OS-level Traditional Chinese IME; specialized dual-colour behavior kept distinct from ordinary edits. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, composition, boundaries, and unsupported input. |
-| P3. Faithful export | Big5 ANSI serialization, explicit preservation guarantees, external-client verification, then semantics-preserving PTT-oriented optimization and diagnostics. | Unchanged and edited fixtures reproduce intended output in the reference client. Exact-byte guarantees are tested where promised; optimization has separate equivalence tests. |
-| P4. Artist-ready workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, and image export. | Tool-by-tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Image export agrees with documented editor rendering. |
-| P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, licensing review, user documentation, artist testing, and published compatibility limits. | The release acceptance matrix passes on all three platforms; distributions contain only permitted assets and accurately describe supported behavior. |
+| P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
+| P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
+| P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, licensing review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
+| C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
-V depends on validated foundation candidates. P1 builds on V and the foundation
-contracts; P2 builds on P1; P3 validates edited output from P2; P4 completes the
-agreed artist-ready scope; P5 gates public release. Test serializers and tool probes
-may be needed earlier to validate assumptions without prematurely shipping them.
+P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
+editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P5 gates
+public release. V demonstrates minimal save/reopen and PNG early; P3 hardens them
+for the usable workflow. C is deferred and is not a dependency of PNG-first V–P5.
+It gates any claim of faithful BBS compatibility. Detailed milestones still need
+design/plan review before implementation; this reorder does not approve their APIs.
 
 ## 7. Architecture direction
 
@@ -220,7 +278,8 @@ The following responsibility boundaries guide implementation, without fixing API
   and profile-specific effects. A rigid tokenizer-before-decoder pipeline is not assumed.
 - **Document operations:** terminal-addressable state and transactional editing rules.
 - **Rendering:** glyphs, per-cell appearance, geometry, caching, and image output.
-- **I/O:** source retention, metadata, serialization, fidelity guarantees, and diagnostics.
+- **I/O:** source retention, editable-project storage and restoration, rendering metadata,
+  PNG output coordination, later ANSI serialization, fidelity guarantees, and diagnostics.
 - **Moebius integration:** UI actions, tools, composition input, history presentation,
   and application/file lifecycle adapted to the core contracts.
 
@@ -232,18 +291,24 @@ if it can preserve complete operation state; do not assume it already supports t
 
 Build tests alongside each capability, not as a final cleanup phase:
 
-- Authentic corpus/reference comparisons; synthetic cases supplement them.
+- Authentic corpus/converter-baseline comparisons now; independent reference-client
+  comparisons for later BBS claims. Synthetic cases supplement real material.
 - Codec tests for valid, invalid, truncated, duplicate-mapping, and unmapped bytes.
-- Terminal-state tests for controls, wrapping, boundaries, and dual-colour effects.
+- Working-profile tests for supported controls, boundaries, and split-colour effects;
+  actual terminal wrapping/control fidelity is validated in C.
 - Editing invariants, clipboard conversions, and undo/redo restoration.
-- Import/export equivalence checked both internally and in the reference client.
+- Editable save/reopen equality and continued editing; exported PNG versus the
+  editor's documented rendering. BBS ANSI export equivalence is checked externally in C.
 - Tool behavior audited against the supported encoding repertoire.
 - IME, font configuration, rendering, and packaging tests on each release platform.
 - Performance checks using representative artwork; define budgets from measured
   workloads rather than speculative full-repertoire pre-rendering.
 
-Passing the project's own parser after serialization is necessary but insufficient:
-the importer and exporter may share a bug. External reference validation is required.
+For faithful BBS ANSI export, passing the project's own parser after serialization
+is necessary but insufficient: importer/exporter may share a bug, so independent
+reference-client validation is required in C. For PNG-first work, test declared
+visual comparisons, edit invariants, save/reopen state, and PNG/display agreement;
+do not demand client access or mark BBS validation complete by assumption.
 
 ## 9. Evolving the specification
 
@@ -265,10 +330,13 @@ future implementation or settle its unresolved technical choices.
 
 ## 10. Next review and planning handoff
 
-1. Review and approve or revise this top-level specification.
-2. Create the foundation task tracker and begin the individual material requests.
-3. Define the first bounded research effort around corpus intake and reference setup.
-4. Write and review its detailed plan before execution.
+1. Review this PNG-first revision and the
+   [fresh-session handoff](../superpowers/plans/2026-10-04-png-first-handoff.md).
+2. Do not repeat completed first-batch intake; keep source/rights gaps individually tracked.
+3. Inspect Moebius integration hotspots and design the narrow V workflow, including
+   explicit mappings, split-colour state, renderer/font strategy, and editable storage.
+4. Review the written milestone design, then write/review its implementation plan
+   and select execution method before product implementation.
 
 No foundation is currently marked complete by this document. Existing research and
 upstream code are inputs to validation, not evidence that the gates have passed.
