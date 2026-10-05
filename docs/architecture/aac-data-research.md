@@ -13,6 +13,9 @@ machine-readable Unicode values and explicit Big5 declarations. Its mappings can
 be compared with our existing corpus, and its palettes/font metadata make rendering
 questions more concrete.
 
+The subsequent [FileFormat.Info Big5 intake](fileformat-big5-research.md) adds
+Java-labelled list/grid comparisons and documents further identity/alias differences.
+
 The strongest results are:
 
 - The configured primary decoding table agrees with the prior Ruby Big5-UAO probe
