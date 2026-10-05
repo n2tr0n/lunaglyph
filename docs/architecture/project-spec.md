@@ -116,6 +116,18 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 - [Converter research](converter-research.md) records the source and limitations
   of supplied converter-generated PNGs and candidate dual-colour/rendering techniques.
   It is supporting research, not a compatibility profile or completed foundation gate.
+- [Web-drawer research](web-drawer-research.md) records supplied character-picker
+  screenshots and drawing/split-colour controls; consult for picker/workflow design,
+  not verified character mappings or terminal behavior.
+- [AAC data research](aac-data-research.md) records symbol/byte declarations,
+  mapping conflicts, palettes and font/rights evidence; consult for profile,
+  repertoire and rendering experiments, not an approved AAC-derived profile.
+- [FileFormat.Info research](fileformat-big5-research.md) records Java-labelled
+  list/grid comparisons, variant identity differences and byte aliases; consult
+  for codec/preservation experiments, not universal Big5 authority.
+- These supplementary intakes are complete as research, not foundation validation.
+  Originals and full derived analysis remain ignored under `.local-corpus/` and
+  are absent from clones; each report documents provenance, rights and evidence limits.
 - `AGENTS.md` supplies agent guidance. Shortening its repeated architectural material
   is a separate documentation task, not a prerequisite for this roadmap.
 - [PNG-first handoff](../superpowers/plans/2026-10-04-png-first-handoff.md) records

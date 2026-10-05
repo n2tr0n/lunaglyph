@@ -60,6 +60,21 @@ Before architectural work, read:
 Also read the [PNG-first handoff](docs/superpowers/plans/2026-10-04-png-first-handoff.md),
 [completed intake](docs/architecture/test-corpus.md), and
 [converter research](docs/architecture/converter-research.md) for the next task.
+
+Use the completed supplementary intakes when relevant; do not repeat acquisition:
+
+- Character picker and split-colour workflow:
+  [web-drawer research](docs/architecture/web-drawer-research.md).
+- Symbol/byte identities, mapping conflicts, palettes and font/rights evidence:
+  [AAC data research](docs/architecture/aac-data-research.md).
+- Big5 variant differences, list-versus-grid interpretation and byte aliases:
+  [FileFormat.Info research](docs/architecture/fileformat-big5-research.md).
+
+These reports are research observations, not approved mapping/rendering profiles
+or proven BBS behavior. Original materials and detailed analysis remain ignored
+under `.local-corpus/` and are absent from clones; consult report provenance and
+rights limits before acquiring or reusing assets. Read by task, not all by default.
+
 Read relevant subsystem specifications and compatibility evidence when available.
 `docs/architecture/big5-compatibility.md` remains planned, not an existing authority.
 The intake records observations, not settled encoding or terminal rules.
