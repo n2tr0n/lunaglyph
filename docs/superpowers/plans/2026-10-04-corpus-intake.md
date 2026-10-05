@@ -42,7 +42,7 @@ Read `AGENTS.md` and the corpus guidance in `docs/architecture/big5-design.md` t
 | --- | --- |
 | `.gitignore` | Add the root-local corpus exclusion before receiving restricted material. |
 | `.local-corpus/intake/ANS/` | User-provided ANS/raw files, preserved unchanged with supplied filenames and subfolders; ignored and never staged. |
-| `.local-corpus/intake/PNG/` | Supplied PNG reference images, preserved unchanged and linked to raw files by matching numeric identifiers; ignored and never staged. |
+| `.local-corpus/intake/PNG/` | Converter-generated comparison images, preserved unchanged and linked to raw files by matching numeric identifiers; ignored and never staged. |
 | `.local-corpus/intake-manifest.json` | Local inventory and baseline/final hashes, including private provenance if needed. |
 | `docs/architecture/test-corpus.md` | Publishable corpus inventory, storage policy, coverage gaps, and follow-up task IDs. |
 
@@ -67,6 +67,22 @@ after rights are verified; none are planned here.
   starting Task 2. Empty prepared folders mean awaiting upload, not unavailable F1.1.
 - Raw artwork and images have independent provenance and rights assessments. Unknown
   permissions keep both local. PNGs do not replace authentic raw-byte evidence.
+
+### Uploaded material and PNG provenance (2026-10-04)
+
+- User confirmed the upload; directory listings showed 31 ANS and 31 PNG filenames
+  with matching numeric stems. This is a filename check only, not a hashed inventory
+  or verification that each PNG depicts its paired raw file.
+- User reports PNG generation using the sibling `big5-ansiart-png-converter`, from
+  [albb0920/big5-ansiart](https://github.com/albb0920/big5-ansiart).
+  [Imported converter research](../../architecture/converter-research.md) records
+  provenance, source defaults, dual-colour mechanisms, licensing, and limitations.
+- Classify these PNGs as converter-generated comparisons, not independently captured
+  reference-client output. Big5-UAO decoding and converter defaults do not establish
+  the project's compatibility profile or actual settings for each image.
+- User authorized the documentation import only and explicitly deferred artwork
+  analysis. Tasks 2–4 remain unstarted; do not hash, parse, or regenerate artwork
+  until the user authorizes that next step.
 
 ### Preparation progress (2026-10-04)
 
@@ -107,7 +123,8 @@ is stored alongside this plan; project plans remain repository-local.
 - [x] Use `git ls-files -- .local-corpus` to check for already-tracked material.
   Expected: no output. If there is output, stop and consult the user; ignoring a
   path does not untrack it, and the agent must not change the index.
-- [ ] Wait for user confirmation that uploading is complete and authorization to inventory.
+- [x] Receive user confirmation that uploading is complete.
+- [ ] Receive authorization to inventory; user has explicitly deferred file analysis.
 - [ ] Then confirm the batch is accessible and nonempty. Report unreadable entries and
   symlinks; do not follow links outside the supplied scope without authorization.
   If no raw files are available, record F1.1 as unavailable and plan acquisition
@@ -128,7 +145,11 @@ Use a JSON object with `batch_id` and a `files` array. Each file record has:
 `candidate_categories`, `reference_ids`, and `intake_issue`. Also include
 `file_role` (`raw`, `reference-image`, or `other`), `supplied_number`, and
 `reference_configuration` (a source-supported note about client/version, OS,
-font/settings, and capture procedure, or `null`). Numeric identifiers are strings
+font/settings, and capture procedure, or `null`). For converter-generated images,
+record the generator and imported research link in `source_note`; distinguish
+user-reported generation, source defaults, and verified per-image settings in
+`reference_configuration`. Unknown settings remain explicit rather than inheriting
+converter defaults. Numeric identifiers are strings
 preserving supplied digits, not replacements for stable sample IDs.
 Use `null` for unknown scalar fields, empty arrays for absent observations/references,
 and permission values `unknown`, `restricted`, or `verified-redistributable`.
@@ -186,6 +207,9 @@ intake issue. No encoding, rendering, or permission claim exceeds its evidence.
   links. Distinguish image contribution from validated reference evidence; unknown
   client/font/settings or capture provenance must remain explicit. Report unmatched
   or ambiguous pairs and keep private image records local.
+- [ ] Label the supplied batch's PNGs as converter-generated comparison images;
+  independent reference-client captures remain a separate evidence gap. Do not
+  describe comparison against these PNGs as a PTT/PCMan rendering pass.
 - [ ] Create individually owned acquisition/reference follow-ups for observed gaps.
   Name the evidence needed and the validation method, not a speculative software fix.
 - [ ] Review the report for sensitive information and unsupported claims. Unknown

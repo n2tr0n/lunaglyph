@@ -76,6 +76,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
   helper APIs, and rendering preferences are proposals, not approved interfaces.
 - Foundation work will produce focused compatibility, corpus, model, codec/I/O,
   and rendering documents, linked here when created.
+- [Converter research](converter-research.md) records the source and limitations
+  of supplied converter-generated PNGs and candidate dual-colour/rendering techniques.
+  It is supporting research, not a compatibility profile or completed foundation gate.
 - `AGENTS.md` supplies agent guidance. Shortening its repeated architectural material
   is a separate documentation task, not a prerequisite for this roadmap.
 
