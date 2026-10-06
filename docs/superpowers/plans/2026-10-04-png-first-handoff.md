@@ -57,6 +57,18 @@ Model, renderer, mappings, and editable file format are not selected by this han
   vendored. The sibling `big5-ansiart-png-converter` remains locally available.
 - The local inspection helper is first-batch-only; do not reuse its baseline-order
   IDs for another batch. No additional batch is needed for this next step.
+- Supplementary intakes completed on 2026-10-05; reuse their findings when relevant:
+  - [Web-drawer research](../../architecture/web-drawer-research.md): character
+    picker categories and drawing/split-colour workflow evidence.
+  - [AAC data research](../../architecture/aac-data-research.md): explicit
+    symbol/byte candidates, mapping conflicts, palettes and font/rights leads.
+  - [FileFormat.Info research](../../architecture/fileformat-big5-research.md):
+    Java-labelled list/grid differences, variant identities and byte aliases.
+  These are research reports, not approved profiles or BBS validation. Originals
+  and detailed analysis remain ignored under `.local-corpus/`, absent from clones;
+  consult each report's provenance/rights limits. Do not repeat completed acquisition
+  or analysis unless a specific evidence gap requires it. The converter remains
+  the initial visual comparison target; narrow integration design is still pending.
 
 ## Scope boundaries and safeguards
 

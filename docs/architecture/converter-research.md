@@ -24,6 +24,10 @@ character repertoire, byte mappings, font, exports, and licensing were not audit
 Use user-supplied examples as character/workflow evidence; do not treat this site
 as terminal authority or presume permission to import its code/assets.
 
+The [web-drawer research intake](web-drawer-research.md) inspects subsequently
+supplied local JavaScript and character-picker screenshots. It provides additional
+character/workflow evidence, not a replacement converter baseline or verified codec.
+
 ## Scope and provenance
 
 The user reports that the first batch's PNGs were generated with the local
