@@ -166,7 +166,7 @@ function open(win) {
         return;
     }
     if (darwin && win) electron.Menu.setApplicationMenu(menu.modal_menu);
-    const files = electron.dialog.showOpenDialogSync(open_in_new_window(win) ? undefined : win, {filters: [{name: "TextArt", extensions: ["ans", "xb", "bin", "diz", "asc", "txt", "nfo"]}, {name: "All Files", extensions: ["*"]}], properties: ["openFile", "multiSelections"]});
+    const files = electron.dialog.showOpenDialogSync(open_in_new_window(win) ? undefined : win, {filters: [{name: "TextArt", extensions: ["ans", "xb", "bin", "diz", "asc", "txt", "nfo"]}, {name: "Big5 editable project", extensions: ["mb5"]}, {name: "All Files", extensions: ["*"]}], properties: ["openFile", "multiSelections"]});
     if (darwin && win) electron.Menu.setApplicationMenu(docs[win.id].menu);
     if (!files) return;
     for (const file of files) {

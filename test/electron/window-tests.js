@@ -8,6 +8,23 @@ async function barrier(win, script) {
     await done;
 }
 async function run({win, legacy, scratch}) {
+    const originalOpen = dialog.showOpenDialogSync;
+    let options;
+    try {
+        dialog.showOpenDialogSync = (parent, value) => { options = value; return undefined; };
+        const menu = require("../../app/menu");
+        for (const parent of [legacy, undefined]) {
+            menu.emit("open", parent);
+            assert.deepEqual(options.filters, [
+                {name: "TextArt", extensions: ["ans", "xb", "bin", "diz", "asc", "txt", "nfo"]},
+                {name: "Big5 editable project", extensions: ["mb5"]},
+                {name: "All Files", extensions: ["*"]},
+            ], "Normal Open must offer .mb5 without changing the legacy TextArt filter");
+            assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
+        }
+        menu.emit("open", win);
+        assert.deepEqual(options.filters, [{name: "Big5 editable project", extensions: ["mb5"]}]);
+    } finally { dialog.showOpenDialogSync = originalOpen; }
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     await barrier(win, "void 0");
     const oldTitle = win.getTitle();
@@ -55,6 +72,6 @@ async function run({win, legacy, scratch}) {
         const closed = new Promise(resolve => other.once("closed", resolve)); other.close(); await closed;
         const saved = JSON.parse(await require("node:fs/promises").readFile(destination, "utf8")); assert.deepEqual(saved.state.cells[0].bytes, [65]);
     } finally { dialog.showMessageBox = originalMessage; dialog.showSaveDialog = originalSave; }
-    return "PASS: sender/backend validation, saved/dirty title, failed same-window open, native undo once";
+    return "PASS: normal/Big5 Open filters, sender/backend validation, saved/dirty title, failed same-window open, native undo once";
 }
 module.exports = {run};
