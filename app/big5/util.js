@@ -21,8 +21,8 @@ function freeze(value) {
 function parseJson(bytes, maximumBytes) {
     if (bytes.length > maximumBytes) fail("RESOURCE_LIMIT", "JSON exceeds the resource limit");
     let value;
-    const text = new TextDecoder("utf-8", {fatal: true}).decode(bytes);
-    try { value = JSON.parse(text); } catch { fail("INVALID_JSON", "Invalid JSON"); }
+    let text;
+    try { text = new TextDecoder("utf-8", {fatal: true}).decode(bytes); value = JSON.parse(text); } catch { fail("INVALID_JSON", "Invalid UTF-8 JSON"); }
     const tokens = text.match(/"(?:[^"\\]|\\.)*"|[{}\[\]:,]|true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g) || [];
     const stack = [];
     for (let i = 0; i < tokens.length; i++) {
@@ -40,8 +40,8 @@ function parseJson(bytes, maximumBytes) {
     return value;
 }
 
-async function readBounded(file, maximumBytes) {
-    const handle = await fs.open(file, "r");
+async function readBounded(file, maximumBytes, filesystem = fs) {
+    const handle = await filesystem.open(file, "r");
     try {
         const stat = await handle.stat();
         if (!stat.isFile()) fail("INVALID_RESOURCE", "Resource is not a regular file");

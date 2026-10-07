@@ -2,9 +2,11 @@
 
 ## Outcome
 
-The renderer is testable in Electron through temporary Xvfb. **Task 4 is not
-complete:** the authentic-image baseline gate remains open. No UI integration,
-project storage or BBS compatibility is claimed.
+The renderer is testable in Electron through temporary Xvfb. The user approved
+Canvas rendering with strict cell clipping and the measured font-edge differences.
+The baseline gate now requires **exact pixels against frozen investigated Canvas
+snapshots**, not a tolerance against the original converter PNGs. No UI integration,
+project storage or BBS compatibility is claimed at this checkpoint.
 
 ## Font and environment
 
@@ -95,7 +97,7 @@ No original PNG was regenerated or modified. Source TTC and all corpus assets
 remain unchanged. These experiments support the chosen local visual profile only,
 not historical settings or BBS compatibility.
 
-## Decision needed before integration
+## Approved working-baseline checks
 
 **Recommendation:** retain Canvas rendering and strict cell clipping, explicitly
 accepting the measured font-alpha differences and absence of converter cross-row
@@ -103,6 +105,22 @@ font bleed for this experiment. Keep exact byte/layout/per-half colour and geome
 coverage checks. The alternative is a revised native/GD-compatible glyph path, not
 speculative parser changes or a global percentage tolerance.
 
-Task 4 remains open until the user reviews that tradeoff. Approval must be followed
-by precise localised comparison checks reflecting the accepted profile before
-Task 4 closes; this report does not silently waive the existing baseline gate.
+The user approved this tradeoff. Baseline 17, source/derived font identities, face,
+mapping fingerprint, dimensions, original raw/reference hashes and software runtime
+are pinned in `.local-corpus/moebius-experiment/accepted-baseline-v1/manifest.json`.
+It records decoded RGBA hashes of the two investigated candidates; their pixels were
+checked equal to the independently investigated probe inputs before freezing.
+Comparison runs **never regenerate or update** the accepted manifest/snapshots.
+
+Every output pixel must match the accepted snapshot exactly, including backgrounds,
+glyph edges, half boundaries and cell placement. A one-channel change anywhere is
+a failure; changed source/resource/runtime identity is also a failure. This avoids
+an arbitrary percentage, distance or intensity allowance and catches subsequent
+visual regressions in the supported fixtures. Original converter differences remain
+explicit diagnostics rather than silently disappearing. Native patches establish
+the snapshot's evidence baseline; they are not a product dependency.
+
+The baseline is Linux/runtime/font/profile-specific, not proof of historical
+converter options or Windows/macOS rendering. New profiles/runtimes/fixtures require
+separate review, not automatic snapshot regeneration. Clones without local assets
+cannot run local acceptance and receive a failure, not an unearned pass.

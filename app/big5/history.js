@@ -15,6 +15,8 @@ function createHistory(initial) {
     const undos = [], redos = [];
     return Object.freeze({
         snapshot: () => state,
+        peekUndo: () => undos.length ? undos[undos.length - 1].before : state,
+        peekRedo: () => redos.length ? redos[redos.length - 1].after : state,
         canUndo: () => undos.length > 0,
         canRedo: () => redos.length > 0,
         isDirty: () => stateIdentity(state) !== saved,

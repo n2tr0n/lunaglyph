@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPNG = require("upng-js");
-const {fail, hash} = require("../app/big5/util");
+const {fail, hash, parseJson, readBounded} = require("../app/big5/util");
 const {geometricMask} = require("../app/big5/geometry");
 
 function comparePixels(actual, reference, state, profile) {
@@ -40,13 +40,15 @@ function comparePixels(actual, reference, state, profile) {
     return result;
 }
 
-async function run({configPath}) {
+async function run({configPath, baselinePath = path.resolve(".local-corpus/moebius-experiment/accepted-baseline-v1/manifest.json")}) {
     const {loadLocalConfig} = require("../app/big5/profile-config");
     const {loadFontResource} = require("../app/big5/font-resource");
     const {importAnsi} = require("../app/big5/import");
     const {createRenderer} = require("../app/big5/renderer");
     const config = await loadLocalConfig(configPath), font = await loadFontResource(config);
     const renderer = createRenderer({profile: config.profile, font});
+    const approved = parseJson(await readBounded(baselinePath, 1024 * 1024), 1024 * 1024);
+    if (approved.version !== 1 || approved.id !== "canvas-clipped-v1" || !Array.isArray(approved.fixtures)) fail("INVALID_BASELINE", "Unsupported approved baseline manifest");
     const manifest = JSON.parse(await fs.readFile(".local-corpus/intake-manifest.json", "utf8"));
     const report = {status: "needs-baseline-review", fontHash: config.fontHash, faceIndex: config.faceIndex, faceName: font.faceName,
         derivedFontHash: font.fingerprint, runtime: {electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, acceleration: "disabled"},
@@ -63,6 +65,8 @@ async function run({configPath}) {
         const png = UPNG.decode(pngBytes.buffer.slice(pngBytes.byteOffset, pngBytes.byteOffset + pngBytes.byteLength));
         const reference = new Uint8Array(UPNG.toRGBA8(png)[0]);
         const fixture = {id, referenceId: imageRecord.sample_id, width: png.width, height: png.height, baselines: []};
+        const snapshot = approved.fixtures.find(f => f.id === id);
+        if (!snapshot) fail("INVALID_BASELINE", "Approved fixture snapshot missing");
         for (let baselinePx = 14; baselinePx <= 20; baselinePx++) {
             const rendering = {id: "converter-canvas-v1", fontHash: config.fontHash, faceIndex: config.faceIndex, cellWidth: 10, cellHeight: 20, fontSize: 20, baselinePx,
                 palette: ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"],
@@ -72,13 +76,29 @@ async function run({configPath}) {
             const encoded = await renderer.exportPng(state);
             const actualPng = UPNG.decode(encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength));
             const actual = new Uint8Array(UPNG.toRGBA8(actualPng)[0]);
+            if (baselinePx === 17) {
+                verifySnapshot(actual, {width: actualPng.width, height: actualPng.height, rawHash: hash(raw), referenceHash: hash(pngBytes),
+                    profileHash: config.profile.fingerprint, fontHash: config.fontHash, derivedFontHash: font.fingerprint,
+                    faceIndex: config.faceIndex, baselinePx, geometryVersion: rendering.geometryVersion, runtimeFingerprint: rendering.runtimeFingerprint}, snapshot);
+                fixture.approvedSnapshot = "exact-pixel-match";
+            }
             fixture.baselines.push({baselinePx, ...comparePixels(actual, reference, state, config.profile)});
             await fs.writeFile(path.join(out, `${id}-baseline-${baselinePx}.png`), encoded, {flag: "wx"});
         }
         fixture.bestDiagnosticBaseline = fixture.baselines.reduce((best, row) => row.differentPixels < best.differentPixels ? row : best);
         report.fixtures.push(fixture);
     }
+    report.status = "pass-approved-working-baseline";
+    report.approvedBaseline = {id: approved.id, path: baselinePath, guarantee: "Exact pixels and pinned resources at baseline 17; original converter differences remain diagnostics."};
     await fs.writeFile(path.join(out, "report.json"), JSON.stringify(report, null, 2) + "\n", {flag: "wx"});
-    return JSON.stringify({reportPath: path.join(out, "report.json"), status: report.status, fixtures: report.fixtures.map(f => ({id: f.id, ...f.bestDiagnosticBaseline}))}, null, 2);
+    return JSON.stringify({reportPath: path.join(out, "report.json"), status: report.status, fixtures: report.fixtures.map(f => ({id: f.id, approvedSnapshot: f.approvedSnapshot, originalConverterDiagnostics: f.bestDiagnosticBaseline}))}, null, 2);
 }
-module.exports = {comparePixels, run};
+function verifySnapshot(pixels, context, expected) {
+    for (const key of ["width", "height", "rawHash", "referenceHash", "profileHash", "fontHash", "derivedFontHash", "faceIndex", "baselinePx", "geometryVersion", "runtimeFingerprint"]) {
+        if (!expected || expected[key] !== context[key]) fail("RESOURCE_MISMATCH", `Approved baseline ${key} differs`);
+    }
+    if (!(pixels instanceof Uint8Array) || pixels.length !== context.width * context.height * 4 ||
+        !/^[0-9a-f]{64}$/.test(expected.rgbaHash) || hash(pixels) !== expected.rgbaHash) fail("BASELINE_MISMATCH", "Pixels differ from the frozen approved Canvas snapshot");
+    return true;
+}
+module.exports = {comparePixels, verifySnapshot, run};

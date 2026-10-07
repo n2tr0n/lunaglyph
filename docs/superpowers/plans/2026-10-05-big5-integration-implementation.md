@@ -26,9 +26,14 @@ tooling: 33 Node tests and real Electron renderer assertions pass. The user comm
 the first checkpoint at `b9ddc9f`. Controlled native probes now explain the image
 differences as font rasterization and cross-row overhang; an SFNT table-order bug
 was corrected with a regression test, without changing Canvas comparison counts.
-Acceptance of those rendering differences leaves its baseline review gate OPEN; see
-`docs/superpowers/plans/2026-10-06-big5-rendering-review.md`. No project I/O or
-workspace integration is built; Tasks 5–7 remain pending. Changes remain unstaged.
+The user approved those differences; exact frozen local snapshot checks now close
+the Task 4 baseline gate for this narrow profile. Task 5's codec and atomic I/O are
+implemented. Task 6's DOM-free session/lifecycle portion is tested; shared UI,
+bootstrap/menu isolation and artist-panel integration are still pending. See
+`docs/superpowers/plans/2026-10-06-big5-rendering-review.md`. Fresh checks now pass
+52 Node tests (zero skips), real Electron renderer assertions, and exact approved
+snapshots for both authentic fixtures. Workspace integration is not built;
+Tasks 6–7 remain incomplete. Changes remain unstaged.
 
 ## Global Constraints
 
