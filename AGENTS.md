@@ -45,6 +45,19 @@ a research item, not a first-release requirement.
 - Completion summaries should identify changed files and verification results;
   leave committing to the user.
 
+## Session handoffs
+
+- Before a planned fresh session, leave a concise handoff under
+  `docs/superpowers/plans/` and provide its path to the user.
+- Include accepted outcomes, verification results, pending work, constraints,
+  essential documents and local resources, and the next action. Distinguish
+  user acceptance from automated verification and approved work from proposals.
+- New sessions must read the relevant handoff and recheck Git status, branch,
+  and log; never assume commits, merges, or branch creation occurred.
+- In Plan mode, respect the active harness restrictions and use the permitted
+  external location temporarily when authorized. Move the authoritative note
+  into the repository once file edits are allowed.
+
 ## Required reading and document status
 
 Before architectural work, read:

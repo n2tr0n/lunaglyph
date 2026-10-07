@@ -2,6 +2,30 @@
 
 Date: 2026-10-04
 
+## Current handoff — after the narrow proof
+
+The narrow integration proof is implemented and human-accepted for both selected
+Linux fixtures; see [the acceptance checkpoint](2026-10-06-big5-integration-acceptance.md).
+The user manages commits/merge to main and a fresh branch/session for the next
+milestone. Preserve ignored local resources and the execution ledger; do not
+repeat the completed intake or rebuild the accepted proof.
+
+The next task is reviewed **P1 import/rendering and Big5-only consolidation design**.
+MoeB5ius is a focused Big5 editor, not a permanent hybrid CP437/Big5 editor. Treat
+the experimental dual backend as temporary scaffolding. Inventory dependencies in
+`app/controller.js`, `app/legacy-controller.js`, `app/moebius.js`, `app/menu.js`,
+`app/window.js`, shared workspace helpers, and their tests; classify retain/adapt/
+retire before proposing removals. Make Big5 the normal startup/New/Open workflow,
+retire unrelated legacy-specific routes, and preserve reusable infrastructure,
+ASCII-in-Big5 support, upstream attribution, and required licence notices.
+
+Read the updated living specification and acceptance report first. Review the
+milestone design and implementation plan before product edits; this handoff does
+not authorize broad code deletion. Genuine Big5 `.ans` saving is the eventual goal,
+not renaming `.mb5` JSON; storage/serialization guarantees require reviewed design.
+P2–P5 and later BBS validation remain outstanding. The dated sections below record
+the earlier pre-proof handoff, not the current execution status.
+
 Status: User-agreed product priorities; repository direction amendments applied
 for user review. Milestone design remains pending. This is a handoff, not an
 approved executable implementation plan.

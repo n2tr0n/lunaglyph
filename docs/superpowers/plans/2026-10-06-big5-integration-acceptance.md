@@ -4,6 +4,20 @@ Status: Independent review completed; five important findings corrected in one
 RED→GREEN fix pass and the full suite verified. No second review was commissioned.
 Scope: Linux software-rendered PNG-first proof, not an artist-ready/public release.
 
+## Human acceptance
+
+The user confirmed both fixtures passed visual inspection, editing, split colours,
+undo/redo, save/close/reopen, continued editing, and PNG export. The apparent missing
+blue background was a visibility concern, not incorrect rendering. The normal
+Open dialog's missing `.mb5` filter was corrected and confirmed working by the user
+(picker fix committed by the user as `10b7052`). This records user feedback, not an
+independent automated test rerun. Linux human acceptance passed; Windows/macOS
+validation, redistribution rights, and BBS fidelity remain unproven.
+
+The user will handle committing, merging this first test version to main, and
+starting a fresh branch/session. The next design is P1 with Big5-only consolidation,
+not permanent hybrid support or immediate unreviewed legacy deletion.
+
 ## Outcome
 
 The existing document workspace can import explicit Big5 ANSI artwork, select a
