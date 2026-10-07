@@ -7,6 +7,7 @@ function importAnsi(input, profile, rendering) {
     if (input.length > 2 * 1024 * 1024) fail("RESOURCE_LIMIT", "Raw import exceeds 2 MiB", 2 * 1024 * 1024);
     const bytes = Buffer.from(input);
     const units = [];
+    const diagnostics = [];
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, pending = null;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg});
     function put(pair, colors, offset) {
@@ -18,7 +19,11 @@ function importAnsi(input, profile, rendering) {
         const byte = bytes[offset];
         if (byte === 27) {
             const start = offset;
-            if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+            if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) {
+                if (pending !== null) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+                diagnostics.push(`INCOMPLETE_ESCAPE_TAIL at byte offset ${start}: retained incomplete final escape; not rendered`);
+                break;
+            }
             if (bytes[++offset] !== 91) fail("UNSUPPORTED_CONTROL", "Only supported CSI SGR is editable", start);
             let text = "";
             while (++offset < bytes.length && bytes[offset] >= 0x30 && bytes[offset] <= 0x3b) {
@@ -65,7 +70,7 @@ function importAnsi(input, profile, rendering) {
         const owner = unit.y * 80 + unit.x;
         unit.attrs.forEach((color, half) => { state.cells[owner + half] = {owner, bytes: half ? null : unit.bytes, ...color}; });
     }
-    state.source = {bytesBase64: bytes.toString("base64"), sha256: hash(bytes), importProfileId: profile.id, diagnostics: []};
+    state.source = {bytesBase64: bytes.toString("base64"), sha256: hash(bytes), importProfileId: profile.id, diagnostics};
     validateState(state, profile);
     return freeze(state);
 }

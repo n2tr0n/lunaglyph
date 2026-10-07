@@ -7,6 +7,57 @@ const {profile, rendering} = require("./helpers");
 const sgr = text => Buffer.from(`\x1b[${text}m`, "ascii");
 const parse = bytes => importAnsi(Buffer.from(bytes), profile(), rendering());
 
+test("final_esc_and_esc_bracket_warn_without_rendering", () => {
+    for (const tail of [[27], [27, 91]]) {
+        for (const prefix of [Buffer.alloc(0), Buffer.from("A"), Buffer.concat([sgr("1;31;44"), Buffer.from([0xa4, 0x40])])]) {
+            const raw = Buffer.concat([prefix, Buffer.from(tail)]);
+            const state = importAnsi(raw, profile(), rendering()), withoutTail = parse(prefix);
+            assert.deepEqual(state.cells, withoutTail.cells);
+            assert.equal(state.columns, withoutTail.columns);
+            assert.equal(state.rows, withoutTail.rows);
+            assert.deepEqual(state.source.diagnostics, [`INCOMPLETE_ESCAPE_TAIL at byte offset ${prefix.length}: retained incomplete final escape; not rendered`]);
+            assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), raw);
+            assert.equal(state.source.sha256, crypto.createHash("sha256").update(raw).digest("hex"));
+            assert.equal(Object.isFrozen(state.source.diagnostics), true);
+            raw.fill(0);
+            assert.equal(state.source.bytesBase64, Buffer.concat([prefix, Buffer.from(tail)]).toString("base64"));
+        }
+    }
+});
+
+test("pending_pair_tail_rejects", () => {
+    for (const tail of [[27], [27, 91]]) {
+        assert.throws(() => parse([0xa4, ...tail]), {code: "INCOMPLETE_ESCAPE", offset: 1});
+        assert.throws(() => parse(Buffer.concat([Buffer.from([0xa4]), sgr("31"), Buffer.from(tail)])), {code: "INCOMPLETE_ESCAPE", offset: 6});
+    }
+});
+
+test("other_truncated_controls_reject", () => {
+    for (const [tail, code] of [
+        [[27, 91, 51], "INCOMPLETE_ESCAPE"], [[27, 91, 59], "INCOMPLETE_ESCAPE"],
+        [[27, 93], "UNSUPPORTED_CONTROL"], [[27, 91, 63], "UNSUPPORTED_CONTROL"],
+        [[27, 27], "UNSUPPORTED_CONTROL"], [[27, 91, 27], "UNSUPPORTED_CONTROL"]
+    ]) {
+        assert.throws(() => parse([65, ...tail]), {code, offset: 1});
+    }
+});
+
+test("tail_warnings_preserve_physical_rows_and_limits", () => {
+    for (const delimiter of ["\n", "\r\n"]) {
+        for (const tail of [[27], [27, 91]]) {
+            const prefix = Buffer.concat([Buffer.from("A".repeat(78)), Buffer.from([0xa4]), sgr("31"), sgr("44"), Buffer.from([0x40]), Buffer.from(delimiter.repeat(23))]);
+            const state = parse(Buffer.concat([prefix, Buffer.from(tail)]));
+            assert.equal(state.columns, 80); assert.equal(state.rows, 24);
+            assert.equal(state.cells.length, 80 * 24);
+            assert.deepEqual(unitAt(state, 79, 0), {x: 78, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0}, {fg: 1, bg: 4}]});
+            assert.deepEqual(state.cells, parse(prefix).cells);
+            const maximum = Buffer.from(delimiter.repeat(299));
+            assert.equal(parse(Buffer.concat([maximum, Buffer.from(tail)])).rows, 300);
+            assert.throws(() => parse(Buffer.concat([maximum, Buffer.from(delimiter), Buffer.from(tail)])), {code: "ROW_LIMIT", offset: delimiter.length * 300 - 1});
+        }
+    }
+});
+
 test("SGR between bytes preserves lead/trail attributes and exact original stream", () => {
     const bytes = Buffer.concat([Buffer.from([0xa4]), sgr("31;44"), Buffer.from([0x40])]);
     const state = parse(bytes);
@@ -39,7 +90,6 @@ test("unsupported bytes and controls fail with source offsets instead of substit
         [[0xa4], "INCOMPLETE_PAIR", 0], [[0xa4, 0x3f], "MALFORMED_PAIR", 1],
         [[0x81, 0x40], "UNMAPPED_PAIR", 0], [[0xa4, 10], "INCOMPLETE_PAIR", 0],
         [[13], "UNSUPPORTED_CONTROL", 0], [[9], "UNSUPPORTED_CONTROL", 0],
-        [[27], "INCOMPLETE_ESCAPE", 0], [[27, 91], "INCOMPLETE_ESCAPE", 0],
         [Buffer.from("\x1b[2H"), "UNSUPPORTED_CONTROL", 0],
         [sgr("5"), "UNSUPPORTED_SGR", 0], [sgr("22"), "UNSUPPORTED_SGR", 0], [sgr("90"), "UNSUPPORTED_SGR", 0],
         [Buffer.from("A".repeat(81)), "ROW_OVERFLOW", 80],
