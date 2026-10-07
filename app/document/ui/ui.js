@@ -223,31 +223,22 @@ function hide_scrollbars(value) {
     set_var("scrollbar-height", value ? "0px" : "8px");
 }
 
-function current_zoom_factor() {
-    return parseFloat(remote.getCurrentWebContents().zoomFactor.toFixed(1));
-}
-
-function set_zoom(factor) {
-    const zoom_element = $("zoom");
-    remote.getCurrentWebContents().zoomFactor = factor;
-    zoom_element.textContent = `${Math.ceil(factor * 10) * 10}%`;
-    zoom_element.classList.remove("fade");
-    document.body.removeChild(zoom_element);
-    document.body.appendChild(zoom_element);
-    zoom_element.classList.add("fade");
-    send("update_menu_checkboxes", {actual_size: (remote.getCurrentWebContents().zoomFactor == 1)});
+const {createWorkspaceControls} = require("./workspace-controls");
+function zoom_controls() {
+    return createWorkspaceControls({webContents: remote.getCurrentWebContents(), elements: {zoom: $("zoom")},
+        onZoom: factor => send("update_menu_checkboxes", {actual_size: factor == 1})});
 }
 
 function zoom_in() {
-    set_zoom(Math.min(current_zoom_factor() + 0.1, 3.0));
+    zoom_controls().zoomIn();
 }
 
 function zoom_out() {
-    set_zoom(Math.max(current_zoom_factor() - 0.1, 0.5));
+    zoom_controls().zoomOut();
 }
 
 function actual_size() {
-    set_zoom(1.0);
+    zoom_controls().actualSize();
 }
 
 function ice_colors(value) {

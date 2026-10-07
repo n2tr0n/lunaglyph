@@ -1,10 +1,10 @@
 # Narrow Big5 experiment — implementation status
 
-The experiment currently has a DOM-free core, a tested Canvas renderer, approved
-local visual snapshots, editable-project I/O and a tested DOM-free session owner.
-Workspace integration and the
-full artist workflow are still in progress. This is not BBS compatibility or a
-public/cross-platform release claim.
+The DOM-free core, renderer and editable-project/session APIs now connect to the
+existing workspace. Both authentic fixtures pass an automated real-page artist
+workflow with a legacy window open concurrently. Independent review found five
+important issues, now corrected with failing regressions and a green full suite.
+This is not BBS compatibility, full artist tooling or cross-platform release.
 
 ## Rendering baseline
 
@@ -56,7 +56,7 @@ Current checks: `npm run test:big5` (enable `MOEB5_LOCAL_CONFIG` for authentic i
 Local renderer checks require a real display or the explicitly prepared temporary
 Xvfb runner; they do not silently install dependencies or substitute mocks.
 
-## Session foundation (not yet connected to the workspace)
+## Guarded workspace and session
 
 `createSession` owns mutations/history, source and project paths, owner-based
 selection, blocked-resource status and lifecycle queues. It stages open candidates
@@ -66,6 +66,58 @@ open/revert/close/export operations block new edits until their queued work sett
 Undo/redo renders a read-only history target before committing the move, so an
 awaited rendering operation cannot expose uncommitted document state.
 
-Core lifecycle tests use a renderer adapter because Node has no Canvas. The real
-renderer is tested separately in Electron. That is not a substitute for the still-
-pending real-page bootstrap, menu/IPC isolation, panel/input and close-window tests.
+Backend selection happens before loading either controller. The experimental
+require graph excludes legacy doc/keyboard/palette/tools and upstream ui.js. Both
+backends use shared dependency-injected viewport/preview/zoom helpers. Ordinary
+`.ans` opens remain legacy; explicit import launches Big5, and `.mb5` routes to it.
+
+Picker: ▁ A262, ▄ A265, ▇ A268, █ A269, ◢ A2A8, ◣ A2A9, ◤ A2AB, ◥ A2AA, ─ A277,
+│ A278. Click selects the owner and retains the clicked half. Stamp requires spaces;
+replacement preserves same-width split attributes. Linked Apply changes both halves;
+split Apply commits all four colours as one history step. Control changes alone
+never edit. Arrows navigate owners; form-focused shortcuts stay in forms.
+
+Legacy tools, function-key stamping, Alt-sampling, clipboard, backups, resize,
+mirror, font changes, duplicate/network and legacy serializers are not registered
+by this backend. Restricted menus send experimental commands. Scoped legacy IPC
+registration rejects experimental senders and forged window IDs. Big5 status has
+a separate sender/backend-validated route; legacy `set_file` cannot clear its dirty
+state. Even clean close awaits the session, avoiding status-in-flight races.
+
+Blocked projects retain validated data, clear old artwork/preview and reject edits,
+save and export. **Resolve Project Resources…** requires exact identities before
+enabling the retained state. Startup requires a usable local configuration; absent
+bootstrap resources report an explicit error, never a system-font fallback. PNG
+export currently requires a new separate `.png` destination and refuses overwrite.
+
+### Verification and limits
+
+57 local-enabled Node tests pass without skips at this checkpoint. Real Electron
+tests cover actual page/main/menu isolation, pointer mapping at 0.5×/1×/1.5×/2×,
+native undo once, form focus, title/status and canceled/failed/successful save-on-close.
+Dialog responses are injected at Electron's dialog boundary; actual files and
+close events are tested. A concurrent legacy window stamps, saves ANSI and exports PNG.
+
+Both B5-0021 and B5-0012 execute import → pointer selection → picker replacement →
+four-colour Apply → undo/redo → save → actual close → `.mb5` reopen → continued
+edit/undo → PNG. Decoded PNG equals editor artwork pixels exactly at 800×460 despite
+zoom/scroll/reference/guide/selection overlays. Source bytes remain unchanged.
+This is automated display-backed exercise, not human usability sign-off.
+
+`npm run test:big5-all` combines core, renderer, UI and mandatory local workflows.
+`test:big5-local` requires both authentic fixtures/resources; absence fails, not skips.
+Optional authentic Node tests use `MOEB5_LOCAL_CONFIG`; without it those tests skip
+and a Node-only run is not local acceptance. `compare:big5` additionally requires
+separately frozen approved snapshots. Software rendering is now enforced before
+Electron initialization by the application, including concurrent legacy windows.
+Stored runtime identity includes platform; GPU/other platform/runtime results are
+not covered by the Linux acceptance. Old experimental projects with the earlier
+platform-less identity remain retained but runtime-blocked, not silently upgraded.
+Tests require a usable display or the prepared temporary Xvfb runner.
+
+Review regressions additionally cover registered legacy resize/fkey-modal channels,
+software configuration without user flags, exact resource restoration followed by
+ANSI import and refreshed picker use, pre-load window registration, pre-boot Close,
+closable startup failures and visible zero-based byte offsets on rejected imports.
+Only registered legacy modals can target their parent on approved modal channels;
+this does not weaken foreign-window or experimental-sender rejection.

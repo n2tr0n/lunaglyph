@@ -3,6 +3,7 @@ const {createBlank, validateState, unitAt} = require("./model");
 const {createHistory} = require("./history");
 const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
+const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 
 function createSession({profile, rendering, renderer, io, notify = () => {}}) {
@@ -11,7 +12,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
     let blockedReasons = freeze([]), saving = false, closed = false, destructivePending = 0;
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakSet();
-    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate"]);
+    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources"]);
     const snapshot = () => Object.freeze({state: history.snapshot(), sourcePath, projectPath, selection,
         blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: history.canUndo(), canRedo: history.canRedo()});
     const publish = () => notify(snapshot());
@@ -65,6 +66,15 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
     async function lifecycleCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         switch (command.type) {
+            case "resolveResources": {
+                if (!blockedReasons.length) fail("INVALID_LIFECYCLE", "Resource resolution is only for a blocked project");
+                const resolved = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state: history.snapshot()})), () => command.resources);
+                if (resolved.blockedReasons.length || !command.renderer || !command.io) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
+                const painted = await command.renderer.render(resolved.state);
+                profile = command.resources.profile; renderer = command.renderer; io = command.io;
+                rendering = resolved.state.rendering;
+                blockedReasons = freeze([]); publish(); return {ok: true, changed: false, render: painted};
+            }
             case "save": case "saveAs": return saveActive(command);
             case "open": case "revert": {
                 const file = command.type === "revert" ? projectPath : command.path;
@@ -108,10 +118,13 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
         history.commit(result); select(selection.x, selection.y); publish();
         return {ok: true, changed: true, render: painted};
     }
-    function resultError(error) { return {ok: false, changed: false, closed: false, error: {code: error.code || "SESSION_ERROR", message: error.message}}; }
+    function resultError(error) {
+        return {ok: false, changed: false, closed: false, error: {code: error.code || "SESSION_ERROR", message: error.message,
+            ...(Number.isInteger(error.offset) && error.offset >= 0 ? {offset: error.offset} : {})}};
+    }
     function dispatch(command) {
         if (!command || !allowed.has(command.type)) return Promise.resolve(resultError(Object.assign(new Error("Unsupported experimental command"), {code: "UNSUPPORTED_COMMAND"})));
-        const destructive = ["open", "revert", "close", "exportPng"].includes(command.type);
+        const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {
             const priorEdits = edits;
             if (destructive) destructivePending++;

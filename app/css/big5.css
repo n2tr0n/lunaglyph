@@ -1,0 +1,13 @@
+body[data-backend="big5"] { --sidebar-width: 0px; --toolbar-height: 164px; }
+body[data-backend="big5"] #sidebar,
+body[data-backend="big5"] #toolbar > .panel,
+body[data-backend="big5"] #left_info,
+body[data-backend="big5"] #insert_mode { display: none !important; }
+#big5-panel { padding: 8px; font-size: 12px; overflow: auto; height: 148px; }
+#big5-panel button, #big5-panel select { margin: 3px; }
+#big5-picker button { font-size: 20px; min-width: 28px; }
+#big5-picker .chosen { outline: 2px solid #00ffff; }
+#big5-right[hidden] { display: none; }
+#big5-info { display: block; }
+#big5-error { color: #ff9090; white-space: normal; user-select: text; }
+#big5-selection { position: absolute; box-sizing: border-box; border: 1px solid cyan; pointer-events: none; z-index: 10; }

@@ -29,11 +29,14 @@ was corrected with a regression test, without changing Canvas comparison counts.
 The user approved those differences; exact frozen local snapshot checks now close
 the Task 4 baseline gate for this narrow profile. Task 5's codec and atomic I/O are
 implemented. Task 6's DOM-free session/lifecycle portion is tested; shared UI,
-bootstrap/menu isolation and artist-panel integration are still pending. See
+bootstrap/menu isolation and artist-panel integration were subsequently implemented
+after user checkpoint commit `12c2062`. See
 `docs/superpowers/plans/2026-10-06-big5-rendering-review.md`. Fresh checks now pass
-52 Node tests (zero skips), real Electron renderer assertions, and exact approved
-snapshots for both authentic fixtures. Workspace integration is not built;
-Tasks 6–7 remain incomplete. Changes remain unstaged.
+57 Node tests (zero skips with local config), real Electron renderer/page/main/menu
+checks, concurrent legacy smoke, both authentic artist workflows and exact approved
+snapshots. The independent final review's five important findings were corrected
+with RED→GREEN regressions and a green full suite. Tasks 6–7 are verified. All new
+changes remain unstaged; no BBS, human-usability or cross-platform claim is made.
 
 ## Global Constraints
 

@@ -15,11 +15,14 @@ function applyOperation(state, op, profile) {
     const after = structuredClone(state);
     let owner = unit.y * state.columns + unit.x;
     if (op.type === "colors") {
-        if (!["whole", "left", "right"].includes(op.target) || (op.target !== "whole" && unit.width !== 2) || (op.fg === undefined && op.bg === undefined)) fail("INVALID_OPERATION", "Invalid colour target");
-        const halves = op.target === "whole" ? Array.from({length: unit.width}, (_, i) => i) : [op.target === "left" ? 0 : 1];
+        if (!["whole", "left", "right", "split"].includes(op.target) || (op.target !== "whole" && unit.width !== 2) ||
+            (op.target !== "split" && op.fg === undefined && op.bg === undefined)) fail("INVALID_OPERATION", "Invalid colour target");
+        if (op.target === "split" && (!Array.isArray(op.attrs) || op.attrs.length !== 2 || Array.from(op.attrs).some(a => !a || typeof a !== "object"))) fail("INVALID_OPERATION", "Split Apply requires both attribute pairs");
+        const halves = ["whole", "split"].includes(op.target) ? Array.from({length: unit.width}, (_, i) => i) : [op.target === "left" ? 0 : 1];
         for (const half of halves) {
-            if (op.fg !== undefined) after.cells[owner + half].fg = op.fg;
-            if (op.bg !== undefined) after.cells[owner + half].bg = op.bg;
+            const attrs = op.target === "split" ? op.attrs[half] : op;
+            if (attrs.fg !== undefined) after.cells[owner + half].fg = attrs.fg;
+            if (attrs.bg !== undefined) after.cells[owner + half].bg = attrs.bg;
         }
     } else {
         const entry = profile.lookup(op.bytes);

@@ -6,6 +6,16 @@ const {createSession} = require("../../app/big5/session");
 const {createProjectIO} = require("../../app/big5/project-io");
 const {profile, rendering} = require("./helpers");
 const p = profile(), r = rendering();
+test("four-colour Apply is one atomic history entry", async t => {
+    const {session: s} = await setup(t);
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [0xa2, 0x69]});
+    const before = s.snapshot().state;
+    assert.equal((await s.dispatch({type: "colors", x: 1, y: 0, target: "split", attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]})).ok, true);
+    assert.equal(s.snapshot().state.cells[0].fg, 9); assert.equal(s.snapshot().state.cells[1].bg, 2);
+    await s.dispatch({type: "undo"}); assert.deepEqual(s.snapshot().state, before);
+    assert.equal((await s.dispatch({type: "colors", x: 0, y: 0, target: "split", attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 8}]})).ok, false);
+    assert.deepEqual(s.snapshot().state, before);
+});
 async function setup(t, extras = {}) {
     const dir = await fs.mkdtemp("/tmp/opencode/moeb5-session-");
     t.after(() => fs.rm(dir, {recursive: true, force: true}));
@@ -88,6 +98,45 @@ test("blocked project can be inspected and closed, not mutated/rendered/exported
     assert.ok(blocked.snapshot().blockedReasons.length);
     for (const type of ["place", "save", "exportPng", "undo"]) assert.equal((await blocked.dispatch({type})).ok, false);
     assert.equal((await blocked.dispatch({type: "close"})).closed, true);
+});
+
+test("blocked resource resolution requires exact identities before enabling the same retained state", async t => {
+    const {session: s, dir, io} = await setup(t);
+    const file = path.join(dir, "resources.mb5"); await io.save({state: s.snapshot().state, profile: p, destination: file});
+    const unresolved = createProjectIO({fs, resolveResources: async () => null});
+    const {session: blocked} = await setup(t, {io: unresolved});
+    await blocked.dispatch({type: "open", path: file, kind: "project"});
+    const before = blocked.snapshot().state;
+    const renderer = {async render() { return {canvases: []}; }};
+    const resources = {profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint};
+    assert.equal((await blocked.dispatch({type: "resolveResources", resources: {...resources, runtimeFingerprint: "wrong"}, renderer, io})).ok, false);
+    assert.deepEqual(blocked.snapshot().state, before); assert.ok(blocked.snapshot().blockedReasons.length);
+    assert.equal((await blocked.dispatch({type: "resolveResources", resources, renderer, io})).ok, true);
+    assert.deepEqual(blocked.snapshot().state, before); assert.deepEqual(blocked.snapshot().blockedReasons, []);
+    assert.equal((await blocked.dispatch({type: "place", x: 0, y: 0, bytes: [65]})).ok, true);
+});
+
+test("restored exact resources also govern subsequent ANSI imports", async t => {
+    const {session: s, dir, io} = await setup(t);
+    const expected = structuredClone(s.snapshot().state); expected.rendering.fontHash = "e".repeat(64);
+    const file = path.join(dir, "different-font.mb5"); await io.save({state: expected, profile: p, destination: file});
+    const {session: retained} = await setup(t, {io: createProjectIO({fs, resolveResources: async () => null})});
+    await retained.dispatch({type: "open", path: file, kind: "project"});
+    const renderer = {async render(state) { assert.equal(state.rendering.fontHash, expected.rendering.fontHash); return {canvases: []}; }};
+    assert.equal((await retained.dispatch({type: "resolveResources", renderer, io,
+        resources: {profile: p, font: {fontHash: expected.rendering.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint}})).ok, true);
+    const raw = path.join(dir, "next.ans"); await fs.writeFile(raw, "A");
+    assert.equal((await retained.dispatch({type: "open", path: raw, kind: "ansi"})).ok, true);
+    assert.equal(retained.snapshot().state.rendering.fontHash, expected.rendering.fontHash);
+});
+
+test("failed ANSI import retains its zero-based byte offset across the session boundary", async t => {
+    const {session: s, dir} = await setup(t);
+    const raw = path.join(dir, "malformed.ans"); await fs.writeFile(raw, Buffer.from([32, 32, 32, 0x7f]));
+    const before = s.snapshot().state;
+    const result = await s.dispatch({type: "open", path: raw, kind: "ansi"});
+    assert.equal(result.ok, false); assert.equal(result.error.offset, 3);
+    assert.deepEqual(s.snapshot().state, before);
 });
 
 test("direct activation cannot discard an edit already queued before activation", async t => {
