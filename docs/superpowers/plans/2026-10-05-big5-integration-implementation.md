@@ -22,8 +22,11 @@ package under `/tmp/opencode/moeb5-xvfb`, without root or installed-package chan
 Electron 28 Canvas colour and PNG roundtrip smoke checks pass. Direct FontFace
 loading of the pinned UMing TTC fails; user approved local exact-face extraction.
 Task 4 now has font extraction/loading, geometry, renderer/export and comparison
-tooling: 32 Node tests and real Electron renderer assertions pass. Authentic image
-differences leave its baseline review gate OPEN; see
+tooling: 33 Node tests and real Electron renderer assertions pass. The user committed
+the first checkpoint at `b9ddc9f`. Controlled native probes now explain the image
+differences as font rasterization and cross-row overhang; an SFNT table-order bug
+was corrected with a regression test, without changing Canvas comparison counts.
+Acceptance of those rendering differences leaves its baseline review gate OPEN; see
 `docs/superpowers/plans/2026-10-06-big5-rendering-review.md`. No project I/O or
 workspace integration is built; Tasks 5–7 remain pending. Changes remain unstaged.
 

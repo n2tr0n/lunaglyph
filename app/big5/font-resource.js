@@ -88,7 +88,8 @@ function extractFace(input, faceIndex) {
     const named = nameWithNotice(tables.get("name"), notice);
     tables.set("name", named.bytes); tables.delete("DSIG");
     tables.get("head").writeUInt32BE(0, 8);
-    const entries = Array.from(tables).sort(([a], [b]) => a.localeCompare(b));
+    // SFNT readers binary-search four-byte tags; locale ordering is invalid here.
+    const entries = Array.from(tables).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     let total = 12 + entries.length * 16;
     for (const [, bytes] of entries) total += (bytes.length + 3) & ~3;
     if (total > 64 * 1024 * 1024) fail("INVALID_FONT", "Extracted font exceeds limit");

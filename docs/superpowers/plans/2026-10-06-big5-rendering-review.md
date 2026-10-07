@@ -22,7 +22,7 @@ project storage or BBS compatibility is claimed.
 
 ## Verification
 
-- **32 Node tests pass, zero skips**, with authentic corpus enabled.
+- **33 Node tests pass, zero skips**, with authentic corpus enabled.
 - Real Electron assertions pass for font identity/coverage, missing/wrong resources,
   rejected font load, four independent split colours, all 16 foreground colours,
   eight backgrounds, fixed-cell clipping, 100-row canvas chunks, exact decoded PNG
@@ -44,24 +44,65 @@ approved tolerance or proof of exact historical options.
 | B5-0021 ordinary | 8,836 | 8,753 | 33 | 50 |
 | B5-0012 split tiling | 14,167 | 13,657 | 507 | 3 |
 
-**Every geometric-region difference is on pixel row 19 within its cell.** The
-observed differences include antialiased pixels absent from our binary masks,
-consistent with neighbouring-row font overhang in the reference. This is evidence
-to investigate, not a proven cause or permission to exclude those pixels. Most
-remaining differences are in font regions; region counts alone do not prove all
-errors are harmless antialiasing. Interior/placement/split criteria have not passed.
+**Every geometric-region difference is on pixel row 19 within its cell.** Initially
+this suggested neighbouring-row font overhang. The controlled investigation below
+now explains the discrepancies exactly; acceptance of a different working baseline
+still requires a user decision.
 
 Local report (with per-baseline counts, split-boundary/interior diagnostics and
 font/runtime/converter fingerprints):
-`.local-corpus/moebius-experiment/render-comparison-1791321905814/report.json`.
+`.local-corpus/moebius-experiment/render-comparison-1791332105995/report.json`.
 The same folder holds `<fixture>-baseline-17.png` and the other candidate images.
 Original PNGs are unchanged at `.local-corpus/intake/PNG/{503,376}.png`.
 
+## Follow-up: controlled cell-edge investigation
+
+Checkpoint committed by the user as `b9ddc9f`. No renderer/model edits were made
+to imitate the converter's font bleed or to relax comparison tolerances.
+
+Using the already-installed GD/FreeType libraries, explicit 72 DPI, Unicode charmap,
+UMing face 0 and baseline 17:
+
+- `▔` paints one scanline **above** its cell, at grey intensity 114 on black/white.
+  The converter's ordinary/right-side font draw is not clipped to the cell; its
+  split left-side redraw is clipped. Our renderer clips both halves to their cells.
+- Applying only those native preceding-scanline contributions to a diagnostic
+  Canvas image eliminates **all 540 geometric and 53 blank-cell discrepancies**.
+  This is an explanatory experiment, not a production rendering change.
+- Individual native glyph patches match the supplied reference images exactly on
+  cell rows 0–18: **49,400 ordinary + 126,540 split-fixture pixels**, zero differences.
+  Replacing only each font cell's bottom scanline with its native patch and then
+  applying the next row's overhang matches **all 36,800 final-scanline pixels**,
+  also with zero differences. Together these checks explain the original pixel
+  discrepancies without byte, layout, palette or split-attribute changes.
+- Controlled white-on-black probes of **74 distinct glyphs** find 7,192 alpha
+  differences between GD and Canvas. Every changed pixel is fractionally covered
+  in at least one rasterizer. Nonzero support bounds differ for 26 glyphs; the
+  largest nearest-support distance is two pixels. This is **not** a blanket
+  two-pixel tolerance or permission to move characters.
+- An independent face-equivalence check caught a real extractor defect: locale
+  sorting emitted an invalid SFNT tag order, causing native readers to miss some
+  tables. Byte-order sorting fixes it; a native-style binary-table-lookup regression
+  failed then passed. Corrected source-TTC and standalone-face GD pixels agree for
+  all 74 glyphs. Canvas comparison counts are unchanged after this fix.
+
+Corrected local face/license/provenance: `.local-corpus/moebius-experiment/font-face-v2/`.
+Probe scripts, raw diagnostic inputs, complete alpha masks, reports and fingerprints:
+`.local-corpus/moebius-experiment/cell-edge-probe-v1/`. Read
+`native-overhang-report.json`, `glyph-edge-report.json` and `diagnostic-provenance.json`.
+The Python/GD probes are local research tools, not product/runtime dependencies.
+No original PNG was regenerated or modified. Source TTC and all corpus assets
+remain unchanged. These experiments support the chosen local visual profile only,
+not historical settings or BBS compatibility.
+
 ## Decision needed before integration
 
-Review the candidate images and decide whether to investigate converter edge
-behaviour further or explicitly adopt a Canvas/fixed-cell-clipped working baseline
-with documented visual differences. Do not approve the current baseline merely
-because images look similar at normal scale, and do not hide these differences
-with a global percentage threshold. Any accepted criterion needs a measured,
-localised definition and corresponding comparison checks before Task 4 closes.
+**Recommendation:** retain Canvas rendering and strict cell clipping, explicitly
+accepting the measured font-alpha differences and absence of converter cross-row
+font bleed for this experiment. Keep exact byte/layout/per-half colour and geometric
+coverage checks. The alternative is a revised native/GD-compatible glyph path, not
+speculative parser changes or a global percentage tolerance.
+
+Task 4 remains open until the user reviews that tradeoff. Approval must be followed
+by precise localised comparison checks reflecting the accepted profile before
+Task 4 closes; this report does not silently waive the existing baseline gate.

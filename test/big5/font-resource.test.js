@@ -62,3 +62,20 @@ test("invalid face and malformed directories fail explicitly rather than selecti
     assert.throws(() => extractFace(overlap, 0), {code: "INVALID_FONT"});
     assert.throws(() => extractFace(Buffer.from("bad"), 0), {code: "INVALID_FONT"});
 });
+
+test("native SFNT binary table lookup can find uppercase tags after extraction", () => {
+    const source = collection();
+    // Put an uppercase table after lowercase source records; extraction must emit
+    // byte-ordered tags, not locale ordering that hides tables from native readers.
+    source.write("OS/2", 80, "ascii");
+    const {bytes} = extractFace(source, 0);
+    let low = 0, high = bytes.readUInt16BE(4) - 1, found = null;
+    while (low <= high) {
+        const middle = Math.floor((low + high) / 2), row = 12 + middle * 16;
+        const tag = bytes.toString("ascii", row, row + 4);
+        if (tag === "OS/2") { found = bytes.subarray(bytes.readUInt32BE(row + 8), bytes.readUInt32BE(row + 8) + bytes.readUInt32BE(row + 12)); break; }
+        if (tag < "OS/2") low = middle + 1;
+        else high = middle - 1;
+    }
+    assert.deepEqual(found, Buffer.from([0, 0, 0, 0, 0, 2]));
+});
