@@ -1,0 +1,73 @@
+const {createBlank, validateState} = require("./model");
+const {fail, freeze, hash} = require("./util");
+
+// A physical-row visual profile, not a general terminal emulator.
+function importAnsi(input, profile, rendering) {
+    if (!(input instanceof Uint8Array)) fail("INVALID_INPUT", "Import requires raw bytes");
+    if (input.length > 2 * 1024 * 1024) fail("RESOURCE_LIMIT", "Raw import exceeds 2 MiB", 2 * 1024 * 1024);
+    const bytes = Buffer.from(input);
+    const units = [];
+    let x = 0, y = 0, fg = 7, bg = 0, bright = false, pending = null;
+    const attrs = () => ({fg: fg + (bright ? 8 : 0), bg});
+    function put(pair, colors, offset) {
+        if (x + pair.length > 80) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
+        units.push({x, y, bytes: pair, attrs: colors});
+        x += pair.length;
+    }
+    for (let offset = 0; offset < bytes.length; offset++) {
+        const byte = bytes[offset];
+        if (byte === 27) {
+            const start = offset;
+            if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+            if (bytes[++offset] !== 91) fail("UNSUPPORTED_CONTROL", "Only supported CSI SGR is editable", start);
+            let text = "";
+            while (++offset < bytes.length && bytes[offset] >= 0x30 && bytes[offset] <= 0x3b) {
+                text += String.fromCharCode(bytes[offset]);
+                if (text.length > 1024) fail("UNSUPPORTED_CONTROL", "Control sequence exceeds limit", start);
+            }
+            if (offset >= bytes.length) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+            if (bytes[offset] !== 109 || !/^[0-9;]*$/.test(text)) fail("UNSUPPORTED_CONTROL", "Unsupported control sequence", start);
+            for (const parameter of text.split(";")) {
+                const value = parameter === "" ? 0 : Number(parameter);
+                if (value === 0) { fg = 7; bg = 0; bright = false; }
+                else if (value === 1) bright = true;
+                else if (value >= 30 && value <= 37) fg = value - 30;
+                else if (value >= 40 && value <= 47) bg = value - 40;
+                else fail("UNSUPPORTED_SGR", "Unsupported SGR parameter", start);
+            }
+        } else if (byte === 10 || byte === 13) {
+            if (pending) fail("INCOMPLETE_PAIR", "Line delimiter interrupted a pair", pending.offset);
+            if (byte === 13) {
+                if (bytes[offset + 1] !== 10) fail("UNSUPPORTED_CONTROL", "Standalone CR is unsupported", offset);
+                offset++;
+            }
+            y++;
+            if (y >= 300) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
+            x = 0;
+        } else if (pending) {
+            const pair = [pending.byte, byte];
+            const validTrail = (byte >= 0x40 && byte <= 0x7e) || (byte >= 0xa1 && byte <= 0xfe);
+            if (!validTrail) fail("MALFORMED_PAIR", "Invalid trail byte", offset);
+            if (!profile.lookup(pair)) fail("UNMAPPED_PAIR", "Pair is outside selected profile", pending.offset);
+            put(pair, [pending.attrs, attrs()], pending.offset);
+            pending = null;
+        } else if (byte >= 0x81 && byte <= 0xfe) {
+            pending = {byte, offset, attrs: attrs()};
+        } else if (byte >= 32 && byte <= 126) {
+            put([byte], [attrs()], offset);
+        } else {
+            fail("UNSUPPORTED_CONTROL", "Unsupported byte or control", offset);
+        }
+    }
+    if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
+    const state = structuredClone(createBlank({columns: 80, rows: Math.max(23, y + 1), profile, rendering}));
+    for (const unit of units) {
+        const owner = unit.y * 80 + unit.x;
+        unit.attrs.forEach((color, half) => { state.cells[owner + half] = {owner, bytes: half ? null : unit.bytes, ...color}; });
+    }
+    state.source = {bytesBase64: bytes.toString("base64"), sha256: hash(bytes), importProfileId: profile.id, diagnostics: []};
+    validateState(state, profile);
+    return freeze(state);
+}
+
+module.exports = {importAnsi};

@@ -8,6 +8,9 @@
   },
   "main": "app/moebius.js",
   "scripts": {
+    "test:big5": "node --test test/big5/*.test.js",
+    "test:big5-render": "electron test/electron/renderer-harness.js",
+    "compare:big5": "electron test/electron/renderer-harness.js --compare",
     "start": "electron .",
     "build-script": "browserify app/web_client/script.js -o server/script.js",
     "build": "node_modules/.bin/electron-builder -mwl",

@@ -1,0 +1,73 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const UPNG = require("upng-js");
+const {createRenderer} = require("../../app/big5/renderer");
+const {loadFontResource} = require("../../app/big5/font-resource");
+const {loadLocalConfig} = require("../../app/big5/profile-config");
+const {createBlank} = require("../../app/big5/model");
+const {applyOperation} = require("../../app/big5/operations");
+const {profile, rendering} = require("../big5/helpers");
+
+function pixels(canvas) { return canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data; }
+const at = (bytes, x, y, width) => Array.from(bytes.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+
+async function run() {
+    const config = await loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG || path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json"));
+    const font = await loadFontResource(config);
+    assert.equal(font.faceName, "AR PL UMing CN");
+    assert.equal(font.faceIndex, 0);
+    for (const char of ["A", "一", "龜", "─", "│"]) assert.equal(font.hasGlyph(char), true, char);
+    assert.equal(font.hasGlyph("\u{10ffff}"), false);
+    assert.equal(font.hasGlyph("AB"), false);
+    await assert.rejects(loadFontResource({...config, fontHash: "f".repeat(64)}), {code: "RESOURCE_MISMATCH"});
+    await assert.rejects(loadFontResource({...config, faceIndex: 100}), {code: "INVALID_FONT"});
+    await assert.rejects(loadFontResource({...config, fontPath: "/tmp/opencode/nonexistent-moeb5-font.ttf"}), {code: "ENOENT"});
+    await assert.rejects(loadFontResource(config, {FontFace: class { async load() { throw Error("Load rejected"); } }, fonts: document.fonts}), {code: "FONT_LOAD_FAILED"});
+
+    const p = profile(), r = {...rendering(), fontHash: config.fontHash, faceIndex: config.faceIndex};
+    const renderer = createRenderer({profile: p, font});
+    let state = createBlank({columns: 4, rows: 101, profile: p, rendering: r});
+    state = applyOperation(state, {type: "place", x: 2, y: 99, bytes: [0xa2, 0xab], attrs: [{fg: 1, bg: 4}, {fg: 14, bg: 2}]}, p).state;
+    state = applyOperation(state, {type: "place", x: 0, y: 100, bytes: [0xa2, 0x69]}, p).state;
+    state = applyOperation(state, {type: "place", x: 2, y: 100, bytes: [65]}, p).state;
+    const result = await renderer.render(state);
+    assert.equal(result.width, 40); assert.equal(result.height, 2020);
+    assert.deepEqual(result.canvases.map(c => [c.width, c.height]), [[40, 2000], [40, 20]]);
+    const top = pixels(result.canvases[0]), bottom = pixels(result.canvases[1]);
+    assert.deepEqual(at(top, 20, 1980, 40), [128, 0, 0, 255]);
+    assert.deepEqual(at(top, 29, 1999, 40), [0, 0, 128, 255]);
+    assert.deepEqual(at(top, 30, 1980, 40), [0, 255, 255, 255]);
+    assert.deepEqual(at(top, 39, 1999, 40), [0, 128, 0, 255]);
+    assert.deepEqual(at(bottom, 0, 0, 40), [192, 192, 192, 255]);
+    assert.ok(Array.from({length: 200}, (_, i) => at(bottom, 20 + i % 10, Math.floor(i / 10), 40)).some(pixel => pixel[0] > 0), "ASCII glyph is actually painted");
+    for (let y = 0; y < 20; y++) for (let x = 30; x < 40; x++) assert.deepEqual(at(bottom, x, y, 40), [0, 0, 0, 255], "ASCII stays inside one cell");
+    const encoded = await renderer.exportPng(state);
+    const png = UPNG.decode(encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength));
+    assert.equal(png.width, 40); assert.equal(png.height, 2020);
+    assert.deepEqual(new Uint8Array(UPNG.toRGBA8(png)[0]), Uint8Array.from([...top, ...bottom]));
+    const paletteState = structuredClone(createBlank({columns: 16, rows: 1, profile: p, rendering: r}));
+    for (let x = 0; x < 16; x++) paletteState.cells[x].fg = x;
+    // ASCII spaces do not paint foreground; background palette is tested separately.
+    for (let x = 0; x < 8; x++) paletteState.cells[x].bg = x;
+    const swatches = pixels((await renderer.render(paletteState)).canvases[0]);
+    for (const [x, expected] of [[0, [0, 0, 0, 255]], [1, [128, 0, 0, 255]], [2, [0, 128, 0, 255]], [3, [128, 128, 0, 255]], [4, [0, 0, 128, 255]], [5, [128, 0, 128, 255]], [6, [0, 128, 128, 255]], [7, [192, 192, 192, 255]]]) assert.deepEqual(at(swatches, x * 10, 0, 160), expected);
+    const foregrounds = [[0, 0, 0, 255], [128, 0, 0, 255], [0, 128, 0, 255], [128, 128, 0, 255], [0, 0, 128, 255], [128, 0, 128, 255], [0, 128, 128, 255], [192, 192, 192, 255], [128, 128, 128, 255], [255, 0, 0, 255], [0, 255, 0, 255], [255, 255, 0, 255], [0, 0, 255, 255], [255, 0, 255, 255], [0, 255, 255, 255], [255, 255, 255, 255]];
+    for (let fg = 0; fg < 16; fg++) {
+        const block = applyOperation(createBlank({columns: 2, rows: 1, profile: p, rendering: r}), {type: "place", x: 0, y: 0, bytes: [0xa2, 0x69], attrs: [{fg, bg: 0}, {fg, bg: 0}]}, p).state;
+        assert.deepEqual(at(pixels((await renderer.render(block)).canvases[0]), 0, 0, 20), foregrounds[fg]);
+    }
+
+    const wrong = structuredClone(state); wrong.rendering.faceIndex = 1;
+    await assert.rejects(renderer.render(wrong), {code: "RESOURCE_MISMATCH"});
+    const missing = createRenderer({profile: p, font: {...font, hasGlyph: () => false}});
+    await assert.rejects(missing.render(state), {code: "MISSING_GLYPH"});
+    const old = renderer.render(state), newer = renderer.render(state);
+    await assert.rejects(old, {code: "STALE_RENDER"}); await newer;
+    const mutable = structuredClone(createBlank({columns: 1, rows: 1, profile: p, rendering: r}));
+    const pending = renderer.render(mutable);
+    mutable.cells[0].bg = 1;
+    const captured = pixels((await pending).canvases[0]);
+    assert.deepEqual(at(captured, 0, 0, 10), [0, 0, 0, 255], "async render captures the requested snapshot");
+    return "PASS: exact local font, resource errors, missing glyph, independent split colours, palette, fixed cells, 100-row chunks, PNG equality and stale render rejection";
+}
+module.exports = {run};
