@@ -1,4 +1,5 @@
-const electron = require("electron");
+const backends = new Map();
+const electron = require("./backend-ipc").legacyElectron(id => backends.get(id) === "big5");
 const events = new require("events");
 const darwin = (process.platform == "darwin");
 const menus = [];
@@ -114,6 +115,7 @@ function file_menu_template(win) {
             {label: "Duplicate as New Document", id: "duplicate", click(item) {win.send("duplicate");}},
             {type: "separator"},
             {label: "Open\u2026", id: "open", accelerator: "CmdorCtrl+O", click(item) {event.emit("open", win);}},
+            {label: "Import Big5 Experiment…", id: "import_big5", click() {event.emit("import_big5", win);}},
             {label: "Open in Current Window\u2026", id: "open_in_current_window", accelerator: "CmdorCtrl+Shift+O", click(item) {event.emit("open_in_current_window", win);}},
             darwin ? {role: "recentDocuments", submenu: [{role: "clearRecentDocuments"}]} : ({type: "separator"}, {label: "Settings", click(item) {event.emit("preferences");}}),
             {type: "separator"},
@@ -665,7 +667,35 @@ class MenuEvent extends events.EventEmitter {
         return electron.Menu.buildFromTemplate([moebius_menu, bare_file, bare_edit, window_menu_items, help_menu_items]);
     }
 
-    document_menu(win, debug) {
+    document_menu(win, debug, backend = "legacy") {
+        backends.set(win.id, backend);
+        if (backend === "big5") {
+            const command = type => () => win.send("big5_command", {type});
+            const template = [
+                {label: "&File", submenu: [
+                    {label: "Open Project…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open", win);}},
+                    {label: "Import Big5 Experiment…", id: "import_big5", click() {event.emit("import_big5", win);}},
+                    {label: "Resolve Project Resources…", id: "resolve_big5", click: command("resolveResources")},
+                    {label: "Save", id: "save", accelerator: "CmdorCtrl+S", click: command("save")},
+                    {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", click: command("saveAs")},
+                    {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
+                    {label: "Export PNG…", id: "export_png", click: command("exportPng")},
+                    {label: "Close", accelerator: "CmdorCtrl+W", click() {win.close();}},
+                ]},
+                {label: "&Edit", submenu: [
+                    {label: "Undo", id: "undo", accelerator: "CmdorCtrl+Z", enabled: false, click: command("undo")},
+                    {label: "Redo", id: "redo", accelerator: "CmdorCtrl+Shift+Z", enabled: false, click: command("redo")},
+                ]},
+                {label: "&View", submenu: [
+                    {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
+                    {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
+                    {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
+                ]},
+            ];
+            if (debug) template.push(debug_menu_template(win));
+            const menu = electron.Menu.buildFromTemplate(template); menus[win.id] = menu;
+            return menu;
+        }
         const menu = darwin ? electron.Menu.buildFromTemplate([moebius_menu, ...create_menu_template(win, false, debug), window_menu_items, help_menu_items]) : electron.Menu.buildFromTemplate([...create_menu_template(win, false, debug), help_menu_items]);
         menus[win.id] = menu;
         return menu;
@@ -681,6 +711,7 @@ class MenuEvent extends events.EventEmitter {
     }
 
     cleanup(id) {
+        backends.delete(id);
         delete menus[id];
         delete font_names[id];
     }

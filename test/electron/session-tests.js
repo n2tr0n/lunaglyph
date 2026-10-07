@@ -1,0 +1,59 @@
+const assert = require("node:assert/strict");
+async function run() {
+    const forbidden = Object.keys(require.cache).filter(file => /app\/document\/(doc\.js|palette\.js|input\/keyboard\.js|tools\/|ui\/ui\.js)/.test(file));
+    assert.deepEqual(forbidden, [], "Experimental bootstrap must not load SBCS modules");
+    const controller = require("../../app/big5/controller");
+    const ui = await controller.ready;
+    assert.equal(document.body.dataset.backend, "big5");
+    assert.equal(getComputedStyle(document.getElementById("sidebar")).display, "none");
+    assert.equal(document.querySelectorAll("#big5-picker button").length, 10);
+    const before = ui.session.snapshot().state;
+    const {ipcRenderer} = require("electron");
+    for (const channel of ["mirror", "change_font", "get_save_data", "copy", "paste", "insert_row", "new_document", "set_custom_block", "save", "backup"]) {
+        ipcRenderer.emit(channel, {}, {code: 1, data: []});
+    }
+    for (const key of ["F1", "Delete", "a"]) document.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
+    document.getElementById("canvas_container").dispatchEvent(new MouseEvent("mousedown", {button: 0, altKey: true, bubbles: true}));
+    assert.deepEqual(ui.session.snapshot().state, before);
+    document.getElementById("big5-split").click();
+    document.getElementById("big5-left-fg").value = "9";
+    document.getElementById("big5-left-fg").dispatchEvent(new Event("change", {bubbles: true}));
+    assert.deepEqual(ui.session.snapshot().state, before, "Controls alone must not edit");
+    document.getElementById("big5-stamp").click();
+    await ui.idle();
+    assert.equal(ui.session.snapshot().dirty, true);
+    assert.deepEqual(ui.session.snapshot().state.cells[0].bytes, [0xa2, 0x62]);
+    const form = document.getElementById("big5-left-fg"); form.focus();
+    form.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
+    await ui.idle(); assert.equal(ui.session.snapshot().dirty, true);
+    form.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
+    await ui.idle(); assert.equal(ui.session.snapshot().dirty, false);
+    const result = await ui.command({type: "open", path: "/tmp/opencode/not-a-project.mb5", kind: "project"});
+    assert.equal(result.ok, false); assert.equal(ui.session.snapshot().dirty, false);
+    assert.deepEqual(Object.keys(require.cache).filter(file => /app\/document\/(doc\.js|palette\.js|input\/keyboard\.js|tools\/|ui\/ui\.js)/.test(file)), []);
+    const container = document.getElementById("canvas_container");
+    const {cellFromPointer} = require("../../app/big5/input");
+    for (const factor of [0.5, 1, 1.5, 2]) {
+        require("@electron/remote").getCurrentWebContents().zoomFactor = factor;
+        const rect = container.getBoundingClientRect();
+        const point = {clientX: rect.left + rect.width * 1.5 / 80, clientY: rect.top + rect.height * 0.5 / 23};
+        assert.deepEqual(cellFromPointer(point, container, ui.session.snapshot().state), {x: 1, y: 0});
+        container.dispatchEvent(new MouseEvent("mousedown", {button: 0, ...point, bubbles: true}));
+        await ui.idle(); assert.equal(ui.session.snapshot().selection.x, 1);
+        assert.equal(document.activeElement, container, "Canvas click must return shortcuts from panel forms to artwork");
+    }
+    ui.controls.actualSize();
+    const fs = require("node:fs/promises"), path = require("node:path");
+    const temp = await fs.mkdtemp("/tmp/opencode/moeb5-import-error-");
+    try {
+        const source = path.join(temp, "malformed.ans"); await fs.writeFile(source, Buffer.from([32, 32, 32, 0x7f]));
+        const beforeError = ui.session.snapshot().state;
+        const failure = await ui.command({type: "open", path: source, kind: "ansi"});
+        assert.equal(failure.error.offset, 3);
+        assert.match(document.getElementById("big5-error").textContent, /byte offset 3/);
+        assert.deepEqual(ui.session.snapshot().state, beforeError);
+    } finally { await fs.rm(temp, {recursive: true, force: true}); }
+    return "PASS: real-page bootstrap isolation, disabled legacy routes, explicit picker actions, form shortcuts, undo and failed open";
+}
+module.exports = {run};

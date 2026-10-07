@@ -5,7 +5,9 @@ Status: Draft for review
 Date: 2026-10-04
 
 Direction update: PNG-first priorities agreed by the user on 2026-10-04.
-Detailed model, renderer, mapping, and editable-storage designs remain unapproved.
+Direction update: the user has confirmed the narrow Linux proof and a Big5-only
+product direction. The approved narrow experiment does not settle broader production
+model, mapping, renderer, or storage designs.
 
 ## 1. Purpose and success
 
@@ -14,6 +16,12 @@ Its near-term goal is drawing, editable save/reopen, and PNG export against a
 documented converter-aligned visual baseline. It preserves the useful workflow
 and UI of Moebius while
 replacing its single-byte assumptions with a byte-aware, terminal-cell-based core.
+
+This is a focused Big5 editor, not a permanent hybrid CP437/Big5 editor. The
+dual-backend experiment is temporary fork-viability scaffolding. Retain useful
+Moebius infrastructure, attribution, and required licence notices, but retire
+CP437-specific editing and unrelated legacy features through reviewed dependency
+audits. ASCII remains part of Big5 documents; removing CP437 mode does not remove ASCII.
 
 The first artist-ready release succeeds when an artist can:
 
@@ -33,6 +41,13 @@ PNG-first workflow. A milestone may claim converter-baseline agreement only;
 independent client evidence is required before claiming faithful BBS compatibility.
 Editable storage is required now; its format is a design decision, not assumed
 to be the existing ANSI serializer or a particular native project format.
+
+The user's eventual saving goal is genuine Big5 `.ans`, with `.mb5` serving as
+provisional editable storage for the experiment. Byte-aware ANSI serialization
+needs its own reviewed preservation/error contract, including what happens to
+rendering metadata and state ANSI cannot represent losslessly. Renaming project
+JSON to `.ans` is not that implementation. Useful working-profile ANSI output and
+independently proven BBS fidelity remain distinct acceptance gates.
 
 Artists should not need to understand lead/trail bytes, continuation cells, or
 ANSI serialization to use the ordinary editing workflow.
@@ -265,9 +280,17 @@ faithful BBS export or corpus-wide support.
 
 ## 6. Production delivery milestones
 
+The narrow viability proof has passed user testing for both selected Linux fixtures.
+It demonstrates small pieces of editing/storage/PNG early, not completion of P2/P3.
+Before implementing P1, review a Big5-only consolidation design and implementation
+plan: inventory dependencies, classify retain/adapt/retire, and preserve tested
+Big5 invariants while removing CP437-specific backend, legacy formats/font choices,
+and unrelated network routes. Do not delete shared tools solely because they came
+from Moebius. P2–P5 remain the broader production milestones below.
+
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
-| P1. Converter-baseline import and rendering | Byte-aware import under a declared working profile, fixed-grid rendering, source retention, and unsupported-case diagnostics. | Supported examples match documented converter-baseline placement/colours/split effects within reviewed criteria; unsupported content is retained and limitations explicit. No BBS fidelity claim. |
+| P1. Converter-baseline import/rendering and Big5-only consolidation | Byte-aware import under a declared working profile, fixed-grid rendering, source retention, and unsupported-case diagnostics; make Big5 the normal startup/New/Open workflow and retire legacy-specific routes after a dependency audit. | Supported examples match documented converter-baseline placement/colours/split effects within reviewed criteria; unsupported content is retained and limitations explicit. One Big5 product workflow, reusable infrastructure preserved, obsolete routes retired under reviewed design. No BBS fidelity claim. |
 | P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, and OS-level Traditional Chinese IME; specialized dual-colour behavior kept distinct from ordinary edits. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, composition, boundaries, and unsupported input. |
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |

@@ -1,0 +1,77 @@
+const assert = require("node:assert/strict");
+const {ipcMain, dialog} = require("electron");
+const path = require("node:path");
+async function barrier(win, script) {
+    const token = "big5-test-barrier-" + Math.random();
+    const done = new Promise(resolve => ipcMain.once(token, resolve));
+    await win.webContents.executeJavaScript(`${script}; require('electron').ipcRenderer.send(${JSON.stringify(token)})`);
+    await done;
+}
+async function run({win, legacy, scratch}) {
+    const originalOpen = dialog.showOpenDialogSync;
+    let options;
+    try {
+        dialog.showOpenDialogSync = (parent, value) => { options = value; return undefined; };
+        const menu = require("../../app/menu");
+        for (const parent of [legacy, undefined]) {
+            menu.emit("open", parent);
+            assert.deepEqual(options.filters, [
+                {name: "TextArt", extensions: ["ans", "xb", "bin", "diz", "asc", "txt", "nfo"]},
+                {name: "Big5 editable project", extensions: ["mb5"]},
+                {name: "All Files", extensions: ["*"]},
+            ], "Normal Open must offer .mb5 without changing the legacy TextArt filter");
+            assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
+        }
+        menu.emit("open", win);
+        assert.deepEqual(options.filters, [{name: "Big5 editable project", extensions: ["mb5"]}]);
+    } finally { dialog.showOpenDialogSync = originalOpen; }
+    const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
+    await barrier(win, "void 0");
+    const oldTitle = win.getTitle();
+    await barrier(win, `require('electron').ipcRenderer.send('set_file', {id:${win.id}, file:'forbidden.ans'})`);
+    assert.equal(win.getTitle(), oldTitle, "Legacy set_file must not clear Big5 dirty/title");
+    await barrier(legacy, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false})`);
+    assert.equal(win.getTitle(), oldTitle, "A foreign sender cannot update Big5 state");
+    const file = path.join(scratch, "edited.mb5");
+    const redo = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'redo'})).then(result=>({ok:result.ok, canvas:result.render?.canvases[0] instanceof HTMLCanvasElement}))`);
+    assert.deepEqual(redo, {ok: true, canvas: true});
+    await barrier(win, "void 0"); assert.match(win.getTitle(), /^\* /);
+    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(file)}}))`);
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — Big5 experiment");
+    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:'/tmp/opencode/no-such-file.mb5',kind:'project'}))`);
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — Big5 experiment");
+    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:1})).then(result=>result.ok)`);
+    // Native accelerator must undo exactly one of two edits; a second renderer
+    // route would undo the glyph placement too. Forms must retain native shortcuts.
+    await win.webContents.executeJavaScript("document.activeElement.blur()");
+    await barrier(win, "void 0");
+    win.webContents.sendInputEvent({type: "keyDown", keyCode: "Z", modifiers: ["control"]});
+    win.webContents.sendInputEvent({type: "keyUp", keyCode: "Z", modifiers: ["control"]});
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const snap = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui=>{await ui.idle();return {dirty:ui.session.snapshot().dirty,bytes:ui.session.snapshot().state.cells[0].bytes}})`);
+    assert.deepEqual(snap.bytes, [0xa2, 0x62]); assert.equal(snap.dirty, false);
+    const originalMessage = dialog.showMessageBox, originalSave = dialog.showSaveDialog;
+    try {
+        await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:2})).then(r=>r.ok)`);
+        dialog.showMessageBox = async () => ({response: 1});
+        win.close();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        assert.equal(win.isDestroyed(), false, "Canceled close retains the actual window");
+        dialog.showMessageBox = async () => ({response: 0});
+        dialog.showSaveDialog = async () => ({canceled: true});
+        // Current project exists, so close-save needs no dialog; use a second new
+        // experimental window to verify Save As cancellation and write failure.
+        const other = await require("../../app/moebius").new_document_window({backend: "big5", configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+        await other.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'place',x:0,y:0,bytes:[65]})).then(r=>r.ok)`);
+        other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
+        dialog.showSaveDialog = async () => ({canceled: false, filePath: path.join(scratch, "missing", "fail.mb5")});
+        other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
+        const failure = await other.webContents.executeJavaScript("document.getElementById('big5-error').textContent"); assert.match(failure, /ENOENT/);
+        const destination = path.join(scratch, "closed.mb5");
+        dialog.showSaveDialog = async () => ({canceled: false, filePath: destination});
+        const closed = new Promise(resolve => other.once("closed", resolve)); other.close(); await closed;
+        const saved = JSON.parse(await require("node:fs/promises").readFile(destination, "utf8")); assert.deepEqual(saved.state.cells[0].bytes, [65]);
+    } finally { dialog.showMessageBox = originalMessage; dialog.showSaveDialog = originalSave; }
+    return "PASS: normal/Big5 Open filters, sender/backend validation, saved/dirty title, failed same-window open, native undo once";
+}
+module.exports = {run};

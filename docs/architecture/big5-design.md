@@ -4,6 +4,20 @@ Status: Draft / Pre-alpha
 
 ## Direction update — 2026-10-04
 
+### Subsequent user direction — Big5-only product
+
+The user has accepted the narrow Linux integration proof and clarified that
+MoeB5ius is a focused Big5 editor, not a hybrid CP437/Big5 editor. Dual-backend
+integration is temporary scaffolding, not a production requirement. P1 planning
+now includes Big5-only application consolidation: audit dependencies and review
+retain/adapt/retire decisions before removing legacy-specific routes. Reuse useful
+workspace/tool infrastructure, preserve upstream attribution and licence notices,
+and retain ASCII within Big5 documents. The living specification owns this scope.
+Genuine Big5 `.ans` saving is the eventual user goal; the experiment's `.mb5` JSON
+is provisional editable storage, not ANSI. Serialization/preservation design and
+later BBS fidelity validation remain separate gates. The dated research below is
+not approval to keep a permanent legacy mode or to implement speculative removal.
+
 The user has chosen PNG-first development: Moebius drawing, appropriate Big5-family
 characters, split colours, editable save/reopen, and PNG export against the existing
 converter's documented visual baseline. Real BBS compatibility and faithful ANSI
