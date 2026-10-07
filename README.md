@@ -34,6 +34,44 @@ in this narrow Linux experiment—not full drawing tools, IME, clipboard or BBS 
 Local profiles/fonts/artwork are not bundled or approved for redistribution.
 See [experiment details and checks](docs/architecture/big5-experiment.md).
 
+## P1a corpus tooling
+
+**P1a scoped gate passed.** The user completed visual review of all 28 supported
+candidates (“visual inspection complete - looks perfect”), explicitly accepted
+deferring the three blocked cases (“yes, deferal is fine. build mode enabled -
+proceed”), and accepted the documented warning. The frozen local manifest records
+31 reviewed outcomes: 27 supported, one supported with a retained warning, and
+three blocked deferrals. The exact-render verifier passed all reviewed outcomes.
+Blocked acceptance does not make those files supported. This is not umbrella P1,
+P1b, BBS compatibility, or cross-platform readiness.
+
+With the existing private corpus/profile/font resources and isolated Xvfb on Linux:
+
+```sh
+npm run assess:big5-corpus -- --config <corpus-config> --out <new-local-directory> --check-rendering
+npm run test:big5-corpus -- --config <corpus-config> --acceptance <reviewed-local-manifest>
+```
+
+The accepted manifest is
+`.local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json`. With local
+resources, reproduce the authentic read-only verification on isolated Xvfb:
+
+```sh
+bash .superpowers/sdd/2026-10-06-p1a-corpus-implementation/task-2-headless-run.sh \
+  npm run test:big5-corpus -- \
+  --config .local-corpus/moebius-experiment/profile-p1a-v1/config.json \
+  --acceptance .local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json
+```
+
+Verification is read-only, requires an explicit reviewed outcome for every ID, and
+checks exact supported pixels/resources, warnings and blocked reasons. It never
+updates or creates baselines. Public synthetic checks: `npm run test:big5`; missing
+private resources/skips do not count as authentic acceptance. See
+[working profile and limits](docs/architecture/p1a-working-profile.md) and
+[acceptance handoff](docs/superpowers/plans/2026-10-06-p1a-acceptance-handoff.md)
+for evidence, limits, and the next P1b plan-review action. This is not full P1,
+PTT/PCMan compatibility, full drawing/IME or cross-platform release readiness.
+
 # Moebius
 
 Moebius is an ANSI Editor for MacOS, Linux and Windows. The major feature that differentiates it from [PabloDraw](https://github.com/blocktronics/pablodraw) is the 'half-block' brush which allows editing in a style closer to Photoshop than a text editor, although you can still use the function and cursor keys to draw with, and you should find that most of the text editing features from PabloDraw are carried over to this editor. The editor is still a work in progress, but anyone who wants to try using it is also encouraged to [log feature requests and bugs](https://github.com/blocktronics/moebius/issues) on the project's GitHub page.

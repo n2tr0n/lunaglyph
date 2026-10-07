@@ -7,7 +7,7 @@ const {profileData} = require("./helpers");
 const {prepareLocalProfile} = require("../../scripts/big5-local-profile");
 const {loadLocalConfig} = require("../../app/big5/profile-config");
 
-test("local preparation selects only fixture/picker pairs and cannot overwrite prior outputs", async t => {
+test("proof_fingerprint_unchanged", async t => {
     const dir = await fs.mkdtemp("/tmp/opencode/moeb5-preparation-");
     t.after(() => fs.rm(dir, {recursive: true, force: true}));
     const mappingDir = path.join(dir, "aac-client-datafolder/Mapping");
@@ -27,6 +27,13 @@ test("local preparation selects only fixture/picker pairs and cannot overwrite p
     const out = path.join(dir, "new-profile");
     await prepareLocalProfile({corpus: dir, font, face: 0, out});
     const config = await loadLocalConfig(path.join(out, "config.json"));
+    assert.equal(config.profile.id, "converter-subset-v1");
+    assert.equal(config.profile.fingerprint, "28aecab11e9c0f80c1fa3b0e1c3d002dffa4a6ebd4ec4337e02fed8a42db7d6b");
+    const explicit = path.join(dir, "explicit-proof");
+    await prepareLocalProfile({corpus: dir, font, face: 0, out: explicit, scope: "proof"});
+    for (const name of ["profile.json", "config.json", "provenance.json"]) {
+        assert.deepEqual(await fs.readFile(path.join(explicit, name)), await fs.readFile(path.join(out, name)));
+    }
     assert.equal(config.profile.picker().length, 10);
     assert.equal(config.profile.lookup([0xa4, 0x51]).unicode, "十");
     assert.equal(config.profile.lookup([0xa2, 0xcc]), null);

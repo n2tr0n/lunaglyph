@@ -6,6 +6,36 @@ const {createSession} = require("../../app/big5/session");
 const {createProjectIO} = require("../../app/big5/project-io");
 const {profile, rendering} = require("./helpers");
 const p = profile(), r = rendering();
+test("warning_survives_session_edit_save_reopen", async t => {
+    for (const tail of [[27], [27, 91]]) {
+        const {session: s, dir} = await setup(t);
+        const raw = Buffer.from([0xa4, 0x40, ...tail]);
+        const source = path.join(dir, "tail.ans"), destination = path.join(dir, "edited.mb5");
+        await fs.writeFile(source, raw);
+        assert.equal((await s.dispatch({type: "open", path: source, kind: "ansi"})).ok, true);
+        const imported = s.snapshot().state;
+        assert.deepEqual(imported.source.diagnostics, ["INCOMPLETE_ESCAPE_TAIL at byte offset 2: retained incomplete final escape; not rendered"]);
+        assert.equal((await s.dispatch({type: "colors", x: 1, y: 0, target: "right", fg: 15, bg: 4})).changed, true);
+        const edited = s.snapshot().state;
+        assert.equal((await s.dispatch({type: "undo"})).ok, true);
+        assert.deepEqual(s.snapshot().state, imported);
+        assert.equal((await s.dispatch({type: "redo"})).ok, true);
+        assert.deepEqual(s.snapshot().state, edited);
+        assert.equal((await s.dispatch({type: "saveAs", destination})).ok, true);
+        assert.equal(s.snapshot().dirty, false);
+        const {session: reopened} = await setup(t);
+        assert.equal((await reopened.dispatch({type: "open", path: destination, kind: "project"})).ok, true);
+        assert.deepEqual(reopened.snapshot().state, edited);
+        assert.equal((await reopened.dispatch({type: "replace", x: 1, y: 0, bytes: [0xa4, 0x51]})).changed, true);
+        assert.deepEqual(reopened.snapshot().state.cells[0].bytes, [0xa4, 0x51]);
+        assert.deepEqual(reopened.snapshot().state.source, imported.source);
+        assert.equal((await reopened.dispatch({type: "save"})).ok, true);
+        assert.equal((await reopened.dispatch({type: "revert"})).ok, true);
+        assert.deepEqual(reopened.snapshot().state.source, imported.source);
+        assert.deepEqual(Buffer.from(reopened.snapshot().state.source.bytesBase64, "base64"), raw);
+        assert.deepEqual(await fs.readFile(source), raw);
+    }
+});
 test("four-colour Apply is one atomic history entry", async t => {
     const {session: s} = await setup(t);
     await s.dispatch({type: "place", x: 0, y: 0, bytes: [0xa2, 0x69]});

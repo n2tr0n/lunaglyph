@@ -11,6 +11,31 @@ const state = () => importAnsi(Buffer.from([0xa2, 0xcc, 27, 91, 51, 49, 109, 65]
 const resources = () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 const serialized = value => Buffer.from(JSON.stringify(value));
 
+test("warning_survives_edit_save_reopen", () => {
+    for (const tail of [[27], [27, 91]]) {
+        const raw = Buffer.from([0xa4, 0x40, ...tail]);
+        const imported = importAnsi(raw, p, r);
+        const expected = ["INCOMPLETE_ESCAPE_TAIL at byte offset 2: retained incomplete final escape; not rendered"];
+        const h = createHistory(imported);
+        h.commit(applyOperation(h.snapshot(), {type: "colors", x: 1, y: 0, target: "right", fg: 15, bg: 4}, p));
+        const edited = h.snapshot();
+        assert.deepEqual(edited.source.diagnostics, expected);
+        h.undo(); assert.deepEqual(h.snapshot(), imported);
+        h.redo(); assert.deepEqual(h.snapshot(), edited);
+        const encoded = encodeProject(edited, p);
+        assert.equal(JSON.parse(encoded).version, 1);
+        const reopened = decodeProject(encoded, resources);
+        assert.deepEqual(reopened.blockedReasons, []);
+        assert.deepEqual(reopened.state, edited);
+        const continued = applyOperation(reopened.state, {type: "replace", x: 1, y: 0, bytes: [0xa4, 0x51]}, p).state;
+        assert.deepEqual(continued.cells[0].bytes, [0xa4, 0x51]);
+        assert.deepEqual(continued.source.diagnostics, expected);
+        assert.deepEqual(continued.source, imported.source);
+        assert.deepEqual(Buffer.from(continued.source.bytesBase64, "base64"), raw);
+        assert.equal(Object.isFrozen(reopened.state.source.diagnostics), true);
+    }
+});
+
 test("editable project preserves aliases, split attrs, source and rendering across continued edit/undo", () => {
     const original = applyOperation(state(), {type: "colors", x: 1, y: 0, target: "right", fg: 15, bg: 7}, p).state;
     const encoded = encodeProject(original, p);

@@ -45,6 +45,24 @@ a research item, not a first-release requirement.
 - Completion summaries should identify changed files and verification results;
   leave committing to the user.
 
+## Delegation and model choice
+
+- Delegate small, clearly defined implementation tasks and scoped fixes to the
+  latest available **Luna** model. Keep planning, coordination, architectural
+  judgment and final review with **Sol**. Use Sol for complex integration work
+  or when a task is not sufficiently specified for Luna.
+- Resolve available model IDs before dispatching; select the model explicitly
+  per subagent rather than changing global OpenCode configuration. The current
+  Luna ID is `openai/gpt-6-luna`; verify the latest available version rather than
+  assuming this ID remains newest forever.
+- Keep task briefs narrow, include exact contracts and verification commands,
+  and preserve independent review. A Luna implementer must not dispatch its own
+  helper/reviewer agents. Escalate unclear or unexpectedly complex work to Sol
+  rather than guessing or repeatedly retrying a smaller model.
+- Active Plan-mode restrictions still apply: do not delegate file modifications
+  while edits are prohibited. Model preferences never authorize extra scope,
+  Git actions, publication or changes to unrelated user work.
+
 ## Session handoffs
 
 - Before a planned fresh session, leave a concise handoff under
@@ -185,6 +203,30 @@ instead of adding encoding exceptions throughout tools. Keep core behavior testa
 without Electron; avoid unrelated refactoring or expanding deferred scope.
 
 ## Verification
+
+### Core Linux test tool: headless display
+
+- Run automated Electron rendering, UI, lifecycle and authentic-workflow checks
+  on an isolated **Xvfb headless display**, not the user's desktop display.
+  Reuse the established headless setup; do not rediscover desktop Xwayland as
+  the default or rely on inherited `DISPLAY`/`XAUTHORITY` values.
+- Existing locally unpacked tooling is under `/tmp/opencode/moeb5-xvfb/usr/`.
+  Verify availability and any required library paths before use; this temporary
+  path is not guaranteed in clones or after cleanup. Prefer installed tooling
+  when available. Do not install system packages or alter the user's display to
+  work around a missing test prerequisite without authorization.
+- Use a free virtual display with authentication and TCP listening disabled.
+  Scope its environment to test processes and stop only agent-owned servers.
+  Never terminate or reconfigure the user's desktop X server.
+- Unset `ELECTRON_RUN_AS_NODE`, retain the pinned software-rendering setup, and
+  provide `MOEB5_LOCAL_CONFIG` for mandatory authentic checks. Record the exact
+  headless invocation and resource configuration in the execution ledger and
+  pass them explicitly to implementer/reviewer subagents that need Electron.
+- Missing-display startup is an invocation/prerequisite failure, not a product
+  defect or passing test. A timeout on a functioning headless display requires
+  focused diagnosis; do not raise timeouts or weaken assertions blindly.
+- Xvfb verification does not replace real desktop IME/interaction testing or
+  Windows/macOS release validation.
 
 - Use authentic raw Big5 files; synthetic tests supplement rather than replace them.
 - Compare placement, colours, glyph geometry, and dual-colour effects with documented
