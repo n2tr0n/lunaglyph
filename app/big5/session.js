@@ -88,12 +88,12 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         } finally { saving = false; publish(); }
     }
     async function confirmWork(command) {
-        if (!history.isDirty()) return true;
+        if (!history.isDirty()) return {proceed: true, saved: false};
         const choice = command.confirm ? await command.confirm(snapshot()) : "cancel";
-        if (choice === "discard") return true;
-        if (choice !== "save") return false;
+        if (choice === "discard") return {proceed: true, saved: false};
+        if (choice !== "save") return {proceed: false, saved: false};
         const saved = await saveActive({...command, destination: undefined});
-        return !saved.canceled && !history.isDirty();
+        return {proceed: !saved.canceled && !history.isDirty(), saved: !saved.canceled};
     }
     async function lifecycleCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
@@ -122,13 +122,23 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
             case "open": case "revert": {
                 const file = command.type === "revert" ? projectPath : command.path;
                 if (!file) fail("NO_PROJECT", "No saved project to revert");
-                const candidate = await prepareOpen(file, command.type === "revert" ? "project" : command.kind);
+                const kind = command.type === "revert" ? "project" : command.kind;
+                let candidate = await prepareOpen(file, kind);
                 if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
-                if (!await confirmWork(command)) return {ok: true, changed: false, canceled: true};
+                const confirmation = await confirmWork(command);
+                if (!confirmation.proceed) return {ok: true, changed: false, canceled: true};
+                // Save may replace this project's backing file (including aliases
+                // and a new document's chosen destination). Re-read and repaint
+                // before activation; failure retains the legitimate saved work.
+                if (confirmation.saved && kind === "project") {
+                    candidates.delete(candidate);
+                    candidate = await prepareOpen(file, kind);
+                    if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
+                }
                 return activateCandidate(candidate, revision);
             }
             case "close": {
-                if (!await confirmWork(command)) return {ok: true, changed: false, closed: false, canceled: true};
+                if (!(await confirmWork(command)).proceed) return {ok: true, changed: false, closed: false, canceled: true};
                 closed = true; publish(); return {ok: true, changed: false, closed: true};
             }
             case "exportPng":

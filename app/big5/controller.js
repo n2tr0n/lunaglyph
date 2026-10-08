@@ -87,7 +87,11 @@ async function boot() {
     }
     choose.onclick = () => attempt(null, true);
     send("big5_shell_ready");
-    await attempt(new URLSearchParams(location.search).get("config") || process.env.MOEB5_LOCAL_CONFIG);
+    const query = new URLSearchParams(location.search);
+    // Main's strict selection failed: do not reinterpret absence as permission
+    // to try a lower-priority configuration. The chooser remains recoverable.
+    if (query.has("configError")) error.textContent = query.get("configError");
+    else await attempt(query.get("config") || process.env.MOEB5_LOCAL_CONFIG);
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
     const {profile, rendering, renderer} = defaultBundle;

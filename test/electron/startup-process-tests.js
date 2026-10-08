@@ -6,6 +6,11 @@ const scratch = fs.mkdtempSync('/tmp/opencode/moeb5-startup-');
 const one = path.join(scratch, 'cli.ANS'), two = path.join(scratch, 'cli-two.ans');
 fs.writeFileSync(one, 'A'); fs.writeFileSync(two, 'B');
 const cases = [
+    ...['environment', 'remembered'].flatMap(origin => ['recover', 'close'].map(action => ({
+        name: `invalid-${origin}-${action}`, args: [one], environmentPath: origin === 'environment' ? '   ' : undefined,
+        preferences: {debug: false, sentinel: {preserve: true}, big5_default_config_path: origin === 'environment' ? process.env.MOEB5_LOCAL_CONFIG : {invalid: true}},
+        expected: {windows: 1, errors: 0, setupError: `Invalid ${origin} configuration path`, action, sources: [one], recoveryConfig: process.env.MOEB5_LOCAL_CONFIG},
+    }))),
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0}},
     {name: 'pre-ready-os-linux-simulation', args: [], expected: {windows: 1, errors: 0, sources: [one], preReadyOS: one}},
@@ -13,10 +18,17 @@ const cases = [
     {name: 'cli-invalid', args: [path.join(scratch, 'stale.ans'), path.join(scratch, 'wrong.bin'), '123'], expected: {windows: 0, errors: 3, errorPaths: ['stale.ans', 'wrong.bin', '123']}},
 ];
 for (const item of cases) {
+    if (process.env.MOEB5_STARTUP_CASE && !item.name.includes(process.env.MOEB5_STARTUP_CASE)) continue;
     const userData = path.join(scratch, item.name); fs.mkdirSync(userData);
+    if (item.preferences) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify(item.preferences));
     const resultFile = path.join(scratch, item.name + '.json');
+    const env = {...process.env, MOEB5_STARTUP_USER_DATA: userData, MOEB5_STARTUP_RESULT: resultFile, MOEB5_STARTUP_EXPECT: JSON.stringify(item.expected)};
+    if (Object.hasOwn(item, 'environmentPath')) {
+        if (item.environmentPath === undefined) delete env.MOEB5_LOCAL_CONFIG;
+        else env.MOEB5_LOCAL_CONFIG = item.environmentPath;
+    }
     const child = spawnSync(path.resolve('node_modules/.bin/electron'), [path.resolve('test/electron/startup-child.js'), ...item.args], {
-        env: {...process.env, MOEB5_STARTUP_USER_DATA: userData, MOEB5_STARTUP_RESULT: resultFile, MOEB5_STARTUP_EXPECT: JSON.stringify(item.expected)},
+        env,
         encoding: 'utf8', timeout: 20000,
     });
     console.log(item.name, child.stdout, child.stderr);

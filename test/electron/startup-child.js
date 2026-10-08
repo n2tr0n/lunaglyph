@@ -1,17 +1,73 @@
 // Instrumentation only: production main is loaded before app.ready; real argv is
 // left untouched. Native error dialogs are captured to avoid unattended blocking.
-const {app, BrowserWindow, dialog} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain} = require('electron');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 app.setAppPath(require('node:path').resolve(__dirname, '../..'));
 app.setPath('userData', process.env.MOEB5_STARTUP_USER_DATA);
 const errors = [];
+const unhandled = [], readiness = [], completed = [];
+process.on('unhandledRejection', error => unhandled.push(error.message));
+ipcMain.on('big5_shell_ready', (event, data) => readiness.push([data.id, 'shell']));
+ipcMain.on('big5_ready', (event, data) => readiness.push([data.id, 'ready']));
+ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.requestId]));
 dialog.showErrorBox = (title, message) => errors.push(message);
 require('../../app/moebius');
 const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
 const timeout = setTimeout(() => { console.error('Production startup deadline', errors); app.exit(1); }, 15000);
 app.whenReady().then(async () => {
+    if (expectation.setupError) {
+        const prefsFile = require('node:path').join(app.getPath('userData'), 'preferences.json');
+        const originalPreferences = fs.readFileSync(prefsFile, 'utf8');
+        const deadline = Date.now() + 4000;
+        let win, setup;
+        while (Date.now() < deadline) {
+            win = BrowserWindow.getAllWindows()[0];
+            if (win && !win.webContents.isLoading()) {
+                setup = await win.webContents.executeJavaScript(`(() => {const e=document.getElementById('big5-setup-error'); return e && {error:e.textContent,hidden:document.getElementById('big5-setup').hidden,disabled:document.getElementById('big5-setup-choose').disabled,panel:!!document.getElementById('big5-picker')};})()`);
+                if (setup?.error) break;
+            }
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.ok(win, 'Invalid selected configuration must still create a production window');
+        assert.equal(setup?.error, expectation.setupError, 'Exact selection error must reach setup');
+        assert.equal(setup.hidden, false); assert.equal(setup.disabled, false); assert.equal(setup.panel, false, 'Lower-priority resources must not load a session');
+        assert.equal(win.isVisible(), true);
+        assert.deepEqual(readiness.filter(([id]) => id === win.id), [[win.id, 'shell']]);
+        assert.deepEqual(completed, [], 'Queued Open must remain pending during setup');
+        assert.equal(fs.readFileSync(prefsFile, 'utf8'), originalPreferences);
+        dialog.showOpenDialog = async () => ({canceled: true, filePaths: []});
+        await win.webContents.executeJavaScript(`document.getElementById('big5-setup-choose').click()`);
+        await new Promise(resolve => setTimeout(resolve, 30));
+        assert.equal(await win.webContents.executeJavaScript(`document.getElementById('big5-setup').hidden`), false);
+        assert.equal(fs.readFileSync(prefsFile, 'utf8'), originalPreferences);
+        if (expectation.action === 'recover') {
+            dialog.showOpenDialog = async () => ({canceled: false, filePaths: [expectation.recoveryConfig]});
+            await win.webContents.executeJavaScript(`document.getElementById('big5-setup-choose').click()`);
+            const state = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle();const s=ui.session.snapshot(); return {sourcePath:s.sourcePath,dirty:s.dirty};})`);
+            assert.equal(state.sourcePath, expectation.sources[0]); assert.equal(state.dirty, false);
+            assert.deepEqual(readiness.filter(([id]) => id === win.id).map(([, kind]) => kind), ['shell', 'ready']);
+            assert.equal(completed.filter(([id]) => id === win.id).length, 1);
+            const remembered = require('json5').parse(fs.readFileSync(prefsFile, 'utf8'));
+            assert.equal(remembered.big5_default_config_path, fs.realpathSync(expectation.recoveryConfig));
+            assert.deepEqual(remembered.sentinel, {preserve: true});
+            const next = await require('../../app/moebius').new_document_window();
+            if (process.env.MOEB5_LOCAL_CONFIG) {
+                const nextSetup = await next.webContents.executeJavaScript(`document.getElementById('big5-setup-error').textContent`);
+                assert.equal(nextSetup, expectation.setupError, 'Ordinary New must retain invalid environment precedence');
+            } else {
+                const blank = await next.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>({rows:ui.session.snapshot().state.rows,source:ui.session.snapshot().sourcePath}))`);
+                assert.deepEqual(blank, {rows:23, source:null});
+            }
+            const nextClosed = new Promise(resolve => next.once('closed', resolve)); next.close(); await nextClosed;
+        }
+        const closed = new Promise(resolve => win.once('closed', resolve)); win.close(); await closed;
+        assert.equal(BrowserWindow.getAllWindows().length, 0);
+        assert.deepEqual(unhandled, []); assert.deepEqual(errors, []);
+        fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({setup, readiness, completed, unhandled, errors}));
+        clearTimeout(timeout); app.exit(0); return;
+    }
     const deadline = Date.now() + 12000;
     let states = [];
     while (Date.now() < deadline) {
@@ -35,6 +91,7 @@ app.whenReady().then(async () => {
     else if (expectation.windows) assert.equal(states[0].rows, 23);
     for (const requested of expectation.errorPaths || []) assert.ok(errors.some(e => e.includes(requested)));
     assert.equal(Object.keys(require.cache).some(p => /\/discord\.js$|\/touchbar\.js$/.test(p)), false);
+    assert.deepEqual(unhandled, []);
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });

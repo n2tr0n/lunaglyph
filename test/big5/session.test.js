@@ -22,7 +22,8 @@ async function multi(t, options = {}) {
     const old = bundle("old", "1"), fresh = bundle("new", "2");
     const resolveBundle = async state => { resolutions.push(state); options.onResolve?.(); if (options.gate) await options.gate; return options.blocked ? null : [old, fresh].find(b => b.profile.fingerprint === state.profileHash) || null; };
     const codec = b => b && ({profile: b.profile, font: b.font, runtimeFingerprint: b.rendering.runtimeFingerprint});
-    const io = createProjectIO({fs, resolveResources: async state => codec(await resolveBundle(state))});
+    const realIO = createProjectIO({fs, resolveResources: async state => codec(await resolveBundle(state))});
+    const io = {...realIO, async save(command) { const saved = await realIO.save(command); await options.afterSave?.(saved); return saved; }};
     const {session: s, dir} = await setup(t, {profile: fresh.profile, rendering: fresh.rendering, renderer: fresh.renderer, defaultBundle: fresh, resolveBundle, io});
     const files = {};
     for (const b of [old, fresh]) {
@@ -63,6 +64,77 @@ test("save_before_open_uses_active_old_profile", async t => {
     const saved = JSON.parse(await fs.readFile(files.old, "utf8")).state;
     assert.equal(saved.profileHash, old.profile.fingerprint); assert.deepEqual(saved.rendering, old.rendering); assert.deepEqual(saved.cells[0].bytes, [65]);
     assert.equal(s.activeResources().profile, fresh.profile);
+});
+for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "ansi-save-as-overlap"]) {
+    test(`post_confirmation_save_refreshes_project_candidate_${mode}`, async t => {
+        const {s, dir, files, old, fresh} = await multi(t);
+        let candidatePath = files.old;
+        if (mode === "ansi-save-as-overlap") {
+            const raw = path.join(dir, "source.ans"); await fs.writeFile(raw, "B");
+            assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+        } else assert.equal((await s.dispatch({type: "open", kind: "project", path: files.old})).ok, true);
+        if (mode === "parent-alias") {
+            const alias = path.join(dir, "alias"); await fs.symlink(dir, alias);
+            candidatePath = path.join(alias, "old.mb5");
+        }
+        if (mode === "symlink-open") {
+            candidatePath = path.join(dir, "link.mb5"); await fs.symlink(files.old, candidatePath);
+        }
+        assert.equal((await s.dispatch({type: mode === "ansi-save-as-overlap" ? "replace" : "place", x: 0, y: 0, bytes: [65]})).ok, true);
+        const edited = s.snapshot().state;
+        const result = await s.dispatch({type: mode === "revert" ? "revert" : "open", kind: "project", path: candidatePath,
+            confirm: async () => "save", chooseDestination: async () => files.old});
+        assert.equal(result.ok, true);
+        assert.deepEqual(s.snapshot().state, edited, 'Never activate the pre-save file as a clean checkpoint');
+        assert.deepEqual(JSON.parse(await fs.readFile(files.old, "utf8")).state, edited);
+        assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false);
+        assert.equal(s.activeResources().profile, mode === "ansi-save-as-overlap" ? fresh.profile : old.profile);
+        assert.equal(s.snapshot().projectPath, candidatePath);
+    });
+}
+for (const failure of ["read", "render"]) {
+    test(`post_save_candidate_${failure}_failure_keeps_saved_active_checkpoint_and_resources`, async t => {
+        const {s, files, options, old} = await multi(t);
+        await s.dispatch({type: "open", kind: "project", path: files.old});
+        await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); await s.dispatch({type: "select", x: 5, y: 0});
+        const before = s.snapshot(), resources = s.activeResources();
+        const result = await s.dispatch({type: "open", kind: "project", path: files.new, confirm: async () => {
+            if (failure === "render") options.failRender = "new";
+            else options.afterSave = async () => fs.writeFile(files.new, "invalid project");
+            return "save";
+        }});
+        assert.equal(result.ok, false, 'A post-save candidate failure must prevent activation');
+        assert.deepEqual(s.snapshot(), {...before, dirty: false});
+        assert.equal(s.activeResources(), resources); assert.equal(resources.profile, old.profile);
+        assert.deepEqual(JSON.parse(await fs.readFile(files.old, "utf8")).state, before.state);
+        assert.equal((await s.dispatch({type: "undo"})).ok, true); assert.equal(s.snapshot().dirty, true);
+        assert.equal((await s.dispatch({type: "redo"})).ok, true); assert.equal(s.snapshot().dirty, false);
+        assert.deepEqual(s.snapshot().state, before.state);
+    });
+}
+test("post_save_refresh_failure_retains_new_Save_As_path_and_default_resources", async t => {
+    const {s, dir, files, options, fresh} = await multi(t);
+    const raw = path.join(dir, "source.ans"), savedPath = path.join(dir, "legitimate.mb5"); await fs.writeFile(raw, "B");
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+    assert.equal((await s.dispatch({type: "replace", x: 0, y: 0, bytes: [65]})).ok, true);
+    const before = s.snapshot(), resources = s.activeResources();
+    const result = await s.dispatch({type: "open", kind: "project", path: files.old, chooseDestination: async () => savedPath,
+        confirm: async () => { options.failRender = "old"; return "save"; }});
+    assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), {...before, dirty: false, projectPath: savedPath});
+    assert.equal(s.activeResources(), resources); assert.equal(resources.profile, fresh.profile);
+    assert.deepEqual(JSON.parse(await fs.readFile(savedPath, "utf8")).state, before.state);
+});
+test("no-save confirmation outcomes do not refresh prepared project candidates", async t => {
+    for (const choice of ["cancel", "discard", "save-cancel", "save-failure"]) {
+        const {s, files, resolutions, old} = await multi(t);
+        await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); const before = s.snapshot(), resources = s.activeResources();
+        const result = await s.dispatch({type: "open", kind: "project", path: files.old,
+            confirm: async () => choice.startsWith("save-") ? "save" : choice,
+            chooseDestination: async () => choice === "save-failure" ? path.join(files.old, "bad.mb5") : null});
+        assert.equal(resolutions.length, 1, 'No successful save means only the original preparation');
+        if (choice === "discard") { assert.equal(result.ok, true); assert.equal(s.activeResources().profile, old.profile); assert.equal(s.snapshot().dirty, false); }
+        else { assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources(), resources); assert.equal(choice === "save-failure" ? result.ok : result.canceled, choice === "save-failure" ? false : true); }
+    }
 });
 test("failed_save_or_cancel_keeps_active_work", async t => {
     const {s, files, old} = await multi(t);

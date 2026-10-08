@@ -23,9 +23,9 @@ async function new_win(file, options, touchbar, touchbar_opts, loadOptions, onCr
     });
 }
 
-async function new_doc({configPath, onCreated} = {}) {
+async function new_doc({configPath, configError, onCreated} = {}) {
     return await new_win("app/html/document.html", {width: 1280, height: 800, minWidth: 800, minHeight: 500, backgroundColor: "#292c33"}, undefined, undefined,
-        {query: {backend: "big5", ...(configPath ? {config: configPath} : {})}}, onCreated);
+        {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {})}}, onCreated);
 }
 
 async function new_modal(file, window_opts, touchbar, touchbar_opts) {

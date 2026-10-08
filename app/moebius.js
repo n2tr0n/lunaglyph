@@ -34,10 +34,12 @@ function cleanup(id) {
 
 async function new_document_window(options = {}) {
     const backend = "big5";
-    const selection = selectConfigPath({explicitPath: options.configPath,
-        environmentPath: process.env.MOEB5_LOCAL_CONFIG, rememberedPath: prefs.peek("big5_default_config_path")});
-    const configPath = selection?.path;
-    const win = await window.new_doc({backend, configPath, onCreated: register});
+    let configPath, configError;
+    try {
+        configPath = selectConfigPath({explicitPath: options.configPath,
+            environmentPath: process.env.MOEB5_LOCAL_CONFIG, rememberedPath: prefs.peek("big5_default_config_path")}).path;
+    } catch (error) { configError = error.message; }
+    const win = await window.new_doc({backend, configPath, configError, onCreated: register});
     if (!win.isDestroyed()) {
         if (backend === "legacy") prefs.send(win);
         else win.send("big5_initialize");
