@@ -9,6 +9,14 @@ an authentic read-only verification pass for all 31 reviewed outcomes. This does
 complete umbrella P1 or authorize/implement P1b; it establishes neither BBS fidelity
 nor Windows/macOS readiness.
 
+Current P1b status: **scoped Linux P1b accepted** after the user completed the
+requested manual guide and confirmed, “all tests passed.” This general confirmation
+is recorded without attributing specific manual results to individual fixtures.
+P1b acceptance combines this user interaction confirmation with the previously
+independently reviewed automation; it does not close umbrella P1, P1c, BBS fidelity,
+full artist tools/IME, or cross-platform readiness. The earlier P1a identity and
+accepted outcomes above remain unchanged.
+
 Authority: [approved P1 design](../superpowers/plans/2026-10-06-p1-big5-only-design.md)
 §§5, 8–10 and [P1a plan](../superpowers/plans/2026-10-06-p1a-corpus-implementation.md).
 Research observations are not universal encoding or BBS rules.
@@ -144,6 +152,37 @@ twice; an observation-only diagnostic run and the final uninstrumented full suit
 passed, but the intermittent timeout's cause remains unconfirmed (not fixed).
 Detailed provenance and next action are in the
 [acceptance handoff](../superpowers/plans/2026-10-06-p1a-acceptance-handoff.md).
-Next, review the separate P1b application/resource-lifecycle plan only; no P1b
-implementation is approved here. Preserve exact old/new project resolution and
-warning presentation. P1a is not umbrella P1 completion.
+P1b was subsequently approved for implementation via its separate design/plan.
+Its Linux automated workflow evidence is recorded in the
+[P1b handoff](../superpowers/plans/2026-10-07-p1b-acceptance-handoff.md);
+independent implementation review and the user's scoped interaction acceptance
+are complete. P1a acceptance metadata and baselines are unchanged. P1a is not
+umbrella P1 completion. Historical preboot-Close/modal stalls remain unresolved;
+successful user tests do not establish their root cause or a fix.
+
+## P1b application reproduction
+
+Launch `npm start` without an environment override and select the prepared,
+ignored `.local-corpus/moebius-experiment/p1b-resource-setup/config.json` in setup.
+That pointer-only configuration has expanded default resources and the untouched
+original config as an auxiliary. Existing remembered choices are respected;
+explicit configuration overrides are temporary. Quit/restart without an override
+to check remembering, then reopen an original-profile `.mb5` and continue editing.
+Projects resolve their saved exact identity without changing the ANSI/New default.
+No resource path is embedded in the editable file.
+
+Ordinary Open supports `.ans`/`.mb5` only. B5-0030's stored warning is shown
+persistently, separately from transient errors and unavailable-resource reasons.
+B5-0005/0022/0027 stay excluded. Do not confuse a blocked-project recovery panel
+with support for excluded ANSI. Full drawing/IME/clipboard/ANSI export remain
+deferred; physical legacy retirement remains P1c.
+
+The mandatory local suite now includes `npm run test:big5-authentic-workflow`.
+Run it, and all Electron suites, through the isolated authenticated Xvfb wrapper
+above. The focused harness creates new scratch pointer configs for both
+original-default/expanded-auxiliary and expanded-default/original-auxiliary routes,
+uses production main/controller/session and untouched authentic input, and retains
+its scratch paths in the log. It checks normal Open, warning/save/close/reopen,
+continued editing, exact resources, real 100-row chunks and accepted tall RGBA,
+plus exclusion atomicity and supported Help. Its results are automated evidence,
+not new visual review flags or desktop/cross-platform acceptance.

@@ -2,12 +2,10 @@ const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
 const fs = require("node:fs/promises");
-const {loadLocalConfig} = require("./profile-config");
-const {loadFontResource} = require("./font-resource");
-const {createRenderer} = require("./renderer");
+const {createResourceRegistry} = require("./resources");
+const {loadResourceBundle} = require("./resource-bundle");
 const {createProjectIO} = require("./project-io");
 const {createSession} = require("./session");
-const {runtimeFingerprint} = require("./runtime");
 const {createPanel} = require("./panel");
 const {bindInput, formFocused} = require("./input");
 const {unitAt} = require("./model");
@@ -16,6 +14,33 @@ const {createWorkspaceControls} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
 const $ = id => document.getElementById(id);
 const send = (channel, data = {}) => ipcRenderer.send(channel, {id: win.id, ...data});
+let ui, stopped = false, delivery = Promise.resolve();
+const queued = [];
+let resolveReady;
+const ready = new Promise(resolve => { resolveReady = resolve; });
+function alive() { try { return !stopped && !win.isDestroyed(); } catch { return false; } }
+window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
+function receive(cmd) {
+    if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "close" && !ui) {
+        stopped = true; queued.length = 0; send("big5_close_ready"); return;
+    }
+    queued.push(cmd);
+    if (ui) drain();
+}
+function drain() {
+    for (const cmd of queued.splice(0)) delivery = delivery.then(() => alive() && ui.handleCommand(cmd)).catch(error => {
+        if (alive() && $("big5-error")) $("big5-error").textContent = error.message;
+    }).finally(() => {
+        // A queued setup request is not complete until its actual session dispatch
+        // settles (activation, rejection or cancellation), including error display.
+        if (alive() && cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
+    });
+}
+ipcRenderer.on("big5_command", (event, cmd) => receive(cmd));
+ipcRenderer.on("big5_initialize", (event, candidate) => {
+    if (candidate?.path) receive({type: "open", path: candidate.path, kind: candidate.kind, requestId: candidate.requestId});
+});
 
 async function boot() {
     document.body.dataset.backend = "big5";
@@ -24,15 +49,64 @@ async function boot() {
     const view = createWorkspaceView({elements});
     const controls = createWorkspaceControls({webContents: remote.getCurrentWebContents(), elements, onZoom: () => view.updateFrame()});
     const outline = document.createElement("div"); outline.id = "big5-selection"; $("editing_layer").appendChild(outline);
-    const configPath = new URLSearchParams(location.search).get("config") || process.env.MOEB5_LOCAL_CONFIG;
-    if (!configPath) throw Error("Big5 experiment requires an explicit local profile configuration (MOEB5_LOCAL_CONFIG)");
-    let config = await loadLocalConfig(configPath), font = await loadFontResource(config);
-    let rendering = {id: "converter-canvas-v1", fontHash: config.fontHash, faceIndex: config.faceIndex, cellWidth: 10, cellHeight: 20,
-        fontSize: 20, baselinePx: 17, palette: ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"],
-        geometryVersion: "converter-shapes-v1", runtimeFingerprint: runtimeFingerprint(process.versions, process.platform)};
-    const renderer = createRenderer({profile: config.profile, font});
-    const io = createProjectIO({resolveResources: async () => ({profile: config.profile, font, runtimeFingerprint: rendering.runtimeFingerprint})});
-    let panel, pending = Promise.resolve();
+    const setup = document.createElement("div"); setup.id = "big5-setup";
+    const choose = document.createElement("button"); choose.id = "big5-setup-choose"; choose.textContent = "Choose local configuration…";
+    const error = document.createElement("div"); error.id = "big5-setup-error"; error.setAttribute("role", "alert");
+    const notice = document.createElement("div"); notice.id = "big5-config-notice";
+    setup.append(choose, error); $("toolbar").append(setup, notice);
+    let attempting = false;
+    async function attempt(configPath, userSelected = false) {
+        if (attempting || ui || !alive()) return;
+        attempting = true; choose.disabled = true;
+        try {
+            if (userSelected) {
+                const selected = await remote.dialog.showOpenDialog(win, {title: "Choose Big5 local configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
+                if (!alive() || selected.canceled) return;
+                configPath = selected.filePaths[0];
+            }
+            if (!configPath) throw Error("Choose a Big5 local profile configuration to begin");
+            const registry = createResourceRegistry({defaultConfigPath: configPath, loadBundle: loadResourceBundle});
+            const defaultBundle = await registry.defaultBundle();
+            if (!alive()) return;
+            const candidate = await createUI({registry, defaultBundle, elements, view, controls, outline});
+            if (!alive()) return;
+            if (userSelected) {
+                try {
+                    const result = await ipcRenderer.invoke("big5_remember_config", {id: win.id, configPath: defaultBundle.configPath});
+                    if (!result.ok) throw Error(result.error.message);
+                } catch (failure) {
+                    if (alive()) notice.textContent = `Temporary selection — configuration was not remembered: ${failure.message}`;
+                }
+            }
+            if (!alive()) return;
+            ui = candidate.activate(); setup.hidden = true;
+            send("big5_ready"); drain(); resolveReady(ui);
+        } catch (failure) {
+            if (alive()) error.textContent = `${configPath || "Configuration"}: ${failure.message}`;
+        } finally { attempting = false; if (alive()) choose.disabled = false; }
+    }
+    choose.onclick = () => attempt(null, true);
+    send("big5_shell_ready");
+    await attempt(new URLSearchParams(location.search).get("config") || process.env.MOEB5_LOCAL_CONFIG);
+}
+async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
+    const {profile, rendering, renderer} = defaultBundle;
+    const io = createProjectIO({resolveResources: async state => {
+        const bundle = await registry.resolve(state);
+        return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
+    }});
+    let panel, panelResources, pending = Promise.resolve();
+    function refreshPanel(status) {
+        const active = session.activeResources();
+        const sameResources = active === panelResources || (active && panelResources &&
+            active.profile === panelResources.profile && active.rendering === panelResources.rendering && active.renderer === panelResources.renderer);
+        if (!panel || !sameResources) {
+            if (panel) panel.dispose();
+            panelResources = active;
+            panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering, command});
+        }
+        panel.update(status);
+    }
     function showArtwork(render) {
         if (!render) {
             const state = session.snapshot().state;
@@ -42,14 +116,15 @@ async function boot() {
         const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
         view.setArtwork({...render, ice_color_collection: render.canvases, preview_collection: previews});
     }
-    const session = createSession({profile: config.profile, rendering, renderer, io, notify(status) {
-        if (panel) panel.update(status);
+    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, notify(status) {
+        if (!alive()) return;
+        if (panel) refreshPanel(status);
         const unit = unitAt(status.state, status.selection.x, status.selection.y);
         Object.assign(outline.style, {left: `${unit.x * 10}px`, top: `${unit.y * 20}px`, width: `${unit.width * 10}px`, height: "20px"});
         outline.hidden = !!status.blockedReasons.length;
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.selection.x + 1; $("cursor_y").textContent = status.selection.y + 1;
-        send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo});
+        send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0});
     }});
     async function chooseDestination() {
         const result = await remote.dialog.showSaveDialog(win, {defaultPath: session.snapshot().projectPath || "Untitled.mb5", filters: [{name: "Big5 editable project", extensions: ["mb5"]}]});
@@ -61,17 +136,15 @@ async function boot() {
     }
     function command(cmd) {
         const task = session.dispatch({confirm, chooseDestination, ...cmd}).then(result => {
-            panel.error(result.ok ? "" : `${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
+            if (!alive()) return result;
+            const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
+            panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) showArtwork(result.render);
             return result;
         });
         pending = Promise.all([pending, task]).then(() => undefined);
         return task;
     }
-    panel = createPanel({profile: config.profile, rendering, command});
-    bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
-    document.addEventListener("focusin", () => send("big5_form_focus", {focused: formFocused(document.activeElement)}));
-    document.addEventListener("focusout", () => queueMicrotask(() => send("big5_form_focus", {focused: formFocused(document.activeElement)})));
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
         if (["undo", "redo"].includes(cmd.type) && formFocused(document.activeElement)) return;
@@ -80,14 +153,8 @@ async function boot() {
             const selected = await remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
             if (selected.canceled) return;
             try {
-                const candidateConfig = await loadLocalConfig(selected.filePaths[0]), candidateFont = await loadFontResource(candidateConfig);
-                const candidateRenderer = createRenderer({profile: candidateConfig.profile, font: candidateFont});
-                const candidateIO = createProjectIO({resolveResources: async () => ({profile: candidateConfig.profile, font: candidateFont, runtimeFingerprint: rendering.runtimeFingerprint})});
-                const result = await command({type: "resolveResources", resources: {profile: candidateConfig.profile, font: candidateFont, runtimeFingerprint: rendering.runtimeFingerprint}, renderer: candidateRenderer, io: candidateIO});
-                if (result.ok) {
-                    config = candidateConfig; font = candidateFont; rendering = session.snapshot().state.rendering;
-                    $("big5-panel").remove(); panel = createPanel({profile: config.profile, rendering, command}); panel.update(session.snapshot());
-                }
+                const bundle = await registry.register(selected.filePaths[0]);
+                if (alive()) await command({type: "resolveResources", bundle});
             } catch (error) { panel.error(`Resource resolution failed: ${error.message}`); }
             return;
         }
@@ -107,24 +174,20 @@ async function boot() {
             return;
         }
         const result = await command(cmd);
-        if (cmd.type === "close" && result.closed) send("big5_close_ready");
+        if (cmd.type === "close" && result.closed) { stopped = true; queued.length = 0; send("big5_close_ready"); }
+        return result;
     }
-    panel.update(session.snapshot()); showArtwork(await renderer.render(session.snapshot().state));
-    send("big5_ready");
-    return {session, command, controls, view, handleCommand, idle: () => pending};
+    const painted = await renderer.render(session.snapshot().state);
+    if (!alive()) return;
+    return {activate() {
+        refreshPanel(session.snapshot()); showArtwork(painted);
+        bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
+        document.addEventListener("focusin", () => send("big5_form_focus", {focused: formFocused(document.activeElement)}));
+        document.addEventListener("focusout", () => queueMicrotask(() => { if (alive()) send("big5_form_focus", {focused: formFocused(document.activeElement)}); }));
+        return {session, command, controls, view, handleCommand, idle: async () => { await delivery; await pending; }};
+    }};
 }
-const ready = new Promise(resolve => window.addEventListener("DOMContentLoaded", resolve, {once: true})).then(boot);
-ipcRenderer.on("big5_command", (event, cmd) => {
-    ready.then(ui => ui.handleCommand(cmd), error => {
-        if (cmd?.type === "close") send("big5_close_ready");
-        else throw error;
-    }).catch(error => { if ($("big5-error")) $("big5-error").textContent = error.message; });
-});
-ipcRenderer.on("big5_initialize", (event, candidate) => {
-    ready.then(ui => candidate?.path ? ui.command({type: "open", path: candidate.path, kind: candidate.kind}) : ui.command({type: "select", x: 0, y: 0})).catch(() => send("big5_startup_failed"));
-});
-ready.catch(error => {
-    const message = document.createElement("div"); message.id = "big5-startup-error"; message.textContent = error.message; $("toolbar").appendChild(message);
-    send("big5_startup_failed", {message: error.message});
-});
+window.addEventListener("DOMContentLoaded", () => boot().catch(error => {
+    if (alive() && $("big5-setup-error")) $("big5-setup-error").textContent = error.message;
+}), {once: true});
 module.exports = {ready};

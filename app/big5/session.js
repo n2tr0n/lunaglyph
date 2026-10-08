@@ -1,4 +1,5 @@
 const path = require("node:path");
+const {isDeepStrictEqual} = require("node:util");
 const {createBlank, validateState, unitAt} = require("./model");
 const {createHistory} = require("./history");
 const {applyOperation} = require("./operations");
@@ -6,16 +7,31 @@ const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 
-function createSession({profile, rendering, renderer, io, notify = () => {}}) {
+function createSession({profile, rendering, renderer, io, notify = () => {}, defaultBundle, resolveBundle}) {
+    let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
+    let legacyPreparationBundle = configuredDefault;
+    ({profile, rendering, renderer} = configuredDefault);
+    let resources = Object.freeze({profile, rendering, renderer}), revision = 0;
     let history = createHistory(createBlank({columns: 80, rows: 23, profile, rendering}));
     let sourcePath = null, projectPath = null, selection = freeze({x: 0, y: 0, half: 0});
     let blockedReasons = freeze([]), saving = false, closed = false, destructivePending = 0;
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
-    const candidates = new WeakSet();
+    const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources"]);
     const snapshot = () => Object.freeze({state: history.snapshot(), sourcePath, projectPath, selection,
         blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: history.canUndo(), canRedo: history.canRedo()});
-    const publish = () => notify(snapshot());
+    const publish = () => { revision++; notify(snapshot()); };
+    const activeResources = () => resources;
+    const codecResources = bundle => bundle && ({profile: bundle.profile,
+        font: bundle.font || {fontHash: bundle.rendering.fontHash, faceIndex: bundle.rendering.faceIndex},
+        runtimeFingerprint: bundle.rendering.runtimeFingerprint});
+    function validateResources(state, bundle, legacyResources) {
+        if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
+        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state})), () => legacyResources || codecResources(bundle));
+        const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
+        if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
+        validateState(state, bundle.profile);
+    }
     function requireUsable() {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         if (blockedReasons.length) fail("SESSION_BLOCKED", "Required project resources are unavailable or incompatible");
@@ -25,21 +41,37 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
         selection = freeze({x: unit.x, y: unit.y, half: x - unit.x});
     }
     async function prepareOpen(file, kind) {
+        if (closed) fail("SESSION_CLOSED", "Session is closed");
+        const preparedRevision = revision;
         if (!["project", "ansi"].includes(kind) || typeof file !== "string") fail("INVALID_COMMAND", "Open requires a path and explicit project/ansi kind");
         const selected = path.resolve(file);
-        const opened = kind === "project" ? await io.open(selected) : {state: importAnsi(await readBounded(selected, 2 * 1024 * 1024), profile, rendering), blockedReasons: []};
-        validateState(opened.state, opened.blockedReasons.length ? undefined : profile);
+        let bundle = kind === "ansi" ? configuredDefault : resources || (!defaultBundle && !resolveBundle ? legacyPreparationBundle : null);
+        const opened = kind === "project" ? await io.open(selected, resolveBundle ? {resolveResources: async state => {
+            bundle = await resolveBundle(state);
+            return codecResources(bundle);
+        }} : undefined) : {state: importAnsi(await readBounded(selected, 2 * 1024 * 1024), bundle.profile, bundle.rendering), blockedReasons: []};
+        if (!opened.blockedReasons.length) {
+            if (resolveBundle || defaultBundle) validateResources(opened.state, bundle);
+            else validateState(opened.state, bundle?.profile);
+            if (!bundle) fail("RESOURCE_MISMATCH", "No usable candidate renderer");
+        }
         const candidate = Object.freeze({state: opened.state, blockedReasons: freeze([...opened.blockedReasons]),
+            resources: opened.blockedReasons.length ? null : Object.freeze({profile: bundle.profile, rendering: bundle.rendering, renderer: bundle.renderer}),
             sourcePath: kind === "ansi" ? selected : null, projectPath: kind === "project" ? selected : null,
-            render: opened.blockedReasons.length ? null : await renderer.render(opened.state)});
-        candidates.add(candidate);
+            render: opened.blockedReasons.length ? null : await bundle.renderer.render(opened.state)});
+        candidates.set(candidate, {revision: preparedRevision, bundle});
         return candidate;
     }
-    function activateCandidate(candidate) {
+    function activateCandidate(candidate, expectedRevision = candidates.get(candidate)?.revision) {
         if (!candidates.has(candidate)) fail("INVALID_CANDIDATE", "Activation requires a prepared candidate");
+        if (closed || revision !== expectedRevision) fail("INVALID_LIFECYCLE", "Work changed after candidate preparation");
+        if (candidate.resources && (resolveBundle || defaultBundle)) validateResources(candidate.state, candidates.get(candidate).bundle);
         candidates.delete(candidate);
         history = createHistory(candidate.state); sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
-        blockedReasons = candidate.blockedReasons; selection = freeze({x: 0, y: 0, half: 0}); publish();
+        blockedReasons = candidate.blockedReasons; selection = freeze({x: 0, y: 0, half: 0});
+        resources = candidate.resources;
+        profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
+        publish();
         return {ok: true, changed: true, render: candidate.render, blockedReasons};
     }
     async function saveActive(command) {
@@ -68,11 +100,22 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
         switch (command.type) {
             case "resolveResources": {
                 if (!blockedReasons.length) fail("INVALID_LIFECYCLE", "Resource resolution is only for a blocked project");
-                const resolved = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state: history.snapshot()})), () => command.resources);
-                if (resolved.blockedReasons.length || !command.renderer || !command.io) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
-                const painted = await command.renderer.render(resolved.state);
-                profile = command.resources.profile; renderer = command.renderer; io = command.io;
-                rendering = resolved.state.rendering;
+                const state = history.snapshot();
+                const bundle = command.bundle || {profile: command.resources?.profile, rendering: state.rendering, renderer: command.renderer};
+                if (!command.bundle && !command.io) fail("RESOURCE_MISMATCH", "Legacy recovery requires project I/O");
+                validateResources(state, bundle, command.bundle ? undefined : command.resources);
+                const validated = {profile: bundle.profile, rendering: bundle.rendering, renderer: bundle.renderer};
+                const painted = await validated.renderer.render(state);
+                if (bundle.profile !== validated.profile || bundle.rendering !== validated.rendering || bundle.renderer !== validated.renderer) fail("RESOURCE_MISMATCH", "Recovery resources changed while painting");
+                validateResources(state, validated, command.bundle ? undefined : command.resources);
+                resources = Object.freeze(validated);
+                ({profile, rendering, renderer} = resources);
+                if (!command.bundle && !defaultBundle && !resolveBundle) {
+                    io = command.io;
+                    // Preserve the old injected recovery contract only for old callers.
+                    configuredDefault = resources;
+                    legacyPreparationBundle = resources;
+                }
                 blockedReasons = freeze([]); publish(); return {ok: true, changed: false, render: painted};
             }
             case "save": case "saveAs": return saveActive(command);
@@ -80,8 +123,9 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
                 const file = command.type === "revert" ? projectPath : command.path;
                 if (!file) fail("NO_PROJECT", "No saved project to revert");
                 const candidate = await prepareOpen(file, command.type === "revert" ? "project" : command.kind);
+                if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 if (!await confirmWork(command)) return {ok: true, changed: false, canceled: true};
-                return activateCandidate(candidate);
+                return activateCandidate(candidate, revision);
             }
             case "close": {
                 if (!await confirmWork(command)) return {ok: true, changed: false, closed: false, canceled: true};
@@ -137,11 +181,17 @@ function createSession({profile, rendering, renderer, io, notify = () => {}}) {
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);
     }
-    return Object.freeze({dispatch, prepareOpen, snapshot, async activate(candidate) {
+    return Object.freeze({dispatch, prepareOpen, snapshot, activeResources, async activate(candidate) {
         if (closed || history.isDirty() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
-        await edits;
-        if (closed || history.isDirty() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
-        return activateCandidate(candidate);
+        const priorEdits = edits;
+        destructivePending++;
+        const pending = lifecycle.then(async () => {
+            await priorEdits;
+            if (closed || history.isDirty() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
+            return activateCandidate(candidate);
+        });
+        lifecycle = pending.catch(() => undefined);
+        try { return await pending; } finally { destructivePending--; }
     }});
 }
 module.exports = {createSession};

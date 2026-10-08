@@ -50,6 +50,8 @@ const default_values = {
 const fs = require("fs");
 const JSON5 = require("json5");
 const prefs = (fs.existsSync(file)) ? JSON5.parse(fs.readFileSync(file, "utf-8")) : default_values;
+const {createBig5PreferenceStore} = require("./big5/preference-store");
+const big5PreferenceStore = createBig5PreferenceStore({file, preferences: prefs});
 
 if (prefs.fkeys == undefined || prefs.fkeys.length == 16) prefs.fkeys = default_values.fkeys;
 
@@ -77,4 +79,5 @@ function send(win) {
     for (const key of Object.keys(prefs)) win.send(key, prefs[key]);
 }
 
-module.exports = {set, get, get_all, send};
+module.exports = {set, get, get_all, send, peek: big5PreferenceStore.peek,
+    rememberBig5Config: big5PreferenceStore.rememberBig5Config};

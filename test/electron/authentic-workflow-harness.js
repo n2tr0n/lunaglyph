@@ -1,0 +1,140 @@
+const {app, BrowserWindow, dialog} = require("electron");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+require("../../app/big5/runtime").configureSoftwareRuntime(app);
+app.setAppPath(path.resolve(__dirname, "../.."));
+const scratch = fs.mkdtempSync("/tmp/opencode/moeb5-authentic-p1b-");
+app.setPath("userData", scratch);
+let completed = false;
+app.on("will-quit", () => {
+    if (!completed) { console.error("FAIL: application quit before all authentic workflow assertions completed"); app.exit(1); }
+});
+const timeout = setTimeout(() => { console.error("Authentic P1b workflow timeout"); app.exit(1); }, 120000);
+const modulePath = path.resolve(__dirname, "workflow-tests.js");
+const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
+const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(modulePath)}).${method}(${JSON.stringify(args)})`);
+const idle = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`);
+const snapshot = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot())`);
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+function registryConfig(name, root, auxiliary) {
+    const config = JSON.parse(fs.readFileSync(root));
+    for (const key of ["profilePath", "fontPath"]) config[key] = path.resolve(path.dirname(root), config[key]);
+    config.resourceConfigPaths = [auxiliary];
+    const file = path.join(scratch, name); fs.writeFileSync(file, JSON.stringify(config), {flag: "wx"}); return file;
+}
+async function close(win) { const ended = new Promise(resolve => win.once("closed", resolve)); win.close(); await ended; }
+app.whenReady().then(async () => {
+    const original = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
+    const expanded = path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json");
+    const originalDefault = registryConfig("original-default.json", original, expanded);
+    const expandedDefault = registryConfig("expanded-default.json", expanded, original);
+    console.log(JSON.stringify({scratch, originalDefault, expandedDefault, original, expanded}));
+    const originals = [original, expanded].map(file => [file, fs.readFileSync(file)]);
+    const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
+    const acceptancePath = path.resolve(".local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json");
+    const acceptanceBytes = fs.readFileSync(acceptancePath), accepted = JSON.parse(acceptanceBytes);
+    const rawFiles = new Map();
+    function raw(id) {
+        const record = manifest.files.find(r => r.sample_id === id); assert.ok(record);
+        const file = path.resolve(".local-corpus/intake", record.relative_path), bytes = fs.readFileSync(file);
+        assert.equal(hash(bytes), record.sha256_before); rawFiles.set(file, bytes); return file;
+    }
+    const main = require("../../app/moebius");
+    // Production quits when the final Linux window closes. Keep an ordinary
+    // blank document alive so logical close/reopen and Help can all complete.
+    process.env.MOEB5_LOCAL_CONFIG = originalDefault;
+    const keeper = await main.new_document_window(); await idle(keeper);
+    const projects = new Map();
+    for (const id of ["B5-0021", "B5-0012", "B5-0030", "B5-0018"]) {
+        process.env.MOEB5_LOCAL_CONFIG = id === "B5-0021" || id === "B5-0012" ? originalDefault : expandedDefault;
+        const rawPath = raw(id);
+        console.log(`STAGE: ${id} ordinary Open`);
+        const win = await main.open_file(rawPath); assert.ok(win); await idle(win);
+        if (id === "B5-0030" || id === "B5-0018") {
+            await call(win, "inspectAuthentic", {expected: accepted.fixtures.find(f => f.id === id), rawPath, tall: id === "B5-0018"});
+        }
+        const file = path.join(scratch, id + ".mb5"), state = await call(win, "editAndSave", {file});
+        projects.set(id, {file, state});
+        console.log(`STAGE: ${id} logical close`); await close(win);
+        process.env.MOEB5_LOCAL_CONFIG = originalDefault;
+        const reopened = await main.open_file(file); assert.ok(reopened); await idle(reopened);
+        await call(reopened, "exactReopen", {file, expected: state, profileHash: state.profileHash});
+        await close(reopened);
+        console.log(`PASS: ${id} normal Open/edit/split/undo/redo/save/close/reopen/exact resources/continued edit/artwork-only PNG`);
+    }
+    process.env.MOEB5_LOCAL_CONFIG = originalDefault;
+    const old = projects.get("B5-0021"), expandedProject = projects.get("B5-0030");
+    let win = await main.open_file(old.file); await idle(win);
+    const previousOpen = dialog.showOpenDialogSync;
+    async function currentOpen(file) {
+        dialog.showOpenDialogSync = () => [file];
+        await main.open(win, true); await idle(win);
+    }
+    try {
+        const identities = [];
+        for (const project of [old, expandedProject, old]) {
+            await currentOpen(project.file);
+            identities.push(await call(win, "exactReopen", {file: project.file, expected: project.state, profileHash: project.state.profileHash}));
+        }
+        assert.notEqual(identities[0].profileHash, identities[1].profileHash); assert.deepEqual(identities[0], identities[2]);
+        // Accepted profiles intentionally share their ten picker entries. Exact
+        // fingerprint/rendering checks, not fabricated picker variants, distinguish them.
+        await currentOpen(raw("B5-0021"));
+        assert.equal((await snapshot(win)).state.profileHash, old.state.profileHash, "ANSI default stays original after expanded project activation");
+        await close(win);
+        // Accepted exclusion codes belong to the expanded working profile, not
+        // to the deliberately smaller original mapping.
+        process.env.MOEB5_LOCAL_CONFIG = expandedDefault;
+        win = await main.open_file(raw("B5-0030")); await idle(win);
+        const beforeDirty = await snapshot(win);
+        await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:9,bg:4})).then(r=>{if(!r.ok)throw Error(r.error.message)})`);
+        const before = await snapshot(win); assert.equal(before.canUndo, true);
+        await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{window.__p1bResources=ui.session.activeResources();window.__p1bArtwork=document.querySelector('#ice_color_container canvas');return true})`);
+        for (const id of ["B5-0005", "B5-0022", "B5-0027"]) {
+            const requested = raw(id); await currentOpen(requested);
+            assert.deepEqual(await snapshot(win), before, `${id} excluded normal Open preserves work, history, selection and paths`);
+            assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===window.__p1bResources && document.querySelector('#ice_color_container canvas')===window.__p1bArtwork)`), true,
+                "Excluded candidate cannot replace active resources or artwork");
+            assert.deepEqual(await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('#big5-source-warnings li'),e=>e.textContent)"), before.state.source.diagnostics);
+            const error = await win.webContents.executeJavaScript("document.getElementById('big5-error').textContent");
+            const expected = accepted.fixtures.find(f => f.id === id).diagnostics[0];
+            assert.ok(error.includes(expected.code), `${id}: ${error}`);
+            assert.ok(error.includes(requested), `Rejected Open must identify requested path: ${error}`);
+            if (expected.offset !== null) assert.ok(error.includes(String(expected.offset)));
+            console.log(`PASS: ${id} explicit exclusion ${expected.code}, no candidate activation/history loss`);
+        }
+        await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'undo'})).then(r=>r.ok)`);
+        assert.deepEqual((await snapshot(win)).state, beforeDirty.state, "Undo after all failed imports restores the actual preceding history state");
+        console.log("STAGE: exclusions undo complete, logical close", (await snapshot(win)).dirty);
+        await close(win);
+    } finally { dialog.showOpenDialogSync = previousOpen; }
+    // Real supported Help route, not window.static called directly by a test.
+    const menu = require("../../app/menu");
+    console.log("STAGE: supported Help acknowledgement menu click");
+    const created = new Promise(resolve => app.once("browser-window-created", (event, child) => child.webContents.once("did-finish-load", () => resolve(child))));
+    menu.application_menu.getMenuItemById("acknowledgements").click();
+    const help = await created;
+    console.log("STAGE: acknowledgement did-finish-load", help.id);
+    assert.match(help.webContents.getURL(), /acknowledgements\.html$/);
+    assert.equal(await help.webContents.executeJavaScript("document.getElementById('acknowledgements_terminal').width"), 640);
+    assert.equal(await help.webContents.executeJavaScript("Object.keys(require.cache).some(p=>p.endsWith('/libtextmode/libtextmode.js'))"), true,
+        "Static HTML script loads the acknowledgement renderer dependency");
+    await require("./setup-tests").wait(help, "require('@electron/remote').getCurrentWindow().isVisible()");
+    console.log("STAGE: acknowledgement visible");
+    // Wait for actual acknowledgement artwork rather than only an empty canvas.
+    await require("./setup-tests").wait(help, "Array.from(document.getElementById('acknowledgements_terminal').getContext('2d').getImageData(0,0,640,688).data).some((v,i)=>i%4!==3 && v!==0)");
+    console.log("STAGE: acknowledgement artwork painted, Escape close");
+    const ended = new Promise(resolve => help.once("closed", resolve));
+    // The page destroys itself on Escape. Await the owned closed event, not a
+    // JavaScript evaluation reply from a renderer that no longer exists.
+    help.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"}); await ended;
+    console.log("PASS: supported Help → real acknowledgement artwork/content → Escape close (Source Code route retained)");
+    for (const [file, bytes] of [...originals, ...rawFiles]) assert.deepEqual(fs.readFileSync(file), bytes);
+    assert.deepEqual(fs.readFileSync(acceptancePath), acceptanceBytes);
+    completed = true;
+    clearTimeout(timeout); console.log("PASS: authentic P1b automation (user interaction acceptance pending)");
+    for (const other of BrowserWindow.getAllWindows()) other.destroy();
+    app.quit();
+}).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
