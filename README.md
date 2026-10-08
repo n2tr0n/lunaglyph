@@ -16,20 +16,35 @@ not independent evidence of PTT/PCMan compatibility. See
 [converter research](docs/architecture/converter-research.md) for the documented
 source defaults and limitations. Corpus artwork and PNGs remain local-only.
 
-## Narrow Big5 workspace experiment
+## Big5 workspace (scoped Linux P1b accepted)
 
 With the previously prepared local resources (not included in clones):
 
-```sh
-MOEB5_LOCAL_CONFIG=.local-corpus/moebius-experiment/profile-v1/config.json npm start -- --disable-gpu
-```
+Run `npm start` **without** `MOEB5_LOCAL_CONFIG`. In the setup chooser select
+`.local-corpus/moebius-experiment/p1b-resource-setup/config.json`. This new local-only
+configuration uses the accepted expanded profile by default and registers the
+unchanged original profile for old projects. It contains resource pointers only;
+no fonts, artwork or new baselines are supplied. Clones need their own legally
+available, matching resources. An existing remembered configuration opens directly;
+do not delete user settings to force setup. An explicit launch override takes
+precedence and is temporary, not a remembered selection.
 
-Create a normal document, then choose **File → Import Big5 Experiment…**. Ordinary
-`.ans` opens still use the legacy backend; saved `.mb5` projects open as Big5.
+Startup, New and ordinary **File → Open…** now use Big5 only: `.ans` imports ANSI
+source and `.mb5` reopens editable projects. **Open in Current Window…** uses the
+dirty-work confirmation; other formats fail explicitly. Saved projects select
+their exact resources independently of the default for new documents/imports.
 Click a unit, choose a picker glyph, then **Stamp into spaces** or **Replace unit**.
 Colour controls change artwork only on **Apply colours**; enable **Split colours**
 for independent halves. Undo/redo, editable save/reopen and artwork-only PNG work
-in this narrow Linux experiment—not full drawing tools, IME, clipboard or BBS export.
+in this narrow Linux workflow—not full drawing tools, IME, clipboard or BBS export.
+
+The user completed the requested manual guide and confirmed, “all tests passed.”
+This records scoped Linux P1b interaction acceptance alongside the previously
+independently reviewed automation; it does not claim per-fixture results or resolve
+the documented historical startup/Close stalls. The checklist and local fixture
+paths remain in the [P1b handoff](docs/superpowers/plans/2026-10-07-p1b-acceptance-handoff.md)
+for reproducibility. This is not umbrella P1, P1c, BBS compatibility, full tools/IME,
+or cross-platform acceptance.
 
 Local profiles/fonts/artwork are not bundled or approved for redistribution.
 See [experiment details and checks](docs/architecture/big5-experiment.md).
@@ -69,10 +84,14 @@ updates or creates baselines. Public synthetic checks: `npm run test:big5`; miss
 private resources/skips do not count as authentic acceptance. See
 [working profile and limits](docs/architecture/p1a-working-profile.md) and
 [acceptance handoff](docs/superpowers/plans/2026-10-06-p1a-acceptance-handoff.md)
-for evidence, limits, and the next P1b plan-review action. This is not full P1,
+for evidence and limits; the [P1b handoff](docs/superpowers/plans/2026-10-07-p1b-acceptance-handoff.md)
+records scoped Linux P1b acceptance and workflow evidence. This is not full P1,
 PTT/PCMan compatibility, full drawing/IME or cross-platform release readiness.
 
 # Moebius
+
+The following is retained upstream documentation/attribution, not a list of
+enabled MoeB5ius tools, network services or available fork releases.
 
 Moebius is an ANSI Editor for MacOS, Linux and Windows. The major feature that differentiates it from [PabloDraw](https://github.com/blocktronics/pablodraw) is the 'half-block' brush which allows editing in a style closer to Photoshop than a text editor, although you can still use the function and cursor keys to draw with, and you should find that most of the text editing features from PabloDraw are carried over to this editor. The editor is still a work in progress, but anyone who wants to try using it is also encouraged to [log feature requests and bugs](https://github.com/blocktronics/moebius/issues) on the project's GitHub page.
 

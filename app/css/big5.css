@@ -11,3 +11,7 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 #big5-info { display: block; }
 #big5-error { color: #ff9090; white-space: normal; user-select: text; }
 #big5-selection { position: absolute; box-sizing: border-box; border: 1px solid cyan; pointer-events: none; z-index: 10; }
+#big5-setup { padding: 12px; }
+#big5-setup[hidden] { display: none; }
+#big5-setup-error, #big5-config-notice { color: #ff9090; white-space: normal; user-select: text; }
+#big5-source-warnings { color: #ffd080; white-space: normal; user-select: text; }

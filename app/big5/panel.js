@@ -9,7 +9,7 @@ function createPanel({profile, rendering, command}) {
         b.title = `${entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()}`;
         b.onclick = () => { choice = entry; for (const c of picker.children) c.classList.toggle("chosen", c === b); };
     }
-    picker.firstChild.classList.add("chosen");
+    if (picker.firstChild) picker.firstChild.classList.add("chosen");
     const controls = make("div", "big5-colors");
     const splitLabel = make("label", "big5-split-label", "Split colours / 雙色字 ", controls);
     const split = make("input", "big5-split", null, splitLabel); split.type = "checkbox";
@@ -29,18 +29,25 @@ function createPanel({profile, rendering, command}) {
     replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
+    const warnings = make("ul", "big5-source-warnings");
     document.getElementById("toolbar").appendChild(root);
     let selectedOwner = null, selectedState = null;
     return {update(next) {
         status = next;
+        warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
+            const item = document.createElement("li"); item.textContent = message; return item;
+        }));
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
             lf.value = a.fg; lb.value = a.bg; rf.value = b.fg; rb.value = b.bg;
             selectedOwner = owner; selectedState = next.state;
         }
-        info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5 experiment"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
-        for (const button of [stamp, replace, apply]) button.disabled = !!next.blockedReasons.length;
-    }, error(message) { error.textContent = message || ""; }};
+        info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
+        for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length;
+    }, error(message) { error.textContent = message || ""; }, dispose() {
+        for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
+        root.remove();
+    }};
 }
 module.exports = {createPanel};

@@ -1,5 +1,6 @@
 const backends = new Map();
-const electron = require("./backend-ipc").legacyElectron(id => backends.get(id) === "big5");
+// Legacy menu IPC source is retained below but does not register live handlers.
+const electron = {...require("electron"), ipcMain: {on() {}}};
 const events = new require("events");
 const darwin = (process.platform == "darwin");
 const menus = [];
@@ -90,7 +91,7 @@ const help_menu_items = {
     ]
 };
 
-const application = electron.Menu.buildFromTemplate([moebius_menu, {
+const legacy_application = electron.Menu.buildFromTemplate([moebius_menu, {
     label: "File",
     submenu: [
         {label: "New", id: "new_document", accelerator: "Cmd+N", click(item) {event.emit("new_document");}},
@@ -105,6 +106,21 @@ const application = electron.Menu.buildFromTemplate([moebius_menu, {
         {label: "Connect to Server…", accelerator: "Cmd+Alt+S", id: "connect_to_server", click(item) {event.emit("show_new_connection_window");}},
     ]
 }, window_menu_items, help_menu_items
+]);
+const supported_app = {...moebius_menu, label: "MoeB5ius", submenu: moebius_menu.submenu.filter(item => item.id !== "preferences")};
+const supported_help = {label: "Help", submenu: [
+    {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
+    {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/moeB5ius");}},
+]};
+const application = electron.Menu.buildFromTemplate([
+    ...(darwin ? [supported_app] : []),
+    {label: "File", submenu: [
+        {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document");}},
+        {label: "Open…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open");}},
+        ...(darwin ? [{role: "recentDocuments", submenu: [{role: "clearRecentDocuments"}]}] : []),
+        {role: "close"},
+    ]},
+    ...(darwin ? [window_menu_items] : []), supported_help,
 ]);
 
 function file_menu_template(win) {
@@ -658,28 +674,47 @@ class MenuEvent extends events.EventEmitter {
     }
 
     chat_input_menu(win, debug) {
+        return this.document_menu(win, debug);
+        // Retained legacy template, unreachable in the sole Big5 application.
         const menu = darwin ? electron.Menu.buildFromTemplate([moebius_menu, ...create_menu_template(win, true, debug), window_menu_items, help_menu_items]) : electron.Menu.buildFromTemplate([...create_menu_template(win, true, debug), help_menu_items]);
         chat_menus[win.id] = menu;
         return menu;
     }
 
     get modal_menu() {
-        return electron.Menu.buildFromTemplate([moebius_menu, bare_file, bare_edit, window_menu_items, help_menu_items]);
+        return electron.Menu.buildFromTemplate([...(darwin ? [supported_app] : []), bare_file, ...(darwin ? [window_menu_items] : []), supported_help]);
     }
 
-    document_menu(win, debug, backend = "legacy") {
+    get application_menu() { return application; }
+
+    update_state(doc) {
+        const ready = !!doc.ready, idle = ready && !doc.saving;
+        const editable = idle && !doc.blocked;
+        const values = {save: editable, save_as: editable, revert_to_last_save: idle && !!doc.file,
+            export_png: editable, resolve_big5: idle && !!doc.blocked,
+            undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
+            open_in_current_window: !doc.saving};
+        for (const [id, enabled] of Object.entries(values)) {
+            const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
+        }
+    }
+
+    document_menu(win, debug, backend = "big5") {
+        backend = "big5"; // obsolete callers cannot resurrect legacy menus
         backends.set(win.id, backend);
         if (backend === "big5") {
             const command = type => () => win.send("big5_command", {type});
             const template = [
                 {label: "&File", submenu: [
-                    {label: "Open Project…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open", win);}},
-                    {label: "Import Big5 Experiment…", id: "import_big5", click() {event.emit("import_big5", win);}},
-                    {label: "Resolve Project Resources…", id: "resolve_big5", click: command("resolveResources")},
-                    {label: "Save", id: "save", accelerator: "CmdorCtrl+S", click: command("save")},
-                    {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", click: command("saveAs")},
+                    {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document");}},
+                    {label: "Open…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open", win);}},
+                    {label: "Open in Current Window…", id: "open_in_current_window", accelerator: "CmdorCtrl+Shift+O", click() {event.emit("open_in_current_window", win);}},
+                    ...(darwin ? [{role: "recentDocuments", submenu: [{role: "clearRecentDocuments"}]}] : []),
+                    {label: "Resolve Project Resources…", id: "resolve_big5", enabled: false, click: command("resolveResources")},
+                    {label: "Save", id: "save", accelerator: "CmdorCtrl+S", enabled: false, click: command("save")},
+                    {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", enabled: false, click: command("saveAs")},
                     {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
-                    {label: "Export PNG…", id: "export_png", click: command("exportPng")},
+                    {label: "Export PNG…", id: "export_png", enabled: false, click: command("exportPng")},
                     {label: "Close", accelerator: "CmdorCtrl+W", click() {win.close();}},
                 ]},
                 {label: "&Edit", submenu: [
@@ -692,6 +727,9 @@ class MenuEvent extends events.EventEmitter {
                     {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
                 ]},
             ];
+            if (darwin) template.unshift(supported_app);
+            if (darwin) template.push(window_menu_items);
+            template.push(supported_help);
             if (debug) template.push(debug_menu_template(win));
             const menu = electron.Menu.buildFromTemplate(template); menus[win.id] = menu;
             return menu;
@@ -705,8 +743,6 @@ class MenuEvent extends events.EventEmitter {
         return electron.Menu.buildFromTemplate([
             {label: "New Document", click(item) {event.emit("new_document");}},
             {label: "Open\u2026", click(item) {event.emit("open");}},
-            {label: "Preferences", click(item) {event.emit("preferences");}},
-            {label: "Connect to Server…", click(item) {event.emit("show_new_connection_window");}}
         ]);
     }
 

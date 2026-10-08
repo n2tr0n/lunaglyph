@@ -6,6 +6,282 @@ const {createSession} = require("../../app/big5/session");
 const {createProjectIO} = require("../../app/big5/project-io");
 const {profile, rendering} = require("./helpers");
 const p = profile(), r = rendering();
+const {createBlank} = require("../../app/big5/model");
+const {createProfile} = require("../../app/big5/profile");
+const {profileData} = require("./helpers");
+async function multi(t, options = {}) {
+    const calls = [], resolutions = [];
+    function bundle(id, hash) {
+        const profile = createProfile({...profileData(), id});
+        const rendering = {...r, fontHash: hash.repeat(64)};
+        return {profile, rendering, font: {fontHash: rendering.fontHash, faceIndex: 0}, renderer: {
+            async render(state) { calls.push([id, state]); assert.equal(state.profileHash, profile.fingerprint); assert.deepEqual(state.rendering, rendering); if (options.failRender === id) throw Error("paint failed"); if (options.renderGate) { options.onRender?.(); await options.renderGate; } return {id}; },
+            async exportPng(state) { calls.push([id, state]); return Buffer.from(id); }
+        }};
+    }
+    const old = bundle("old", "1"), fresh = bundle("new", "2");
+    const resolveBundle = async state => { resolutions.push(state); options.onResolve?.(); if (options.gate) await options.gate; return options.blocked ? null : [old, fresh].find(b => b.profile.fingerprint === state.profileHash) || null; };
+    const codec = b => b && ({profile: b.profile, font: b.font, runtimeFingerprint: b.rendering.runtimeFingerprint});
+    const realIO = createProjectIO({fs, resolveResources: async state => codec(await resolveBundle(state))});
+    const io = {...realIO, async save(command) { const saved = await realIO.save(command); await options.afterSave?.(saved); return saved; }};
+    const {session: s, dir} = await setup(t, {profile: fresh.profile, rendering: fresh.rendering, renderer: fresh.renderer, defaultBundle: fresh, resolveBundle, io});
+    const files = {};
+    for (const b of [old, fresh]) {
+        files[b.profile.id] = path.join(dir, `${b.profile.id}.mb5`);
+        await io.save({state: createBlank({columns: 80, rows: 23, profile: b.profile, rendering: b.rendering}), profile: b.profile, destination: files[b.profile.id]});
+    }
+    return {s, dir, files, old, fresh, calls, resolutions, options};
+}
+test("old_new_old_switch_owns_correct_bundle", async t => {
+    const {s, dir, files, old, fresh, calls, resolutions} = await multi(t);
+    for (const b of [old, fresh, old]) {
+        assert.equal((await s.dispatch({type: "open", kind: "project", path: files[b.profile.id], confirm: async () => "discard"})).ok, true);
+        assert.equal(s.activeResources().profile, b.profile);
+        assert.equal((await s.dispatch({type: "place", x: 0, y: 0, bytes: [0xa2, 0x69]})).ok, true);
+        const saved = path.join(dir, "saved.mb5");
+        assert.equal((await s.dispatch({type: "saveAs", destination: saved})).ok, true);
+        const state = JSON.parse(await fs.readFile(saved, "utf8")).state;
+        assert.equal(state.profileHash, b.profile.fingerprint); assert.deepEqual(state.rendering, b.rendering); assert.deepEqual(state.cells[0].bytes, [0xa2, 0x69]);
+        const reopened = await createProjectIO({fs, resolveResources: async () => ({profile: b.profile, font: b.font, runtimeFingerprint: b.rendering.runtimeFingerprint})}).open(saved);
+        assert.deepEqual(reopened.state, s.snapshot().state); assert.deepEqual(reopened.blockedReasons, []);
+        assert.deepEqual((await s.dispatch({type: "exportPng"})).bytes, Buffer.from(b.profile.id));
+    }
+    assert.equal(resolutions.length, 3); assert.deepEqual(calls.map(c => c[0]), ["old", "old", "old", "new", "new", "new", "old", "old", "old"]);
+});
+test("ansi_open_uses_default_after_old_project", async t => {
+    const {s, dir, files, fresh} = await multi(t);
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    const raw = path.join(dir, "default.ans"); await fs.writeFile(raw, Buffer.from([0xa4, 0x40]));
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+    assert.equal(s.activeResources().profile, fresh.profile); assert.equal(s.snapshot().state.profileHash, fresh.profile.fingerprint);
+    assert.deepEqual(s.snapshot().state.cells[0].bytes, [0xa4, 0x40]);
+});
+test("save_before_open_uses_active_old_profile", async t => {
+    const {s, dir, files, old, fresh} = await multi(t);
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]});
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: files.new, confirm: async () => "save"})).ok, true);
+    const saved = JSON.parse(await fs.readFile(files.old, "utf8")).state;
+    assert.equal(saved.profileHash, old.profile.fingerprint); assert.deepEqual(saved.rendering, old.rendering); assert.deepEqual(saved.cells[0].bytes, [65]);
+    assert.equal(s.activeResources().profile, fresh.profile);
+});
+for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "ansi-save-as-overlap"]) {
+    test(`post_confirmation_save_refreshes_project_candidate_${mode}`, async t => {
+        const {s, dir, files, old, fresh} = await multi(t);
+        let candidatePath = files.old;
+        if (mode === "ansi-save-as-overlap") {
+            const raw = path.join(dir, "source.ans"); await fs.writeFile(raw, "B");
+            assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+        } else assert.equal((await s.dispatch({type: "open", kind: "project", path: files.old})).ok, true);
+        if (mode === "parent-alias") {
+            const alias = path.join(dir, "alias"); await fs.symlink(dir, alias);
+            candidatePath = path.join(alias, "old.mb5");
+        }
+        if (mode === "symlink-open") {
+            candidatePath = path.join(dir, "link.mb5"); await fs.symlink(files.old, candidatePath);
+        }
+        assert.equal((await s.dispatch({type: mode === "ansi-save-as-overlap" ? "replace" : "place", x: 0, y: 0, bytes: [65]})).ok, true);
+        const edited = s.snapshot().state;
+        const result = await s.dispatch({type: mode === "revert" ? "revert" : "open", kind: "project", path: candidatePath,
+            confirm: async () => "save", chooseDestination: async () => files.old});
+        assert.equal(result.ok, true);
+        assert.deepEqual(s.snapshot().state, edited, 'Never activate the pre-save file as a clean checkpoint');
+        assert.deepEqual(JSON.parse(await fs.readFile(files.old, "utf8")).state, edited);
+        assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false);
+        assert.equal(s.activeResources().profile, mode === "ansi-save-as-overlap" ? fresh.profile : old.profile);
+        assert.equal(s.snapshot().projectPath, candidatePath);
+    });
+}
+for (const failure of ["read", "render"]) {
+    test(`post_save_candidate_${failure}_failure_keeps_saved_active_checkpoint_and_resources`, async t => {
+        const {s, files, options, old} = await multi(t);
+        await s.dispatch({type: "open", kind: "project", path: files.old});
+        await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); await s.dispatch({type: "select", x: 5, y: 0});
+        const before = s.snapshot(), resources = s.activeResources();
+        const result = await s.dispatch({type: "open", kind: "project", path: files.new, confirm: async () => {
+            if (failure === "render") options.failRender = "new";
+            else options.afterSave = async () => fs.writeFile(files.new, "invalid project");
+            return "save";
+        }});
+        assert.equal(result.ok, false, 'A post-save candidate failure must prevent activation');
+        assert.deepEqual(s.snapshot(), {...before, dirty: false});
+        assert.equal(s.activeResources(), resources); assert.equal(resources.profile, old.profile);
+        assert.deepEqual(JSON.parse(await fs.readFile(files.old, "utf8")).state, before.state);
+        assert.equal((await s.dispatch({type: "undo"})).ok, true); assert.equal(s.snapshot().dirty, true);
+        assert.equal((await s.dispatch({type: "redo"})).ok, true); assert.equal(s.snapshot().dirty, false);
+        assert.deepEqual(s.snapshot().state, before.state);
+    });
+}
+test("post_save_refresh_failure_retains_new_Save_As_path_and_default_resources", async t => {
+    const {s, dir, files, options, fresh} = await multi(t);
+    const raw = path.join(dir, "source.ans"), savedPath = path.join(dir, "legitimate.mb5"); await fs.writeFile(raw, "B");
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+    assert.equal((await s.dispatch({type: "replace", x: 0, y: 0, bytes: [65]})).ok, true);
+    const before = s.snapshot(), resources = s.activeResources();
+    const result = await s.dispatch({type: "open", kind: "project", path: files.old, chooseDestination: async () => savedPath,
+        confirm: async () => { options.failRender = "old"; return "save"; }});
+    assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), {...before, dirty: false, projectPath: savedPath});
+    assert.equal(s.activeResources(), resources); assert.equal(resources.profile, fresh.profile);
+    assert.deepEqual(JSON.parse(await fs.readFile(savedPath, "utf8")).state, before.state);
+});
+test("no-save confirmation outcomes do not refresh prepared project candidates", async t => {
+    for (const choice of ["cancel", "discard", "save-cancel", "save-failure"]) {
+        const {s, files, resolutions, old} = await multi(t);
+        await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); const before = s.snapshot(), resources = s.activeResources();
+        const result = await s.dispatch({type: "open", kind: "project", path: files.old,
+            confirm: async () => choice.startsWith("save-") ? "save" : choice,
+            chooseDestination: async () => choice === "save-failure" ? path.join(files.old, "bad.mb5") : null});
+        assert.equal(resolutions.length, 1, 'No successful save means only the original preparation');
+        if (choice === "discard") { assert.equal(result.ok, true); assert.equal(s.activeResources().profile, old.profile); assert.equal(s.snapshot().dirty, false); }
+        else { assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources(), resources); assert.equal(choice === "save-failure" ? result.ok : result.canceled, choice === "save-failure" ? false : true); }
+    }
+});
+test("failed_save_or_cancel_keeps_active_work", async t => {
+    const {s, files, old} = await multi(t);
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); await s.dispatch({type: "select", x: 3, y: 0});
+    const before = s.snapshot(); await fs.unlink(files.old); await fs.mkdir(files.old);
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: files.new, confirm: async () => "save"})).ok, false);
+    assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources().profile, old.profile);
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: files.new, confirm: async () => "cancel"})).canceled, true);
+    assert.deepEqual(s.snapshot(), before);
+});
+test("candidate_render_failure_preserves_state_history_resources", async t => {
+    const f = await multi(t); const {s, files, old, options} = f;
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); await s.dispatch({type: "select", x: 5, y: 0});
+    const before = s.snapshot(); options.failRender = "new";
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: files.new})).ok, false);
+    assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources().profile, old.profile);
+    assert.equal((await s.dispatch({type: "undo"})).ok, true); assert.deepEqual(s.snapshot().state.cells[0].bytes, [32]);
+});
+test("delayed_open_blocks_intervening_edit", async t => {
+    let release, reached; const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
+    const entered = new Promise(resolve => { reached = resolve; });
+    const {s, files, options, old} = await multi(t);
+    options.gate = gate; options.onResolve = reached;
+    const pending = s.dispatch({type: "open", kind: "project", path: files.old});
+    await entered;
+    assert.equal((await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]})).error.code, "SESSION_BUSY");
+    release(); assert.equal((await pending).ok, true); assert.equal(s.activeResources().profile, old.profile);
+});
+test("queued_close_during_resolution_is_safe", async t => {
+    let release, reached; const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
+    const entered = new Promise(resolve => { reached = resolve; });
+    const {s, files, options, old} = await multi(t); options.gate = gate; options.onResolve = reached;
+    const open = s.dispatch({type: "open", kind: "project", path: files.old}); await entered;
+    const close = s.dispatch({type: "close"});
+    release(); assert.equal((await open).ok, true); assert.equal((await close).closed, true);
+    assert.equal(s.snapshot().state.profileHash, old.profile.fingerprint); assert.equal(s.activeResources().profile, old.profile);
+});
+test("delayed candidate painting retains the active snapshot and resources until activation", async t => {
+    let release, reached; const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
+    const entered = new Promise(resolve => { reached = resolve; });
+    const {s, files, options, fresh, old} = await multi(t); const before = s.snapshot();
+    options.renderGate = gate; options.onRender = reached;
+    const opening = s.dispatch({type: "open", kind: "project", path: files.old}); await entered;
+    assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources().profile, fresh.profile);
+    assert.equal((await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]})).error.code, "SESSION_BUSY");
+    release(); assert.equal((await opening).ok, true); assert.equal(s.activeResources().profile, old.profile);
+});
+test("blocked_recovery_is_exact_and_not_dirty", async t => {
+    const {s, dir, files, options, old, fresh} = await multi(t); options.blocked = true;
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: files.old})).ok, true);
+    assert.equal(s.activeResources(), null); const before = s.snapshot();
+    assert.equal((await s.dispatch({type: "resolveResources", bundle: fresh})).ok, false); assert.deepEqual(s.snapshot(), before);
+    options.failRender = "old";
+    assert.equal((await s.dispatch({type: "resolveResources", bundle: old})).ok, false); assert.deepEqual(s.snapshot(), before);
+    options.failRender = null;
+    assert.equal((await s.dispatch({type: "resolveResources", bundle: old})).ok, true);
+    assert.equal(s.snapshot().state, before.state); assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false); assert.deepEqual(s.snapshot().selection, before.selection); assert.equal(s.snapshot().projectPath, before.projectPath);
+    const raw = path.join(dir, "next.ans"); await fs.writeFile(raw, "A");
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true); assert.equal(s.activeResources().profile, fresh.profile);
+});
+test("legacy session can open a usable project after a blocked project without recovery", async t => {
+    const dir = await fs.mkdtemp("/tmp/opencode/moeb5-session-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const state = createBlank({columns: 80, rows: 23, profile: p, rendering: r});
+    let blocked = false;
+    const io = {async open(file) { return {state, blockedReasons: blocked ? ["unavailable"] : []}; }};
+    const renderer = {async render(value) { return {profileHash: value.profileHash}; }, async exportPng() { return Buffer.from("legacy"); }};
+    const s = createSession({profile: p, rendering: r, renderer, io});
+    blocked = true;
+    assert.equal((await s.dispatch({type: "open", kind: "project", path: path.join(dir, "blocked.mb5")})).ok, true);
+    assert.equal(s.activeResources(), null);
+    blocked = false;
+    const opened = await s.dispatch({type: "open", kind: "project", path: path.join(dir, "usable.mb5")} );
+    assert.equal(opened.ok, true); assert.deepEqual(opened.render, {profileHash: state.profileHash});
+    assert.equal(s.activeResources().profile, p); assert.equal(s.snapshot().blockedReasons.length, 0);
+    assert.equal(s.snapshot().projectPath, path.join(dir, "usable.mb5"));
+});
+test("recovery rejects a bundle whose profile changes during painting without publishing", async t => {
+    let release, reached; const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
+    const entered = new Promise(resolve => { reached = resolve; });
+    const {s, files, options, old} = await multi(t); options.blocked = true;
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    const before = s.snapshot(), bundle = {...old, renderer: {async render() { reached(); await gate; return {painted: true}; }}};
+    const recovery = s.dispatch({type: "resolveResources", bundle}); await entered;
+    bundle.profile = createProfile({...profileData(), id: "replacement"});
+    release();
+    assert.equal((await recovery).ok, false); assert.deepEqual(s.snapshot(), before); assert.equal(s.activeResources(), null);
+});
+test("direct candidate is invalid after edit and undo or another activation", async t => {
+    const {s, files} = await multi(t);
+    const candidate = await s.prepareOpen(files.old, "project");
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]}); await s.dispatch({type: "undo"});
+    await assert.rejects(s.activate(candidate), {code: "INVALID_LIFECYCLE"});
+    const next = await s.prepareOpen(files.old, "project"); await s.dispatch({type: "open", kind: "project", path: files.new});
+    await assert.rejects(s.activate(next), {code: "INVALID_LIFECYCLE"});
+});
+test("delayed direct preparation cannot activate over intervening saved edits or close", async t => {
+    const {s, files, options, dir} = await multi(t);
+    let release, reached;
+    const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
+    const started = new Promise(resolve => { reached = resolve; });
+    options.gate = {then(resolve) { reached(); return gate.then(resolve); }};
+    const preparing = s.prepareOpen(files.old, "project"); await started;
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]});
+    await s.dispatch({type: "saveAs", destination: path.join(dir, "current.mb5")});
+    const before = s.snapshot(); release(); const candidate = await preparing;
+    await assert.rejects(s.activate(candidate), {code: "INVALID_LIFECYCLE"}); assert.deepEqual(s.snapshot(), before);
+    options.gate = null; const next = await s.prepareOpen(files.old, "project"); await s.dispatch({type: "close"});
+    await assert.rejects(s.activate(next), {code: "INVALID_LIFECYCLE"});
+});
+test("session independently rejects a codec-selected mismatched bundle", async t => {
+    const {files, old, fresh} = await multi(t);
+    const real = createProjectIO({fs, resolveResources: async () => ({profile: old.profile, font: old.font, runtimeFingerprint: old.rendering.runtimeFingerprint})});
+    const session = createSession({defaultBundle: fresh, resolveBundle: async () => fresh,
+        io: {...real, async open(file, options) {
+            const opened = await real.open(file); await options.resolveResources(opened.state); return opened;
+        }}});
+    const before = session.snapshot();
+    assert.equal((await session.dispatch({type: "open", path: files.old, kind: "project"})).error.code, "RESOURCE_MISMATCH");
+    assert.deepEqual(session.snapshot(), before); assert.equal(session.activeResources().profile, fresh.profile);
+});
+test("direct activation rechecks retained resource identities without resolving again", async t => {
+    const {s, files, old, resolutions} = await multi(t);
+    const candidate = await s.prepareOpen(files.old, "project"); const before = s.snapshot();
+    old.rendering.fontHash = "9".repeat(64);
+    await assert.rejects(s.activate(candidate), {code: "RESOURCE_MISMATCH"});
+    assert.deepEqual(s.snapshot(), before); assert.equal(resolutions.length, 1);
+});
+test("direct activation owns its lifecycle queue slot before a following close", async t => {
+    const {s, files, old} = await multi(t);
+    const candidate = await s.prepareOpen(files.old, "project");
+    const activation = s.activate(candidate), closing = s.dispatch({type: "close"});
+    assert.equal((await activation).ok, true); assert.equal((await closing).closed, true);
+    assert.equal(s.snapshot().state.profileHash, old.profile.fingerprint);
+});
+test("legacy-shaped recovery in a bundle session retains registry I/O and default", async t => {
+    const {s, dir, files, options, old, fresh} = await multi(t); options.blocked = true;
+    await s.dispatch({type: "open", kind: "project", path: files.old});
+    assert.equal((await s.dispatch({type: "resolveResources", resources: {profile: old.profile, font: old.font, runtimeFingerprint: old.rendering.runtimeFingerprint},
+        renderer: old.renderer, io: {async save() { throw Error("selected-profile I/O must not replace registry"); }}})).ok, true);
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]});
+    assert.equal((await s.dispatch({type: "save"})).ok, true);
+    assert.equal(JSON.parse(await fs.readFile(files.old, "utf8")).state.profileHash, old.profile.fingerprint);
+    const raw = path.join(dir, "default.ans"); await fs.writeFile(raw, "B");
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true); assert.equal(s.activeResources().profile, fresh.profile);
+});
 test("warning_survives_session_edit_save_reopen", async t => {
     for (const tail of [[27], [27, 91]]) {
         const {session: s, dir} = await setup(t);

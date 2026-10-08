@@ -10,6 +10,15 @@ const {createHistory} = require("../../app/big5/history");
 const {profile, rendering} = require("./helpers");
 const p = profile(), r = rendering();
 const blank = () => createBlank({columns: 4, rows: 1, profile: p, rendering: r});
+test("per-open resolver validates structure first and resolves exactly once", async t => {
+    const dir = await directory(t), file = path.join(dir, "exact.mb5"); let calls = 0;
+    const io = createProjectIO({fs, resolveResources: async () => { throw Error("global resolver must not run"); }});
+    await io.save({state: blank(), profile: p, destination: file});
+    const resolver = async state => { calls++; assert.equal(state.profileHash, p.fingerprint); return resolveResources(); };
+    assert.deepEqual((await io.open(file, {resolveResources: resolver})).blockedReasons, []); assert.equal(calls, 1);
+    await fs.writeFile(file, '{"format":"bad"}');
+    await assert.rejects(io.open(file, {resolveResources: resolver})); assert.equal(calls, 1);
+});
 const resolveResources = async () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 async function directory(t) {
     const dir = await fs.mkdtemp("/tmp/opencode/moeb5-io-");

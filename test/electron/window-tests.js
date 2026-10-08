@@ -7,39 +7,36 @@ async function barrier(win, script) {
     await win.webContents.executeJavaScript(`${script}; require('electron').ipcRenderer.send(${JSON.stringify(token)})`);
     await done;
 }
-async function run({win, legacy, scratch}) {
+async function run({win, scratch}) {
+    const foreign = await require("../../app/moebius").new_document_window();
     const originalOpen = dialog.showOpenDialogSync;
     let options;
     try {
         dialog.showOpenDialogSync = (parent, value) => { options = value; return undefined; };
         const menu = require("../../app/menu");
-        for (const parent of [legacy, undefined]) {
+        for (const parent of [foreign, undefined, win]) {
             menu.emit("open", parent);
             assert.deepEqual(options.filters, [
-                {name: "TextArt", extensions: ["ans", "xb", "bin", "diz", "asc", "txt", "nfo"]},
-                {name: "Big5 editable project", extensions: ["mb5"]},
-                {name: "All Files", extensions: ["*"]},
-            ], "Normal Open must offer .mb5 without changing the legacy TextArt filter");
+                {name: "Big5 artwork", extensions: ["ans", "mb5"]},
+            ], "Every Open uses the same supported classifier formats");
             assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
         }
-        menu.emit("open", win);
-        assert.deepEqual(options.filters, [{name: "Big5 editable project", extensions: ["mb5"]}]);
     } finally { dialog.showOpenDialogSync = originalOpen; }
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     await barrier(win, "void 0");
     const oldTitle = win.getTitle();
     await barrier(win, `require('electron').ipcRenderer.send('set_file', {id:${win.id}, file:'forbidden.ans'})`);
     assert.equal(win.getTitle(), oldTitle, "Legacy set_file must not clear Big5 dirty/title");
-    await barrier(legacy, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false})`);
+    await barrier(foreign, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false,blocked:false})`);
     assert.equal(win.getTitle(), oldTitle, "A foreign sender cannot update Big5 state");
     const file = path.join(scratch, "edited.mb5");
     const redo = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'redo'})).then(result=>({ok:result.ok, canvas:result.render?.canvases[0] instanceof HTMLCanvasElement}))`);
     assert.deepEqual(redo, {ok: true, canvas: true});
     await barrier(win, "void 0"); assert.match(win.getTitle(), /^\* /);
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(file)}}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — Big5 experiment");
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — MoeB5ius");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:'/tmp/opencode/no-such-file.mb5',kind:'project'}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — Big5 experiment");
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — MoeB5ius");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:1})).then(result=>result.ok)`);
     // Native accelerator must undo exactly one of two edits; a second renderer
     // route would undo the glyph placement too. Forms must retain native shortcuts.
@@ -72,6 +69,7 @@ async function run({win, legacy, scratch}) {
         const closed = new Promise(resolve => other.once("closed", resolve)); other.close(); await closed;
         const saved = JSON.parse(await require("node:fs/promises").readFile(destination, "utf8")); assert.deepEqual(saved.state.cells[0].bytes, [65]);
     } finally { dialog.showMessageBox = originalMessage; dialog.showSaveDialog = originalSave; }
-    return "PASS: normal/Big5 Open filters, sender/backend validation, saved/dirty title, failed same-window open, native undo once";
+    foreign.destroy();
+    return "PASS: sole supported Open filters, foreign-sender validation, saved/dirty title, failed same-window open, native undo once";
 }
 module.exports = {run};

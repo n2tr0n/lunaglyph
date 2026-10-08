@@ -49,11 +49,11 @@ function createProjectIO({fs = defaultFs, resolveResources = async () => null} =
         queue = pending.catch(() => undefined); // Only the queue recovers; caller sees failure.
         return pending;
     }
-    async function open(file) {
+    async function open(file, {resolveResources: resolve = resolveResources} = {}) {
         const selected = projectPath(file);
         const bytes = await readBounded(selected, 16 * 1024 * 1024, fs);
         const initial = decodeProject(bytes);
-        const resources = await resolveResources(initial.state);
+        const resources = await resolve(initial.state);
         return decodeProject(bytes, () => resources);
     }
     return Object.freeze({save, open});
