@@ -4,7 +4,12 @@ Date: 2026-10-08 task; fresh execution logs use UTC 2026-10-09.
 
 ## Outcome and authority
 
-**P2a implementation and independent review complete; user outcome acceptance pending.**
+**P2a implementation and independent review complete; scoped user outcome accepted.**
+Acceptance record updated 2026-10-09: before P2b execution the user explicitly
+confirmed, “i accepted the p2a handoff,” and requested this correction. This records
+acceptance of the completed pure-core handoff, not a live-typing test, full P2
+completion or new automated evidence. Retained execution records below describe
+the original pre-acceptance state; their logs and limitations remain unchanged.
 The initial ten matrix commands passed, but source/contract review found a
 reproducible overwrite-colour violation. That defect has since received a scoped
 correction, genuine regression RED, independent SPEC/QUALITY PASS and fresh
@@ -14,8 +19,9 @@ genuine behavioral RED/GREEN and fresh verification in the final-fix section bel
 User approval covered design, implementation plan and sequential execution, **not
 acceptance of the results**. Independent whole-change review and the scoped fix
 re-review are complete, SPEC/QUALITY PASS, with no residual Critical/Important
-findings (`W/final-rereview.md`). No P2a user outcome acceptance or full P2 completion
-is claimed. P1 remains previously user-accepted within its scoped Linux limits.
+findings (`W/final-rereview.md`). P2a scoped user outcome acceptance is now recorded
+above; full P2 completion is not claimed. P1 remains previously user-accepted
+within its scoped Linux limits.
 
 Historical blocker (corrected): `app/big5/text-edit.js` repainted overwrite residual
 spaces with brush colours after `editRow` correctly preserved prior attributes. Approved design
@@ -185,8 +191,9 @@ projects/userData and matrix evidence are retained, not cleaned up.
 - No Windows/macOS, real desktop IME, packaging, full repertoire, malformed-source
   repair, native BBS behaviour or faithful ANSI export claim.
 
-Next: user reviews these P2a contracts/results for explicit scoped outcome
-acceptance, not a typing test: the new core remains unloaded. All six independent
+Original next gate (now satisfied by the explicit acceptance above): user reviews
+these P2a contracts/results, not a typing test; at P2a completion the new core
+remained unloaded. All six independent
 task gates and final whole-change/scoped fix gates passed. `W/final-rereview.md`
 addresses both Important findings without waiving them; prior failures, reports,
 logs and untouched `W/final-fix-before/` remain retained. Only after user acceptance
@@ -255,5 +262,6 @@ identities unchanged; all 16 selected RED/GREEN/reused evidence log hashes, exit
 and completion markers intact; tracked/untracked whitespace clean; empty index;
 branch `p2a-a` still at `423221a`. Only status documentation changed after review.
 The execution workspace, original failures, private resources and scratch outputs
-remain retained. User outcome acceptance is the next gate; no Git action or later
-slice implementation is implied.
+remain retained. The original next gate was user outcome acceptance, now explicitly
+confirmed above. Acceptance itself authorizes no Git action or later slice work;
+P2b has its own separately approved design/plan/execution authorization.

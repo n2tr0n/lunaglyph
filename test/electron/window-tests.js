@@ -44,13 +44,14 @@ async function run({win, scratch}) {
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:1})).then(result=>result.ok)`);
     // Native accelerator must undo exactly one of two edits; a second renderer
     // route would undo the glyph placement too. Forms must retain native shortcuts.
-    await win.webContents.executeJavaScript("document.activeElement.blur()");
+    await win.webContents.executeJavaScript("document.getElementById('big5-text-input').focus({preventScroll:true})");
     await barrier(win, "void 0");
     win.webContents.sendInputEvent({type: "keyDown", keyCode: "Z", modifiers: ["control"]});
     win.webContents.sendInputEvent({type: "keyUp", keyCode: "Z", modifiers: ["control"]});
     await new Promise(resolve => setTimeout(resolve, 100));
     const snap = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui=>{await ui.idle();return {dirty:ui.session.snapshot().dirty,bytes:ui.session.snapshot().state.cells[0].bytes}})`);
     assert.deepEqual(snap.bytes, [0xa2, 0x62]); assert.equal(snap.dirty, false);
+    assert.equal(await win.webContents.executeJavaScript("document.activeElement.id"), "big5-text-input");
     const originalMessage = dialog.showMessageBox, originalSave = dialog.showSaveDialog;
     try {
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:2})).then(r=>r.ok)`);

@@ -193,7 +193,7 @@ test("blocked_recovery_is_exact_and_not_dirty", async t => {
     assert.equal((await s.dispatch({type: "resolveResources", bundle: old})).ok, false); assert.deepEqual(s.snapshot(), before);
     options.failRender = null;
     assert.equal((await s.dispatch({type: "resolveResources", bundle: old})).ok, true);
-    assert.equal(s.snapshot().state, before.state); assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false); assert.deepEqual(s.snapshot().selection, before.selection); assert.equal(s.snapshot().projectPath, before.projectPath);
+    assert.deepEqual(s.snapshot().state, before.state); assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false); assert.deepEqual(s.snapshot().selection, before.selection); assert.equal(s.snapshot().projectPath, before.projectPath);
     const raw = path.join(dir, "next.ans"); await fs.writeFile(raw, "A");
     assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true); assert.equal(s.activeResources().profile, fresh.profile);
 });

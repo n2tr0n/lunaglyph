@@ -14,7 +14,7 @@ process.on("uncaughtException", fatal);
 process.on("unhandledRejection", fatal);
 app.on("will-quit", () => { if (!completed) { console.error("FAIL: quit before P2a completion"); app.exit(1); } });
 const modulePath = path.resolve(__dirname, "edit-core-tests.js");
-const newModules = ["edit-cursor", "row-edit", "text-edit", "edit-history"].map(name => path.resolve(__dirname, `../../app/big5/${name}.js`));
+const newModules = ["edit-cursor", "row-edit", "text-edit", "edit-history", "text-input"].map(name => path.resolve(__dirname, `../../app/big5/${name}.js`));
 app.whenReady().then(async () => {
     assert.ok(process.env.MOEB5_LOCAL_CONFIG, "Mandatory local config supplied by headless wrapper");
     const tests = require(modulePath), verified = await tests.verifyResources();
@@ -30,10 +30,11 @@ app.whenReady().then(async () => {
     })`);
     assert.equal(boot.backend, "big5"); assert.deepEqual(boot.blocked, []); assert.equal(boot.painted, true);
     assert.ok(boot.loaded.includes(controllerPath), "Positive control: normal document actually loaded its production controller");
-    assert.deepEqual(newModules.filter(file => boot.loaded.includes(file)), [], "Normal document routing must not load new editing modules");
+    assert.deepEqual(newModules.filter(file => boot.loaded.includes(file)), newModules, "Production Big5 renderer must activate cursor/text/history editing modules");
+    assert.deepEqual(boot.loaded.filter(file => /app\/document\/(doc\.js|palette\.js|input\/keyboard\.js|tools\/|ui\/ui\.js)/.test(file)), [], "Production Big5 renderer must still exclude SBCS editing modules");
     assert.ok(require.cache[require.resolve("../../app/moebius")], "Positive control: real main bootstrap loaded");
     assert.deepEqual(newModules.filter(file => require.cache[file]), [], "Normal main routing must not load new editing modules");
-    console.log("PASS: real normal main/document bootstrap leaves new editing modules unloaded");
+    console.log("PASS: production renderer activates Big5 editing modules; main remains unloaded and SBCS excluded");
     // Keep the clean ordinary window alive until test completion (Linux final-window quit).
     const win = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false, sandbox: false}});
     // Renderer console is not automatically copied to the terminal. Preserve all
