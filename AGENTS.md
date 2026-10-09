@@ -210,16 +210,21 @@ without Electron; avoid unrelated refactoring or expanding deferred scope.
   on an isolated **Xvfb headless display**, not the user's desktop display.
   Reuse the established headless setup; do not rediscover desktop Xwayland as
   the default or rely on inherited `DISPLAY`/`XAUTHORITY` values.
-- Existing locally unpacked tooling is under `/tmp/opencode/moeb5-xvfb/usr/`.
-  Verify availability and any required library paths before use; this temporary
-  path is not guaranteed in clones or after cleanup. Prefer installed tooling
-  when available. Do not install system packages or alter the user's display to
-  work around a missing test prerequisite without authorization.
+- Use the tracked `scripts/headless-run.sh COMMAND [ARG ...]` wrapper. It prefers
+  an installed Xvfb/xvfb-run pair; when unavailable it uses the persistent
+  user-owned extraction at `$HOME/.local/share/moeb5ius/headless/usr/bin`.
+  `MOEB5_HEADLESS_TOOLS` overrides that fallback root only; an
+  installed pair remains preferred. The former `/tmp/opencode/moeb5-xvfb`
+  extraction was ephemeral and is retained only as historical recovery context.
+  Clones need their own locally authorized tooling; see
+  `docs/development/headless-testing.md`. Do not install system packages or alter
+  the user's display to work around a missing prerequisite.
 - Use a free virtual display with authentication and TCP listening disabled.
   Scope its environment to test processes and stop only agent-owned servers.
   Never terminate or reconfigure the user's desktop X server.
-- Unset `ELECTRON_RUN_AS_NODE`, retain the pinned software-rendering setup, and
-  provide `MOEB5_LOCAL_CONFIG` for mandatory authentic checks. Record the exact
+- The wrapper unsets `ELECTRON_RUN_AS_NODE` and supplies `MOEB5_LOCAL_CONFIG`
+  for mandatory authentic checks. Retain the pinned software-rendering setup.
+  Record the exact
   headless invocation and resource configuration in the execution ledger and
   pass them explicitly to implementer/reviewer subagents that need Electron.
 - Missing-display startup is an invocation/prerequisite failure, not a product

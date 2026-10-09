@@ -41,8 +41,20 @@ async function run({win, scratch}) {
     assert.equal(await fs.readFile(prefsFile, "utf8"), afterAuthorized);
     const windowAPI = require("../../app/window");
     const modal = await windowAPI.new_modal("app/html/rendering.html", {width: 200, height: 80, parent: win});
+    assert.equal(modal.getParentWindow(), win, "Generic modal creation retains its document parent");
+    const controllerPath = path.resolve(__dirname, "../../app/big5/controller");
+    const stateBeforeModalRequests = await win.webContents.executeJavaScript(`require(${JSON.stringify(controllerPath)}).ready.then(ui=>ui.session.snapshot())`);
+    const titleBeforeModalRequests = win.getTitle();
+    const editedBeforeModalRequests = win.isDocumentEdited();
+    const preferencesBeforeModalRequests = await fs.readFile(prefsFile, "utf8");
     const modalResult = await modal.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('big5_remember_config',${JSON.stringify({id, configPath})})`);
     assert.equal(modalResult.ok, false); assert.equal(modalResult.error.code, "UNAUTHORIZED");
+    assert.equal(await modal.webContents.executeJavaScript(`require('electron').ipcRenderer.sendSync('set_fkey',{id:${win.id},num:-1,fkey_index:0,code:220})`), false);
+    assert.equal(await fs.readFile(prefsFile, "utf8"), preferencesBeforeModalRequests, "Rejected modal sync request cannot mutate preferences");
+    assert.equal(win.getTitle(), titleBeforeModalRequests, "Rejected modal sync request cannot mutate the document title");
+    assert.equal(win.isDocumentEdited(), editedBeforeModalRequests, "Rejected modal sync request cannot alter document dirty state");
+    assert.deepEqual(await win.webContents.executeJavaScript(`require(${JSON.stringify(controllerPath)}).ready.then(ui=>ui.session.snapshot())`), stateBeforeModalRequests,
+        "Rejected modal requests cannot mutate document contents, selection, dirty state or undo/redo history");
     modal.destroy();
     const staticWindow = await windowAPI.static("app/html/acknowledgements.html", {width: 640, height: 688});
     const staticResult = await staticWindow.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('big5_remember_config',${JSON.stringify({id, configPath})})`);

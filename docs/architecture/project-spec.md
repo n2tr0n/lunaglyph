@@ -304,6 +304,24 @@ for the usable workflow. C is deferred and is not a dependency of PNG-first V–
 It gates any claim of faithful BBS compatibility. Detailed milestones still need
 design/plan review before implementation; this reorder does not approve their APIs.
 
+### P5 release identity and acknowledgements follow-up
+
+User-required release work recorded 2026-10-08:
+
+- [ ] Create a new MoeB5ius acknowledgements presentation/artwork for the release,
+  preserving required upstream credits, copyright/licence notices and third-party
+  font/artwork attribution. Verify rights for any new or reused assets.
+- [ ] Update the public project URL and release-facing links/metadata to the final
+  release GitHub repository, once the user supplies its address. This current
+  repository will become the private maintenance GitHub repository, not the public
+  release destination. Audit the Source Code menu, README, package/build metadata
+  and acknowledgements for links that need updating; keep genuine upstream credit
+  links distinct from the MoeB5ius project link.
+
+The final public repository URL is not yet specified. These are required P5
+follow-ups, not authorization to create/publish repositories, change visibility,
+redirect links now, or remove existing attribution during P1.
+
 ## 7. Architecture direction
 
 The following responsibility boundaries guide implementation, without fixing APIs:

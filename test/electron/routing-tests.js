@@ -44,10 +44,10 @@ async function run({win, scratch}) {
             require('@electron/remote/main').enable(raw.webContents);
             await raw.loadFile('app/html/document.html', {query: query ? {backend: 'legacy'} : {}});
             await idle(raw);
-            const loaded = await raw.webContents.executeJavaScript(`Object.keys(require.cache).filter(p=>/legacy-controller|document[\\/]doc\\.js|document[\\/]input|document[\\/]tools|discord/.test(p))`);
-            assert.deepEqual(loaded, [], 'Absent/obsolete query must not load legacy'); raw.destroy();
+            const loaded = await raw.webContents.executeJavaScript(`Object.keys(require.cache).filter(p=>/document[\\/]doc\\.js|document[\\/]input|document[\\/]tools/.test(p))`);
+            assert.deepEqual(loaded, [], 'Absent/obsolete query must not load preserved legacy tool/document source'); raw.destroy();
         }
-        assert.deepEqual(Object.keys(require.cache).filter(p => /\/discord\.js$|\/touchbar\.js$|\/legacy-controller\.js$/.test(p)), []);
+        assert.deepEqual(Object.keys(require.cache).filter(p => /\/app\/server\.js$|\/app\/web_client\/|\/discord\.js$|\/touchbar\.js$/.test(p)), []);
         const count = BrowserWindow.getAllWindows().length;
         dialog.showOpenDialogSync = () => undefined;
         await main.open(win); assert.equal(BrowserWindow.getAllWindows().length, count);
@@ -176,7 +176,6 @@ async function run({win, scratch}) {
         }
         assert.ok(osWindow); await idle(osWindow); assert.equal((await snapshot(osWindow)).sourcePath, third);
         osWindow.destroy(); a.destroy(); b.destroy(); win.destroy();
-        assert.deepEqual(Object.keys(require.cache).filter(p => /test[\\/]electron[\\/](legacy-tests|modal-tests)\.js$/.test(p)), [], 'Retained legacy test modules must stay unloaded');
         return 'PASS: sole Big5 New/query/menu, external/current ownership and canonical duplicates, status/security/sync rejection, simulated Linux OS callback (not macOS validation)';
     } finally { dialog.showOpenDialogSync = originalOpen; dialog.showErrorBox = originalError; dialog.showMessageBox = originalMessage; }
 }

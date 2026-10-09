@@ -1,22 +1,15 @@
 const prefs = require("./prefs");
 const docs = {};
-const realElectron = require("electron");
-require("./big5/runtime").configureSoftwareRuntime(realElectron.app);
-// Retained legacy registrations below are inert, even for static/no-id senders.
-// No legacy facade handler is registered on the normal application's ipcMain.
-const electron = {...realElectron, ipcMain: {on() {}}};
+const electron = require("electron");
+require("./big5/runtime").configureSoftwareRuntime(electron.app);
 const window = require("./window");
 const menu = require("./menu");
-const touchbar = new Proxy({}, {get: (_, key) => (...args) => require("./touchbar")[key](...args)});
 const path = require("path");
 let last_win_pos;
-const darwin = (process.platform == "darwin");
-const win32 = (process.platform == "win32");
-const linux = (process.platform == "linux");
+const darwin = process.platform === "darwin";
+const win32 = process.platform === "win32";
 const frameless = darwin ? {frame: false, titleBarStyle: "hiddenInset"} : {frame: true};
 let prevent_splash_screen_at_startup = false;
-let splash_screen;
-const discord = {login: () => require("./discord").login(), destroy: () => require("./discord").destroy()};
 const fs = require("fs");
 const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1));
 const {classifyFile} = require("./file-routing");
@@ -33,77 +26,40 @@ function cleanup(id) {
 }
 
 async function new_document_window(options = {}) {
-    const backend = "big5";
     let configPath, configError;
     try {
         configPath = selectConfigPath({explicitPath: options.configPath,
             environmentPath: process.env.MOEB5_LOCAL_CONFIG, rememberedPath: prefs.peek("big5_default_config_path")}).path;
     } catch (error) { configError = error.message; }
-    const win = await window.new_doc({backend, configPath, configError, onCreated: register});
-    if (!win.isDestroyed()) {
-        if (backend === "legacy") prefs.send(win);
-        else win.send("big5_initialize");
-    }
+    const win = await window.new_doc({configPath, configError, onCreated: register});
+    if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
     function register(win) {
-    if (last_win_pos) {
-        const display = electron.screen.getPrimaryDisplay();
-        const [max_x, max_y] = [display.workArea.width + display.workArea.x - 1280, display.workArea.height + display.workArea.y - 800];
-        const [new_x, new_y] = [last_win_pos[0] + 30, last_win_pos[1] + 30];
-        if (new_x < max_x && new_y < max_y) win.setPosition(new_x, new_y);
-    }
-    const win_pos = win.getPosition();
-    last_win_pos = win_pos;
-    const debug = prefs.get("debug");
-    docs[win.id] = {win, backend, menu: menu.document_menu(win, debug, backend), chat_input_menu: backend === "legacy" ? menu.chat_input_menu(win, debug) : null, edited: false, saving: false, ready: false, closeRequested: false, win_pos, destroyed: false, open_in_current_window: false};
-    win.once("closed", () => { if (docs[win.id]) cleanup(win.id); });
-    if (backend === "legacy") touchbar.create_touch_bars(win);
-    win.on("focus", (event) => {
-        if (darwin) {
-            if (docs[win.id] && docs[win.id].modal && !docs[win.id].modal.isDestroyed()) {
-                electron.Menu.setApplicationMenu(menu.modal_menu);
-            } else {
-                electron.Menu.setApplicationMenu(docs[win.id].menu);
-            }
-        } else {
-            docs[win.id].win.setMenu(docs[win.id].menu);
+        if (last_win_pos) {
+            const display = electron.screen.getPrimaryDisplay();
+            const [max_x, max_y] = [display.workArea.width + display.workArea.x - 1280, display.workArea.height + display.workArea.y - 800];
+            const [new_x, new_y] = [last_win_pos[0] + 30, last_win_pos[1] + 30];
+            if (new_x < max_x && new_y < max_y) win.setPosition(new_x, new_y);
         }
-        // win.openDevTools({mode: "detach"});
-    });
-    win.on("close", (event) => {
-        if (backend === "big5") {
-            if (!docs[win.id].destroyed) {
+        const win_pos = win.getPosition();
+        last_win_pos = win_pos;
+        const doc = docs[win.id] = {win, backend: "big5", menu: menu.document_menu(win, prefs.get("debug")), edited: false,
+            saving: false, ready: false, closeRequested: false, win_pos, destroyed: false};
+        win.once("closed", () => { if (docs[win.id]) cleanup(win.id); });
+        win.on("focus", () => {
+            if (!docs[win.id] || doc.destroyed || win.isDestroyed()) return;
+            if (darwin) electron.Menu.setApplicationMenu(doc.modal && !doc.modal.isDestroyed() ? menu.modal_menu : doc.menu);
+            else win.setMenu(doc.menu);
+        });
+        win.on("close", event => {
+            if (!doc.destroyed) {
                 event.preventDefault();
-                docs[win.id].closeRequested = true;
-                if (docs[win.id].shellReady) win.send("big5_command", {type: "close"});
+                doc.closeRequested = true;
+                if (doc.shellReady) win.send("big5_command", {type: "close"});
             } else cleanup(win.id);
-            return;
-        }
-        if (prefs.get("unsaved_changes") && docs[win.id].edited && !docs[win.id].destroyed) {
-            event.preventDefault();
-            win.send("check_before_closing");
-        } else {
-            cleanup(win.id);
-        }
-    });
+        });
     }
 }
-
-async function new_document({columns, rows, title, author, group, date, palette, font_name, use_9px_font, ice_colors, comments, data} = {}) {
-    // Blank geometry/resources belong to the Big5 session, not old preferences.
-    return new_document_window();
-}
-
-function set_file(id, file) {
-    docs[id].file = file;
-    docs[id].win.setRepresentedFilename(file);
-    docs[id].win.setTitle(path.basename(file));
-    docs[id].win.setDocumentEdited(false);
-    docs[id].edited = false;
-    electron.app.addRecentDocument(file);
-}
-
-electron.ipcMain.on("set_file", (event, {id, file}) => set_file(id, file));
 
 function big5Window(event, id) {
     if (!Number.isSafeInteger(id) || id < 1) return null;
@@ -116,9 +72,9 @@ function payloadKeys(payload, keys) {
         Object.keys(payload).length === keys.length && keys.every(key => Object.hasOwn(payload, key));
 }
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
-registerBig5ConfigIPC({ipcMain: realElectron.ipcMain, getDocument: id => docs[id],
+registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     remember: prefs.rememberBig5Config, validateConfig: require("./big5-config-validation").validateBig5Config});
-realElectron.ipcMain.on("big5_session_status", (event, status) => {
+electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
     if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked"]) ||
         !["dirty", "saving", "canUndo", "canRedo", "blocked"].every(key => typeof status[key] === "boolean")) return;
@@ -127,66 +83,54 @@ realElectron.ipcMain.on("big5_session_status", (event, status) => {
         if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
     } catch { return; }
     const doc = big5Window(event, status.id); if (!doc) return;
-    for (const file of [status.path, status.sourcePath]) {
-        if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
-    }
+    for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
     doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — MoeB5ius`);
     menu.update_state(doc);
 });
-realElectron.ipcMain.on("big5_open_complete", (event, payload) => {
+electron.ipcMain.on("big5_open_complete", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id", "requestId"]) || !Number.isSafeInteger(payload.requestId) || payload.requestId < 1) return;
     const doc = big5Window(event, payload.id);
     if (!doc || doc.closeRequested || doc.requestId !== payload.requestId) return;
-    // Only the settled initial delivery owns this reservation. Status publication,
-    // setup failure and another window/request's completion cannot release it.
     doc.requestPath = null; doc.requestId = null;
 });
-realElectron.ipcMain.on("big5_form_focus", (event, payload) => {
+electron.ipcMain.on("big5_form_focus", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id", "focused"]) || typeof payload.focused !== "boolean") return;
     const doc = big5Window(event, payload.id);
     if (doc) { doc.formFocused = payload.focused; doc.win.webContents.setIgnoreMenuShortcuts(payload.focused); menu.update_state(doc); }
 });
-realElectron.ipcMain.on("big5_close_ready", (event, payload) => {
+electron.ipcMain.on("big5_close_ready", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"])) return;
     const doc = big5Window(event, payload.id); if (!doc || !doc.closeRequested) return;
     doc.destroyed = true; doc.win.close();
 });
-realElectron.ipcMain.on("big5_shell_ready", (event, payload) => {
+electron.ipcMain.on("big5_shell_ready", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"])) return;
     const doc = big5Window(event, payload.id);
-    if (doc && !doc.shellReady) {
-        doc.shellReady = true;
-        if (doc.closeRequested) doc.win.send("big5_command", {type: "close"});
-    }
+    if (doc && !doc.shellReady) { doc.shellReady = true; if (doc.closeRequested) doc.win.send("big5_command", {type: "close"}); }
 });
-realElectron.ipcMain.on("big5_ready", (event, payload) => {
+electron.ipcMain.on("big5_ready", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"])) return;
     const doc = big5Window(event, payload.id);
     if (doc && doc.shellReady) { doc.ready = true; menu.update_state(doc); }
 });
 
-menu.on("new_document", new_document);
-electron.ipcMain.on("new_document", (event, opts) => new_document(opts));
-
+menu.on("new_document", () => new_document_window());
 function check_if_file_is_already_open(file) {
     for (const id of Object.keys(docs)) {
         if (!docs[id].win.isDestroyed() && [docs[id].file, docs[id].sourcePath, docs[id].requestPath].some(value => value && canonical(value) === file)) {
-            docs[id].win.show();
-            docs[id].win.focus();
-            return docs[id].win;
+            docs[id].win.show(); docs[id].win.focus(); return docs[id].win;
         }
     }
     return null;
 }
-
 async function open_file(file) {
     let selected;
     try {
@@ -199,29 +143,18 @@ async function open_file(file) {
     const request = Promise.resolve().then(async () => {
         const win = await new_document_window();
         if (win.isDestroyed()) return null;
-        docs[win.id].requestPath = key;
-        docs[win.id].requestId = ++nextOpenRequestId;
+        docs[win.id].requestPath = key; docs[win.id].requestId = ++nextOpenRequestId;
         win.send("big5_initialize", {...selected, requestId: docs[win.id].requestId});
         return win;
     }).catch(error => { show_open_error(file, error); return null; }).finally(() => pendingFiles.delete(key));
-    pendingFiles.set(key, request);
-    return request;
+    pendingFiles.set(key, request); return request;
 }
 function show_open_error(file, error) {
-    // Do not invoke an untrusted object's toString while rejecting its payload.
     const requested = file !== null && ["object", "function"].includes(typeof file) ? "<invalid path payload>" : String(file);
     const message = `${requested}\n${error.code || "OPEN_FAILED"}: ${error.message}`;
     if (electron.app.isReady()) electron.dialog.showErrorBox("Cannot open file", message);
     else electron.app.whenReady().then(() => electron.dialog.showErrorBox("Cannot open file", message));
 }
-
-function open_in_new_window(win) {
-    if (win && docs[win.id].open_in_current_window) {
-        return false;
-    }
-    return !win || docs[win.id].network || docs[win.id].file || docs[win.id].edited;
-}
-
 async function open(win, current = false) {
     if (win && (!docs[win.id] || win.isDestroyed())) return;
     const files = electron.dialog.showOpenDialogSync(win, {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]});
@@ -237,258 +170,37 @@ async function open(win, current = false) {
         } else await open_file(file);
     }
 }
-
 menu.on("open", open);
-if (false) menu.on("import_big5", async win => {
-    const files = electron.dialog.showOpenDialogSync(win, {title: "Import Big5 Experiment", filters: [{name: "Big5 ANSI source", extensions: ["ans", "txt"]}], properties: ["openFile"]});
-    if (!files?.[0]) return;
-    const target = win && docs[win.id]?.backend === "big5" ? win : await new_document_window({backend: "big5"});
-    target.send("big5_initialize", {path: files[0], kind: "ansi"});
-});
-electron.ipcMain.on("open", (event) => open());
-
-menu.on("open_in_current_window", (win) => {
-    open(win, true);
-});
-for (const channel of ["open", "new_document"]) realElectron.ipcMain.on(channel, (event, payload) => {
+menu.on("open_in_current_window", win => open(win, true));
+for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"]) || !big5Window(event, payload.id)) return;
     if (channel === "open") open(docs[payload.id].win); else new_document_window();
 });
-
-async function preferences() {
-    const preferences = await window.static("app/html/preferences.html", {width: 480, height: 690});
-    preferences.send("prefs", prefs.get_all());
-}
-if (false) menu.on("preferences", preferences);
-electron.ipcMain.on("preferences", (event) => preferences());
-
-async function show_new_connection() {
-    const new_connection = await window.static("app/html/new_connection.html", {width: 480, height: 340}, touchbar.new_connection);
-    const server = prefs.get("server");
-    const pass = prefs.get("pass");
-    const saved_servers = prefs.get("saved_servers");
-    if (server) {
-        new_connection.send("saved_servers", {server, pass, saved_servers});
-    }
-}
-if (false) menu.on("show_new_connection_window", show_new_connection);
-electron.ipcMain.on("show_new_connection_window", (event) => show_new_connection());
-
-async function connect_to_server(server, pass = "") {
-    const win = await new_document_window();
-    docs[win.id].network = true;
-    win.setTitle(server);
-    win.send("connect_to_server", {server, pass});
-}
-electron.ipcMain.on("connect_to_server", (event, {server, pass}) => connect_to_server(server, pass));
-
-async function show_splash_screen() {
-    splash_screen = await window.static("app/html/splash_screen.html", {width: 720, height: 600, ...frameless}, touchbar.splash_screen, {preferences, new_document, open});
-    const server = prefs.get('server');
-    const pass = prefs.get('pass');
-    if (server) {
-        splash_screen.send("saved_server", {server, pass});
-    }
-}
-
-if (false) menu.on("show_cheatsheet", () => window.static("app/html/cheatsheet.html", {width: 640, height: 816, ...frameless}));
 menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688, ...frameless}));
-if (false) menu.on("show_numpad_mappings", () => window.static("app/html/numpad_mappings.html", {width: 640, height: 400, ...frameless}));
-if (false) menu.on("show_changelog", () => window.static("app/html/changelog.html", {width: 352, height: 576, ...frameless}));
 
-function has_documents_open() {
-    return Object.keys(docs).length > 0;
-}
-
-electron.ipcMain.on("get_canvas_size", async (event, {id, columns, rows}) => {
-    docs[id].modal = await window.new_modal("app/html/resize.html", {width: 300, height: 190, parent: docs[id].win, frame: false, ...get_centered_xy(id, 300, 190)}, touchbar.get_canvas_size);
-    if (darwin) add_darwin_window_menu_handler(id);
-    docs[id].modal.send("set_canvas_size", {columns, rows});
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("document_changed", (event, {id}) => {
-    if (!docs[id].network) {
-        docs[id].edited = true;
-        docs[id].win.setDocumentEdited(true);
-    }
-});
-
-electron.ipcMain.on("destroy", (event, {id}) => {
-    docs[id].destroyed = true;
-    docs[id].win.close();
-});
-
-function update_prefs(key, value) {
-    prefs.set(key, value);
-    for (const id of Object.keys(docs)) if (docs[id].backend === "legacy") docs[id].win.send(key, value);
-}
-
-electron.ipcMain.on("update_prefs", (event, {key, value}) => update_prefs(key, value));
-
-electron.ipcMain.on("discord", (event, {value}) => {
-    prefs.set("discord", value);
-    if (value) {
-        discord.login();
-    } else {
-        discord.destroy();
-    }
-});
-
-electron.ipcMain.on("show_rendering_modal", async (event, {id}) => {
-    docs[id].modal = await window.new_modal("app/html/rendering.html", {width: 200, height: 80, parent: docs[id].win, frame: false, ...get_centered_xy(id, 200, 80)});
-    if (darwin) add_darwin_window_menu_handler(id);
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("show_connecting_modal", async (event, {id}) => {
-    docs[id].modal = await window.new_modal("app/html/connecting.html", {width: 200, height: 80, parent: docs[id].win, frame: false, ...get_centered_xy(id, 200, 80)});
-    if (darwin) add_darwin_window_menu_handler(id);
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("close_modal", (event, {id}) => {
-    if (docs[id].modal && !docs[id].modal.isDestroyed()) docs[id].modal.close();
-});
-
-electron.ipcMain.on("chat_input_focus", (event, {id}) => {
-    if (darwin) electron.Menu.setApplicationMenu(docs[id].chat_input_menu);
-});
-
-electron.ipcMain.on("chat_input_blur", (event, {id}) => {
-    if (darwin) {
-        if (docs[id] && docs[id].modal && !docs[id].modal.isDestroyed()) {
-            electron.Menu.setApplicationMenu(menu.modal_menu);
-        } else {
-            electron.Menu.setApplicationMenu(docs[id].menu);
-        }
-    }
-});
-
-electron.ipcMain.on("set_modal_menu", (event, {id}) => {
-    if (darwin && docs[id]) electron.Menu.setApplicationMenu(menu.modal_menu);
-});
-
-electron.ipcMain.on("set_doc_menu", (event, {id}) => {
-    if (darwin && docs[id]) electron.Menu.setApplicationMenu(docs[id].menu);
-});
-
-function add_darwin_window_menu_handler(id) {
-    docs[id].modal.on("close", () => electron.Menu.setApplicationMenu(docs[id].menu));
-    electron.Menu.setApplicationMenu(menu.modal_menu);
-}
-
-electron.ipcMain.on("get_sauce_info", async (event, {id, title, author, group, comments}) => {
-    docs[id].modal = await window.new_modal("app/html/sauce.html", {width: 600, height: 340, parent: docs[id].win, frame: false, ...get_centered_xy(id, 350, 340)}, touchbar.get_sauce_info);
-    if (darwin) add_darwin_window_menu_handler(id);
-    docs[id].modal.send("set_sauce_info", {title, author, group, comments});
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("update_sauce", (event, {id, title, author, group, comments}) => {
-    if (docs[id] && docs[id].modal && !docs[id].modal.isDestroyed()) docs[id].modal.send("set_sauce_info", {title, author, group, comments});
-});
-
-function get_centered_xy(id, width, height) {
-    const pos = docs[id].win.getPosition();
-    const size = docs[id].win.getSize();
-    const x = pos[0] + Math.floor((size[0] - width) / 2);
-    const y = pos[1] + Math.floor((size[1] - height) / 2);
-    return {x, y};
-}
-
-electron.ipcMain.on("select_attribute", async (event, {id, fg, bg, palette}) => {
-    if (docs[id].modal && !docs[id].modal.isDestroyed()) {
-        docs[id].modal.close();
-        event.returnValue = true;
-        return;
-    }
-    docs[id].modal = await window.new_modal("app/html/select_attribute.html", {width: 340, height: 340, parent: docs[id].win, frame: false, ...get_centered_xy(id, 340, 340)}, touchbar.select_attribute);
-    if (darwin) add_darwin_window_menu_handler(id);
-    docs[id].modal.send("select_attribute", {fg, bg, palette});
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("fkey_prefs", async (event, {id, num, fkey_index, current, bitmask, font_height}) => {
-    if (docs[id].modal && !docs[id].modal.isDestroyed()) {
-        docs[id].modal.close();
-        event.returnValue = true;
-        return;
-    }
-    const width = 16 * 8 * 2;
-    const height = 16 * font_height * 2;
-    docs[id].modal = await window.new_modal("app/html/fkey_prefs.html", {width, height, parent: docs[id].win, frame: false, ...get_centered_xy(id, width, height)});
-    if (darwin) add_darwin_window_menu_handler(id);
-    docs[id].modal.send("fkey_prefs", {num, fkey_index, current, bitmask, font_height});
-    event.returnValue = true;
-});
-
-electron.ipcMain.on("set_fkey", async (event, {id, num, fkey_index, code}) => {
-    const fkeys = prefs.get("fkeys");
-    if (num == -1) {
-        docs[id].win.send("set_custom_block", code);
-    } else {
-        fkeys[fkey_index][num] = code;
-        update_prefs("fkeys", fkeys);
-    }
-});
-
-electron.ipcMain.on("ready", async (event, {id}) => {
-    if (splash_screen && !splash_screen.isDestroyed()) splash_screen.close();
-    if (prefs.get("smallscale_guide")) docs[id].win.send("toggle_smallscale_guide", true);
-});
-
-electron.ipcMain.on("show_controlcharacters", async (event, {id, method, destroy_when_done}) => {
-    docs[id].modal = await window.new_modal("app/html/controlcharacters.html", {width: 640, height: 400, parent: docs[id].win, frame: false, ...get_centered_xy(id, 640, 400)});
-    if (darwin) add_darwin_window_menu_handler(id);
-    docs[id].modal.send("get_save_data", {method, destroy_when_done});
-    event.returnValue = true;
-});
-
-// Register before ready: Linux tests simulate this macOS callback, not its OS integration.
+function has_documents_open() { return Object.keys(docs).length > 0; }
 electron.app.on("open-file", (event, file) => {
     event.preventDefault(); prevent_splash_screen_at_startup = true;
-    if (electron.app.isReady()) open_file(file);
-    else electron.app.whenReady().then(() => open_file(file));
+    if (electron.app.isReady()) open_file(file); else electron.app.whenReady().then(() => open_file(file));
 });
-if (darwin) {
-    electron.app.on("activate", (event) => {
-        if (!has_documents_open()) new_document_window();
-    });
-}
-
-electron.app.on("ready", (event) => {
+if (darwin) electron.app.on("activate", () => { if (!has_documents_open()) new_document_window(); });
+electron.app.on("ready", () => {
     const files = argv._;
-    if (files.length > 0) {
-        files.forEach((file) => open_file(file));
-    } else {
-        if (!prevent_splash_screen_at_startup) new_document_window();
-    }
+    if (files.length > 0) files.forEach(file => open_file(file));
+    else if (!prevent_splash_screen_at_startup) new_document_window();
     if (darwin) electron.app.dock.setMenu(menu.dock_menu);
 });
-
-electron.app.on("window-all-closed", (event) => {
-    if (darwin) {
-        menu.set_application_menu();
-    } else {
-        electron.app.quit();
-    }
-});
-
+electron.app.on("window-all-closed", () => { if (darwin) menu.set_application_menu(); else electron.app.quit(); });
 if (win32 && prefs.get("ignore_hdpi")) {
     electron.app.commandLine.appendSwitch("high-dpi-support", "true");
     electron.app.commandLine.appendSwitch("force-device-scale-factor", "1");
 }
-
 if (darwin) {
     electron.systemPreferences.setUserDefault("NSDisabledDictationMenuItem", "boolean", true);
     electron.systemPreferences.setUserDefault("NSDisabledCharacterPaletteMenuItem", "boolean", true);
 }
 
-// if (linux) electron.app.disableHardwareAcceleration();
-// Inert rejection listeners are necessary for old sendSync callers: removing
-// their handler entirely would block the renderer forever. None execute legacy code.
 const obsoleteChannels = ["set_file", "preferences", "show_new_connection_window", "connect_to_server", "get_canvas_size", "document_changed", "destroy", "update_prefs", "discord", "show_rendering_modal", "show_connecting_modal", "close_modal", "chat_input_focus", "chat_input_blur", "set_modal_menu", "set_doc_menu", "get_sauce_info", "update_sauce", "select_attribute", "fkey_prefs", "set_fkey", "ready", "show_controlcharacters", "enable_undo", "disable_undo", "enable_redo", "disable_redo", "enable_reference_image", "disable_clear_reference_image", "enable_selection_menu_items", "disable_selection_menu_items", "disable_selection_menu_items_except_deselect_and_crop", "enable_operation_menu_items", "disable_operation_menu_items", "disable_editing_shortcuts", "enable_editing_shortcuts", "update_menu_checkboxes", "uncheck_transparent", "uncheck_underneath", "check_underneath", "uncheck_over", "check_over", "check_smallscale_guide", "check_square_guide", "check_instagram_guide", "check_file_id_guide", "check_petscii_guide", "check_drawinggrid_4x2", "check_drawinggrid_6x3", "check_drawinggrid_8x4", "check_drawinggrid_12x6", "check_drawinggrid_16x8", "uncheck_all_guides", "enable_chat_window_toggle", "enable_brush_size_shortcuts", "disable_brush_size_shortcuts", "show_editing_touchbar", "show_selection_touchbar", "show_operation_touchbar", "show_brush_touchbar"];
-for (const channel of obsoleteChannels) realElectron.ipcMain.on(channel, event => { event.returnValue = false; });
+for (const channel of obsoleteChannels) electron.ipcMain.on(channel, event => { event.returnValue = false; });
 module.exports = {new_document_window, open_file, open};
