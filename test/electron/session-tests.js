@@ -41,7 +41,7 @@ async function run() {
         assert.deepEqual(cellFromPointer(point, container, ui.session.snapshot().state), {x: 1, y: 0});
         container.dispatchEvent(new MouseEvent("mousedown", {button: 0, ...point, bubbles: true}));
         await ui.idle(); assert.equal(ui.session.snapshot().selection.x, 1);
-        assert.equal(document.activeElement, container, "Canvas click must return shortcuts from panel forms to artwork");
+        assert.equal(document.activeElement, document.getElementById("big5-text-input"), "Canvas click must return shortcuts from panel forms to owned artwork input");
     }
     ui.controls.actualSize();
     const fs = require("node:fs/promises"), path = require("node:path");

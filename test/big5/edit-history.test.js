@@ -214,3 +214,23 @@ test("marking_older_snapshot_saved_while_newer_document_is_current_preserves_con
     assert.equal(history.canRedo(), canRedo);
     assert.equal(history.isDirty(), true);
 });
+
+test("peek_undo_and_redo_return_immutable_full_targets_without_changing_history", () => {
+    const {profile, initial} = setup();
+    const history = createEditHistory(initial, profile);
+    const first = edit(initial, profile, {type: "type", bytes: [65], fg: 7, bg: 0});
+    history.commit(first);
+    history.commit(edit(history.snapshot(), profile, {type: "type", bytes: [66], fg: 6, bg: 1}));
+    history.undo();
+    history.move(moveCursor(history.snapshot(), {type: "right"}, profile));
+    const snapshot = history.snapshot();
+    const flags = [history.canUndo(), history.canRedo(), history.isDirty()];
+    const undo = history.peekUndo(), redo = history.peekRedo();
+    assert.deepEqual(undo, initial);
+    assert.deepEqual(redo.state.cells[2].bytes, [66]);
+    assert(Object.isFrozen(undo) && Object.isFrozen(undo.state) && Object.isFrozen(undo.cursor));
+    assert.deepEqual(history.peekRedo(), redo);
+    assert.deepEqual([history.canUndo(), history.canRedo(), history.isDirty()], flags);
+    assert.deepEqual(history.snapshot(), snapshot);
+    assert.deepEqual(history.redo(), redo);
+});

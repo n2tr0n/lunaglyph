@@ -1,7 +1,10 @@
 const path = require("node:path");
 const {isDeepStrictEqual} = require("node:util");
 const {createBlank, validateState, unitAt} = require("./model");
-const {createHistory} = require("./history");
+const {createEditHistory} = require("./edit-history");
+const {createEditorSnapshot, validateEditorSnapshot, moveCursor} = require("./edit-cursor");
+const {planTextEdit} = require("./text-edit");
+const {prepareTextInput} = require("./text-input");
 const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
@@ -12,13 +15,16 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
     let resources = Object.freeze({profile, rendering, renderer}), revision = 0;
-    let history = createHistory(createBlank({columns: 80, rows: 23, profile, rendering}));
-    let sourcePath = null, projectPath = null, selection = freeze({x: 0, y: 0, half: 0});
+    let history = createEditHistory(createEditorSnapshot(createBlank({columns: 80, rows: 23, profile, rendering}), {}, profile), profile);
+    let sourcePath = null, projectPath = null;
+    let typingColors = freeze({fg: 7, bg: 0}), editMode = "overwrite", documentEpoch = 0;
+    let inputFeedback = freeze([]), feedbackId = 0;
     let blockedReasons = freeze([]), saving = false, closed = false, destructivePending = 0;
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
-    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources"]);
-    const snapshot = () => Object.freeze({state: history.snapshot(), sourcePath, projectPath, selection,
+    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
+        "moveCursor", "commitText", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback"]);
+    const snapshot = () => Object.freeze({...history.snapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: history.canUndo(), canRedo: history.canRedo()});
     const publish = () => { revision++; notify(snapshot()); };
     const activeResources = () => resources;
@@ -37,8 +43,24 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         if (blockedReasons.length) fail("SESSION_BLOCKED", "Required project resources are unavailable or incompatible");
     }
     function select(x, y) {
-        const unit = unitAt(history.snapshot(), x, y);
-        selection = freeze({x: unit.x, y: unit.y, half: x - unit.x});
+        const next = moveCursor(history.snapshot(), {type: "point", x, y}, profile);
+        history.move({...next, selection: {x: next.selection.x, y: next.selection.y, half: x - next.selection.x}});
+    }
+    function feedback(diagnostics, originalText) {
+        if (!diagnostics.length) return;
+        inputFeedback = freeze([...inputFeedback, {id: ++feedbackId,
+            ...(originalText !== undefined ? {originalText} : {}), diagnostics: structuredClone(diagnostics)}]);
+    }
+    function wrapOperation(state) {
+        const before = history.snapshot();
+        const repair = position => moveCursor(createEditorSnapshot(state, {x: position.x, y: position.y}, profile),
+            {type: "point", x: position.x, y: position.y}, profile);
+        const cursorPoint = repair(before.cursor), selectionPoint = repair(before.selection);
+        const selection = {...selectionPoint.selection};
+        if (selection.x === before.selection.x && unitAt(state, selection.x, selection.y).width === 2) selection.half = before.selection.half;
+        const next = freeze({state, cursor: {...cursorPoint.cursor, preferredX: before.cursor.preferredX}, selection});
+        validateEditorSnapshot(next, profile);
+        return {snapshot: next, transaction: {before, after: next}, diagnostics: []};
     }
     async function prepareOpen(file, kind) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
@@ -67,8 +89,11 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         if (closed || revision !== expectedRevision) fail("INVALID_LIFECYCLE", "Work changed after candidate preparation");
         if (candidate.resources && (resolveBundle || defaultBundle)) validateResources(candidate.state, candidates.get(candidate).bundle);
         candidates.delete(candidate);
-        history = createHistory(candidate.state); sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
-        blockedReasons = candidate.blockedReasons; selection = freeze({x: 0, y: 0, half: 0});
+        const nextProfile = candidate.resources?.profile;
+        const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
+        history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
+        blockedReasons = candidate.blockedReasons;
+        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]);
         resources = candidate.resources;
         profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
         publish();
@@ -79,11 +104,11 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         const destination = command.destination !== undefined ? command.destination :
             (command.type === "saveAs" ? null : projectPath) || (command.chooseDestination ? await command.chooseDestination() : null);
         if (!destination) return {ok: true, changed: false, canceled: true};
-        const state = history.snapshot();
+        const captured = history.snapshot(), state = captured.state;
         saving = true; publish();
         try {
             const saved = await io.save({state, profile, destination, sourcePath});
-            history.markSaved(saved.savedState); projectPath = saved.path;
+            history.markSaved({...captured, state: saved.savedState}); projectPath = saved.path;
             return {ok: true, changed: false, savedState: saved.savedState, path: saved.path};
         } finally { saving = false; publish(); }
     }
@@ -100,7 +125,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         switch (command.type) {
             case "resolveResources": {
                 if (!blockedReasons.length) fail("INVALID_LIFECYCLE", "Resource resolution is only for a blocked project");
-                const state = history.snapshot();
+                const retained = history.snapshot(), state = retained.state;
                 const bundle = command.bundle || {profile: command.resources?.profile, rendering: state.rendering, renderer: command.renderer};
                 if (!command.bundle && !command.io) fail("RESOURCE_MISMATCH", "Legacy recovery requires project I/O");
                 validateResources(state, bundle, command.bundle ? undefined : command.resources);
@@ -108,7 +133,9 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
                 const painted = await validated.renderer.render(state);
                 if (bundle.profile !== validated.profile || bundle.rendering !== validated.rendering || bundle.renderer !== validated.renderer) fail("RESOURCE_MISMATCH", "Recovery resources changed while painting");
                 validateResources(state, validated, command.bundle ? undefined : command.resources);
+                const recoveredHistory = createEditHistory(retained, validated.profile);
                 resources = Object.freeze(validated);
+                history = recoveredHistory;
                 ({profile, rendering, renderer} = resources);
                 if (!command.bundle && !defaultBundle && !resolveBundle) {
                     io = command.io;
@@ -142,7 +169,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
                 closed = true; publish(); return {ok: true, changed: false, closed: true};
             }
             case "exportPng":
-                requireUsable(); return {ok: true, changed: false, bytes: await renderer.exportPng(history.snapshot())};
+                requireUsable(); return {ok: true, changed: false, bytes: await renderer.exportPng(history.snapshot().state)};
         }
     }
     async function editCommand(command) {
@@ -151,26 +178,66 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         if (command.type === "navigate") {
             const {dx = 0, dy = 0} = command;
             if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) + Math.abs(dy) !== 1) fail("INVALID_COMMAND", "Navigation requires one-cell direction");
-            const state = history.snapshot(), unit = unitAt(state, selection.x, selection.y);
-            const x = Math.max(0, Math.min(state.columns - 1, selection.x + (dx > 0 ? unit.width : dx)));
-            const y = Math.max(0, Math.min(state.rows - 1, selection.y + dy));
-            select(x, y); publish(); return {ok: true, changed: false};
+            history.move(moveCursor(history.snapshot(), {type: dx ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up")}, profile));
+            publish(); return {ok: true, changed: false};
         }
         requireUsable();
+        if (command.type === "moveCursor") {
+            history.move(moveCursor(history.snapshot(), command.action, profile)); publish(); return {ok: true, changed: false};
+        }
+        if (command.type === "setTypingColors") {
+            if (!Number.isInteger(command.fg) || command.fg < 0 || command.fg > 15 || !Number.isInteger(command.bg) || command.bg < 0 || command.bg > 7) fail("INVALID_COMMAND", "Invalid typing colours");
+            typingColors = freeze({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
+        }
+        if (command.type === "setEditMode") {
+            if (!["overwrite", "insert"].includes(command.mode)) fail("INVALID_COMMAND", "Invalid edit mode");
+            editMode = command.mode; publish(); return {ok: true, changed: false};
+        }
+        if (command.type === "dismissInputFeedback") {
+            inputFeedback = freeze([]); publish(); return {ok: true, changed: false};
+        }
+        if (command.type === "reportInputFeedback") {
+            if (!["IME_NOT_ENABLED", "INPUT_ROUTE_DISABLED"].includes(command.code)) fail("INVALID_COMMAND", "Unsupported input feedback");
+            feedback([{code: command.code}]); publish(); return {ok: true, changed: false};
+        }
         if (command.type === "undo" || command.type === "redo") {
             const available = command.type === "undo" ? history.canUndo() : history.canRedo();
             if (!available) return {ok: true, changed: false};
             const before = history.snapshot(), next = command.type === "undo" ? history.peekUndo() : history.peekRedo();
-            const painted = await renderer.render(next);
+            const painted = await renderer.render(next.state);
             history[command.type]();
-            select(selection.x, selection.y); publish();
+            publish();
             return {ok: true, changed: next !== before, render: painted};
         }
-        const result = applyOperation(history.snapshot(), command, profile);
-        if (!result.transaction) return {ok: true, changed: false};
-        const painted = await renderer.render(result.state);
-        history.commit(result); select(selection.x, selection.y); publish();
-        return {ok: true, changed: true, render: painted};
+        let result, originalText;
+        if (["commitText", "deleteText", "backspaceText", "enterText"].includes(command.type)) {
+            let planned;
+            if (command.type === "commitText") {
+                if (!Number.isInteger(command.documentEpoch) || command.documentEpoch !== documentEpoch) fail("STALE_INPUT", "Input belongs to a different document activation");
+                const prepared = prepareTextInput(command.text, profile);
+                originalText = prepared.originalText;
+                if (!prepared.ok) {
+                    feedback(prepared.diagnostics, originalText); publish();
+                    return {ok: false, changed: false, originalText, diagnostics: prepared.diagnostics,
+                        error: {code: "CONTROL_INPUT_REJECTED", message: "Control characters are not committed text"}};
+                }
+                if (!prepared.tokens.length) return {ok: true, changed: false, originalText, diagnostics: freeze([])};
+                planned = prepared.tokens.length === 1 && prepared.tokens[0].original === undefined ?
+                    {type: "type", bytes: prepared.tokens[0].bytes, mode: editMode, ...typingColors} :
+                    {type: "paste", tokens: prepared.tokens, originalText, mode: editMode, ...typingColors};
+            } else planned = {type: {deleteText: "delete", backspaceText: "backspace", enterText: "enter"}[command.type], ...typingColors};
+            result = planTextEdit(history.snapshot(), planned, profile);
+        } else {
+            const operation = applyOperation(history.snapshot().state, command, profile);
+            if (!operation.transaction) return {ok: true, changed: false};
+            result = wrapOperation(operation.state);
+        }
+        validateEditorSnapshot(result.snapshot, profile);
+        const painted = result.transaction ? await renderer.render(result.snapshot.state) : undefined;
+        history.commit(result);
+        feedback(result.diagnostics, originalText); publish();
+        return {ok: true, changed: !!result.transaction, ...(painted !== undefined ? {render: painted} : {}),
+            diagnostics: result.diagnostics, ...(originalText !== undefined ? {originalText} : {})};
     }
     function resultError(error) {
         return {ok: false, changed: false, closed: false, error: {code: error.code || "SESSION_ERROR", message: error.message,

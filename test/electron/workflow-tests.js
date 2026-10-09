@@ -12,7 +12,9 @@ async function run({id, rawPath, scratch}) {
     const index = original.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
     const canvas = document.getElementById("canvas_container"), rect = canvas.getBoundingClientRect();
     canvas.dispatchEvent(new MouseEvent("mousedown", {button: 0, clientX: rect.left + (x + 1.5) * rect.width / 80, clientY: rect.top + (y + 0.5) * rect.height / 23, bubbles: true}));
-    await ui.idle(); assert.deepEqual(ui.session.snapshot().selection, {x, y, half: 1});
+    await ui.idle(); assert.deepEqual(ui.session.snapshot().selection, {x, y, half: 0});
+    assert.deepEqual(ui.session.snapshot().cursor, {x, y, preferredX: x + 1});
+    assert.equal(document.activeElement.id, "big5-text-input");
     document.getElementById("big5-glyph-a269").click(); document.getElementById("big5-replace").click(); await ui.idle();
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
     const replaced = ui.session.snapshot().state;

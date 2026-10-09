@@ -28,8 +28,24 @@ function createPanel({profile, rendering, command}) {
     stamp.onclick = () => command({type: "place", ...selected(), bytes: choice.bytes, attrs: attrs()});
     replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
+    const typing = make("div", "big5-typing-controls");
+    make("span", "big5-typing-label", "Typing colours ", typing);
+    const tf = swatch("big5-typing-fg", 16, 7, typing, "Fg "), tb = swatch("big5-typing-bg", 8, 0, typing, "Bg ");
+    const modeLabel = make("label", "big5-edit-mode-label", "Mode ", typing);
+    const mode = make("select", "big5-edit-mode", null, modeLabel);
+    for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; mode.appendChild(option);
+    }
+    // Capture both DOM choices synchronously, before queued session refreshes.
+    // Sampled split controls remain exclusively for explicit artwork operations.
+    tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
+    mode.onchange = () => command({type: "setEditMode", mode: mode.value});
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const warnings = make("ul", "big5-source-warnings");
+    const feedback = make("ul", "big5-input-warnings"); feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
+    feedback.setAttribute("aria-label", "Input warnings");
+    const dismiss = make("button", "big5-dismiss-input-warnings", "Dismiss input warnings");
+    dismiss.onclick = () => command({type: "dismissInputFeedback"});
     document.getElementById("toolbar").appendChild(root);
     let selectedOwner = null, selectedState = null;
     return {update(next) {
@@ -37,6 +53,21 @@ function createPanel({profile, rendering, command}) {
         warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
+        tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
+        feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
+            const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
+            if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
+            const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
+            if (original !== undefined) {
+                const points = Array.from(original, c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
+                parts.push(`original ${JSON.stringify(original)} (${points})`);
+            }
+            if (diagnostic.tokenIndex !== undefined) parts.push(`position ${diagnostic.tokenIndex + 1}`);
+            if (diagnostic.x !== undefined) parts.push(`column ${diagnostic.x + 1}`);
+            if (diagnostic.y !== undefined) parts.push(`row ${diagnostic.y + 1}`);
+            item.textContent = parts.join(" · "); return item;
+        })));
+        dismiss.hidden = !next.inputFeedback.length;
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
@@ -44,7 +75,7 @@ function createPanel({profile, rendering, command}) {
             selectedOwner = owner; selectedState = next.state;
         }
         info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
-        for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length;
+        for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
     }, error(message) { error.textContent = message || ""; }, dispose() {
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

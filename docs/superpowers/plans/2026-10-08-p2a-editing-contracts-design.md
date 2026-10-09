@@ -14,7 +14,8 @@ Both now have scoped corrections and genuine behavioral RED/GREEN evidence;
 fresh public checks report 294 tests (293 pass, one optional skip), configured
 headless checks 294/294 plus all authentic core fixtures. Independent whole-change
 review and its scoped fix re-review are complete: SPEC/QUALITY PASS, with no
-residual Critical/Important findings. User outcome acceptance remains pending. Original Task 4
+residual Critical/Important findings. Scoped user outcome acceptance explicitly
+confirmed 2026-10-09; see the updated handoff. Original Task 4
 behavioral RED provenance gap and isolated test-renderer CSP debt remain. See the
 [evidence/acceptance handoff](2026-10-08-p2a-acceptance-handoff.md). No new core is
 activated in the application; P2b–P2e remain outstanding.

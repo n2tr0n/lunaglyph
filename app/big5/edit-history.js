@@ -41,6 +41,8 @@ function createEditHistory(initial, profile) {
     const redoContexts = [];
     return Object.freeze({
         snapshot: () => current,
+        peekUndo: () => history.canUndo() ? freeze(copySnapshot(contexts[contexts.length - 1].before, profile)) : current,
+        peekRedo: () => history.canRedo() ? freeze(copySnapshot(redoContexts[redoContexts.length - 1].after, profile)) : current,
         isDirty: () => history.isDirty(),
         canUndo: () => history.canUndo(),
         canRedo: () => history.canRedo(),

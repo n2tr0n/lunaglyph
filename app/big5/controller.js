@@ -99,7 +99,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
     }});
-    let panel, panelResources, pending = Promise.resolve();
+    let panel, panelResources, input, pending = Promise.resolve();
+    const ordinaryFormFocused = target => formFocused(target) && !input?.ownsFocus(target);
     function refreshPanel(status) {
         const active = session.activeResources();
         const sameResources = active === panelResources || (active && panelResources &&
@@ -123,11 +124,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, notify(status) {
         if (!alive()) return;
         if (panel) refreshPanel(status);
-        const unit = unitAt(status.state, status.selection.x, status.selection.y);
+        const unit = unitAt(status.state, status.cursor.x, status.cursor.y);
         Object.assign(outline.style, {left: `${unit.x * 10}px`, top: `${unit.y * 20}px`, width: `${unit.width * 10}px`, height: "20px"});
         outline.hidden = !!status.blockedReasons.length;
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
-        $("cursor_x").textContent = status.selection.x + 1; $("cursor_y").textContent = status.selection.y + 1;
+        $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
         send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0});
     }});
     async function chooseDestination() {
@@ -139,8 +140,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd) {
+        const epoch = session.snapshot().documentEpoch;
         const task = session.dispatch({confirm, chooseDestination, ...cmd}).then(result => {
             if (!alive()) return result;
+            if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
             panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) showArtwork(result.render);
@@ -151,7 +154,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
-        if (["undo", "redo"].includes(cmd.type) && formFocused(document.activeElement)) return;
+        if (["undo", "redo"].includes(cmd.type) && ordinaryFormFocused(document.activeElement)) return;
         if (["zoomIn", "zoomOut", "actualSize"].includes(cmd.type)) return controls[cmd.type]();
         if (cmd.type === "resolveResources") {
             const selected = await remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
@@ -185,9 +188,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     if (!alive()) return;
     return {activate() {
         refreshPanel(session.snapshot()); showArtwork(painted);
-        bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
-        document.addEventListener("focusin", () => send("big5_form_focus", {focused: formFocused(document.activeElement)}));
-        document.addEventListener("focusout", () => queueMicrotask(() => { if (alive()) send("big5_form_focus", {focused: formFocused(document.activeElement)}); }));
+        input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
+        const focus = () => { if (alive()) send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); };
+        const blur = () => queueMicrotask(focus);
+        document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
+        window.addEventListener("unload", () => {
+            input.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
+        }, {once: true});
         return {session, command, controls, view, handleCommand, idle: async () => { await delivery; await pending; }};
     }};
 }
