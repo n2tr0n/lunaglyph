@@ -304,6 +304,23 @@ for the usable workflow. C is deferred and is not a dependency of PNG-first V–
 It gates any claim of faithful BBS compatibility. Detailed milestones still need
 design/plan review before implementation; this reorder does not approve their APIs.
 
+### P2 delivery slices
+
+High-level breakdown agreed with the user on 2026-10-08. These slices refine P2,
+not its overall acceptance gate; each needs its own reviewed design and plan.
+
+| Slice | Focus | Completion evidence |
+| --- | --- | --- |
+| P2a — Editing contracts | Whole-character cursor boundaries, overwrite/insert/delete, row-edge loss, colours, unsupported input and transactional invariants. | Reviewed contracts and independent core tests, synthetic boundary/alias cases plus authentic artwork preservation checks. [Draft design](../superpowers/plans/2026-10-08-p2a-editing-contracts-design.md). |
+| P2b — Basic editing integration | Cursor, committed representable text input, overwrite/Insert modes, Delete/Backspace and complete undo/redo. | Core and Linux UI tests; editable save/reopen/PNG remain intact. |
+| P2c — Selection and clipboard | Selection, move/copy/paste, encoded identity and independent half-colour preservation. | Reviewed selection/clipboard rules, atomic transactions, internal versus external clipboard tests and Linux interaction checks. |
+| P2d — Traditional Chinese IME | Composition, commit/cancel, focus and visible unsupported-character substitution feedback. | Real Linux IME interaction plus automated composition/commit tests; no per-key CP437 conversion. |
+| P2e — Integration acceptance | Authentic combined edit/history/save/reopen/PNG workflows and independent review. | Fresh automated evidence and explicit user acceptance; P2 completion is not cross-platform release or BBS fidelity. |
+
+Build tests alongside each slice; P2e is not a deferred testing phase. Later-slice
+interfaces and detailed semantics remain provisional. Preserve P1 accepted
+profiles/resources/source bytes and deferred malformed-input limitations.
+
 ### P5 release identity and acknowledgements follow-up
 
 User-required release work recorded 2026-10-08:
