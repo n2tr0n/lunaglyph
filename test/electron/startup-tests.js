@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const {app, ipcMain} = require("electron");
+const {app, ipcMain, Menu} = require("electron");
 const path = require("node:path");
 async function run() {
     console.log('Startup: early registration');
@@ -20,7 +20,34 @@ async function run() {
     await early.webContents.executeJavaScript("require('../big5/controller').ready.then(ui=>ui.idle())");
     assert.deepEqual(readiness.filter(([id]) => id === early.id).map(([, state]) => state), ["shell", "usable"]);
     ipcMain.removeListener("big5_shell_ready", shell); ipcMain.removeListener("big5_ready", usable);
+    console.log('Startup: live focus and controlled post-close focus');
+    const darwin = process.platform === "darwin";
+    const menuTarget = darwin ? Menu : early;
+    const menuMethod = darwin ? "setApplicationMenu" : "setMenu";
+    const originalSetMenu = menuTarget[menuMethod];
+    const liveMenuCalls = [];
+    menuTarget[menuMethod] = function (selectedMenu) {
+        liveMenuCalls.push(selectedMenu);
+        return originalSetMenu.call(this, selectedMenu);
+    };
+    try { assert.doesNotThrow(() => early.emit("focus", {}), "Live focus must not throw"); }
+    finally { menuTarget[menuMethod] = originalSetMenu; }
+    assert.equal(liveMenuCalls.length, 1, "Live focus must forward one document-menu selection to the platform's real menu method");
+    assert.ok(liveMenuCalls[0], "Live focus must pass a document menu to the platform's real menu method");
+    let controlledFocusError;
+    let syntheticFocusInjected = false;
+    const injectFocusAfterAllowedClose = event => {
+        if (event.defaultPrevented) return;
+        early.removeListener("close", injectFocusAfterAllowedClose);
+        // Synthetic event-order invariant only; native focus in this interval is not established.
+        syntheticFocusInjected = true;
+        try { early.emit("focus", {}); } catch (error) { controlledFocusError = error; }
+    };
+    early.on("close", injectFocusAfterAllowedClose);
     const closed = new Promise(resolve => early.once("closed", resolve)); early.close(); await closed;
+    assert.equal(syntheticFocusInjected, true, "The synthetic focus event must run after the close handler allows closing");
+    assert.equal(controlledFocusError, undefined, "Synthetic focus after allowed close cleanup must be harmless");
+    assert.doesNotThrow(() => early.emit("focus", {}), "Focus emitted after closed must be harmless");
     console.log('Startup: early window closed; preboot close');
     let pendingClose, wasRetained;
     app.once("browser-window-created", (event, win) => {

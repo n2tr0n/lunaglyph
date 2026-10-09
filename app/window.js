@@ -10,7 +10,6 @@ async function new_win(file, options, touchbar, touchbar_opts, loadOptions, onCr
     return new Promise((resolve, reject) => {
         const win = new electron.BrowserWindow({...options, show: false, useContentSize: true, webPreferences: {nodeIntegration: true, contextIsolation: false}});
         remote_main.enable(win.webContents);
-        if (options.parent) require("./backend-ipc").registerModal(win, options.parent, file);
         onCreated(win);
         if (touchbar) touchbar(win, touchbar_opts);
         win.on("ready-to-show", (event) => {

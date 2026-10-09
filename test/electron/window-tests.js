@@ -24,6 +24,10 @@ async function run({win, scratch}) {
     } finally { dialog.showOpenDialogSync = originalOpen; }
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     await barrier(win, "void 0");
+    const zoomBeforeReset = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{ui.controls.zoomIn();return require('@electron/remote').getCurrentWebContents().zoomFactor})`);
+    assert.ok(zoomBeforeReset > 1, "Zoom In changes the owning document webContents zoom");
+    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.controls.actualSize())`);
+    assert.equal(win.webContents.zoomFactor, 1, "Actual Size resets the owning document webContents zoomFactor exactly");
     const oldTitle = win.getTitle();
     await barrier(win, `require('electron').ipcRenderer.send('set_file', {id:${win.id}, file:'forbidden.ans'})`);
     assert.equal(win.getTitle(), oldTitle, "Legacy set_file must not clear Big5 dirty/title");

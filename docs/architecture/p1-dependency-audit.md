@@ -1,7 +1,7 @@
 # P1 dependency and artist-tool migration audit
 
 Date: 2026-10-06
-Status: **Initial P1a inventory with P1b live-route addendum**, not a completed retirement audit or deletion approval.
+Status: **P1c retirement independently reviewed; scoped Linux umbrella P1 accepted by the user on 2026-10-08.** Historical P1a/P1b and task entries below are retained as dated evidence; see the current acceptance addendum.
 Authority: [approved P1 design](../superpowers/plans/2026-10-06-p1-big5-only-design.md), especially §§7 and 10; [living specification](project-spec.md).
 
 ## Boundaries and evidence
@@ -206,3 +206,311 @@ licences and shared libtextmode dependencies are preserved, not retired. This
 does not authorize P1c deletion. Automated verification and remaining reliability
 limits are in the [P1b handoff](../superpowers/plans/2026-10-07-p1b-acceptance-handoff.md).
 Independent task/whole-branch review and user interaction acceptance remain pending.
+
+## P1c Task 1 retirement inventory (2026-10-07)
+
+This additive inventory supersedes neither dated findings nor their historical
+acceptance boundaries. Approved authority is the [P1c retirement design](../superpowers/plans/2026-10-07-p1c-retirement-design.md).
+Task 1 changes documentation/evidence only. No product source, dependency, asset,
+configuration or preference is removed or changed here. Retirement and umbrella
+P1 acceptance remain pending baseline completion and independent task review.
+The original Task 1 baseline was **blocked**: public checks passed and configured core
+passed 170/170, but the configured UI run stalled at the second preboot Close event
+on functioning isolated Xvfb. Required later stages/commands were not run; partial
+markers are not full verification. Failure evidence remains ignored and no retry,
+timeout increase, assertion relaxation or source fix was made.
+Current Task 1 evidence is complete after the separately approved/reviewed focus
+callback guard/regression and explicit risk-aware resumption authorization. The
+controller's final configured full suite passed 170/170 plus every Electron/local/
+authentic completion marker; Task 1 reused that completed same-tree evidence rather
+than launching a duplicate. Remaining standalone config, all nine startup subprocess
+cases, reviewed corpus, original comparisons and original/resource verifier passed
+sequentially on isolated authenticated Xvfb with bounded external watchdogs; fresh
+public tests passed with the one expected optional skip. No watchdog fired or
+command remains pending. All 31 outcomes/28 exact reviewed renders and both original
+snapshots are unchanged. The original failure evidence remains intact; this does
+not diagnose or prove a fix for the historical Close/modal stall. Independent
+Task 1 review and later retirement/manual/umbrella acceptance remain pending.
+The rechecked base is `p1c` at `0cbd2d6`; the only initial untracked files were
+the controller-moved approved design and implementation plan.
+
+### Exact retirement boundary and consumers
+
+The final inventory checks tracked literal/dynamic imports, renderer script and
+HTML references, CSS/font/asset paths, IPC, package scripts and builder metadata.
+Ignored evidence records exact paths/lines, lock-record closures, before-hashes and
+assertion dispositions; private resource identities are not published here.
+
+| Candidate | Current consumers / side effects | Disposition and responsibility retained |
+| --- | --- | --- |
+| `app/legacy-controller.js` | Only obsolete `legacy-tests.js` resolves it; normal controller has no legacy branch. Eager singleton doc/UI/tools, IPC and backup activation. | Delete after review; preserve all imported tool/support source. Big5 session/controller replaces supported save/close/error/readiness/PNG workflow, not raw-cell/CP437 semantics. |
+| `app/backend-ipc.js` | `window.js:new_win` registers parented-window ownership; no current `legacyElectron` caller. | Delete facade and its one hook together. Keep generic parented windows/remote setup, `rendering.html` and config modal rejection. Live Big5 guards remain authoritative. |
+| `test/electron/{legacy-tests,modal-tests}.js` | No current harness imports either. Legacy stamping/ANSI-save and resize/fkey-modal permissions. | Delete only after assertion review. Retired CP437/modal features do not justify losing supported zoom, PNG or sender-rejection responsibilities. |
+| Root `server.js` | Documented CLI; requires `app/server`, Express and minimist; starts servers/SIGINT hooks. | Delete network entry point and retire README instructions; minimist remains used by production main. |
+| `app/server.js` | Root CLI only; WebSocket/Discord-webhook server, textmode and hourly-saver dependencies. | Delete exclusive network implementation; shared textmode/hourly-saver source remains. |
+| `app/web_client/{script,web_canvas,web_doc}.js` | Browserify build entry, mutually connected browser document/canvas bootstrap, browser-native WebSocket. | Delete browser collaboration implementation; no desktop tool/support module imports it. |
+| `server/{index.html,script.js,style.css}` | Root CLI serves index/static directory; index loads `/script.js` and `style.css`. Script is generated Browserify module-table output. | Delete exclusive browser assets and `build-script`; no `build/`, font or artist icon sweep. |
+| `app/discord.js` | Only lazy inert main wrappers; constructs/logs into RPC client. Preferences source sends obsolete `discord` channel, not an import. | Delete dispatch wrapper/module; preserve preferences source/keys and deny-only rejection channel. |
+| Dormant bodies in `app/moebius.js` | Inert IPC registrar, disabled subscriptions, impossible legacy branches, legacy launchers/helper state. | Remove in place; preserve supported lifecycle, exact-resource setup, queued Open ownership, recents/title, corrected Save/Open/Revert and Help. |
+| Dormant templates/IPC in `app/menu.js` | Legacy application menu is constructed but never applied; backend forced to Big5; legacy chat/template branches unreachable. | Remove in place; preserve supported application/document/dock/static/modal/debug menus and state/form-focus enablement. |
+
+Application rejection infrastructure is **not** obsolete implementation: preserve
+all 60 deny-only sync listeners, the eight supported main `.on` channels and
+separate validated configuration handle listed in the P1b addendum. Generic
+parented/static window creation and renderer remote are not exclusive legacy code.
+
+### Package and packaging closure
+
+Verified exclusive direct declarations are Browserify, Express, `ws`,
+`discord-rpc`, `discord.js`, jQuery, React and React DOM. Tracked HTML/CSS/scripts,
+dynamic calls, generated bundle and builder config show no necessary consumer of
+the last three beyond declarations. Browser WebSocket uses the platform API;
+preserved `document/doc.js` does too, not the npm `ws` package. Preserve Linkify:
+`document/ui/chat.js` eagerly imports it and doc/canvas preserve chat's source graph.
+
+Retain Electron, electron-builder, `@electron/remote`, JSON5, minimist, UPNG and
+all three Linkify declarations at unchanged versions. Read-only lockfile closure
+resolves actual nested `node_modules` paths through dependencies, optional and
+installed peer edges: 264 retained records and 226 exclusive candidate removals,
+with no existing records outside the original root closure. Exact records live
+in ignored inventory; later reconciliation must independently preserve every
+retained record/version/integrity and shared transitive consumer. Missing optional
+WebSocket accelerators and node-fetch encoding peer are pre-existing, not install
+requests. Do not remove shared packages by name or refresh retained versions.
+
+Builder currently declares `.ans`, `.bin`, `.xb`, `.diz`, `.nfo`, `.asc`.
+Only `.ans` is supported import; unsupported declarations retire as metadata, and
+`.mb5` identifies provisional editable storage. Preserve platform targets, branding,
+extraResources (`build/ans`, `build/png`), icons and all assets. The pre-existing
+builder Electron 18.2.0/runtime 28 mismatch is separately out of scope.
+
+### Preservation and migration completeness
+
+The exact unchanged inventory covers 282 tracked source/assets/tests/notices,
+including all 38 tracked `build/` assets and all 70 tracked font assets. It includes
+every artist-tool module, document/palette/input/UI/canvas/chat, senders, textmode,
+auxiliary HTML/JS/CSS, shared workspace helpers, hourly-saver, touchbar and all
+active tests. Adapt-in-place orchestration/package/docs/metadata files are excluded
+from immutable-byte comparisons, not from review. All 62 intake originals,
+accepted manifest/provenance/28 frozen PNGs, both original baselines and exact
+original/expanded font/profile/config resources have ignored before-identities.
+No accepted asset is regenerated and private artwork/paths/hashes stay ignored.
+The original before-manifest remains unchanged. Current approved-deviation checking
+preserves 873 identities (281 tracked plus all 592 private), with one explicit
+authorized `test/electron/startup-tests.js` regression-source deviation; the main
+focus guard was outside immutable inventory and independently diff-reviewed.
+Accepted manifest/provenance, all 28 frozen PNG dimensions/decoded RGBA and all
+62 originals remain unchanged. Do not reset preservation hashes to hide approved
+source changes or describe them as unchanged assets.
+
+The artist-tool table above remains the migration register: reusable geometry,
+traversal, gesture preview/commit, selection orientation, sampling, structured
+clipboard and overlay lifecycle are preserved for P2/P4. Its unsafe singleton
+imports, raw-cell mutation/history, CP437 transforms and half-block assumptions
+are unchanged, not approved Big5 APIs. Source preservation is not activation.
+
+Every assertion in both obsolete test files and every legacy-controller
+responsibility is mapped in ignored `assertion-disposition.md`. At inventory time
+one useful assertion lacked coverage: Actual Size returns `zoomFactor` to 1. Task 2
+adds a supported `window-tests.js` regression that zooms the owning document's
+webContents, invokes its actual-size control, and asserts its zoomFactor is exactly
+1. See the dated Task 2 execution addendum below; this does not imply legacy
+renderer/tool behavior is retained.
+
+### Pre-existing unresolved references and limits
+
+All retained literal filesystem module imports resolve. Apparent unresolved
+imports in generated `server/script.js` use Browserify's embedded module table;
+test `executeJavaScript` strings resolve in document HTML to `app/big5/controller`,
+not relative to the harness file. These are scanner-context false positives.
+Retained HTML/CSS paths resolve. The dormant font lookup table contains 66
+references to 45 absent unique font paths (unused code pages/heights and Atari);
+they predate P1c. Record them, preserve existing font assets and do not acquire
+fonts or fix unrelated dormant selectors. Acknowledgements' IBM VGA resource and
+artwork remain present and retain dedicated real-render/Help/Escape verification.
+
+Historical functioning-display Close/modal stalls remain unexplained. Passing
+baseline runs cannot establish a fix; recurrence blocks retirement/acceptance
+without retries, weaker assertions or longer deadlines. No desktop IME,
+Windows/macOS, broader tools, BBS fidelity or umbrella user acceptance is claimed.
+
+### P1c Task 2 implementation evidence (2026-10-07)
+
+Task 2 removes dormant main/menu legacy orchestration, the inert IPC registrar and
+parented-window facade hook/file. `window.new_modal` still returns its BrowserWindow;
+generic Electron remote setup and parent lifecycle are unchanged. Main retains the
+live Big5 ownership/frame/payload guards, config ownership handler and the exact
+60 deny-only obsolete listener names (compared with the `0cbd2d6` baseline).
+The config regression keeps the parented `rendering.html` modal, verifies invoke
+returns `UNAUTHORIZED`, verifies obsolete `set_fkey` `sendSync` returns false, and
+checks preferences and Big5 document identity remain unchanged.
+
+Verification completed sequentially on isolated authenticated Xvfb through the
+established wrapper, TCP disabled, `ELECTRON_RUN_AS_NODE` unset, pinned software
+rendering and local profile-v1 `MOEB5_LOCAL_CONFIG`: corrected `npm run
+test:big5-ui` passed all completion stages including focused real startup/Close,
+config harness passed, and all nine production startup subprocess cases passed.
+The focused retirement Node test passed; public core passed 170 with one expected
+optional skip. The original UI attempt failed because its test called session
+`ui.command` rather than workspace controls; that failure is retained in
+`task-2-ui.log`. The diagnosed test invocation was corrected without weakening the
+exact `zoomFactor === 1` assertion and verified in `task-2-ui-corrected.log`.
+External watchdogs did not fire. Exact commands, exit statuses and logs are in the
+ignored Task 2 report. Independent Task 2 review remains pending; no umbrella P1,
+manual, desktop IME or cross-platform acceptance is claimed.
+
+Task 2 review-fix round 1 restored the supported Acknowledgements menu ID and the
+prior macOS application-menu labels, modal File submenu, and acknowledgement
+`titleBarStyle: hiddenInset` options from the Task 1 snapshot. Config modal rejection
+coverage now snapshots and compares document/session state (including undo/redo
+availability), window title/dirty flag and preferences around the unauthorized
+invoke and obsolete synchronous request. The pre-fix authentic workflow failed at
+the missing menu ID; corrected UI, config and authentic workflow runs passed. Logs
+and exact commands are appended to the ignored Task 2 report. Independent re-review
+remains pending.
+
+### P1c Task 3 exclusive legacy implementation retirement (2026-10-08)
+
+Task 3 removes only the twelve approved legacy/network/browser implementation
+paths: the legacy controller and two obsolete test modules, the collaboration
+server entry points, Discord adapter, web-client sources and generated/server
+assets. The obsolete `build-script` is removed. Artist-tool, textmode, font,
+attribution, build, acknowledgement, and active test/support sources remain in
+place. Routing cache assertions now cover the retained document/tool graph and
+the removed server/web-client implementation; deleted test modules are no longer
+described as retained. Historical assertion mappings remain unchanged.
+
+The focused retirement and retained-source graph tests passed after an expected
+pre-deletion failure of `exclusive_legacy_entrypoints_are_absent`. Literal retained
+JS imports are checked for existence; this does not prove dynamic/runtime
+reachability. Existing audit observations about dormant font lookups and
+unresolved references remain pre-existing and are not broadened into this task.
+Exact command evidence and approved preservation exceptions are recorded in the
+ignored Task 3 execution report. No BBS, collaboration, full artist-tool or
+cross-platform acceptance is implied.
+
+### P1c Task 4 direct dependency and lockfile pruning (2026-10-08)
+
+Task 4 removes the eight verified exclusive direct declarations: Browserify,
+Express, `ws`, `discord-rpc`, `discord.js`, jQuery, React and React DOM. The
+non-JS/dynamic/build consumer recheck found no consumers for jQuery/React/React
+DOM; `app/document/doc.js` uses the browser-native `WebSocket`, not the npm
+`ws` module. `minimist` remains declared for the production main process.
+Electron, electron-builder, `@electron/remote`, JSON5, minimist, UPNG and all
+three Linkify dependencies retain their Task 1 manifest versions.
+
+An isolated `/tmp/opencode/p1c-task4` manifest/lock copy was reconciled with
+`npm install --package-lock-only --ignore-scripts --offline --no-audit --no-fund`.
+No install or network access was used. The candidate removes 226 package records
+from the original 490, adds none, and retains all 264 records in the current
+direct-dependency closure. Comparing each retained record to Task 1 baseline
+`0cbd2d6`, all fields match except npm-derived classification flags on these 15
+records: `buffer` (`optional`); `define-data-property`, `define-properties`,
+`function-bind`, `get-intrinsic`, `gopd`, `has-property-descriptors`, `has-proto`,
+`has-symbols`, `hasown`, `object-keys` (`devOptional`→`optional`); `fast-deep-equal`,
+`lodash`, `node-addon-api` (`dev`); and `ieee754` (`optional`). All retained
+versions, resolutions, integrities, and every other field are unchanged. A
+durable regression compares against that baseline, allows only these three
+classification keys to differ, requires exactly 226 removals, and rejects added
+records. No transitive disappearance is asserted merely because a direct name
+was retired. Verification commands and logs are in the ignored Task 4 report.
+Public core passed 174 with one expected optional local fixtures skip;
+configured core/full sequentially passed 175/175 and all runtime, render, UI,
+local workflow and authentic workflow completion markers. The external
+900-second watchdog did not fire. The configured UI emitted all preboot Close
+stages; this passing run does not diagnose historical stalls. No clean install
+is claimed. Independent Task 4 review and umbrella P1/manual acceptance remain
+pending.
+
+### P1c Task 5 routing metadata, user documentation and audit completion (2026-10-08)
+
+The reviewed retirement design and execution plan are
+[design](../superpowers/plans/2026-10-07-p1c-retirement-design.md) and
+[implementation plan](../superpowers/plans/2026-10-07-p1c-retirement-implementation.md).
+The builder advertises only `.ans` import and provisional `.mb5` editable-project
+routing. `.ans` is not an ANSI save/export promise; exact dispatch and persistence
+remain the existing classifier/session implementation. Platform targets, branding,
+icons, resources and assets are unchanged. The metadata regression
+`builder_associations_match_supported_file_routes` verifies the declared extension
+set; its pre-change RED observed all six legacy routes and no `.mb5`.
+
+README guidance now describes the narrow supported startup/setup, ANSI import,
+editable save/reopen and artwork-only PNG workflow, and explicitly excludes full
+tools, IME, clipboard, network/collaboration, ANSI export and packaged/cross-platform
+readiness. The upstream download/build/server passages are identified as historical,
+not fork instructions. Upstream credits, copyright, Apache link and font/artwork
+acknowledgements remain verbatim.
+
+The artist migration register is the complete table in “Artist-tool candidates”
+above: every retained candidate records its reusable behavior, unsafe dependencies,
+future P2/P4 or research stage and unresolved semantics. These source files remain
+preserved but unloaded and unavailable as Big5 tools. `assertion-disposition.md` in
+the ignored Task 1 evidence workspace maps every removed legacy/modal assertion to
+replacement coverage or explicitly retired behavior. The replacement coverage and
+its limits are summarized under “Replaced test coverage”; those legacy assertions
+are not represented as still present.
+
+The Task 4 lockfile comparison records exactly 15 retained package records with
+npm-derived `dev`, `optional` and/or `devOptional` classification-field differences.
+No retained package version or other retained record field changed; these metadata
+differences do not represent package additions/upgrades. Source/assets, all 62 intake
+originals and accepted resources remain covered by the preservation verification
+recorded in the ignored task reports. Historical references to now-retired server,
+legacy modules or old build recipes in dated findings are evidence, not active links
+or supported instructions. No unexplained functioning-display stall is called fixed;
+historical diagnosis and broader product acceptance remain outstanding.
+
+### P1c Task 6 current automation status (2026-10-08)
+
+Tasks1–5 are independently SPEC/QUALITY PASS in the execution ledger. Fresh final
+automation reports public core176 pass/one optional skip (177 total), configured
+core177/177 with zero skips and final runtime/render/UI/local/authentic markers,
+plus clone-safe headless wrapper6/6. Native config validation/remembering/rejection,
+all nine production startup cases, standalone authentic workflow, exact31 corpus
+outcomes (28 unchanged supported renders,three unchanged exclusions), both original
+snapshots and original62/12/393 resource identity checks passed. Whitespace passed.
+
+The initial aggregate120-second tool invocation interrupted the orchestration
+after four completed commands. Startup emitted nine PASS markers but its exit was
+unknown; this evidence is retained. Controller ruled an invocation error, not a
+native stall, and authorized only interrupted startup plus remaining commands.
+They completed with exact exit0 using the canonical persistent authenticated
+headless wrapper and unchanged240-second per-process external watchdogs; the
+completed suites were not rerun. No watchdog/native stall recurred and no internal
+deadline/assertion was weakened. Historical Close/modal stalls remain unexplained;
+the separate approved focus guard is not a claimed root-cause solution.
+
+The final original Task1 manifest check verified277 unchanged tracked entries,
+five exact authorized test-source deviations, all592 private entries/62 originals,
+38 build assets,70 font assets and28 frozen PNG dimensions/decoded RGBA. Accepted
+manifest/provenance byte hashes are unchanged. Exact twelve Task3 retired paths
+and the Task2 facade are accounted for separately with individual ignored size/
+hash evidence, not broad preservation exceptions. Final source/asset/external-
+import/lock/IPC inventory retains264 package records with226 removals/no additions,
+only the15 approved npm classification deltas, unchanged retained versions/
+resolutions/integrities, nine live IPC routes and all60 original deny-only names.
+Pre-existing66 dormant font references to45 absent font paths remain unchanged.
+Lexical import closure does not prove dynamic imports or clean installation.
+
+Durable exact commands/logs and final-review inventory are in ignored
+`task-6-report.md`; the pending-user [handoff](../superpowers/plans/2026-10-07-p1c-acceptance-handoff.md)
+contains the focused manual guide. Controller broad independent review and manual
+umbrella P1/P1c acceptance remain **pending**. P2–P5, full tools/IME/clipboard,
+faithful BBS export and Windows/macOS/public-release validation remain deferred.
+
+### P1c current acceptance (2026-10-08)
+
+Superseding the pending status in the dated automation entry above: independent
+whole-change review and final scoped re-review passed SPEC/QUALITY. The user
+explicitly reported the human-test round all successful, accepting scoped Linux
+umbrella P1/P1c. The handoff records automated evidence separately from user-reported
+manual acceptance. The 31 reviewed outcomes remain unchanged (28 rendered,
+three excluded); no BBS, cross-platform, full-tools or IME acceptance is implied.
+Historical Close/modal stalls remain unexplained; the narrow focus fix is not
+claimed to establish their cause or cure. All changes remain unstaged.
+
+With acceptance the user required new release acknowledgements and a different
+public release GitHub URL; this repository becomes private maintenance. These
+follow-ups are recorded under P5 in [the project specification](project-spec.md).
+The public URL is not yet supplied; no current links, artwork, repository visibility
+or publication were changed. Required upstream and third-party attribution remains.

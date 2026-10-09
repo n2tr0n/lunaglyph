@@ -114,7 +114,9 @@ app.whenReady().then(async () => {
     const menu = require("../../app/menu");
     console.log("STAGE: supported Help acknowledgement menu click");
     const created = new Promise(resolve => app.once("browser-window-created", (event, child) => child.webContents.once("did-finish-load", () => resolve(child))));
-    menu.application_menu.getMenuItemById("acknowledgements").click();
+    const acknowledgementItem = menu.application_menu.getMenuItemById("acknowledgements");
+    assert.ok(acknowledgementItem, "Supported Help menu retains its acknowledgement item ID");
+    acknowledgementItem.click();
     const help = await created;
     console.log("STAGE: acknowledgement did-finish-load", help.id);
     assert.match(help.webContents.getURL(), /acknowledgements\.html$/);
