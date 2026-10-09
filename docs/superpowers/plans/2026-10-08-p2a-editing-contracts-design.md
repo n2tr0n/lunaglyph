@@ -1,10 +1,23 @@
 # P2a — Editing contracts
 
 Date: 2026-10-08
-Status: Consolidated written design approved by the user on 2026-10-08, including
-the detailed proposals. The user requested the implementation plan; that
-[plan](2026-10-08-p2a-editing-contracts-implementation.md) awaits separate review and
-execution-method selection. No product implementation has started.
+Status: Consolidated written design and the separate
+[implementation plan](2026-10-08-p2a-editing-contracts-implementation.md) approved
+by the user on 2026-10-08; sequential implementation with independent Sol review
+was authorized. Pure-core implementation and automated matrix evidence are now
+available. Final contract review found an overwrite residual-colour mismatch
+against decisions 6/11 below; a scoped correction now has genuine regression RED,
+independent SPEC/QUALITY PASS and fresh post-fix core/authentic evidence. Verified
+core evidence is available. Subsequent whole-change review found two Important
+defects: clone-unstable context admission and lost fallback annotations on clipping.
+Both now have scoped corrections and genuine behavioral RED/GREEN evidence;
+fresh public checks report 294 tests (293 pass, one optional skip), configured
+headless checks 294/294 plus all authentic core fixtures. Independent whole-change
+review and its scoped fix re-review are complete: SPEC/QUALITY PASS, with no
+residual Critical/Important findings. User outcome acceptance remains pending. Original Task 4
+behavioral RED provenance gap and isolated test-renderer CSP debt remain. See the
+[evidence/acceptance handoff](2026-10-08-p2a-acceptance-handoff.md). No new core is
+activated in the application; P2b–P2e remain outstanding.
 
 ## Intent and authority
 
