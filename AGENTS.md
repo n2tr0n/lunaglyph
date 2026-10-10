@@ -47,21 +47,62 @@ a research item, not a first-release requirement.
 
 ## Delegation and model choice
 
-- Delegate small, clearly defined implementation tasks and scoped fixes to the
-  latest available **Luna** model. Keep planning, coordination, architectural
-  judgment and final review with **Sol**. Use Sol for complex integration work
-  or when a task is not sufficiently specified for Luna.
-- Resolve available model IDs before dispatching; select the model explicitly
-  per subagent rather than changing global OpenCode configuration. The current
-  Luna ID is `openai/gpt-6-luna`; verify the latest available version rather than
-  assuming this ID remains newest forever.
-- Keep task briefs narrow, include exact contracts and verification commands,
-  and preserve independent review. A Luna implementer must not dispatch its own
-  helper/reviewer agents. Escalate unclear or unexpectedly complex work to Sol
-  rather than guessing or repeatedly retrying a smaller model.
+- Delegate small, clearly specified implementation tasks and scoped fixes to
+  the latest available **Luna** model; trivial coordination/status bookkeeping
+  may stay inline. Batch related mechanical or documentation edits into one
+  narrow Luna task. Sol owns architecture, coordination, and final review;
+  assign complex/shared validation, compatibility or clipboard trust boundaries,
+  lifecycle/history, and cross-layer integration to Sol upfront. Isolated,
+  settled implementation is Luna/medium; mechanical or documentation work is
+  Luna/low; specs, complex integration, and debugging are Sol/medium; use high
+  only for a specific unresolved coupled problem. Sol/low suits review of small,
+  settled deltas; Sol/medium suits integration and trust-boundary review.
+- Before dispatch, explicitly resolve available model IDs and variants. Select
+  the model and requested effort explicitly; use an explicit variant when the
+  harness supports it. Otherwise record requested effort and that effective
+  effort is unknown—never assume the default is medium or change global config.
+- Keep briefs narrow, with exact contracts and verification commands, and
+  preserve independent review. A Luna implementer must not dispatch helpers or
+  reviewers. Escalate unclear scope, missing coverage, or unexpectedly coupled
+  behavior to Sol early; do not guess or repeatedly retry weaker models.
 - Active Plan-mode restrictions still apply: do not delegate file modifications
   while edits are prohibited. Model preferences never authorize extra scope,
   Git actions, publication or changes to unrelated user work.
+
+## Agent efficiency pilot
+
+This project-local workflow pilot links the [reusable task brief](docs/superpowers/plans/2026-10-10-agent-efficiency-task-brief-template.md)
+and [six-task pilot ledger](docs/superpowers/plans/2026-10-10-agent-efficiency-pilot.md).
+These explicit preferences override conflicting generic skill-process defaults,
+but never higher-priority harness restrictions, authorization, product invariants,
+provenance, or required verification. Architectural work still needs an approved
+spec and separate plan; bounded existing flows use short approved chat design.
+Do not add repetitive spec/plan ceremony for narrow fixes. Dispatched implementers
+follow the approved brief without top-level replanning or reloading supplied
+skills; the using-superpowers subagent exemption applies, while applicable
+implementation and verification skills still do. Combine spec/quality review
+with scoped correction review; retain independent Sol review for meaningful
+product or trust-boundary changes. Batch tiny documentation changes and use a
+scoped Sol check, not a fresh seat per trivial change.
+
+Continue approved execution to completion or a genuine blocker; do not ask to
+proceed after each task. New scope, semantics, or restrictions still need
+authorization. Use compact briefs with relevant authoritative references and
+sections plus exact tests—not unrelated history. Coordinators doing architectural
+work must complete required reading; this does not bypass explicit user-mandated
+reading. Read changed authoritative sections; fresh-session handoff and Git
+rules remain. For unfamiliar artist interactions, get early human feedback on
+concrete examples in an approved narrow slice before full integration; prototype
+feedback is not final acceptance.
+
+Run focused tests during work and the relevant final matrix for the tested
+state. Keep full logs locally; report concise exit/count/config/path/hash/failure
+evidence. Reuse unchanged evidence only after checking source, test, configuration,
+and resource identity and confirming policy permits; rerun affected checks after
+changes. Public/configured/authentic/desktop checks are distinct. Never weaken
+assertions or relax resource/timeout rules. Do not claim product RED/GREEN from
+documentation checks. The six-task pilot is prospective; no trial runs or token
+savings are claimed.
 
 ## Session handoffs
 
