@@ -1,0 +1,56 @@
+const assert = require("node:assert/strict");
+const {ipcRenderer} = require("electron");
+const {createSession} = require("../../app/big5/session");
+const {bindInput} = require("../../app/big5/input");
+const {profile, rendering} = require("../big5/helpers");
+
+async function run() {
+    const p = profile();
+    const session = createSession({profile: p, rendering: rendering(), io: {}, renderer: {async render() { return {}; }}});
+    const element = document.createElement("div"); element.style.cssText = "width:800px;height:460px"; document.body.appendChild(element);
+    let blocked = false;
+    const input = bindInput({element, snapshot: session.snapshot, command: session.dispatch,
+        artworkInputBlocked: () => blocked, getBankSlot: index => ({bytes: [65 + index], profileHash: p.fingerprint})});
+    const key = async (keyCode, modifiers = []) => {
+        await ipcRenderer.invoke("bank_test_input", {type: "keyDown", keyCode, modifiers});
+        await ipcRenderer.invoke("bank_test_input", {type: "keyUp", keyCode, modifiers});
+        await input.idle();
+    };
+    try {
+        input.focus();
+        for (let i = 0; i < 12; i++) await key(`F${i + 1}`);
+        assert.deepEqual(session.snapshot().state.cells.slice(0, 12).map(c => c.bytes), Array.from({length: 12}, (_, i) => [65 + i]), "Trusted F1–F12 must type exactly one selected byte each");
+        assert.equal(session.snapshot().cursor.x, 12);
+        const before = session.snapshot();
+        for (const modifier of ["shift", "control", "alt", "meta"]) await key("F1", [modifier]);
+        assert.deepEqual(session.snapshot(), before, "Modified F-keys do not insert");
+        blocked = true;
+        await key("F1"); await key("Right"); await key("Return");
+        element.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, clientX: 35, clientY: 5, button: 0}));
+        await input.idle();
+        assert.deepEqual(session.snapshot(), before, "Chooser guard blocks forced artwork focus and pointer/navigation routes");
+        blocked = false;
+        const sink = document.getElementById("big5-text-input");
+        sink.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));
+        await session.dispatch({type: "setTypingColors", fg: 7, bg: 0});
+        const composition = session.snapshot(); await key("F1");
+        assert.deepEqual(session.snapshot(), composition);
+        sink.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
+        await key("F1"); assert.deepEqual(session.snapshot(), composition, "Composition quarantine remains active");
+        await key("Right"); await session.dispatch({type: "selectAll"});
+        const rectangle = session.snapshot(); await key("F1"); assert.deepEqual(session.snapshot(), rectangle);
+        await session.dispatch({type: "deselect"});
+        const form = document.createElement("input"); document.body.appendChild(form); form.focus();
+        const formBefore = session.snapshot(); await key("F1"); assert.deepEqual(session.snapshot(), formBefore); form.remove();
+        input.focus();
+        const repeatStart = session.snapshot().cursor.x;
+        await ipcRenderer.invoke("bank_test_input", {type: "keyDown", keyCode: "F2"});
+        await ipcRenderer.invoke("bank_test_input", {type: "keyDown", keyCode: "F2"});
+        await ipcRenderer.invoke("bank_test_input", {type: "keyUp", keyCode: "F2"});
+        await input.idle();
+        assert.equal(session.snapshot().cursor.x, repeatStart + 2, "Held F-key repeat follows ordinary keydown typing, not keyup");
+        assert.deepEqual(session.snapshot().state.cells.slice(repeatStart, repeatStart + 2).map(c => c.bytes), [[66], [66]]);
+        return "PASS: character-bank input trusted F1–F12, repeat, modifiers, chooser, composition, rectangle and form guards";
+    } finally { input.dispose(); element.remove(); }
+}
+module.exports = {run};

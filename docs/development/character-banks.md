@@ -1,0 +1,87 @@
+# Big5 character banks
+
+P2d adds fixed twelve-slot F1–F12 banks and a paged character chooser. Choose
+Blocks, Lines/frames, Triangles/diagonals, Shapes/symbols,
+Punctuation/brackets, ASCII, or All characters. Each category remembers its own
+bank page. Arrows wrap; direct page numbers are one-based.
+
+Blocks uses horizontal items on page 1 and vertical items on page 2, ordered by
+increasing fill size with edge items afterward. Unused slots stay empty. There is
+no shading bank. The mapped UAO F9FE → ▓ remains in All, not a general Big5 claim.
+Within All's chooser, use All scripts, Han characters, Hiragana, Katakana,
+Bopomofo or Other. Han includes shared Chinese/Japanese character identities;
+these are script filters, not language guesses. Selecting a filtered character
+navigates to its complete All bank/slot. Filters reset when opening the chooser
+and are not saved; complete bank navigation is still remembered.
+
+- With artwork focus, F1–F12 types the corresponding slot. Click its glyph to
+  type at the cursor. Typing colours and Insert/Overwrite mode apply.
+- Click an F-key label or **Choose character…** to browse 96-entry grid pages.
+  Choosing navigates/highlights the fixed slot and selects the existing
+  Stamp/Replace choice; it does **not** insert or reassign a slot.
+- Cancel/Escape restores the prior navigation. Chooser/form focus, composition
+  quarantine, rectangular selection, floating previews, and document replacement
+  protect artwork from inappropriate bank input.
+- A two-cell glyph cannot partially fit at the last column. Refusal is visible
+  in input feedback; Undo/Redo restores exact bytes and independent attributes.
+- All includes every encoded identity, including aliases. Two identical-looking
+  characters can have different bytes: selection retains those exact bytes.
+- Entries without the pinned font/geometric glyph are visibly disabled. No font
+  fallback or substitute byte is used.
+
+## Full repertoire configuration
+
+The pinned Ruby 3.3.8 Big5-UAO profile contains 19,877 byte identities (including
+95 printable ASCII entries), 1,657 All banks and 208 grid pages. The configured
+UMing face-zero baseline provides 19,136 available entries; 741 are disabled.
+Licensed mapping provenance/notices are in `third-party/ruby/README.md`.
+The font is local and is not bundled by this work.
+
+Create a **new** configuration; the generator exclusively creates its output
+and never overwrites an existing configuration or resource:
+
+```bash
+node scripts/create-big5-uao-config.js \
+  --source-config /absolute/path/to/original-config.json \
+  --output-config /absolute/path/to/new-uao-config.json \
+  --resource-config /absolute/path/to/other-exact-profile-config.json
+MOEB5_LOCAL_CONFIG=/absolute/path/to/new-uao-config.json npm start
+```
+
+Additional exact-profile resource configurations are optional. The source
+configuration is automatically retained as an auxiliary resource. Relative font
+and profile paths become absolute; font hash, face and rendering settings stay
+unchanged. A clone needs its own valid authorized resources; see
+`docs/development/headless-testing.md`.
+
+Old `.mb5` projects retain their saved exact profile, bytes and resources. Opening
+them with a full-profile launch configuration does **not** upgrade their repertoire.
+All banks show only that project's saved profile. A future upgrade requires its
+own approved design.
+
+## Navigation storage
+
+Main owns a bounded `big5_character_banks` preference record, version 1, keyed by
+exact profile fingerprint. It stores the selected category and seven bank pages,
+not custom character assignments. Up to 32 profiles can be remembered; overflow,
+malformed records and failed disk writes produce visible warnings without eviction
+or artwork changes. Configuration/navigation writes share the same serialized
+atomic transaction and preserve unrelated settings. Multiple windows use the
+last serialized write; there is no automatic live synchronization.
+
+## Verification and limits
+
+```bash
+npm run test:big5
+npm run test:big5-banks -- --config /absolute/path/to/new-uao-config.json
+timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-all
+```
+
+The bank matrix gives every native stage an isolated authenticated Xvfb display
+and the existing 120-second focused bound. It includes real process restart and
+authentic original/UAO profile save/Close/reopen/PNG checks. It does not automate
+the user's desktop or replace human Linux interaction acceptance.
+
+OS Chinese IME, custom character favourites/palettes/F-key banks, Windows/macOS,
+public-release font/derived-asset licensing, BBS fidelity and faithful ANSI export
+remain separate work. Full mapping coverage is not proof of those capabilities.

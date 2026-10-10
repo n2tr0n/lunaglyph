@@ -294,7 +294,7 @@ from Moebius. P2–P5 remain the broader production milestones below.
 | P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, and OS-level Traditional Chinese IME; specialized dual-colour behavior kept distinct from ordinary edits. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, composition, boundaries, and unsupported input. |
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
-| P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, licensing review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
+| P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
@@ -314,12 +314,20 @@ not its overall acceptance gate; each needs its own reviewed design and plan.
 | P2a — Editing contracts | Whole-character cursor boundaries, overwrite/insert/delete, row-edge loss, colours, unsupported input and transactional invariants. | User-approved [design](../superpowers/plans/2026-10-08-p2a-editing-contracts-design.md)/implementation plan; verified pure-core evidence after overwrite correction and final-review clone-stable context/clipped-fallback corrections with genuine regression RED/GREEN. Fresh public 294 tests (293 pass, one optional skip); configured headless 294/294 and three authentic core fixtures. Independent whole-change review and scoped fix re-review complete, SPEC/QUALITY PASS; scoped user outcome acceptance explicitly confirmed 2026-10-09. Initial Task 4 RED gap/CSP harness debt retained. [Evidence handoff](../superpowers/plans/2026-10-08-p2a-acceptance-handoff.md). No P2a live typing activation or P2 completion. |
 | P2b — Basic editing integration | Cursor, committed representable text input, overwrite/Insert modes, Delete/Backspace and complete undo/redo. | Fresh automation verified 2026-10-09: public 316 tests (315 pass, 1 labelled optional local skip); configured aggregate 316/316, no skips; native core/config/startup/authentic editing and save/reopen/PNG checks pass; 31 reviewed corpus outcomes, 28 exact supported renders, three unchanged exclusions; original resource preservation and exact accepted snapshots verified. Whole-change independent review and scoped documentation re-review complete, SPEC/QUALITY PASS; three nonblocking test-hardening notes deferred. Scoped Linux user acceptance confirmed 2026-10-09: all four manual checks reported passing; initial confusion between sampled Split colours / Apply colours and Typing colours was resolved, with no confirmed colour-state defect. This user report does not change automated evidence. Limitations and manual handoff: [P2b acceptance handoff](../superpowers/plans/2026-10-09-p2b-acceptance-handoff.md). |
 | P2c — Selection and clipboard | Approved revision integrates requested row-shaped selection, black full-source clearing, shaped/reference-aware v2 clipboard and whole-unit clipping. Move drops omitted content, including overlap/off-grid; Undo restores it. Scoped task reviews, independent whole-change review and scoped final-fix re-review complete, SPEC/QUALITY PASS. The floating omitted-half finding was corrected via planner placed occupancy with genuine native pixel RED/GREEN. | Fresh final-fix matrix/controller aggregate: public627/626pass/one optional skip, configured627/627, native clipped preview/chunk pixels, authentic503/376 clipped overlap and genuine Close/reopen/PNG; corpus31/28/3 unchanged. Later mouse-fallback evidence: public643pass/one optional local skip, configured aggregate644/644. On 2026-10-10 the user explicitly accepted all four scoped Linux desktop checks, including live outline after guarded held-mousemove fallback; this is reported manual acceptance, not automated proof. Supplemental inventory gate accepted:759 originals unchanged,30 exact comparison additions pinned. Unchanged whole-tree helper still exits1, not green. See [handoff/four manual checks](../superpowers/plans/2026-10-09-p2c-selection-revision-handoff.md). Prior RED-provenance/native-alias/rights/platform/BBS and exact shrink/reverse/zoom bitmap-registration limits remain; no full-P2/IME completion. |
-| P2d — Traditional Chinese IME | Composition, commit/cancel, focus and visible unsupported-character substitution feedback. | Real Linux IME interaction plus automated composition/commit tests; no per-key CP437 conversion. |
+| P2d — Big5 character banks and selector grid | Six fixed drawing categories plus complete All characters, a paged selector grid, F1–F12/glyph-click exact-byte placement, and profile-scoped remembered navigation. The specifically approved pinned Ruby 3.3.8 Big5-UAO repertoire contains 19,877 byte identities (19,782 pairs plus 95 printable ASCII); 741 identities unavailable in the pinned font/rendering coverage remain visible and disabled. | Follow the approved [P2d design](../superpowers/plans/2026-10-10-p2d-character-banks-design.md) and [implementation plan](../superpowers/plans/2026-10-10-p2d-character-banks-implementation.md). User reported all other Linux desktop checks passed after requesting [script filters, oriented Blocks banks and black surrounds](../superpowers/plans/2026-10-10-p2d-desktop-refinement.md); those refinements need separate acceptance. This is reported manual evidence, not automation or full P2e acceptance. OS-level Traditional Chinese IME remains deferred and an eventual product requirement. |
 | P2e — Integration acceptance | Authentic combined edit/history/save/reopen/PNG workflows and independent review. | Fresh automated evidence and explicit user acceptance; P2 completion is not cross-platform release or BBS fidelity. |
 
-Build tests alongside each slice; P2e is not a deferred testing phase. Later-slice
+P2d replaces the former P2d IME slice; it does not satisfy that composition
+acceptance gate, complete P2 or P2e, or remove OS-level IME from eventual product
+requirements. Build tests alongside each slice; P2e is not a deferred testing phase. Later-slice
 interfaces and detailed semantics remain provisional. Preserve P1 accepted
 profiles/resources/source bytes and deferred malformed-input limitations.
+
+P4 follow-up requested by the user: design personal character palettes/favourites
+and user-defined F-key banks, separately from ANSI colour palettes and P2d's fixed
+Drawing/All banks. This requires a separate design covering byte/profile identity,
+naming, organization, persistence and interaction with fixed banks. It is future
+design work only; do not add P2d implementation scaffolding or custom-bank storage.
 
 ### P5 release identity and acknowledgements follow-up
 
@@ -338,6 +346,19 @@ User-required release work recorded 2026-10-08:
 The final public repository URL is not yet specified. These are required P5
 follow-ups, not authorization to create/publish repositories, change visibility,
 redirect links now, or remove existing attribution during P1.
+
+### P5 exact-file licensing and redistribution review
+
+Before release, perform and record an exact-file provenance, license and
+redistribution-obligations pass for every mapping table, font face/file and
+derived asset. Include required license notices, copyright attribution,
+modification notices and source/availability obligations in the distributed
+package. Specifically review AR PL UMing's Arphic Public License conditions for
+the exact face/file and any extracted or converted face data, including license
+retention, modification notices and availability requirements. Review the Ruby
+Big5-UAO source notices for any derived mapping asset separately. No current font
+bundling or redistribution is approved by this requirement; distribution and
+modification obligations must be satisfied and reviewed before release.
 
 ## 7. Architecture direction
 

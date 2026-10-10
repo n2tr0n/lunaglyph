@@ -27,6 +27,24 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 #big5-preview-spill > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px dashed #ffb040; background: #ffb04040; }
 #big5-floating-preview[hidden], #big5-preview-spill[hidden], #big5-block-controls button[hidden] { display: none; }
 #big5-mode-guidance { white-space: normal; color: #b0e8ff; }
+.big5-bank-view { display: block; }
+.big5-bank-bar, .big5-character-grid-controls { display: flex; align-items: center; gap: 4px; }
+.big5-bank-bar input, .big5-character-grid-controls input { width: 5em; }
+.big5-bank-bar select { max-width: 13em; min-width: 8em; }
+.big5-bank-slots { display: grid; grid-template-columns: repeat(12, minmax(34px, 1fr)); gap: 3px; margin: 5px 0; }
+.big5-bank-slots > div { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.big5-bank-slots button { min-height: 28px; }
+.big5-bank-slots [data-glyph] { min-height: 42px; display: flex; align-items: center; justify-content: center; }
+.big5-bank-glyph-surround, .big5-character-grid [data-grid-entry] { background-color: #000; }
+.big5-bank-glyph-surround:focus-visible, .big5-character-grid [data-grid-entry]:focus-visible { outline: 2px solid #00ffff; }
+.big5-bank-glyph-preview { display: block; width: auto; max-width: 20px; height: 20px; image-rendering: pixelated; }
+.big5-bank-slots [data-glyph].chosen, .big5-character-grid [data-grid-entry].chosen { outline: 2px solid #00ffff; }
+.big5-bank-view [data-view-feedback] { color: #ffd080; white-space: normal; }
+.big5-character-grid { display: grid; grid-template-columns: repeat(12, minmax(24px, 1fr)); gap: 2px; max-height: 320px; overflow: auto; }
+.big5-character-grid [data-grid-entry] { min-width: 0; min-height: 28px; font-size: 18px; }
+.big5-character-grid [data-grid-entry]:disabled { opacity: .45; text-decoration: line-through; }
+.big5-bank-view [data-chooser][hidden] { display: none; }
+.big5-bank-view [data-chooser] { position: absolute; z-index: 30; inset: 8px; padding: 8px; overflow: auto; background: #181818; border: 1px solid #888; }
 #big5-selection-extensions { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 #big5-selection-extensions > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px solid cyan; background: #00ffff20; }
 #big5-selection-extensions[hidden] { display: none; }

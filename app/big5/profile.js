@@ -29,10 +29,15 @@ function createProfile(definition = {}) {
         exactBytes.set(unicode, freeze([...candidates[0]]));
     }
     const normalized = {id, pairs: Object.fromEntries(Array.from(entries).sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, entry.unicode])), picker: [...picker]};
+    const inventory = freeze([
+        ...Array.from({length: 95}, (_, i) => ({bytes: [i + 0x20], unicode: String.fromCharCode(i + 0x20), width: 1})),
+        ...Array.from(entries).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, entry]) => entry)
+    ]);
     return Object.freeze({
         id,
         fingerprint: hash(JSON.stringify(normalized)),
         picker: () => choices,
+        entries: () => inventory,
         encodeExact(text) {
             if (typeof text !== "string" || Array.from(text).length !== 1) return null;
             const point = text.codePointAt(0);

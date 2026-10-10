@@ -5,6 +5,7 @@ const {createEditHistory} = require("./edit-history");
 const {createEditorSnapshot, validateEditorSnapshot, moveCursor} = require("./edit-cursor");
 const {planTextEdit} = require("./text-edit");
 const {prepareTextInput} = require("./text-input");
+const {captureEncodedInput} = require("./encoded-input");
 const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
@@ -24,7 +25,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
+        "moveCursor", "commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
     const snapshot = () => Object.freeze({...history.snapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: !selectionCoordinator.preview() && history.canUndo(), canRedo: !selectionCoordinator.preview() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
@@ -219,9 +220,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             return {ok: true, changed: next !== before, render: painted};
         }
         let result, originalText;
-        if (["commitText", "deleteText", "backspaceText", "enterText"].includes(command.type)) {
+        if (["commitText", "typeEncoded", "deleteText", "backspaceText", "enterText"].includes(command.type)) {
             let planned;
-            if (command.type === "commitText") {
+            if (command.type === "typeEncoded") {
+                if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Encoded input belongs to different document resources");
+                planned = {type: "type", bytes: command.bytes, mode: editMode, ...typingColors};
+            } else if (command.type === "commitText") {
                 if (!Number.isInteger(command.documentEpoch) || command.documentEpoch !== documentEpoch) fail("STALE_INPUT", "Input belongs to a different document activation");
                 const prepared = prepareTextInput(command.text, profile);
                 originalText = prepared.originalText;
@@ -258,6 +262,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
             if (selectionCommands.includes(type.value)) command = captureSelectionCommand(command, type.value);
+            if (type.value === "typeEncoded") command = captureEncodedInput(command);
         } catch (error) { return Promise.resolve(resultError(error)); }
         const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {

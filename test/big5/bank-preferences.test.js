@@ -1,0 +1,81 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const JSON5 = require("json5");
+const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
+const nav = (group = "blocks", all = 0) => ({group, pages: {blocks: 0, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 0, all}});
+const hash = "a".repeat(64), other = "b".repeat(64);
+async function setup(t, preferences = {}) {
+    const dir = await fs.mkdtemp("/tmp/opencode/bank-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const file = path.join(dir, "preferences.json"); await fs.writeFile(file, JSON5.stringify(preferences));
+    return {file, preferences, store: createBig5PreferenceStore({file, preferences})};
+}
+
+test("navigation validation rejects untrusted shapes and uses active group bounds", () => {
+    const {validateBankNavigation} = require("../../app/big5/bank-preferences");
+    const good = nav("all", 1656), counts = {blocks: 0, lines: 1, triangles: 1, symbols: 1, punctuation: 1, ascii: 8, all: 1657};
+    const result = validateBankNavigation(good, {pageCounts: counts});
+    good.pages.all = 0; assert.equal(result.pages.all, 1656); assert.ok(Object.isFrozen(result.pages));
+    const hidden = nav(); Object.defineProperty(hidden, "extra", {value: 1});
+    const getter = nav(); Object.defineProperty(getter.pages, "all", {get() { throw Error("must not read getter"); }, enumerable: true});
+    for (const value of [hidden, getter, {...nav(), group: "drawing"}, {...nav(), extra: true}, {...nav(), pages: {...nav().pages, ascii: 8}},
+        nav("all", 1657), nav("all", -1), nav("all", 0.5), Object.create(nav())]) {
+        assert.throws(() => validateBankNavigation(value, {pageCounts: counts}), error => error.code === "INVALID_BANK_NAVIGATION");
+    }
+});
+
+test("navigation survives reconstruction with per-profile pages and unrelated settings", async t => {
+    const {file, store, preferences} = await setup(t, {sentinel: {keep: true}});
+    assert.equal(typeof store.readBankNavigation, "function", "Store must expose bounded navigation read");
+    assert.equal(store.readBankNavigation(hash), null);
+    await Promise.all([store.rememberBankNavigation(hash, nav("all", 1600)), store.rememberBig5Config("/exact/config.json"), store.rememberBankNavigation(other, nav("ascii"))]);
+    const disk = JSON5.parse(await fs.readFile(file, "utf8"));
+    assert.deepEqual(disk, preferences); assert.deepEqual(disk.sentinel, {keep: true});
+    const restored = createBig5PreferenceStore({file, preferences: disk});
+    assert.deepEqual(restored.readBankNavigation(hash), nav("all", 1600));
+    assert.deepEqual(restored.readBankNavigation(other), nav("ascii"));
+    await Promise.all([restored.rememberBankNavigation(hash, nav("all", 1)), restored.rememberBankNavigation(hash, nav("all", 2))]);
+    assert.equal(restored.readBankNavigation(hash).pages.all, 2);
+});
+
+test("malformed persisted state and overflow are visible errors without preference loss or eviction", async t => {
+    const profiles = Object.fromEntries(Array.from({length: 32}, (_, i) => [i.toString(16).padStart(64, "0"), nav()]));
+    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 1, profiles}});
+    assert.equal(typeof store.rememberBankNavigation, "function");
+    const before = await fs.readFile(file, "utf8");
+    await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "BANK_PROFILE_LIMIT"});
+    assert.equal(await fs.readFile(file, "utf8"), before); assert.equal(Object.keys(preferences.big5_character_banks.profiles).length, 32);
+    preferences.big5_character_banks.version = 2;
+    assert.throws(() => store.readBankNavigation(hash), {code: "INVALID_BANK_NAVIGATION"});
+    await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "INVALID_BANK_NAVIGATION"});
+    assert.equal(preferences.sentinel, 17); assert.equal(await fs.readFile(file, "utf8"), before);
+});
+
+test("captured navigation merges interleaved legacy settings and authorization is checked before durable commit", async () => {
+    const preferences = {sentinel: 1}, files = new Map([["prefs", "old"]]);
+    let release, entered, authorized = true;
+    const gate = new Promise(resolve => { release = resolve; }), reached = new Promise(resolve => { entered = resolve; });
+    const io = {random: () => "unique", createExclusive: async () => {}, write: async () => { entered(); await gate; },
+        commitSync: (from, to, contents) => files.set(to, contents), unlink: async () => {}};
+    const store = createBig5PreferenceStore({file: "prefs", preferences, io});
+    assert.equal(typeof store.rememberBankNavigation, "function");
+    const value = nav("all", 5), pending = store.rememberBankNavigation(hash, value, () => authorized);
+    value.pages.all = 9; await reached;
+    preferences.sentinel = 2; preferences.legacy = true; authorized = false; release();
+    await assert.rejects(pending, {code: "UNAUTHORIZED"});
+    assert.equal(files.get("prefs"), "old"); assert.equal(preferences.big5_character_banks, undefined);
+    authorized = true; await store.rememberBankNavigation(hash, nav("all", 5));
+    assert.equal(JSON5.parse(files.get("prefs")).sentinel, 2); assert.equal(store.readBankNavigation(hash).pages.all, 5);
+});
+
+for (const failure of ["createExclusive", "write", "commitSync"]) test(`navigation ${failure} failure retains last durable state`, async () => {
+    const preferences = {sentinel: true}, files = new Map([["prefs", "old"]]);
+    const io = {random: () => "unique", createExclusive: async () => {}, write: async () => {},
+        commitSync: (from, to, contents) => files.set(to, contents), unlink: async () => {}};
+    io[failure] = () => { throw Error("injected disk failure"); };
+    const store = createBig5PreferenceStore({file: "prefs", preferences, io});
+    assert.equal(typeof store.rememberBankNavigation, "function");
+    await assert.rejects(store.rememberBankNavigation(hash, nav()), /injected disk failure/);
+    assert.deepEqual(preferences, {sentinel: true}); assert.equal(files.get("prefs"), "old");
+});
