@@ -8,13 +8,19 @@ const {createProjectIO} = require("./project-io");
 const {createSession} = require("./session");
 const {createPanel} = require("./panel");
 const {bindInput, formFocused} = require("./input");
-const {unitAt} = require("./model");
+const {createClipboardAdapter} = require("./clipboard");
+const {createPreview} = require("./preview");
 const {createWorkspaceView} = require("../document/ui/workspace-view");
 const {createWorkspaceControls} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
 const $ = id => document.getElementById(id);
 const send = (channel, data = {}) => ipcRenderer.send(channel, {id: win.id, ...data});
 let ui, stopped = false, delivery = Promise.resolve();
+let pendingDocumentChanges = 0;
+const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
+    "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
+    "commitText", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
+const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -25,13 +31,32 @@ function receive(cmd) {
     if (cmd.type === "close" && !ui) {
         stopped = true; queued.length = 0; send("big5_close_ready"); return;
     }
-    queued.push(cmd);
+    // Authorization belongs to ingress, not to a later document/focus state.
+    // Lifecycle/setup requests stay ordered; artwork received during a pending
+    // replacement is discarded even if that replacement fails or is canceled.
+    // Before activation the sole possible target is the initial epoch-zero
+    // document. Preserve setup's ordered prior edits without letting them run
+    // on an already activated replacement when boot eventually drains.
+    const receipt = documentActions.has(cmd.type) ? (ui ? ui.nativeContext() :
+        {documentEpoch: 0, authorized: !formFocused(document.activeElement)}) : null;
+    if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
+    const changesDocument = documentChanges.has(cmd.type);
+    if (changesDocument) pendingDocumentChanges++;
+    queued.push({cmd, receipt, changesDocument});
     if (ui) drain();
 }
 function drain() {
-    for (const cmd of queued.splice(0)) delivery = delivery.then(() => alive() && ui.handleCommand(cmd)).catch(error => {
+    for (const {cmd, receipt, changesDocument} of queued.splice(0)) delivery = delivery.then(() => {
+        if (!alive()) return;
+        if (receipt) {
+            const current = ui.nativeContext();
+            if (!current.authorized || current.documentEpoch !== receipt.documentEpoch) return;
+        }
+        return ui.handleCommand(cmd);
+    }).catch(error => {
         if (alive() && $("big5-error")) $("big5-error").textContent = error.message;
     }).finally(() => {
+        if (changesDocument) pendingDocumentChanges--;
         // A queued setup request is not complete until its actual session dispatch
         // settles (activation, rejection or cancellation), including error display.
         if (alive() && cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
@@ -99,7 +124,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
     }});
-    let panel, panelResources, input, pending = Promise.resolve();
+    let panel, panelResources, input, trace, pending = Promise.resolve();
     const ordinaryFormFocused = target => formFocused(target) && !input?.ownsFocus(target);
     function refreshPanel(status) {
         const active = session.activeResources();
@@ -108,7 +133,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (!panel || !sameResources) {
             if (panel) panel.dispose();
             panelResources = active;
-            panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering, command});
+            panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering, command, focusArtwork: () => input?.focus()});
         }
         panel.update(status);
     }
@@ -121,15 +146,16 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
         view.setArtwork({...render, ice_color_collection: render.canvases, preview_collection: previews});
     }
-    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, notify(status) {
+    const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
+    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard), notify(status) {
         if (!alive()) return;
+        trace?.publication(status);
         if (panel) refreshPanel(status);
-        const unit = unitAt(status.state, status.cursor.x, status.cursor.y);
-        Object.assign(outline.style, {left: `${unit.x * 10}px`, top: `${unit.y * 20}px`, width: `${unit.width * 10}px`, height: "20px"});
-        outline.hidden = !!status.blockedReasons.length;
+        previewView.update(status);
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
-        send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0});
+        send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0,
+            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid});
     }});
     async function chooseDestination() {
         const result = await remote.dialog.showSaveDialog(win, {defaultPath: session.snapshot().projectPath || "Untitled.mb5", filters: [{name: "Big5 editable project", extensions: ["mb5"]}]});
@@ -140,13 +166,20 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd) {
+        if (input?.quarantined() && ["copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
+            const result = {ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Finish composition and press a fresh artwork key before block commands"}};
+            panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
+        }
         const epoch = session.snapshot().documentEpoch;
-        const task = session.dispatch({confirm, chooseDestination, ...cmd}).then(result => {
+        // Exact selection command fields are part of the session trust boundary.
+        const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
+            cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
+        const task = session.dispatch(routed).then(result => {
             if (!alive()) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
             panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
-            if (result.ok && Object.hasOwn(result, "render")) showArtwork(result.render);
+            if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
         });
         pending = Promise.all([pending, task]).then(() => undefined);
@@ -154,7 +187,9 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
-        if (["undo", "redo"].includes(cmd.type) && ordinaryFormFocused(document.activeElement)) return;
+        if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
+            (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
+        if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type)) input?.resetForShortcut();
         if (["zoomIn", "zoomOut", "actualSize"].includes(cmd.type)) return controls[cmd.type]();
         if (cmd.type === "resolveResources") {
             const selected = await remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
@@ -187,15 +222,26 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const painted = await renderer.render(session.snapshot().state);
     if (!alive()) return;
     return {activate() {
-        refreshPanel(session.snapshot()); showArtwork(painted);
+        refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
+        if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
+            trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
+                eligible: event => {
+                    const status = session.snapshot();
+                    return !input.quarantined() && !status.preview && !status.closed && !status.blockedReasons.length &&
+                        !!require("./input").cellFromPointer(event, elements.canvas_container, status.state);
+                }, emit: report => send("big5_selection_trace", {report})});
+            trace.publication(session.snapshot());
+        }
         const focus = () => { if (alive()) send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); };
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            input.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
+            trace?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, idle: async () => { await delivery; await pending; }};
+        return {session, command, controls, view, handleCommand,
+            nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
+            idle: async () => { await delivery; await input.idle(); await pending; }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {

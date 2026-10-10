@@ -1,0 +1,69 @@
+"use strict";
+// Test-only preload instrumentation at the actual controller/session boundary.
+// Successful calls still use the real destination renderer/session/history.
+let remaining = null, commands = [], installed = false, afterPosition = null;
+let openGate = null, beforeCommand = null, afterCommand = null;
+function install() {
+    if (installed) return;
+    installed = true;
+    const module = require("../../app/big5/session"), create = module.createSession;
+    const bundles = new WeakMap();
+    function wrap(bundle) {
+        if (!bundle) return bundle;
+        if (!bundles.has(bundle)) {
+            const original = bundle.renderer;
+            const renderer = Object.freeze({...original, async render(state) {
+                if (remaining !== null) {
+                    if (remaining === 0) {
+                        remaining = null;
+                        throw Object.assign(new Error("Injected click reposition render failure"), {code: "INJECTED_PREVIEW_RENDER"});
+                    }
+                    remaining--;
+                }
+                return original.render(state);
+            }});
+            bundles.set(bundle, Object.freeze({...bundle, renderer}));
+        }
+        return bundles.get(bundle);
+    }
+    module.createSession = options => {
+        const io = {...options.io, async open(...args) {
+            if (openGate) { const gate = openGate; openGate = null; gate.started(); await gate.released; }
+            return options.io.open(...args);
+        }};
+        const session = create({...options, io, defaultBundle: wrap(options.defaultBundle),
+            resolveBundle: async state => wrap(await options.resolveBundle(state))});
+        return Object.freeze({...session, async dispatch(command) {
+            commands.push(command.type);
+            if (beforeCommand?.type === command.type) {
+                const hook = beforeCommand; beforeCommand = null; await hook.callback();
+            }
+            return session.dispatch(command).then(async result => {
+                if (command.type === "positionPreview" && afterPosition) {
+                    const callback = afterPosition; afterPosition = null;
+                    await callback(result);
+                }
+                if (afterCommand?.type === command.type) {
+                    const hook = afterCommand; afterCommand = null; await hook.callback(result);
+                }
+                return result;
+            });
+        }});
+    };
+}
+module.exports = {install, failRenderAfter(count) {
+    if (!installed || !Number.isSafeInteger(count) || count < 0) throw Error("Invalid fault setup");
+    remaining = count;
+}, afterNextPosition(callback) {
+    if (!installed || typeof callback !== "function" || afterPosition) throw Error("Invalid position gate setup");
+    afterPosition = callback;
+}, beforeNextCommand(type, callback) {
+    if (beforeCommand) throw Error("Before-command gate already armed"); beforeCommand = {type, callback};
+}, afterNextCommand(type, callback) {
+    if (afterCommand) throw Error("After-command gate already armed"); afterCommand = {type, callback};
+}, gateNextOpen() {
+    if (openGate) throw Error("Open gate already armed");
+    let started, release;
+    const entered = new Promise(resolve => { started = resolve; }), released = new Promise(resolve => { release = resolve; });
+    openGate = {started, released}; return {entered, release};
+}, takeCommands() { const result = commands; commands = []; return result; }, pendingFault: () => remaining};

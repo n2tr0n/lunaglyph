@@ -192,7 +192,9 @@ async function input({scratch}) {
 
     const before = artwork();
     pair(); await unchanged(before, "No fresh key");
-    for (const options of [{isComposing: true}, {keyCode: 229}, {ctrlKey: true}, {metaKey: true}, {altKey: true}]) { key("a", options); pair(); await unchanged(before, JSON.stringify(options)); }
+    // Ctrl/Cmd+A now legitimately selects artwork; use a non-command printable
+    // key to retain the original unarmed-modifier text exclusion assertion.
+    for (const options of [{isComposing: true}, {keyCode: 229}, {ctrlKey: true}, {metaKey: true}, {altKey: true}]) { key("q", options); pair(); await unchanged(before, JSON.stringify(options)); }
     for (const name of ["Dead", "Process", "Unidentified"]) { key(name); pair(); await unchanged(before, name); }
     key("A", {shiftKey: true}); pair({data: "A"}); await ui.idle(); assert.deepEqual(snap().state.cells[0].bytes, [65]);
     const once = artwork(); event("input", {data: "A"}); await unchanged(once, "Duplicate input is inert");
@@ -309,7 +311,7 @@ async function input({scratch}) {
 
     await ok({type: "place", x: 0, y: 0, bytes: [0xa4, 0x40]});
     click(1); await ui.idle(); assert.deepEqual(snap().selection, {x: 0, y: 0, half: 0}); assert.equal(snap().cursor.preferredX, 1);
-    key("ArrowRight", {shiftKey: true}); await ui.idle(); assert.equal(snap().cursor.x, 2);
+    key("ArrowRight", {shiftKey: true}); await ui.idle(); assert.equal(snap().rectangle.focus.x, 2);
     key("Home"); await ui.idle(); assert.equal(snap().cursor.x, 0);
     key("Insert", {shiftKey: true}); await ui.idle(); assert.equal(snap().editMode, "overwrite");
     key("Insert"); await ui.idle(); assert.equal(snap().editMode, "insert");
@@ -325,7 +327,7 @@ async function input({scratch}) {
     key("ArrowRight"); await ui.idle(); key("Backspace"); await ui.idle();
     assert.deepEqual(snap().state.cells.slice(0, 2).map(c => c.bytes), [[32], [32]]);
     await ok({type: "undo"}); assert.deepEqual(snap().state, splitBefore);
-    key("End", {shiftKey: true}); await ui.idle(); assert.equal(snap().cursor.x, 79);
+    key("End", {shiftKey: true}); await ui.idle(); assert.equal(snap().rectangle.focus.x, 79);
     key("Home"); await ui.idle(); key("Enter"); await ui.idle(); assert.deepEqual(snap().cursor, {x: 0, y: 1, preferredX: 0});
     assert.deepEqual(snap().state, splitBefore, "Enter moves only within existing rows");
     pass("whole-unit pointer navigation mode and cursor outline");

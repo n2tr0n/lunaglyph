@@ -1,6 +1,7 @@
 "use strict";
 const {validateState, unitAt} = require("./model");
 const {fail, freeze} = require("./util");
+const {validateRectangleContext, normalizeRectangle} = require("./selection");
 
 function ownKeys(value, keys, required = keys, code = "INVALID_CONTEXT") {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail(code, "Malformed editor context");
@@ -11,8 +12,13 @@ function ownKeys(value, keys, required = keys, code = "INVALID_CONTEXT") {
     if (required.some(key => !Object.hasOwn(value, key))) fail(code, "Missing context field");
 }
 function resolve(state, x, y) { return unitAt(state, x, y); }
+function validateRectangleInput(state, rectangle, profile) {
+    if (rectangle === null) return;
+    try { validateRectangleContext(state, rectangle, profile); }
+    catch { fail("INVALID_CONTEXT", "Invalid rectangle context"); }
+}
 function validateEditorSnapshot(snapshot, profile) {
-    ownKeys(snapshot, ["state", "cursor", "selection"]);
+    ownKeys(snapshot, ["state", "cursor", "selection", "rectangle"], ["state", "cursor", "selection"]);
     validateState(snapshot.state, profile);
     ownKeys(snapshot.cursor, ["x", "y", "preferredX"]);
     ownKeys(snapshot.selection, ["x", "y", "half"]);
@@ -22,19 +28,30 @@ function validateEditorSnapshot(snapshot, profile) {
     }
     if (!Number.isInteger(snapshot.cursor.preferredX) || snapshot.cursor.preferredX < 0 || snapshot.cursor.preferredX >= columns) fail("INVALID_CONTEXT", "Invalid preferred column");
     if (![0, 1].includes(snapshot.selection.half) || (snapshot.selection.half === 1 && resolve(snapshot.state, snapshot.selection.x, snapshot.selection.y).width !== 2)) fail("INVALID_CONTEXT", "Invalid selected half");
+    if (Object.hasOwn(snapshot, "rectangle") && snapshot.rectangle !== null) {
+        validateRectangleInput(snapshot.state, snapshot.rectangle, profile);
+    }
     return snapshot;
 }
-function createEditorSnapshot(state, point = {}, profile) {
+function createEditorSnapshot(state, point = {}, profile, rectangle = null) {
     if (arguments.length < 2) point = {};
     ownKeys(point, ["x", "y"], []);
     for (const key of ["x", "y"]) if (Object.hasOwn(point, key) && !Number.isInteger(point[key])) fail("INVALID_CONTEXT", "Pointer coordinates must be integers");
     validateState(state, profile);
+    let rectangleCopy = null;
+    if (rectangle !== null) {
+        try {
+            rectangleCopy = normalizeRectangle(state, rectangle, profile);
+            if (rectangleCopy === null) fail("INVALID_CONTEXT", "Invalid rectangle context");
+        } catch { fail("INVALID_CONTEXT", "Invalid rectangle context"); }
+    }
     let copy;
     try { copy = structuredClone(state); } catch { fail("INVALID_STATE", "State cannot be safely cloned"); }
     validateState(copy, profile);
     const x = point.x ?? 0, y = point.y ?? 0;
     const unit = resolve(copy, x, y);
-    const snapshot = {state: copy, cursor: {x: unit.x, y: unit.y, preferredX: x}, selection: {x: unit.x, y: unit.y, half: 0}};
+    const snapshot = {state: copy, cursor: {x: unit.x, y: unit.y, preferredX: x}, selection: {x: unit.x, y: unit.y, half: 0}, rectangle: rectangleCopy};
+    validateEditorSnapshot(snapshot, profile);
     return freeze(snapshot);
 }
 function moveCursor(snapshot, action, profile) {
@@ -60,6 +77,6 @@ function moveCursor(snapshot, action, profile) {
         const targetY = y + (action.type === "up" ? -1 : 1);
         if (targetY >= 0 && targetY < rows) { y = targetY; x = resolve(state, Math.min(preferredX, columns - 1), y).x; }
     }
-    return freeze({state: structuredClone(state), cursor: {x, y, preferredX}, selection: {x, y, half: 0}});
+    return freeze({state: structuredClone(state), cursor: {x, y, preferredX}, selection: {x, y, half: 0}, rectangle: snapshot.rectangle === undefined ? null : structuredClone(snapshot.rectangle)});
 }
 module.exports = {createEditorSnapshot, validateEditorSnapshot, moveCursor};

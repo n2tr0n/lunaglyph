@@ -43,6 +43,10 @@ class MenuEvent extends events.EventEmitter {
         const values = {save: editable, save_as: editable, revert_to_last_save: idle && !!doc.file,
             export_png: editable, resolve_big5: idle && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
+            copy_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
+            cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
+            paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
+            select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
             open_in_current_window: !doc.saving};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
@@ -66,6 +70,11 @@ class MenuEvent extends events.EventEmitter {
             {label: "&Edit", submenu: [
                 {label: "Undo", id: "undo", accelerator: "CmdorCtrl+Z", enabled: false, click: command("undo")},
                 {label: "Redo", id: "redo", accelerator: "CmdorCtrl+Shift+Z", enabled: false, click: command("redo")},
+                {type: "separator"},
+                {label: "Copy", id: "copy_selection", accelerator: "CmdorCtrl+C", enabled: false, click: command("copySelection")},
+                {label: "Cut", id: "cut_selection", accelerator: "CmdorCtrl+X", enabled: false, click: command("cutSelection")},
+                {label: "Paste block", id: "paste_block", accelerator: "CmdorCtrl+V", enabled: false, click: command("beginPaste")},
+                {label: "Select All", id: "select_all", accelerator: "CmdorCtrl+A", enabled: false, click: command("selectAll")},
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},

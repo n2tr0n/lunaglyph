@@ -22,7 +22,7 @@ async function run({win, scratch}) {
         assert.ok(supported.getMenuItemById('new_document'), 'Every document menu needs supported New');
         assert.ok(supported.getMenuItemById('open_in_current_window'));
         for (const candidate of [supported, obsoleteMenu, menu.dock_menu, menu.modal_menu, menu.application_menu]) {
-            assert.doesNotMatch(labels(candidate).join('\n'), /Network|Server|Preferences|Font|Experiment|CP437|UTF-8|Sauce|Paste|Numpad/i);
+            assert.doesNotMatch(labels(candidate).join('\n'), /Network|Server|Preferences|Font|Experiment|CP437|UTF-8|Sauce|Numpad/i);
         }
         for (const newItem of [supported.getMenuItemById('new_document'), menu.application_menu.getMenuItemById('new_document'), menu.dock_menu.items[0]]) {
             const created = new Promise(resolve => app.once('browser-window-created', (event, child) => child.webContents.once('did-finish-load', () => resolve(child))));
@@ -86,7 +86,8 @@ async function run({win, scratch}) {
         dialog.showMessageBox = async () => ({response: 2});
         await main.open(blank, true); await idle(blank);
         assert.equal((await snapshot(blank)).sourcePath, second, 'Current-window requests remain ordered');
-        const base = {id: win.id, path: null, sourcePath: null, dirty: false, saving: false, canUndo: false, canRedo: false, blocked: false};
+        const base = {id: win.id, path: null, sourcePath: null, dirty: false, saving: false, canUndo: false, canRedo: false, blocked: false,
+            selectionMode: 'unit', hasRectangle: false, previewValid: false};
         const title = win.getTitle();
         const channels = ['big5_shell_ready', 'big5_ready', 'big5_close_ready', 'big5_form_focus', 'big5_session_status', 'big5_open_complete', 'open', 'new_document'];
         const payloadFor = (channel, id) => channel === 'big5_session_status' ? {...base, id, dirty: true} : channel === 'big5_form_focus' ? {id, focused: true} : channel === 'big5_open_complete' ? {id, requestId: 1} : {id};
