@@ -59,6 +59,25 @@ them with a full-profile launch configuration does **not** upgrade their reperto
 All banks show only that project's saved profile. A future upgrade requires its
 own approved design.
 
+## Normal-launch development default
+
+Plain `npm start` automatically loads the tracked full UAO development default at
+`app/big5/data/default-config.json`. An explicit launch configuration takes
+precedence, followed by `MOEB5_LOCAL_CONFIG`; the tracked default is the fallback.
+There is no ordinary user-facing configuration-selection step.
+
+This is a Linux developer setup, not a portable packaged asset or bundled font.
+The profile mapping and UMing font are pinned by hash; the font remains installed
+locally at `/usr/share/fonts/truetype/arphic/uming.ttc` (face 0), and licensing and
+Windows/macOS availability are not solved. The tracked config refers to its
+same-directory Ruby UAO mapping profile; auxiliary exact original-profile
+resources remain in the ignored local corpus. Clones need their own valid,
+authorized resources; see `docs/development/headless-testing.md`.
+
+Old `.mb5` projects retain their saved exact profile and are not upgraded by the
+launch default. If an exact saved resource is unavailable, existing recovery UI
+handles it explicitly.
+
 ## Navigation storage
 
 Main owns a bounded `big5_character_banks` preference record, version 1, keyed by
@@ -78,10 +97,23 @@ timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-all
 ```
 
 The bank matrix gives every native stage an isolated authenticated Xvfb display
-and the existing 120-second focused bound. It includes real process restart and
-authentic original/UAO profile save/Close/reopen/PNG checks. It does not automate
-the user's desktop or replace human Linux interaction acceptance.
+and the existing 120-second focused bound. Its existing stage now extends two
+authentic full-UAO 503/376 workflows through trusted bank and ordinary whole/split-
+colour edits, clipped row-shaped Paste, overlapping clipped Move and complete
+Undo/Redo, editable save/genuine Close/reopen/continued bank editing/second
+save/reopen, and decoded PNG exact-artwork RGBA plus visible selection and floating,
+styled, nonzero guide/zoom/reference/bank UI. The other four authentic
+original/diagnostic workflows remain. Independent Sol review approved after fixing
+selection and guide coverage; no findings remain. Test-only calibration skips for
+Paste, Move and continued-save fail the expected assertions. Earlier harness syntax
+and fractional computed-border fixture failures were corrected without product
+code changes. Final current-source configured690/690 and all six focused bank stages
+pass; public689 pass/one optional skip. This does not automate the user's desktop or replace human Linux
+interaction acceptance. Five scoped desktop workflows are user-reported accepted;
+ordinary plain-start desktop confirmation was subsequently user-confirmed (see
+`../superpowers/plans/2026-10-10-p2e-normal-launch-closeout.md`).
 
-OS Chinese IME, custom character favourites/palettes/F-key banks, Windows/macOS,
+OS-level Traditional Chinese IME is optional future work and remains unvalidated/
+unsupported. Custom character favourites/palettes/F-key banks, Windows/macOS,
 public-release font/derived-asset licensing, BBS fidelity and faithful ANSI export
 remain separate work. Full mapping coverage is not proof of those capabilities.

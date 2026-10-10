@@ -9,9 +9,11 @@ The same Luna session was resumed, not replaced or duplicated.
 
 ## User feedback and contract
 
-The user reported all other desktop checks passed. Three requested refinements
-remain outside that acceptance: script categories within All, horizontal/vertical
-block banks, and black surrounds around glyph previews.
+Historical checkpoint: the user reported all other desktop checks passed;
+script filters within All, horizontal/vertical Blocks banks, and black glyph
+surrounds were then pending separate acceptance. The user has since explicitly
+accepted all three refinements on Linux. This is reported manual acceptance only,
+not new automation or screenshot evidence.
 
 - All remains the exact complete catalogue, including encoded aliases and
   unavailable entries. Its chooser adds All scripts, Han characters, Hiragana,
@@ -39,7 +41,7 @@ block banks, and black surrounds around glyph previews.
 - [x] Fix Important hidden-filter keyboard focus trap with native RED/GREEN
 - [x] Affected public/configured core, focused native bank and regression checks
 - [x] Record evidence and new desktop refinement checks; leave changes unstaged
-- [ ] User acceptance of the three desktop refinements
+- [x] User explicitly accepted all three desktop refinements on Linux (reported; no new automation/screenshots)
 
 Worker `openai/gpt-6-luna#medium`, session `ses_ed8ef7cb9ffeaU7lzNaBqkw70N`;
 no helpers. Files: character-banks.js, character-bank-view.js, big5.css and their
@@ -181,8 +183,9 @@ The two post-collection seats/resumes, inline repairs and reruns belong to unkno
 post-collection consumption; original once-only implementation totals are not
 retroactively relabelled as covering them. No new usage collection or savings claim.
 
-Next action: launch the full UAO configuration as documented in the acceptance
-handoff and check only the three refinements above. Earlier user-reported desktop
-passes remain accepted; new comfort/focus/category checks remain unaccepted until
-the user reports results. IME/platform/BBS/P2e and prior unrelated config-publication
-minor follow-ups remain separate, not newly completed or waived.
+Historical next action (superseded): launch the full UAO configuration and check
+the three refinements. The user has now explicitly accepted the filters,
+horizontal/vertical Blocks banks, and black glyph surrounds on Linux, in addition
+to the earlier reported desktop passes. P2e acceptance, OS IME, Windows/macOS,
+BBS/ANSI work and prior unrelated config-publication minor follow-ups remain
+separate and open; this does not mean full P2 or P2e is complete.

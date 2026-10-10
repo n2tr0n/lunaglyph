@@ -14,6 +14,7 @@ ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.
 dialog.showErrorBox = (title, message) => errors.push(message);
 require('../../app/moebius');
 const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
+const initialDefaultPreference = expectation.preservePreferences ? require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8')) : null;
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
 const timeout = setTimeout(() => { console.error('Production startup deadline', errors); app.exit(1); }, 15000);
 app.whenReady().then(async () => {
@@ -74,9 +75,13 @@ app.whenReady().then(async () => {
         const wins = BrowserWindow.getAllWindows();
         if (wins.length === expectation.windows && errors.length === expectation.errors) {
             if (wins.some(win => win.webContents.isLoading())) { await new Promise(resolve => setTimeout(resolve, 20)); continue; }
-            for (const win of wins) assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Production startup must load the Big5 document shell, not legacy/splash');
+             for (const win of wins) assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Production startup must load the Big5 document shell, not legacy/splash');
+             if (expectation.defaultProfile) for (const win of wins) {
+                 const query = new URLSearchParams(await win.webContents.executeJavaScript('location.search'));
+                 assert.equal(query.get('config'), require('node:path').resolve('app/big5/data/default-config.json'), 'Plain startup must select the application default without a remembered configuration');
+             }
             try {
-                states = await Promise.all(wins.map(win => win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle(); const s=ui.session.snapshot(); return {backend:document.body.dataset.backend,rows:s.state.rows,sourcePath:s.sourcePath,projectPath:s.projectPath,loaded:Object.keys(require.cache).filter(p=>/legacy-controller|document[\\/]doc\\.js|document[\\/]input|document[\\/]tools/.test(p))};})`)));
+                 states = await Promise.all(wins.map(win => win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle(); const s=ui.session.snapshot(); return {backend:document.body.dataset.backend,rows:s.state.rows,sourcePath:s.sourcePath,projectPath:s.projectPath,profileHash:s.state.profileHash,entryCount:ui.session.activeResources().profile.entries().length,setupHidden:document.getElementById('big5-setup').hidden,loaded:Object.keys(require.cache).filter(p=>/legacy-controller|document[\\/]doc\\.js|document[\\/]input|document[\\/]tools/.test(p))};})`)));
                 if (expectation.sources && states.some(s => !expectation.sources.includes(s.sourcePath))) throw Error('Imports pending');
                 break;
             } catch { /* Page or queued command still starting; bounded below. */ }
@@ -87,6 +92,16 @@ app.whenReady().then(async () => {
     assert.equal(errors.length, expectation.errors);
     assert.equal(states.length, expectation.windows);
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
+    if (expectation.defaultProfile) for (const state of states) {
+        assert.equal(state.profileHash, expectation.defaultProfile, 'Plain startup must use accepted full UAO rather than an old remembered profile');
+        assert.equal(state.entryCount, expectation.defaultEntries);
+        assert.equal(state.setupHidden, true, 'Normal startup must not require configuration selection');
+    }
+    if (expectation.preservePreferences) {
+        const saved = require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8'));
+        assert.deepEqual(saved.sentinel, initialDefaultPreference.sentinel);
+        assert.deepEqual(saved.big5_default_config_path, initialDefaultPreference.big5_default_config_path, 'Do not migrate preferences to achieve the application default');
+    }
     if (expectation.sources) assert.deepEqual(states.map(s => s.sourcePath).sort(), expectation.sources.sort());
     else if (expectation.windows) assert.equal(states[0].rows, 23);
     for (const requested of expectation.errorPaths || []) assert.ok(errors.some(e => e.includes(requested)));

@@ -15,6 +15,15 @@ test("invalid_selected_path_does_not_fall_back", () => {
     }
 });
 
+test("application default supplies full setup instead of remembered development profiles", () => {
+    assert.deepEqual(selectConfigPath({defaultPath: "/application", rememberedPath: "/old-profile"}), {path: "/application", origin: "default"});
+    assert.deepEqual(selectConfigPath({defaultPath: "/application"}), {path: "/application", origin: "default"});
+    assert.deepEqual(selectConfigPath({defaultPath: "/application", rememberedPath: {obsolete: true}}), {path: "/application", origin: "default"});
+    assert.deepEqual(selectConfigPath({explicitPath: "/explicit", environmentPath: "/env", defaultPath: "/application"}), {path: "/explicit", origin: "explicit"});
+    assert.deepEqual(selectConfigPath({environmentPath: "/env", defaultPath: "/application"}), {path: "/env", origin: "environment"});
+    assert.throws(() => selectConfigPath({environmentPath: " ", defaultPath: "/application"}), {code: "INVALID_RESOURCE"});
+});
+
 test("override_does_not_write_preferences", () => {
     const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
     const preferences = {big5_default_config_path: "/saved", sentinel: true};

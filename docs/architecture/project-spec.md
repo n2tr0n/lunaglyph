@@ -8,6 +8,11 @@ Direction update: PNG-first priorities agreed by the user on 2026-10-04.
 Direction update: the user has confirmed the narrow Linux proof and a Big5-only
 product direction. The approved narrow experiment does not settle broader production
 model, mapping, renderer, or storage designs.
+Direction update (2026-10-10): OS-level Traditional Chinese IME is optional future
+work, not a mandatory P2 or P5 acceptance/release requirement. The audience is
+English-speaking artists drawing Taiwanese Big5-style artwork; incidental IME
+behavior is unvalidated and unsupported. Ordinary text input, Big5 character-bank
+drawing, and Chinese-character/byte-preserving import remain in scope.
 
 ## 1. Purpose and success
 
@@ -29,7 +34,9 @@ The first artist-ready release succeeds when an artist can:
    unsupported content preserved and limitations explicit.
 2. See character placement, colours, and split-colour effects consistent with
    the documented visual baseline; this is not a verified BBS rendering claim.
-3. Edit Chinese and ASCII naturally, including through an OS-level IME.
+3. Edit ASCII and supported artwork naturally through ordinary text input and
+   Big5 character-bank drawing. OS-level Traditional Chinese IME is optional future
+   work and is not currently validated or supported.
 4. Create artwork with the essential drawing tools and dual-colour controls.
 5. Save and reopen editable artwork without losing layout, encoded identities,
    per-cell/split-colour attributes, or the rendering configuration needed to continue.
@@ -71,6 +78,8 @@ do not establish cross-platform readiness.
 - Use authentic raw files and reproducible converter comparisons for the working
   visual baseline. Establish BBS compatibility independently when that work begins.
 - Provide editable save/reopen as well as PNG export; an image is not editable storage.
+- Preserve Chinese-character identity and original byte semantics on import; provide
+  ordinary text input and Big5 character-bank drawing without requiring OS-level IME.
 - Use user-assisted character/workflow comparisons with the web drawer at
   https://ansi.azurewebsites.net/ . It is not established terminal or encoding authority.
 - Check provenance and redistribution rights before bundling third-party artwork or fonts.
@@ -109,7 +118,10 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 
 ### Deferred scope
 
-- Collaboration and associated server/web-client changes
+- Full collaboration/server and browser-drawer extensions are deferred beyond the
+  desktop milestones to P7 and P8 respectively; they are not discarded. P8 is a
+  solo browser drawer, not a collaboration client. Neither blocks the P5 desktop
+  release. Delivery and hosting details remain to be designed.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
@@ -117,6 +129,7 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
   serialization optimization; deferred until the later compatibility workstream
 - Advanced project-format features beyond the required lossless editable save/reopen
 - Advanced convenience features that do not support the agreed baseline
+- OS-level Traditional Chinese IME; optional future work, not a P2/P5 release gate.
 
 ### Documentation roles
 
@@ -227,7 +240,7 @@ whole-character deletion, and selection expansion remain proposals until validat
 | F4.1 Evaluate mapping sources and codec candidates | Agent | Profile fit, licensing, duplicate mappings, extensions, and encode/decode limitations. |
 | F4.2 Define preservation and error policies | Joint | Original-byte retention, malformed/unmapped input, unsupported Unicode input, and explicit warning/failure rules. |
 | F4.3 Investigate ANSI/DBCS interaction | Agent | Tests and observations covering control changes, pending bytes, boundaries, and dual-colour sequences. |
-| F4.4 Define import, editable-storage, PNG, and input contracts | Agent | Source retention, lossless editable save/reopen, rendering metadata, IME/clipboard conversion rules; BBS serialization contracts later. |
+| F4.4 Define import, editable-storage, PNG, and input contracts | Agent | Source retention, lossless editable save/reopen, rendering metadata, ordinary input/clipboard conversion rules; optional IME contracts if pursued; BBS serialization contracts later. |
 | F4.5 Validate the rules independently of UI | Agent | Codec and parser experiments using corpus cases and targeted synthetic tests. |
 
 **Gate:** tested rules preserve required byte identity and the declared working
@@ -286,22 +299,30 @@ Before implementing P1, review a Big5-only consolidation design and implementati
 plan: inventory dependencies, classify retain/adapt/retire, and preserve tested
 Big5 invariants while removing CP437-specific backend, legacy formats/font choices,
 and unrelated network routes. Do not delete shared tools solely because they came
-from Moebius. P2–P5 remain the broader production milestones below.
+from Moebius. P2–P8 remain the broader production milestones below.
 
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
 | P1. Converter-baseline import/rendering and Big5-only consolidation | Byte-aware import under a declared working profile, fixed-grid rendering, source retention, and unsupported-case diagnostics; make Big5 the normal startup/New/Open workflow and retire legacy-specific routes after a dependency audit. | Supported examples match documented converter-baseline placement/colours/split effects within reviewed criteria; unsupported content is retained and limitations explicit. One Big5 product workflow, reusable infrastructure preserved, obsolete routes retired under reviewed design. No BBS fidelity claim. |
-| P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, and OS-level Traditional Chinese IME; specialized dual-colour behavior kept distinct from ordinary edits. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, composition, boundaries, and unsupported input. |
+| P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, ordinary text input, and Big5 character-bank drawing; specialized dual-colour behavior kept distinct from ordinary edits. OS-level Traditional Chinese IME is optional future work. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, boundaries, and unsupported input. IME composition is not a required acceptance case. |
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
-| P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
+| P5. Public-release readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. OS-level Traditional Chinese IME is optional future work, not a release requirement. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
+| P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
+| P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P6's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
+| P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P5 gates
-public release. V demonstrates minimal save/reopen and PNG early; P3 hardens them
-for the usable workflow. C is deferred and is not a dependency of PNG-first V–P5.
-It gates any claim of faithful BBS compatibility. Detailed milestones still need
+public release. P6 is the final-polish milestone for the desktop roadmap, not the last
+milestone in the overall roadmap or authorization for broad scope. P7 and P8 are later
+extensions, not blockers for P5's desktop release. User-chosen release-blocking polish
+belongs in the relevant earlier pre-release milestone. V demonstrates minimal save/reopen
+and PNG early; P3 hardens them for the usable workflow. C is separate deferred BBS work,
+not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
+compatibility. P6 does not waive P5's release gate.
+Detailed milestones still need
 design/plan review before implementation; this reorder does not approve their APIs.
 
 ### P2 delivery slices
@@ -314,12 +335,18 @@ not its overall acceptance gate; each needs its own reviewed design and plan.
 | P2a — Editing contracts | Whole-character cursor boundaries, overwrite/insert/delete, row-edge loss, colours, unsupported input and transactional invariants. | User-approved [design](../superpowers/plans/2026-10-08-p2a-editing-contracts-design.md)/implementation plan; verified pure-core evidence after overwrite correction and final-review clone-stable context/clipped-fallback corrections with genuine regression RED/GREEN. Fresh public 294 tests (293 pass, one optional skip); configured headless 294/294 and three authentic core fixtures. Independent whole-change review and scoped fix re-review complete, SPEC/QUALITY PASS; scoped user outcome acceptance explicitly confirmed 2026-10-09. Initial Task 4 RED gap/CSP harness debt retained. [Evidence handoff](../superpowers/plans/2026-10-08-p2a-acceptance-handoff.md). No P2a live typing activation or P2 completion. |
 | P2b — Basic editing integration | Cursor, committed representable text input, overwrite/Insert modes, Delete/Backspace and complete undo/redo. | Fresh automation verified 2026-10-09: public 316 tests (315 pass, 1 labelled optional local skip); configured aggregate 316/316, no skips; native core/config/startup/authentic editing and save/reopen/PNG checks pass; 31 reviewed corpus outcomes, 28 exact supported renders, three unchanged exclusions; original resource preservation and exact accepted snapshots verified. Whole-change independent review and scoped documentation re-review complete, SPEC/QUALITY PASS; three nonblocking test-hardening notes deferred. Scoped Linux user acceptance confirmed 2026-10-09: all four manual checks reported passing; initial confusion between sampled Split colours / Apply colours and Typing colours was resolved, with no confirmed colour-state defect. This user report does not change automated evidence. Limitations and manual handoff: [P2b acceptance handoff](../superpowers/plans/2026-10-09-p2b-acceptance-handoff.md). |
 | P2c — Selection and clipboard | Approved revision integrates requested row-shaped selection, black full-source clearing, shaped/reference-aware v2 clipboard and whole-unit clipping. Move drops omitted content, including overlap/off-grid; Undo restores it. Scoped task reviews, independent whole-change review and scoped final-fix re-review complete, SPEC/QUALITY PASS. The floating omitted-half finding was corrected via planner placed occupancy with genuine native pixel RED/GREEN. | Fresh final-fix matrix/controller aggregate: public627/626pass/one optional skip, configured627/627, native clipped preview/chunk pixels, authentic503/376 clipped overlap and genuine Close/reopen/PNG; corpus31/28/3 unchanged. Later mouse-fallback evidence: public643pass/one optional local skip, configured aggregate644/644. On 2026-10-10 the user explicitly accepted all four scoped Linux desktop checks, including live outline after guarded held-mousemove fallback; this is reported manual acceptance, not automated proof. Supplemental inventory gate accepted:759 originals unchanged,30 exact comparison additions pinned. Unchanged whole-tree helper still exits1, not green. See [handoff/four manual checks](../superpowers/plans/2026-10-09-p2c-selection-revision-handoff.md). Prior RED-provenance/native-alias/rights/platform/BBS and exact shrink/reverse/zoom bitmap-registration limits remain; no full-P2/IME completion. |
-| P2d — Big5 character banks and selector grid | Six fixed drawing categories plus complete All characters, a paged selector grid, F1–F12/glyph-click exact-byte placement, and profile-scoped remembered navigation. The specifically approved pinned Ruby 3.3.8 Big5-UAO repertoire contains 19,877 byte identities (19,782 pairs plus 95 printable ASCII); 741 identities unavailable in the pinned font/rendering coverage remain visible and disabled. | Follow the approved [P2d design](../superpowers/plans/2026-10-10-p2d-character-banks-design.md) and [implementation plan](../superpowers/plans/2026-10-10-p2d-character-banks-implementation.md). User reported all other Linux desktop checks passed after requesting [script filters, oriented Blocks banks and black surrounds](../superpowers/plans/2026-10-10-p2d-desktop-refinement.md); those refinements need separate acceptance. This is reported manual evidence, not automation or full P2e acceptance. OS-level Traditional Chinese IME remains deferred and an eventual product requirement. |
-| P2e — Integration acceptance | Authentic combined edit/history/save/reopen/PNG workflows and independent review. | Fresh automated evidence and explicit user acceptance; P2 completion is not cross-platform release or BBS fidelity. |
+| P2d — Big5 character banks and selector grid | Six fixed drawing categories plus complete All characters, a paged selector grid, F1–F12/glyph-click exact-byte placement, and profile-scoped remembered navigation. The specifically approved pinned Ruby 3.3.8 Big5-UAO repertoire contains 19,877 byte identities (19,782 pairs plus 95 printable ASCII); 741 identities unavailable in the pinned font/rendering coverage remain visible and disabled. | Follow the approved [P2d design](../superpowers/plans/2026-10-10-p2d-character-banks-design.md) and [implementation plan](../superpowers/plans/2026-10-10-p2d-character-banks-implementation.md). User reported passing all earlier Linux desktop checks and explicitly accepted the three [script-filter, oriented Blocks-bank and black-surround refinements](../superpowers/plans/2026-10-10-p2d-desktop-refinement.md). This is user-reported Linux acceptance, not new automation/screenshots or full P2/P2e acceptance. OS-level IME is optional future work, not an acceptance requirement. |
+| P2e — Integration acceptance | Authentic combined edit/history/save/reopen/PNG workflows and independent review. | Existing native bank stage now covers authentic full-UAO503/376 combined bank/ordinary/split-colour edits, shaped clipped clipboard/overlapping Move, full-context history, two genuine save/Close/reopen cycles with continued bank editing, and exact artwork-only PNG despite visible UI overlays. Other four authentic original/diagnostic workflows retained; independent Sol review approved with no remaining findings. Final configured690/690 and all six focused bank stages pass; public689 pass/one optional skip. Five scoped Linux desktop workflows are user-reported accepted; the user subsequently confirmed plain-start banks and reopen/continued editing. See [closeout evidence](../superpowers/plans/2026-10-10-p2e-normal-launch-closeout.md) for calibration/failure history and final hashes. IME is optional future work; Windows/macOS, rights clearance and BBS fidelity remain unvalidated. |
 
-P2d replaces the former P2d IME slice; it does not satisfy that composition
-acceptance gate, complete P2 or P2e, or remove OS-level IME from eventual product
-requirements. Build tests alongside each slice; P2e is not a deferred testing phase. Later-slice
+P2's revised Linux scope is accepted: the user confirmed the remaining P2e
+plain-launch/reopen check, alongside prior scoped desktop acceptance and automated
+evidence. This is not cross-platform release acceptance or validated IME support.
+
+P2d replaces the former P2d IME slice. The user subsequently removed OS-level IME
+from mandatory P2/P5 requirements; composition is not a current acceptance gate.
+This scope update supersedes earlier IME-mandatory wording in archived plans and
+research, without implying incidental IME behavior works. Build tests alongside each
+slice; P2e is not a deferred testing phase. Later-slice
 interfaces and detailed semantics remain provisional. Preserve P1 accepted
 profiles/resources/source bytes and deferred malformed-input limitations.
 
@@ -391,7 +418,9 @@ Build tests alongside each capability, not as a final cleanup phase:
 - Editable save/reopen equality and continued editing; exported PNG versus the
   editor's documented rendering. BBS ANSI export equivalence is checked externally in C.
 - Tool behavior audited against the supported encoding repertoire.
-- IME, font configuration, rendering, and packaging tests on each release platform.
+- Font configuration, rendering, and packaging tests on each release platform. If
+  optional IME is later implemented, test it on supported platforms before claiming
+  support.
 - Performance checks using representative artwork; define budgets from measured
   workloads rather than speculative full-repertoire pre-rendering.
 
