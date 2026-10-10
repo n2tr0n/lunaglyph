@@ -3,8 +3,98 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const {BrowserWindow, ipcMain} = require("electron");
+const context = snapshot => ({state: snapshot.state, cursor: snapshot.cursor, selection: snapshot.selection, rectangle: snapshot.rectangle});
 
-async function exercise({rawPath, file, expectedProfile, bytes}) {
+async function bankInput(ui, bytes) {
+    const entries = ui.session.activeResources().profile.entries();
+    const position = entries.findIndex(entry => entry.bytes.length === bytes.length && entry.bytes.every((byte, i) => byte === bytes[i]));
+    assert.ok(position >= 0);
+    const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
+    const page = document.querySelector("[data-bank-page-input]"); page.value = String(Math.floor(position / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
+    document.getElementById("big5-text-input").focus();
+    await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${position % 12 + 1}`); await ui.idle();
+}
+
+async function combinedShape({id, bytes, ui, ok, calibration}) {
+    // These literal identities/attributes and row extensions were hand-checked
+    // in the P2c intake. Do not derive expected placement from production planners.
+    const is503 = id === "B5-0021", x = is503 ? 71 : 10, y = is503 ? 1 : 0;
+    const base = ui.session.snapshot().state, width = 80 - (x - 1);
+    const asciiIndex = y * 80 + x, pairIndex = (y + 1) * 80 + x - 1, droppedIndex = is503 ? 153 : 91;
+    const ascii = {owner: asciiIndex, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
+    const pair = {owner: pairIndex, bytes: is503 ? [162, 120] : [162, 121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
+    assert.equal(base.columns, 80);
+    assert.deepEqual(base.cells[asciiIndex], ascii);
+    assert.deepEqual(base.cells.slice(pairIndex, pairIndex + 2), [pair, {...pair, bytes: null}]);
+    assert.deepEqual(base.cells.slice(droppedIndex, droppedIndex + 2), is503 ?
+        [{owner: 153, bytes: [162, 105], fg: 7, bg: 7}, {owner: 153, bytes: null, fg: 7, bg: 7}] :
+        [{owner: 91, bytes: [162, 171], fg: 15, bg: 0}, {owner: 91, bytes: null, fg: 8, bg: 7}]);
+    const transactions = [];
+    const transact = async (action, expected, label) => {
+        const before = context(ui.session.snapshot()); await action();
+        assert.deepEqual(ui.session.snapshot().state, expected, label);
+        transactions.push({before, after: context(ui.session.snapshot())});
+    };
+    await ok({type: "setTypingColors", fg: 6, bg: 3});
+    await ok({type: "moveCursor", action: {type: "point", x: droppedIndex % 80, y: Math.floor(droppedIndex / 80)}});
+    const stamped = structuredClone(base);
+    stamped.cells[droppedIndex] = {owner: droppedIndex, bytes: [...bytes], fg: 6, bg: 3};
+    stamped.cells[droppedIndex + 1] = {owner: droppedIndex, bytes: null, fg: 6, bg: 3};
+    await transact(() => bankInput(ui, bytes), stamped, "Combined bank stamp has an independent full-state oracle");
+    const ordinary = structuredClone(stamped);
+    for (const index of [pairIndex, pairIndex + 1]) Object.assign(ordinary.cells[index], {fg: 2, bg: 0});
+    await transact(() => ok({type: "colors", x: x - 1, y: y + 1, target: "whole", fg: 2, bg: 0}), ordinary, "Ordinary colour edit preserves encoded units");
+    const split = structuredClone(ordinary);
+    Object.assign(split.cells[pairIndex], {fg: 9, bg: 4}); Object.assign(split.cells[pairIndex + 1], {fg: 14, bg: 2});
+    await transact(() => ok({type: "colors", x: x - 1, y: y + 1, target: "split", attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]}), split, "Split halves remain independent");
+    await ok({type: "selectRectangle", anchor: {x, y}, focus: {x: 79, y: y + 1}});
+    const selected = context(ui.session.snapshot());
+    assert.deepEqual(selected.rectangle.bounds, {x, y, columns: 80 - x, rows: 2});
+    assert.deepEqual(selected.rectangle.footprint, {x: x - 1, y, columns: width, rows: 2,
+        mask: [false, ...Array(width - 1).fill(true), ...Array(width).fill(true)]});
+    const copied = structuredClone(split), moved = structuredClone(split);
+    for (const row of [y, y + 1]) for (let px = row === y ? x : x - 1; px < 80; px++) {
+        const owner = row * 80 + px; moved.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+    }
+    for (const expected of [copied, moved]) {
+        const a = y * 80 + 79, p = (y + 1) * 80 + 78;
+        expected.cells[a] = {...ascii, owner: a};
+        expected.cells[p] = {...split.cells[pairIndex], owner: p};
+        expected.cells[p + 1] = {...split.cells[pairIndex + 1], owner: p};
+    }
+    await ok({type: "copySelection"}); assert.deepEqual(context(ui.session.snapshot()), selected);
+    await ok({type: "beginPaste"});
+    assert.deepEqual(ui.session.snapshot().preview.block.reference, {x: 1, y: 0});
+    assert.equal(ui.session.snapshot().preview.block.cells[0], null, "Internal clipboard preserves the shaped hole");
+    await ok({type: "positionPreview", x: 79, y});
+    assert.equal(ui.session.snapshot().preview.valid, true);
+    assert.deepEqual(ui.session.snapshot().state, split, "Floating clipped Paste is not committed");
+    // Test-only calibration deliberately omits a real operation. The unchanged
+    // full-state oracle must fail, proving sensitivity without product mutation.
+    if (calibration !== "paste") await ok({type: "placePreview"});
+    assert.deepEqual(ui.session.snapshot().state, copied, "Combined clipped clipboard Paste full-state oracle");
+    const pasted = context(ui.session.snapshot());
+    await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), selected);
+    await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), pasted);
+    await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), selected);
+    await transact(async () => {
+        await ok({type: "beginMoveBlock"}); await ok({type: "positionPreview", x: 79, y});
+        if (calibration !== "move") await ok({type: "placePreview"});
+    }, moved, "Combined clipped overlapping Move clears full source, including omitted bank glyph");
+    assert.deepEqual(moved.cells.slice(droppedIndex, droppedIndex + 2),
+        [droppedIndex, droppedIndex + 1].map(owner => ({owner, bytes: [32], fg: 7, bg: 0})));
+    for (const transaction of [...transactions].reverse()) {
+        await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), transaction.before);
+    }
+    assert.deepEqual(ui.session.snapshot().state, base, "Combined history recovers the prior bank-edited authentic artwork");
+    for (const transaction of transactions) {
+        await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), transaction.after);
+    }
+    assert.deepEqual(ui.session.snapshot().state, moved);
+    console.log(`PASS: ${id} P2e bank/ordinary/split/shaped internal clipboard/clipped overlapping Move/exact full-context history`);
+}
+
+async function exercise({id, combined, calibration, rawPath, file, expectedProfile, bytes}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
     await ok({type: "open", kind: "ansi", path: rawPath});
@@ -13,18 +103,12 @@ async function exercise({rawPath, file, expectedProfile, bytes}) {
     const raw = require("node:fs").readFileSync(rawPath);
     assert.equal(initial.source.bytesBase64, raw.toString("base64"));
     assert.equal(initial.source.sha256, require("node:crypto").createHash("sha256").update(raw).digest("hex"));
-    const index = initial.cells.findIndex((cell, i) => cell.bytes?.length === 2 && i % initial.columns < initial.columns - 5);
+    const index = initial.cells.findIndex((cell, i) => cell.bytes?.length === 2 && i % initial.columns < initial.columns - 5 && (!combined || Math.floor(i / initial.columns) >= 4));
     assert.ok(index >= 0);
     const x = index % initial.columns, y = Math.floor(index / initial.columns);
     await ok({type: "moveCursor", action: {type: "point", x, y}});
     const before = ui.session.snapshot();
-    const entries = ui.session.activeResources().profile.entries();
-    const position = entries.findIndex(entry => entry.bytes.length === bytes.length && entry.bytes.every((byte, i) => byte === bytes[i]));
-    assert.ok(position >= 0);
-    const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-    const page = document.querySelector("[data-bank-page-input]"); page.value = String(Math.floor(position / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
-    document.getElementById("big5-text-input").focus();
-    await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${position % 12 + 1}`); await ui.idle();
+    await bankInput(ui, bytes);
     const after = ui.session.snapshot();
     assert.deepEqual(after.state.cells[index].bytes, bytes);
     assert.deepEqual(after.state.cells[index + 1], {owner: index, bytes: null, fg: 7, bg: 0});
@@ -48,19 +132,47 @@ async function exercise({rawPath, file, expectedProfile, bytes}) {
     assert.equal(ui.session.snapshot().preview.valid, false, "Clipped pair cannot be partially placed");
     await ok({type: "cancelPreview"}); await ok({type: "deselect"});
     assert.deepEqual(ui.session.snapshot().state, split);
+    if (combined) await combinedShape({id, bytes, ui, ok, calibration});
     await ok({type: "saveAs", destination: file});
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).state, ui.session.snapshot().state);
+    assert.deepEqual(ui.session.snapshot().state.source, initial.source);
+    assert.deepEqual(ui.session.snapshot().state.rendering, initial.rendering);
     return ui.session.snapshot().state;
 }
 
-async function reopen({file, expected}) {
+async function reopen({file, expected, bytes, combined, calibration, verifyOnly = false}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const result = await ui.command({type: "open", kind: "project", path: file}); assert.equal(result.ok, true);
     assert.deepEqual(ui.session.snapshot().state, expected); assert.equal(ui.session.snapshot().dirty, false);
-    const continued = await ui.command({type: "typeEncoded", bytes: [65], profileHash: expected.profileHash, documentEpoch: ui.session.snapshot().documentEpoch});
-    assert.equal(continued.ok, true); await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
+    assert.equal(ui.session.snapshot().canUndo, false); assert.equal(ui.session.snapshot().canRedo, false);
+    assert.equal(ui.session.snapshot().rectangle, null); assert.equal(ui.session.snapshot().preview, null);
+    assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
+    assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
+    let continuedState = expected;
+    if (combined && !verifyOnly) {
+        const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
+        const index = expected.cells.findIndex((cell, i) => cell.bytes?.length === 2 && Math.floor(i / expected.columns) >= 4);
+        assert.ok(index >= 0);
+        await ok({type: "setTypingColors", fg: 6, bg: 3});
+        await ok({type: "moveCursor", action: {type: "point", x: index % expected.columns, y: Math.floor(index / expected.columns)}});
+        const before = context(ui.session.snapshot());
+        continuedState = structuredClone(expected);
+        continuedState.cells[index] = {owner: index, bytes: [...bytes], fg: 6, bg: 3};
+        continuedState.cells[index + 1] = {owner: index, bytes: null, fg: 6, bg: 3};
+        await bankInput(ui, bytes);
+        assert.deepEqual(ui.session.snapshot().state, continuedState);
+        const after = context(ui.session.snapshot());
+        await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); assert.equal(ui.session.snapshot().dirty, false);
+        await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), after); assert.equal(ui.session.snapshot().dirty, true);
+        if (calibration !== "continued-save") await ok({type: "save"});
+        assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).state, continuedState, "Continued bank edit must persist in a second editable save");
+    } else if (!verifyOnly) {
+        const continued = await ui.command({type: "typeEncoded", bytes: [65], profileHash: expected.profileHash, documentEpoch: ui.session.snapshot().documentEpoch});
+        assert.equal(continued.ok, true); await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
+    }
     const pngResult = await ui.command({type: "exportPng"}); assert.equal(pngResult.ok, true);
-    const UPNG = require("upng-js"), bytes = pngResult.bytes;
-    const png = UPNG.decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const UPNG = require("upng-js"), pngBytes = pngResult.bytes;
+    const png = UPNG.decode(pngBytes.buffer.slice(pngBytes.byteOffset, pngBytes.byteOffset + pngBytes.byteLength));
     const rgba = new Uint8Array(UPNG.toRGBA8(png)[0]), pixels = new Uint8Array(rgba.length);
     let offset = 0;
     for (const canvas of document.querySelectorAll("#ice_color_container canvas")) {
@@ -69,7 +181,41 @@ async function reopen({file, expected}) {
     }
     assert.equal(offset, rgba.length); assert.deepEqual(rgba, pixels);
     assert.equal(png.width, expected.columns * 10); assert.equal(png.height, expected.rows * 20);
-    return rgba.length;
+    if (combined) {
+        const snapshot = ui.session.snapshot();
+        assert.equal((await ui.command({type: "selectRectangle", anchor: {x: 0, y: 0}, focus: {x: 3, y: 1}})).ok, true);
+        const outline = document.getElementById("big5-selection"), bounds = outline.getBoundingClientRect();
+        assert.equal(outline.hidden, false); assert.ok(bounds.width > 0 && bounds.height > 0);
+        assert.equal(getComputedStyle(outline).borderTopStyle, "solid");
+        assert.ok(parseFloat(getComputedStyle(outline).borderTopWidth) > 0, "Visible selection has a painted border at the current zoom");
+        const selectedPng = await ui.command({type: "exportPng"}); assert.equal(selectedPng.ok, true);
+        const selectedImage = UPNG.decode(selectedPng.bytes.buffer.slice(selectedPng.bytes.byteOffset, selectedPng.bytes.byteOffset + selectedPng.bytes.byteLength));
+        assert.equal(selectedImage.width, expected.columns * 10); assert.equal(selectedImage.height, expected.rows * 20);
+        assert.deepEqual(new Uint8Array(UPNG.toRGBA8(selectedImage)[0]), pixels, "Combined PNG excludes the visible rectangle selection before floating preview hides it");
+        assert.equal((await ui.command({type: "beginCopyBlock"})).ok, true);
+        assert.equal((await ui.command({type: "positionPreview", x: 5, y: 5})).ok, true);
+        assert.ok(document.getElementById("big5-floating-preview").firstChild);
+        assert.ok(document.getElementById("big5-bank-host"));
+        ui.controls.zoomIn();
+        const guide = document.getElementById("guide"); guide.classList.remove("hidden");
+        guide.classList.add("guide_column", "guide_row");
+        Object.assign(guide.style, {position: "absolute", left: "20px", top: "20px", width: "40px", height: "40px"});
+        const guideBounds = guide.getBoundingClientRect(), guideStyle = getComputedStyle(guide);
+        assert.ok(guideBounds.width > 0 && guideBounds.height > 0);
+        assert.notEqual(guideStyle.display, "none"); assert.equal(guideStyle.borderRightStyle, "dashed");
+        assert.equal(guideStyle.borderBottomStyle, "dashed");
+        assert.ok(parseFloat(guideStyle.borderRightWidth) > 0 && parseFloat(guideStyle.borderBottomWidth) > 0);
+        document.getElementById("reference_image").style.backgroundColor = "red";
+        document.getElementById("reference_image").style.opacity = "1";
+        const overlay = await ui.command({type: "exportPng"}); assert.equal(overlay.ok, true);
+        const image = UPNG.decode(overlay.bytes.buffer.slice(overlay.bytes.byteOffset, overlay.bytes.byteOffset + overlay.bytes.byteLength));
+        assert.equal(image.width, expected.columns * 10); assert.equal(image.height, expected.rows * 20);
+        assert.deepEqual(new Uint8Array(UPNG.toRGBA8(image)[0]), pixels, "Combined PNG excludes selection/floating/banks/zoom/guides/reference overlays");
+        await ui.command({type: "cancelPreview"}); await ui.command({type: "deselect"});
+        assert.deepEqual(ui.session.snapshot().state, snapshot.state); assert.equal(ui.session.snapshot().dirty, snapshot.dirty);
+        console.log("PASS: P2e genuine reopen/resources/continued bank edit/history/second save/exact artwork-only PNG");
+    }
+    return {count: rgba.length, state: continuedState};
 }
 
 async function run({main, configPath, scratch}) {
@@ -83,22 +229,30 @@ async function run({main, configPath, scratch}) {
     });
     const close = async win => { const closed = new Promise(resolve => win.once("closed", resolve)); win.close(); await closed; owned.delete(win); };
     for (const profileMode of ["original", "uao"]) for (const id of ["B5-0021", "B5-0012", "B5-0030"]) {
+        const combined = profileMode === "uao" && id !== "B5-0030", calibration = process.env.MOEB5_P2E_CALIBRATION;
+        const bytes = profileMode === "uao" ? [162, 204] : [162, 98];
         const config = profileMode === "uao" ? configPath : path.resolve(`.local-corpus/moebius-experiment/${id === "B5-0030" ? "profile-p1a-v1" : "profile-v1"}/config.json`);
         const expectedProfile = JSON.parse(fs.readFileSync(config)).profileHash;
         const entry = manifest.files.find(record => record.sample_id === id), rawPath = path.resolve(".local-corpus/intake", entry.relative_path);
         assert.equal(hash(fs.readFileSync(rawPath)), entry.sha256_before);
         const file = path.join(scratch, `${id}-${profileMode}.mb5`);
         const win = await main.new_document_window({backend: "big5", configPath: config}); owned.add(win); win.focus();
-        const expected = await win.webContents.executeJavaScript(`require(${modulePath}).exercise(${JSON.stringify({rawPath, file, expectedProfile, bytes: profileMode === "uao" ? [162, 204] : [162, 98]})})`);
+        const expected = await win.webContents.executeJavaScript(`require(${modulePath}).exercise(${JSON.stringify({id, combined, calibration, rawPath, file, expectedProfile, bytes})})`);
         assert.equal(expected.profileHash, expectedProfile);
         if (id === "B5-0030") assert.ok(expected.source.diagnostics.length);
         await close(win);
         // Full config's auxiliary resources reopen exact old profiles without upgrade.
         const next = await main.new_document_window({backend: "big5", configPath}); owned.add(next); next.focus();
-        const count = await next.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected})})`);
+        const reopened = await next.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected, combined, calibration, bytes})})`);
         await close(next);
+        if (combined) {
+            const last = await main.new_document_window({backend: "big5", configPath}); owned.add(last); last.focus();
+            await last.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected: reopened.state, combined, verifyOnly: true})})`);
+            await close(last);
+            console.log(`PASS: ${id} P2e second genuine Close/reopen preserves continued bank edit`);
+        }
         assert.equal(hash(fs.readFileSync(rawPath)), entry.sha256_before);
-        console.log(`PASS: character-bank authentic ${id} ${profileMode} exact F-key/history/split/clipped preview/move/save/Close/reopen/PNG ${count} RGBA bytes`);
+        console.log(`PASS: character-bank authentic ${id} ${profileMode} exact F-key/history/split/clipped preview/move/save/Close/reopen/PNG ${reopened.count} RGBA bytes`);
     }
     ipcMain.removeHandler("bank_authentic_key");
     return "PASS: character-bank authentic six original/UAO workflows";

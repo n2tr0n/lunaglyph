@@ -97,9 +97,21 @@ timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-all
 ```
 
 The bank matrix gives every native stage an isolated authenticated Xvfb display
-and the existing 120-second focused bound. It includes real process restart and
-authentic original/UAO profile save/Close/reopen/PNG checks. It does not automate
-the user's desktop or replace human Linux interaction acceptance.
+and the existing 120-second focused bound. Its existing stage now extends two
+authentic full-UAO 503/376 workflows through trusted bank and ordinary whole/split-
+colour edits, clipped row-shaped Paste, overlapping clipped Move and complete
+Undo/Redo, editable save/genuine Close/reopen/continued bank editing/second
+save/reopen, and decoded PNG exact-artwork RGBA plus visible selection and floating,
+styled, nonzero guide/zoom/reference/bank UI. The other four authentic
+original/diagnostic workflows remain. Independent Sol review approved after fixing
+selection and guide coverage; no findings remain. Test-only calibration skips for
+Paste, Move and continued-save fail the expected assertions. Earlier harness syntax
+and fractional computed-border fixture failures were corrected without product
+code changes. Final current-source configured690/690 and all six focused bank stages
+pass; public689 pass/one optional skip. This does not automate the user's desktop or replace human Linux
+interaction acceptance. Five scoped desktop workflows are user-reported accepted;
+ordinary plain-start desktop confirmation remains pending (see
+`../superpowers/plans/2026-10-10-p2e-normal-launch-closeout.md`).
 
 OS Chinese IME, custom character favourites/palettes/F-key banks, Windows/macOS,
 public-release font/derived-asset licensing, BBS fidelity and faithful ANSI export

@@ -43,7 +43,7 @@ proposed P2e desktop checks passed: bank/ordinary/split-colour integration, shap
 clipped clipboard, clipped overlapping Move/history, save/Close/reopen with
 continued editing, and artwork-only PNG on authentic 503/376 files. These are
 user-reported acceptance, not automated proof or screenshot evidence. Additional
-combined automated coverage extensions remain pending. P2d/P2e acceptance does not
+combined automated coverage extensions are now complete and verified below. P2d/P2e acceptance does not
 complete full P2: IME remains pending, as do Windows/macOS, public-release font and
 derived-asset licensing, BBS fidelity and faithful ANSI export.
 
@@ -106,3 +106,60 @@ Next human check: quit existing instances, run plain `npm start` with no environ
 override, confirm full character banks, then reopen an accepted `.mb5` and continue
 editing. Earlier P2e manual acceptance stands; this normal-launch check remains
 pending. Full P2 is still not complete while IME remains deferred.
+
+## Combined-workflow test closeout
+
+User approved strengthening existing tests only, not new features or a new matrix.
+`test/electron/character-bank-authentic-tests.js` now combines full-UAO503/376
+trusted bank input, ordinary/split colours, literal row-shaped internal clipboard
+and partially clipped Paste, overlapping clipped Move with complete black source
+clearing/dropped bank-glyph recovery, full-context Undo/Redo, editable save/genuine
+Close/reopen, continued trusted bank edit/history/second save/genuine Close/reopen,
+and exact decoded artwork PNG with visible selection first, then floating preview,
+styled nonzero guides, zoom/reference and bank UI. Existing four original/diagnostic
+workflows remain. No product code changed in this test extension.
+
+Test-only `MOEB5_P2E_CALIBRATION=paste|move|continued-save` deliberately omits that
+operation: each exits1 at its specific full-state/persisted-state assertion. This
+is assertion sensitivity calibration, not a new product defect or product RED/GREEN.
+Logs are `/tmp/opencode/p2e-combined-paste-calibration-02.log`,
+`p2e-combined-move-calibration.{log,json}` and
+`p2e-combined-continued-save-calibration.{log,json}`. Initial paste calibration
+failed on a duplicate test-local variable; retained initial log, fixed only the
+harness. Normal focused authentic GREEN then passed.
+
+Independent Sol review `openai/gpt-6.1-sol#medium`, session
+`ses_ed8773d37ffe9FujegvzIC7F2b`, found one Important coverage gap: the preview
+hid selection before export, and an empty guide painted nothing. Corrected by
+separate selected-artwork export and explicitly styled nonzero guide assertions.
+First correction fixture expected computed1px despite native zoom returning
+0.909091px; retained failure, corrected setup assertion to solid/dashed positive
+border widths. PNG equality remains exact. Focused correction GREEN and scoped
+re-review approved; no Critical/Important/Minor findings remain. The earlier
+pre-correction three-stage passing matrix is retained as earlier-state evidence,
+not the final accepted coverage.
+
+Final current-source commands ran sequentially; native tests use authenticated
+isolated Xvfb, original120s per bank stage and240s aggregate bounds. Full logs and
+JSON command/source/config/resource identities:
+`/tmp/opencode/p2e-combined-verified-STAGE.{log,json}`.
+
+| Stage | Result | Full-log SHA-256 |
+|---|---|---|
+| `npm run test:big5` | exit0;690 total/689pass/one optional skip;12.58s | `02f203eee577daf06f04e4fb774b1ce2b9b739c8ff238522e3ad9c55d61fb91f` |
+| `timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-all` | exit0;690/690,no skips/failures,all regression native stages;208.61s | `a8b8edf74d0c20685833cab8dc834c5bb5af3d8a61df398b0fe058097b0d0a83` |
+| `npm run test:big5-banks -- --config app/big5/data/default-config.json` | exit0;all six renderer/view/input/persistence/authentic/process stages,including both strengthened combined workflows and second genuine Close/reopen;57.12s | `03c500292ae319f8161d6092d87234af9519a27c500727d0612597ae9d60d4dc` |
+
+All recorded source/test identities stayed exact during/after runs; all789 prior
+local-resource hashes and application config hash remain exact. Prior10-case
+plain-start/process evidence is unchanged-source coverage for startup code, not
+invented fresh desktop acceptance. Source/test file changes do not replace the
+five earlier user-reported desktop passes; only the normal plain-start desktop
+confirmation still remains before P2e sign-off. IME/fullP2/platform/rights/BBS
+limits remain unchanged. Changes are unstaged; user owns commits/merge.
+
+Final Git recheck: `P2e` now at `e0ec73e` (`origin/P2e`), user commit message
+“HITL final acceptance; some more tests to write still”. That Git change was not
+performed by the agent and is not independently treated as a desktop result.
+Only the combined-test file and three associated documentation files remain
+unstaged. Tested source identities still reconcile exactly after that commit.
