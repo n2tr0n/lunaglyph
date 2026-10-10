@@ -80,4 +80,6 @@ function send(win) {
 }
 
 module.exports = {set, get, get_all, send, peek: big5PreferenceStore.peek,
-    rememberBig5Config: big5PreferenceStore.rememberBig5Config};
+    rememberBig5Config: big5PreferenceStore.rememberBig5Config,
+    readBankNavigation: big5PreferenceStore.readBankNavigation,
+    rememberBankNavigation: big5PreferenceStore.rememberBankNavigation};

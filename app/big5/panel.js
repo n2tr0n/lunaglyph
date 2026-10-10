@@ -1,5 +1,7 @@
 const {unitAt} = require("./model");
-function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
+const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
+const {createCharacterBankView} = require("./character-bank-view");
+function createPanel({profile, rendering, renderer, command, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status;
@@ -25,7 +27,7 @@ function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
     const attrs = () => [{fg: Number(lf.value), bg: Number(lb.value)}, {fg: Number(split.checked ? rf.value : lf.value), bg: Number(split.checked ? rb.value : lb.value)}];
     const selected = () => ({x: status.selection.x, y: status.selection.y});
     const stamp = make("button", "big5-stamp", "Stamp into spaces"), replace = make("button", "big5-replace", "Replace unit"), apply = make("button", "big5-apply", "Apply colours");
-    stamp.onclick = () => command({type: "place", ...selected(), bytes: choice.bytes, attrs: attrs()});
+    stamp.onclick = () => command({type: "place", ...selected(), bytes: choice.bytes, attrs: attrs().slice(0, choice.width)});
     replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
@@ -40,6 +42,22 @@ function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
     // Sampled split controls remain exclusively for explicit artwork operations.
     tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
     mode.onchange = () => command({type: "setEditMode", mode: mode.value});
+    let banks, bankCatalog;
+    if (renderer) {
+        const host = make("div", "big5-bank-host");
+        const selectChoice = bytes => {
+            const entry = profile.lookup(bytes);
+            if (entry) {
+                choice = entry;
+                for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(bytes).toString("hex")}`);
+            }
+        };
+        bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
+        banks = createCharacterBankView({root: host, catalog: bankCatalog,
+            renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
+            onActivate: activateBank,
+            onSelect: ({bytes}) => selectChoice(bytes), onNavigation, onChooserState, focusArtwork});
+    }
     const blockControls = make("div", "big5-block-controls"), blockButtons = {};
     for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
         ["select-all", "Select All", "selectAll"], ["clear", "Clear selection", "clearSelection"], ["copy-block", "Copy block", "beginCopyBlock"],
@@ -85,6 +103,10 @@ function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
         info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
         for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
         const unavailable = !!next.blockedReasons.length || next.closed;
+        if (banks) {
+            banks.update(next);
+            if (unavailable) for (const control of root.querySelectorAll("#big5-bank-host button, #big5-bank-host select, #big5-bank-host input")) control.disabled = true;
+        }
         const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         for (const [id, button] of Object.entries(blockButtons)) {
@@ -95,7 +117,13 @@ function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
             rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Drag or Shift+arrows to select a rectangle.";
-    }, error(message) { error.textContent = message || ""; }, dispose() {
+    }, getBankSlot: index => banks?.getBankSlot(index) || null,
+    restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
+    bankNavigation: () => banks?.snapshot(),
+    bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
+    bankFeedback: message => banks?.update({feedback: message}),
+    chooserOpen: () => !!banks?.snapshot().chooserOpen, error(message) { error.textContent = message || ""; }, dispose() {
+        banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();
     }};

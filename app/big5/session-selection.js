@@ -75,7 +75,7 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
         reset() { preview = null; },
         guard(type) {
             if (preview && !["positionPreview", "placePreview", "cancelPreview", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback"].includes(type)) fail("PREVIEW_ACTIVE", "Place or cancel the active block preview first");
-            if (history().snapshot().rectangle && ["commitText", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"].includes(type)) fail("RECTANGLE_ACTIVE", "Clear/deselect the rectangle or use a block command");
+            if (history().snapshot().rectangle && ["commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"].includes(type)) fail("RECTANGLE_ACTIVE", "Clear/deselect the rectangle or use a block command");
         },
         async execute(command) {
             const profile = getProfile(), before = history().snapshot();

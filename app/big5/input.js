@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -18,7 +18,7 @@ function bindInput({element, snapshot, command}) {
     let drag = null, interactions = Promise.resolve(), shiftContext = null;
     const run = task => {
         const epoch = snapshot().documentEpoch;
-        interactions = interactions.then(() => !disposed && epoch === snapshot().documentEpoch && task()).catch(() => report("INPUT_ROUTE_DISABLED"));
+        interactions = interactions.then(() => !disposed && !artworkInputBlocked() && epoch === snapshot().documentEpoch && task()).catch(() => report("INPUT_ROUTE_DISABLED"));
         return interactions;
     };
     const release = () => {
@@ -29,6 +29,12 @@ function bindInput({element, snapshot, command}) {
     const focused = () => ownsFocus(document.activeElement);
     const clear = () => { arm = null; pending = null; sink.value = ""; };
     const report = code => command({type: "reportInputFeedback", code});
+    const activateBank = choice => {
+        const status = snapshot();
+        if (disposed || artworkInputBlocked() || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || !choice) return Promise.resolve(false);
+        const payload = {type: "typeEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash, documentEpoch: status.documentEpoch};
+        return run(() => command(payload));
+    };
     const reject = event => { if (event.cancelable) event.preventDefault(); clear(); };
     const point = async cell => {
         const epoch = snapshot().documentEpoch;
@@ -38,6 +44,7 @@ function bindInput({element, snapshot, command}) {
         return command({type: "moveCursor", action: {type: "point", ...cell}});
     };
     const click = event => {
+        if (artworkInputBlocked()) return;
         // Compatibility for synthetic legacy mousedown callers. Trusted mouse
         // events follow pointerdown exclusively, so one click cannot edit twice.
         if (event.isTrusted) return;
@@ -49,6 +56,7 @@ function bindInput({element, snapshot, command}) {
         }
     };
     const pointerDown = event => {
+        if (artworkInputBlocked()) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
         if (!cell) return;
@@ -76,6 +84,7 @@ function bindInput({element, snapshot, command}) {
         run(() => command({type: "selectRectangle", anchor, focus}));
     };
     const pointerMove = event => {
+        if (artworkInputBlocked()) return;
         const status = snapshot();
         if (compositionActive) return;
         if (status.preview && !drag) {
@@ -87,7 +96,7 @@ function bindInput({element, snapshot, command}) {
         moveDragTo(cellFromPointer(event, element, status.state, true), status);
     };
     const mouseMove = event => {
-        if (disposed || compositionActive || !drag || drag.pointerType !== "mouse" || !(event.buttons & 1)) return;
+        if (disposed || artworkInputBlocked() || compositionActive || !drag || drag.pointerType !== "mouse" || !(event.buttons & 1)) return;
         const status = snapshot();
         moveDragTo(cellFromPointer(event, element, status.state, true), status);
     };
@@ -104,6 +113,7 @@ function bindInput({element, snapshot, command}) {
         shiftContext = {state: snapshot().state, focus: next, cursor: moved.cursor};
     };
     const key = event => {
+        if (artworkInputBlocked()) { clear(); return; }
         if (formFocused(event.target) && !ownsFocus(event.target)) return;
         if (formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
         clear();
@@ -117,6 +127,11 @@ function bindInput({element, snapshot, command}) {
         }
         if (!ownsFocus(event.target) || !focused() || event.altKey || event.ctrlKey || event.metaKey) return;
         const status = snapshot();
+        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        if (functionKey) {
+            if (event.shiftKey) return;
+            event.preventDefault(); activateBank(getBankSlot(Number(functionKey[1]) - 1)); return;
+        }
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
         if (event.key === "Escape") {
             event.preventDefault(); run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
@@ -153,12 +168,12 @@ function bindInput({element, snapshot, command}) {
             if (!event.isComposing && !compositionActive && !event.inputType?.includes("Composition")) report("INPUT_ROUTE_DISABLED");
             return;
         }
-        if (snapshot().selectionMode !== "unit" || !focused() || compositionActive || quarantined || event.isComposing || typeof event.data !== "string" || arm !== snapshot().documentEpoch) { reject(event); return; }
+        if (artworkInputBlocked() || snapshot().selectionMode !== "unit" || !focused() || compositionActive || quarantined || event.isComposing || typeof event.data !== "string" || arm !== snapshot().documentEpoch) { reject(event); return; }
         pending = {text: event.data, documentEpoch: arm}; arm = null;
     };
     const input = event => {
         const submitted = pending;
-        const authorized = submitted && snapshot().selectionMode === "unit" && focused() && !compositionActive && !quarantined && !event.isComposing &&
+        const authorized = submitted && !artworkInputBlocked() && snapshot().selectionMode === "unit" && focused() && !compositionActive && !quarantined && !event.isComposing &&
             event.inputType === "insertText" && event.data === submitted.text && submitted.documentEpoch === snapshot().documentEpoch;
         clear();
         if (authorized && submitted.text) command({type: "commitText", text: submitted.text, documentEpoch: submitted.documentEpoch});
@@ -169,7 +184,7 @@ function bindInput({element, snapshot, command}) {
     const disabled = event => { reject(event); report("INPUT_ROUTE_DISABLED"); };
     const paste = event => {
         reject(event);
-        if (focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
+        if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
     };
     const blur = () => { release(); shiftContext = null; clear(); };
     const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
@@ -178,7 +193,7 @@ function bindInput({element, snapshot, command}) {
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
         [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
-    return {ownsFocus, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined, idle: () => interactions,
+    return {ownsFocus, activateBank, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined, idle: () => interactions,
         resetForDocument() { blur(); }, resetForShortcut() { blur(); }, dispose() {
         if (disposed) return;
         blur(); disposed = true;

@@ -18,6 +18,62 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
             r.geometryVersion !== "converter-shapes-v1" || !Number.isFinite(r.baselinePx) || r.baselinePx < 0 || r.baselinePx > 20 ||
             !Array.isArray(r.palette) || r.palette.length !== 16 || r.palette.some((color, i) => typeof color !== "string" || color.toLowerCase() !== palette[i])) fail("INVALID_RENDERING", "Unsupported rendering profile");
     }
+    function glyphStatus(bytes) {
+        const entry = profile.lookup(bytes);
+        if (!entry) fail("INVALID_INPUT", "Character is outside the active profile");
+        const available = !!geometricMask(entry.unicode, entry.width * 10, 20) || font.hasGlyph(entry.unicode);
+        return Object.freeze({available, reason: available ? null : "MISSING_GLYPH"});
+    }
+    function maskFor(entry, r) {
+        const glyphWidth = entry.width * 10;
+        const key = `${r.baselinePx}:${glyphWidth}:${entry.unicode}`;
+        let mask = masks.get(key);
+        if (!mask) {
+            mask = geometricMask(entry.unicode, glyphWidth, 20);
+            if (!mask) {
+                if (!font.hasGlyph(entry.unicode)) fail("MISSING_GLYPH", "Pinned face lacks a supported character");
+                const glyph = canvas(glyphWidth, 20), g = glyph.getContext("2d");
+                g.font = `20px "${font.family}"`; g.textBaseline = "alphabetic";
+                g.fillStyle = "#ffffff"; g.fillText(entry.unicode, 0, r.baselinePx);
+                const rgba = g.getImageData(0, 0, glyphWidth, 20).data;
+                mask = Uint8Array.from({length: glyphWidth * 20}, (_, i) => rgba[i * 4 + 3]);
+            }
+            masks.set(key, mask);
+        }
+        return mask;
+    }
+    const colorsFor = r => r.palette.map(hex => [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16)));
+    function paintGlyph(image, width, x, y, entry, attrs, r, colors) {
+        const glyphWidth = entry.width * 10, mask = maskFor(entry, r);
+        for (let gy = 0; gy < 20; gy++) for (let gx = 0; gx < glyphWidth; gx++) {
+            const half = Math.floor(gx / 10), cell = attrs[half];
+            const bg = colors[cell.bg], fg = colors[cell.fg], alpha = mask[gy * glyphWidth + gx];
+            const pos = ((y * 20 + gy) * width + x * 10 + gx) * 4;
+            for (let channel = 0; channel < 3; channel++) image.data[pos + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
+            image.data[pos + 3] = 255;
+        }
+    }
+    async function renderGlyph(request) {
+        const originalAttrs = request?.attrs;
+        if (!Array.isArray(originalAttrs) || ![1, 2].includes(originalAttrs.length) ||
+            Array.from({length: originalAttrs.length}, (_, i) => Object.getOwnPropertyDescriptor(originalAttrs, String(i))).some(d => !d || !Object.hasOwn(d, "value"))) fail("INVALID_INPUT", "Invalid glyph preview attributes");
+        for (const a of originalAttrs) {
+            if (!a || typeof a !== "object" || Reflect.ownKeys(a).length !== 2 ||
+                !["fg", "bg"].every(key => { const d = Object.getOwnPropertyDescriptor(a, key); return d && Object.hasOwn(d, "value"); })) fail("INVALID_INPUT", "Invalid glyph preview attributes");
+        }
+        const {bytes, rendering: r, attrs} = structuredClone(request);
+        const entry = profile.lookup(bytes);
+        if (!entry || !Array.isArray(attrs) || attrs.length !== entry.width ||
+            Array.from({length: attrs.length}, (_, i) => attrs[i]).some(a => !a || Reflect.ownKeys(a).length !== 2 || !Object.hasOwn(a, "fg") || !Object.hasOwn(a, "bg") || !Number.isInteger(a.fg) || a.fg < 0 || a.fg > 15 || !Number.isInteger(a.bg) || a.bg < 0 || a.bg > 7)) fail("INVALID_INPUT", "Invalid glyph preview attributes");
+        validateRendering(r);
+        // This yield and painting share masks, never artwork's request revision.
+        await Promise.resolve();
+        const width = entry.width * 10, c = canvas(width, 20), ctx = c.getContext("2d");
+        const image = ctx.createImageData(width, 20);
+        paintGlyph(image, width, 0, 0, entry, attrs, r, colorsFor(r));
+        ctx.putImageData(image, 0, 0);
+        return {canvas: c, width, height: 20};
+    }
     async function render(state) {
         const requested = ++revision;
         state = structuredClone(state);
@@ -26,7 +82,7 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
         await Promise.resolve();
         if (requested !== revision) fail("STALE_RENDER", "A newer render superseded this revision");
         const r = state.rendering, width = state.columns * 10, height = state.rows * 20;
-        const colors = r.palette.map(hex => [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16)));
+        const colors = colorsFor(r);
         const canvases = [];
         for (let rowStart = 0; rowStart < state.rows; rowStart += 100) {
             const rowCount = Math.min(100, state.rows - rowStart);
@@ -37,28 +93,7 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
                     const owner = y * state.columns + x, cell = state.cells[owner];
                     if (cell.owner !== owner) continue;
                     const entry = profile.lookup(cell.bytes);
-                    const glyphWidth = entry.width * 10;
-                    const key = `${r.baselinePx}:${glyphWidth}:${entry.unicode}`;
-                    let mask = masks.get(key);
-                    if (!mask) {
-                        mask = geometricMask(entry.unicode, glyphWidth, 20);
-                        if (!mask) {
-                            if (!font.hasGlyph(entry.unicode)) fail("MISSING_GLYPH", "Pinned face lacks a supported character");
-                            const glyph = canvas(glyphWidth, 20), g = glyph.getContext("2d");
-                            g.font = `20px "${font.family}"`; g.textBaseline = "alphabetic";
-                            g.fillStyle = "#ffffff"; g.fillText(entry.unicode, 0, r.baselinePx);
-                            const rgba = g.getImageData(0, 0, glyphWidth, 20).data;
-                            mask = Uint8Array.from({length: glyphWidth * 20}, (_, i) => rgba[i * 4 + 3]);
-                        }
-                        masks.set(key, mask);
-                    }
-                    for (let gy = 0; gy < 20; gy++) for (let gx = 0; gx < glyphWidth; gx++) {
-                        const half = Math.floor(gx / 10), attrs = state.cells[owner + half];
-                        const bg = colors[attrs.bg], fg = colors[attrs.fg], alpha = mask[gy * glyphWidth + gx];
-                        const pos = (((y - rowStart) * 20 + gy) * width + x * 10 + gx) * 4;
-                        for (let channel = 0; channel < 3; channel++) image.data[pos + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
-                        image.data[pos + 3] = 255;
-                    }
+                    paintGlyph(image, width, x, y - rowStart, entry, state.cells.slice(owner, owner + entry.width), r, colors);
                 }
             }
             ctx.putImageData(image, 0, 0); canvases.push(c);
@@ -76,6 +111,6 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
         if (result.revision !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
         return bytes;
     }
-    return Object.freeze({render, exportPng});
+    return Object.freeze({render, exportPng, glyphStatus, renderGlyph});
 }
 module.exports = {createRenderer};

@@ -9,6 +9,7 @@
   "main": "app/moebius.js",
   "scripts": {
     "test:big5": "node --test test/big5/*.test.js",
+    "test:big5-banks": "node scripts/test-big5-banks.js",
     "test:big5-render": "electron test/electron/renderer-harness.js",
     "test:big5-ui": "electron test/electron/ui-harness.js",
     "test:big5-editing": "electron test/electron/editing-harness.js",

@@ -18,6 +18,7 @@ const pendingFiles = new Map();
 let nextOpenRequestId = 0;
 const {selectConfigPath} = require("./big5/config-selection");
 const {registerBig5ConfigIPC} = require("./big5-config-ipc");
+const {registerBig5BankIPC} = require("./big5-bank-ipc");
 
 function cleanup(id) {
     menu.cleanup(id);
@@ -86,6 +87,8 @@ function payloadKeys(payload, keys) {
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
 registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     remember: prefs.rememberBig5Config, validateConfig: require("./big5-config-validation").validateBig5Config});
+registerBig5BankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
+    read: prefs.readBankNavigation, remember: prefs.rememberBankNavigation});
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
