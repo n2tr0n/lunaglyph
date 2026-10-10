@@ -1,14 +1,13 @@
 # P2d character banks — acceptance handoff
 
-## Subsequent desktop feedback
+## Current status: P2d Linux desktop acceptance reported
 
-The user reported **all other desktop checks passed** after requesting three
-refinements: script filters within All, horizontal/vertical Blocks banks and
-black glyph-button surrounds. This is user-reported Linux interaction acceptance,
-not new automated/screenshot evidence. Those three refinements require their own
-desktop check after implementation. See the approved
-[refinement contract](2026-10-10-p2d-desktop-refinement.md); the older pending
-acceptance wording below describes the original handoff checkpoint.
+The user reported **all earlier desktop checks passed** and explicitly accepted
+all three refinements: script filters within All, horizontal/vertical Blocks banks,
+and black glyph-button surrounds. This is user-reported Linux interaction
+acceptance, not new automated/screenshot evidence. See the
+[refinement record](2026-10-10-p2d-desktop-refinement.md). The pending-check
+instructions below are retained as the historical original handoff checkpoint.
 
 The refinement is implemented and independently reviewed, with ordering/padded
 slot/focus defects corrected through RED/GREEN. Final corrected-state checks:
@@ -45,6 +44,9 @@ The execution checklist is `progress.md`; full review history is
 below after verification. No staging, commits, pushes or inferred merges.
 
 ## Linux desktop checks required next
+
+Historical checkpoint section: these were the required checks before the user
+reported acceptance above; they are not a current request to repeat them.
 
 Quit earlier instances and launch from the repository root:
 

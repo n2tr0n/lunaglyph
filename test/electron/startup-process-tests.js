@@ -6,11 +6,16 @@ const scratch = fs.mkdtempSync('/tmp/opencode/moeb5-startup-');
 const one = path.join(scratch, 'cli.ANS'), two = path.join(scratch, 'cli-two.ans');
 fs.writeFileSync(one, 'A'); fs.writeFileSync(two, 'B');
 const cases = [
-    ...['environment', 'remembered'].flatMap(origin => ['recover', 'close'].map(action => ({
+    ...['environment'].flatMap(origin => ['recover', 'close'].map(action => ({
         name: `invalid-${origin}-${action}`, args: [one], environmentPath: origin === 'environment' ? '   ' : undefined,
         preferences: {debug: false, sentinel: {preserve: true}, big5_default_config_path: origin === 'environment' ? process.env.MOEB5_LOCAL_CONFIG : {invalid: true}},
         expected: {windows: 1, errors: 0, setupError: `Invalid ${origin} configuration path`, action, sources: [one], recoveryConfig: process.env.MOEB5_LOCAL_CONFIG},
     }))),
+    ...[undefined, process.env.MOEB5_LOCAL_CONFIG, {obsolete: true}].map((remembered, index) => ({
+        name: `normal-default-${index}`, args: [], environmentPath: undefined,
+        preferences: {debug: false, sentinel: {preserve: true}, ...(remembered === undefined ? {} : {big5_default_config_path: remembered})},
+        expected: {windows: 1, errors: 0, defaultProfile: 'c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6', defaultEntries: 19877, preservePreferences: true},
+    })),
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0}},
     {name: 'pre-ready-os-linux-simulation', args: [], expected: {windows: 1, errors: 0, sources: [one], preReadyOS: one}},

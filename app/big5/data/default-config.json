@@ -1,0 +1,11 @@
+{
+  "profilePath": "ruby-uao-v1.json",
+  "profileHash": "c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6",
+  "fontPath": "/usr/share/fonts/truetype/arphic/uming.ttc",
+  "fontHash": "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2",
+  "faceIndex": 0,
+  "resourceConfigPaths": [
+    "../../../.local-corpus/moebius-experiment/profile-v1/config.json",
+    "../../../.local-corpus/moebius-experiment/profile-p1a-v1/config.json"
+  ]
+}

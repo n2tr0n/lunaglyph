@@ -23,9 +23,12 @@ async function run({scratch}) {
     try {
         delete process.env.MOEB5_LOCAL_CONFIG;
         prefs.set("big5_default_config_path", null);
-        win = await main.new_document_window({backend: "big5"});
-        await wait(win, "!!document.getElementById('big5-setup-error')");
-        assert.match(await win.webContents.executeJavaScript("document.getElementById('big5-setup-error').textContent"), /configuration/i);
+        // No remembered preference now boots the accepted application default.
+        // Exercise setup/recovery with a genuinely missing selected resource.
+        const missing = path.join(scratch, "missing-configuration.json");
+        win = await main.new_document_window({backend: "big5", configPath: missing});
+        await wait(win, `!!document.getElementById('big5-setup-error') && document.getElementById('big5-setup-error').textContent.includes(${JSON.stringify(missing)})`);
+        assert.equal(await win.webContents.executeJavaScript("!!document.getElementById('big5-panel')"), false, "Missing selected resources must not fall through to the usable application default");
         assert.equal(notifications, 0);
         const first = path.join(scratch, "queued-first.ans"), second = path.join(scratch, "queued-second.ans");
         await fs.writeFile(first, "A"); await fs.writeFile(second, "B");

@@ -59,6 +59,25 @@ them with a full-profile launch configuration does **not** upgrade their reperto
 All banks show only that project's saved profile. A future upgrade requires its
 own approved design.
 
+## Normal-launch development default
+
+Plain `npm start` automatically loads the tracked full UAO development default at
+`app/big5/data/default-config.json`. An explicit launch configuration takes
+precedence, followed by `MOEB5_LOCAL_CONFIG`; the tracked default is the fallback.
+There is no ordinary user-facing configuration-selection step.
+
+This is a Linux developer setup, not a portable packaged asset or bundled font.
+The profile mapping and UMing font are pinned by hash; the font remains installed
+locally at `/usr/share/fonts/truetype/arphic/uming.ttc` (face 0), and licensing and
+Windows/macOS availability are not solved. The tracked config refers to its
+same-directory Ruby UAO mapping profile; auxiliary exact original-profile
+resources remain in the ignored local corpus. Clones need their own valid,
+authorized resources; see `docs/development/headless-testing.md`.
+
+Old `.mb5` projects retain their saved exact profile and are not upgraded by the
+launch default. If an exact saved resource is unavailable, existing recovery UI
+handles it explicitly.
+
 ## Navigation storage
 
 Main owns a bounded `big5_character_banks` preference record, version 1, keyed by

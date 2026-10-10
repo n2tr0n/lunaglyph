@@ -31,7 +31,11 @@ async function new_document_window(options = {}) {
     let configPath, configError;
     try {
         configPath = selectConfigPath({explicitPath: options.configPath,
-            environmentPath: process.env.MOEB5_LOCAL_CONFIG, rememberedPath: prefs.peek("big5_default_config_path")}).path;
+            environmentPath: process.env.MOEB5_LOCAL_CONFIG,
+            // Plain startup uses the accepted product repertoire, not an older
+            // experiment's remembered default. Explicit test/resource overrides
+            // remain available; opening projects still resolves their exact state.
+            defaultPath: path.join(__dirname, "big5/data/default-config.json")}).path;
     } catch (error) { configError = error.message; }
     const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
