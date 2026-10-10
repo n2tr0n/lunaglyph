@@ -286,7 +286,7 @@ Before implementing P1, review a Big5-only consolidation design and implementati
 plan: inventory dependencies, classify retain/adapt/retire, and preserve tested
 Big5 invariants while removing CP437-specific backend, legacy formats/font choices,
 and unrelated network routes. Do not delete shared tools solely because they came
-from Moebius. P2–P5 remain the broader production milestones below.
+from Moebius. P2–P6 remain the broader production milestones below.
 
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
@@ -295,13 +295,17 @@ from Moebius. P2–P5 remain the broader production milestones below.
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
+| P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P5 gates
-public release. V demonstrates minimal save/reopen and PNG early; P3 hardens them
-for the usable workflow. C is deferred and is not a dependency of PNG-first V–P5.
-It gates any claim of faithful BBS compatibility. Detailed milestones still need
+public release. P6 is the last currently planned PNG-first milestone, not authorization
+for broad scope; user-chosen release-blocking polish belongs in the relevant earlier
+pre-release milestone. V demonstrates minimal save/reopen and PNG early; P3 hardens them
+for the usable workflow. C is deferred and is not a dependency of PNG-first V–P6.
+P6 does not waive P5's release gate. C gates any claim of faithful BBS compatibility.
+Detailed milestones still need
 design/plan review before implementation; this reorder does not approve their APIs.
 
 ### P2 delivery slices

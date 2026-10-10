@@ -44,6 +44,10 @@ a research item, not a first-release requirement.
 - Read-only Git inspection is allowed.
 - Completion summaries should identify changed files and verification results;
   leave committing to the user.
+- For a request to add an idea to final polish, append a short faithful description
+  directly to [the P6 backlog](docs/final-polish.md), without extra approval,
+  brainstorming, or planning just to record it. Respect Plan-mode edit restrictions;
+  recording an idea does not authorize implementation or change release requirements.
 
 ## Delegation and model choice
 
