@@ -74,7 +74,7 @@ function planTextEdit(snapshot, command, profile) {
             x += token.bytes.length;
         }
         if (command.type === "type" && diagnostics.some(d => d.code === "CHARACTER_WONT_FIT")) {
-            const unchanged = freeze(structuredClone(snapshot));
+            const unchanged = freeze({...structuredClone(snapshot), rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
             return freeze({snapshot: unchanged, transaction: null, diagnostics: freeze(diagnostics)});
         }
     } else if (command.type === "enter") {
@@ -92,8 +92,9 @@ function planTextEdit(snapshot, command, profile) {
     }
     let finalX = Math.min(x, columns - 1);
     finalX = state.cells[y * columns + finalX].owner - y * columns;
-    const next = freeze({state, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}});
+    let next = freeze({state, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
     const changed = !isDeepStrictEqual(snapshot.state, next.state);
+    if (!changed) next = freeze({...next, rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
     const before = changed ? freeze(structuredClone(snapshot)) : null;
     const result = {snapshot: next, transaction: changed ? freeze({before, after: next}) : null, diagnostics: freeze(diagnostics)};
     if (Object.hasOwn(command, "originalText")) result.originalText = command.originalText;

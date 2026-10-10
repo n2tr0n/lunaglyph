@@ -1,0 +1,143 @@
+"use strict";
+const assert = require("node:assert/strict");
+const {ipcRenderer} = require("electron");
+const $ = id => document.getElementById(id);
+const frames = async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); };
+async function authenticDrag({scratch}) {
+    const ui = await require("../../app/big5/controller").ready; await ui.idle();
+    const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); };
+    const file = require("node:path").join(scratch, "pre-diagnosis.mb5");
+    await ok({type: "saveAs", destination: file});
+    await ok({type: "open", path: require("node:path").resolve(".local-corpus/intake/ANS/503.ans"), kind: "ansi"});
+    const faults = require("./selection-faults"), events = [];
+    const trace = e => { if (e.isTrusted) events.push({type: e.type, target: e.target.id, buttons: e.buttons, pointerId: e.pointerId, focus: document.activeElement?.id}); };
+    for (const type of ["pointerdown", "pointermove", "gotpointercapture", "lostpointercapture", "pointerup"]) document.addEventListener(type, trace, true);
+    const mouse = async (type, x, y) => {
+        const r = $("canvas_container").getBoundingClientRect(), s = ui.session.snapshot().state;
+        await ipcRenderer.invoke("p2c-native", {mouse: {type, x: Math.round(r.left + (x + .5) * r.width / s.columns),
+            y: Math.round(r.top + (y + .5) * r.height / s.rows), button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse"}});
+    };
+    await ipcRenderer.invoke("p2c-native", {events: []}); await frames();
+    try {
+        for (const zoomed of [false, true]) {
+            if (zoomed) { ui.controls.zoomIn(); $("viewport").scrollLeft = 10; $("viewport").scrollTop = 20; }
+            await mouse("mouseMoved", 2, 2); faults.takeCommands(); events.length = 0;
+            await mouse("mousePressed", 2, 2);
+            // No controller/input idle or frame wait between trusted movements.
+            for (const [x, y] of [[5, 3], [8, 4], [3, 3], [1, 2], [2, 3]]) await mouse("mouseMoved", x, y);
+            await frames();
+            const s = ui.session.snapshot(), r = $("big5-selection").getBoundingClientRect();
+            const image = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(r.left), y: Math.round(r.top), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height))}});
+            const cyan = image.bitmap.filter((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0 && a[i + 3] === 255).length;
+            console.log("REVISION_AUTHENTIC_RAPID_HELD:", JSON.stringify({zoomed, events, commands: faults.takeCommands(), rectangle: s.rectangle, capture: $("canvas_container").hasPointerCapture(1), cyan, frame: image.size}));
+            assert.ok(s.rectangle); assert.deepEqual(s.rectangle.focus, {x: 2, y: 3}); assert.ok(cyan > 0);
+            assert.equal($("canvas_container").hasPointerCapture(1), true);
+            await mouse("mouseReleased", 2, 3); await ui.idle();
+            assert.equal($("canvas_container").hasPointerCapture(1), false);
+            await ok({type: "deselect"});
+        }
+        ui.controls.actualSize(); $("viewport").scrollTop = 0; $("viewport").scrollLeft = 0;
+        await ok({type: "open", path: file, kind: "project"});
+        console.log("PASS: authentic503 rapid trusted held-frame publication/paint/capture/focus/scroll/zoom; missing-outline not reproduced");
+    } finally { for (const type of ["pointerdown", "pointermove", "gotpointercapture", "lostpointercapture", "pointerup"]) document.removeEventListener(type, trace, true); }
+}
+async function heldPointer() {
+    const ui = await require("../../app/big5/controller").ready; await ui.idle();
+    const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); };
+    await ok({type: "place", x: 1, y: 0, bytes: [0xa4, 0x40]});
+    await ok({type: "place", x: 2, y: 1, bytes: [0xa4, 0x40]});
+    const faults = require("./selection-faults"), events = [];
+    const trace = e => { if (e.isTrusted) events.push({type: e.type, target: e.target.id, buttons: e.buttons, pointerId: e.pointerId, focus: document.activeElement?.id}); };
+    const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "gotpointercapture", "lostpointercapture", "focusin", "focusout"];
+    for (const type of types) document.addEventListener(type, trace, true);
+    const mouse = async (type, x, y) => {
+        const r = $("canvas_container").getBoundingClientRect(), s = ui.session.snapshot().state;
+        await ipcRenderer.invoke("p2c-native", {mouse: {type, x: Math.round(r.left + (x + .5) * r.width / s.columns),
+            y: Math.round(r.top + (y + .5) * r.height / s.rows), button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse"}});
+        await ui.idle(); await frames();
+        const outline = $("big5-selection"), context = ui.session.snapshot().rectangle;
+        console.log("REVISION_HELD_PAINT:", JSON.stringify({type, x, y, events: events.splice(0), commands: faults.takeCommands(),
+            context, outline: {hidden: outline.hidden, left: outline.style.left, top: outline.style.top, width: outline.style.width, height: outline.style.height},
+            capture: $("canvas_container").hasPointerCapture(1), focus: document.activeElement?.id}));
+        return context;
+    };
+    await ipcRenderer.invoke("p2c-native", {events: []}); await frames();
+    await mouse("mouseMoved", 2, 0);
+    faults.takeCommands();
+    try {
+        await mouse("mousePressed", 2, 0);
+        const intermediate = await mouse("mouseMoved", 2, 1);
+        const painted = $("big5-selection").getBoundingClientRect();
+        const capture = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(painted.left), y: Math.round(painted.top), width: Math.round(painted.width), height: Math.round(painted.height)}});
+        const cyanPixels = capture.bitmap.filter((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0 && a[i + 3] === 255).length;
+        console.log("REVISION_HELD_PIXELS:", JSON.stringify({size: capture.size, cyanPixels}));
+        assert.ok(cyanPixels > 0, "Actual Chromium frame contains the cyan outline while the pointer is held");
+        assert.ok(intermediate, "Held native pointer must publish and paint an intermediate rectangle BEFORE release");
+        assert.deepEqual(intermediate.bounds, {x: 2, y: 0, columns: 1, rows: 2});
+        assert.equal($("big5-selection").style.width, "10px");
+        assert.equal($("big5-selection").style.height, "40px");
+        assert.equal($("big5-selection").hidden, false);
+        assert.equal(document.querySelectorAll("#big5-selection-extensions > div").length, 2);
+        for (const cell of document.querySelectorAll("#big5-selection-extensions > div")) {
+            const r = cell.getBoundingClientRect();
+            const image = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(r.left), y: Math.round(r.top), width: 10, height: 20}});
+            assert.ok(image.bitmap.some((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0), "Row extension painted during held pointer");
+        }
+        await mouse("mouseMoved", 2, 0);
+        assert.deepEqual(ui.session.snapshot().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 1});
+        await mouse("mouseMoved", 0, 1);
+        assert.deepEqual(ui.session.snapshot().rectangle.bounds, {x: 0, y: 0, columns: 3, rows: 2});
+        await mouse("mouseReleased", 0, 1);
+        await ok({type: "deselect"});
+        const r = $("canvas_container").getBoundingClientRect();
+        const touch = async (type, x, y) => { await ipcRenderer.invoke("p2c-native", {touch: {type, touchPoints: type === "touchCancel" ? [] : [{x: r.left + x * 10 + 5, y: r.top + y * 20 + 10, id: 2}]}}); await ui.idle(); await frames(); };
+        await touch("touchStart", 5, 2); await touch("touchMove", 6, 2);
+        const canceled = ui.session.snapshot().rectangle;
+        assert.ok(canceled); await touch("touchCancel");
+        assert.ok(events.some(e => e.type === "pointercancel" && e.pointerId === 2), "Actual trusted pointercancel observed");
+        assert.equal($("canvas_container").hasPointerCapture(2), false);
+        await mouse("mouseMoved", 10, 3); assert.deepEqual(ui.session.snapshot().rectangle, canceled, "Trusted pointer cancellation stops subsequent movement selection");
+        await ok({type: "deselect"});
+        await ok({type: "undo"}); await ok({type: "undo"});
+        return "PASS: revision genuine held-pointer intermediate requested/row-extension paint shrink/reverse";
+    } finally {
+        for (const type of types) document.removeEventListener(type, trace, true);
+    }
+}
+async function placements({scratch}) {
+    const ui = await require("../../app/big5/controller").ready; await ui.idle();
+    const snap = () => ui.session.snapshot(), ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
+    const file = require("node:path").join(scratch, "revision-native-placements.mb5");
+    await ok({type: "deselect"}); await ok({type: "saveAs", destination: file});
+    const project = JSON.parse(await require("node:fs/promises").readFile(file, "utf8"));
+    project.state.cells = project.state.cells.map((_, owner) => ({owner, bytes: [32], fg: 7, bg: 0}));
+    await require("node:fs/promises").writeFile(file, JSON.stringify(project));
+    await ok({type: "open", path: file, kind: "project"});
+    await ok({type: "place", x: 77, y: 0, bytes: [65], attrs: [{fg: 3, bg: 4}]});
+    await ok({type: "place", x: 78, y: 0, bytes: [164,64], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
+    await ok({type: "selectRectangle", anchor: {x: 77, y: 0}, focus: {x: 79, y: 0}});
+    const before = snap(), beforeState = before.state;
+    const key = async key => { $("big5-text-input").focus(); $("big5-text-input").dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await ui.idle(); };
+    for (const kind of ["copy", "move"]) {
+        $(`big5-${kind}-block`).click(); await ui.idle(); assert.equal(snap().preview.kind, kind);
+        await key("ArrowRight"); await key("ArrowRight"); assert.deepEqual(snap().preview.position, {x: 79, y: 0}); assert.equal(snap().preview.valid, true);
+        const expected = structuredClone(beforeState);
+        if (kind === "move") for (const owner of [77,78,79]) expected.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+        else expected.cells[78] = {owner: 78, bytes: [32], fg: 9, bg: 4}; // Destination whole-glyph spill.
+        expected.cells[79] = {owner: 79, bytes: [65], fg: 3, bg: 4};
+        await key("Enter"); assert.equal(snap().preview, null); assert.deepEqual(snap().state, expected);
+        await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode: "Z", modifiers: ["control"]}, {type: "keyUp", keyCode: "Z", modifiers: ["control"]}]}); await ui.idle();
+        assert.deepEqual(snap().state, beforeState); assert.deepEqual(snap().rectangle, before.rectangle);
+    }
+    $("big5-copy-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    const nofit = snap(); assert.equal(nofit.preview.valid, false); await key("Enter"); assert.deepEqual(snap(), nofit);
+    await key("Escape"); assert.deepEqual(snap().state, beforeState);
+    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    assert.equal(snap().preview.valid, true); await key("Escape"); assert.deepEqual(snap().state, beforeState);
+    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100}); await key("Enter");
+    const cleared = structuredClone(beforeState); for (const owner of [77,78,79]) cleared.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+    assert.deepEqual(snap().state, cleared); assert.equal(snap().rectangle, null);
+    await ok({type: "undo"}); assert.deepEqual(snap().state, beforeState); await ok({type: "redo"}); assert.deepEqual(snap().state, cleared);
+    return "PASS: native production clipped Copy/overlapping Move/dropped glyph/Undo/no-fit Copy cancel/offgrid Move clear/cancel/Redo";
+}
+module.exports = {heldPointer, authenticDrag, placements};

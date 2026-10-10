@@ -45,6 +45,17 @@ async function new_document_window(options = {}) {
         last_win_pos = win_pos;
         const doc = docs[win.id] = {win, backend: "big5", menu: menu.document_menu(win, prefs.get("debug")), edited: false,
             saving: false, ready: false, closeRequested: false, win_pos, destroyed: false};
+        // One main-owned accelerator route. preventDefault also suppresses the
+        // platform menu accelerator and renderer key/paste events (Electron 28).
+        // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
+        win.webContents.on("before-input-event", (event, input) => {
+            if (doc.destroyed || doc.formFocused || input.isComposing || input.alt || !(darwin ? input.meta : input.control)) return;
+            const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo"}[input.key.toLowerCase()];
+            if (!id) return;
+            event.preventDefault();
+            const item = doc.menu.getMenuItemById(id);
+            if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
+        });
         win.once("closed", () => { if (docs[win.id]) cleanup(win.id); });
         win.on("focus", () => {
             if (!docs[win.id] || doc.destroyed || win.isDestroyed()) return;
@@ -76,8 +87,11 @@ registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     remember: prefs.rememberBig5Config, validateConfig: require("./big5-config-validation").validateBig5Config});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
-    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked"]) ||
-        !["dirty", "saving", "canUndo", "canRedo", "blocked"].every(key => typeof status[key] === "boolean")) return;
+    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid"]) ||
+        !["dirty", "saving", "canUndo", "canRedo", "blocked", "hasRectangle", "previewValid"].every(key => typeof status[key] === "boolean") ||
+        !["unit", "rectangle", "preview"].includes(status.selectionMode) ||
+        (status.selectionMode === "rectangle" && !status.hasRectangle) || (status.selectionMode === "unit" && status.hasRectangle) ||
+        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo))) return;
     try {
         if (status.path !== null && classifyFile(status.path).kind !== "project") return;
         if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
@@ -85,7 +99,8 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     const doc = big5Window(event, status.id); if (!doc) return;
     for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
-    Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo});
+    Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
+        hasRectangle: status.hasRectangle, previewValid: status.previewValid});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
     doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — MoeB5ius`);
     menu.update_state(doc);

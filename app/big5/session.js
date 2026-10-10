@@ -9,8 +9,9 @@ const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
+const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
 
-function createSession({profile, rendering, renderer, io, notify = () => {}, defaultBundle, resolveBundle}) {
+function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
@@ -23,10 +24,14 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback"]);
+        "moveCursor", "commitText", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
     const snapshot = () => Object.freeze({...history.snapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
-        blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: history.canUndo(), canRedo: history.canRedo()});
+        blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: !selectionCoordinator.preview() && history.canUndo(), canRedo: !selectionCoordinator.preview() && history.canRedo(),
+        preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
     const publish = () => { revision++; notify(snapshot()); };
+    const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
+        getRendering: () => rendering, getRenderer: () => renderer, getEpoch: () => documentEpoch,
+        getTypingColors: () => typingColors, clipboard, publish, feedback});
     const activeResources = () => resources;
     const codecResources = bundle => bundle && ({profile: bundle.profile,
         font: bundle.font || {fontHash: bundle.rendering.fontHash, faceIndex: bundle.rendering.faceIndex},
@@ -58,7 +63,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         const cursorPoint = repair(before.cursor), selectionPoint = repair(before.selection);
         const selection = {...selectionPoint.selection};
         if (selection.x === before.selection.x && unitAt(state, selection.x, selection.y).width === 2) selection.half = before.selection.half;
-        const next = freeze({state, cursor: {...cursorPoint.cursor, preferredX: before.cursor.preferredX}, selection});
+        const next = freeze({state, cursor: {...cursorPoint.cursor, preferredX: before.cursor.preferredX}, selection, rectangle: null});
         validateEditorSnapshot(next, profile);
         return {snapshot: next, transaction: {before, after: next}, diagnostics: []};
     }
@@ -93,7 +98,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
         blockedReasons = candidate.blockedReasons;
-        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]);
+        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset();
         resources = candidate.resources;
         profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
         publish();
@@ -166,7 +171,7 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
             }
             case "close": {
                 if (!(await confirmWork(command)).proceed) return {ok: true, changed: false, closed: false, canceled: true};
-                closed = true; publish(); return {ok: true, changed: false, closed: true};
+                closed = true; selectionCoordinator.reset(); publish(); return {ok: true, changed: false, closed: true};
             }
             case "exportPng":
                 requireUsable(); return {ok: true, changed: false, bytes: await renderer.exportPng(history.snapshot().state)};
@@ -174,6 +179,10 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
     }
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
+        selectionCoordinator.guard(command.type);
+        if (selectionCommands.includes(command.type)) {
+            requireUsable(); return selectionCoordinator.execute(command);
+        }
         if (command.type === "select") { select(command.x, command.y); publish(); return {ok: true, changed: false}; }
         if (command.type === "navigate") {
             const {dx = 0, dy = 0} = command;
@@ -244,7 +253,12 @@ function createSession({profile, rendering, renderer, io, notify = () => {}, def
             ...(Number.isInteger(error.offset) && error.offset >= 0 ? {offset: error.offset} : {})}};
     }
     function dispatch(command) {
-        if (!command || !allowed.has(command.type)) return Promise.resolve(resultError(Object.assign(new Error("Unsupported experimental command"), {code: "UNSUPPORTED_COMMAND"})));
+        try {
+            const type = command && Object.getOwnPropertyDescriptor(command, "type");
+            if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
+            if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (selectionCommands.includes(type.value)) command = captureSelectionCommand(command, type.value);
+        } catch (error) { return Promise.resolve(resultError(error)); }
         const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {
             const priorEdits = edits;

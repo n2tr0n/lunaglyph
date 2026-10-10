@@ -30,6 +30,7 @@ function sameDocument(a, b) { return isDeepStrictEqual(a.state, b.state); }
 function copySnapshot(snapshot, profile) {
     validateEditorSnapshot(snapshot, profile);
     const cloned = copy(snapshot);
+    if (!Object.hasOwn(cloned, "rectangle")) cloned.rectangle = null;
     validateEditorSnapshot(cloned, profile);
     return cloned;
 }

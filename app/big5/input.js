@@ -1,10 +1,10 @@
 function formFocused(target) { return !!target?.closest?.("input,select,textarea,button,[contenteditable='true']"); }
-function cellFromPointer(event, element, state) {
+function cellFromPointer(event, element, state, outside = false) {
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     const x = Math.floor((event.clientX - rect.left) * state.columns / rect.width);
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
-    return x >= 0 && y >= 0 && x < state.columns && y < state.rows ? {x, y} : null;
+    return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
 function bindInput({element, snapshot, command}) {
     element.tabIndex = 0;
@@ -15,18 +15,85 @@ function bindInput({element, snapshot, command}) {
     for (const attribute of ["autocorrect", "autocomplete", "autocapitalize"]) sink.setAttribute(attribute, "off");
     document.body.appendChild(sink);
     let arm = null, pending = null, compositionActive = false, quarantined = false, disposed = false;
+    let drag = null, interactions = Promise.resolve(), shiftContext = null;
+    const run = task => {
+        const epoch = snapshot().documentEpoch;
+        interactions = interactions.then(() => !disposed && epoch === snapshot().documentEpoch && task()).catch(() => report("INPUT_ROUTE_DISABLED"));
+        return interactions;
+    };
+    const release = () => {
+        if (drag && element.hasPointerCapture?.(drag.id)) element.releasePointerCapture(drag.id);
+        drag = null;
+    };
     const ownsFocus = target => !disposed && target === sink;
     const focused = () => ownsFocus(document.activeElement);
     const clear = () => { arm = null; pending = null; sink.value = ""; };
     const report = code => command({type: "reportInputFeedback", code});
     const reject = event => { if (event.cancelable) event.preventDefault(); clear(); };
+    const point = async cell => {
+        const epoch = snapshot().documentEpoch;
+        shiftContext = null;
+        if (snapshot().rectangle) await command({type: "deselect"});
+        if (epoch !== snapshot().documentEpoch) return;
+        return command({type: "moveCursor", action: {type: "point", ...cell}});
+    };
     const click = event => {
+        // Compatibility for synthetic legacy mousedown callers. Trusted mouse
+        // events follow pointerdown exclusively, so one click cannot edit twice.
+        if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
         const cell = cellFromPointer(event, element, snapshot().state);
-        if (cell) {
-            event.preventDefault(); command({type: "moveCursor", action: {type: "point", ...cell}});
+        if (cell && !snapshot().preview) {
+            event.preventDefault(); run(() => point(cell));
             sink.focus({preventScroll: true});
         }
+    };
+    const pointerDown = event => {
+        if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
+        const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
+        if (!cell) return;
+        event.preventDefault(); clear(); sink.focus({preventScroll: true}); shiftContext = null;
+        if (status.preview) {
+            run(async () => {
+                const positioned = await command({type: "positionPreview", ...cell});
+                if (positioned.ok && status.documentEpoch === snapshot().documentEpoch) await command({type: "placePreview"});
+            });
+            return;
+        }
+        release();
+        const anchor = event.shiftKey ? status.rectangle?.anchor || {x: status.cursor.x, y: status.cursor.y} : cell;
+        drag = {id: event.pointerId, anchor, focus: cell};
+        // Synthetic PointerEvents have no active native pointer to capture.
+        if (event.isTrusted) element.setPointerCapture(event.pointerId);
+        run(() => event.shiftKey ? command({type: "selectRectangle", anchor, focus: cell}) : point(cell));
+    };
+    const pointerMove = event => {
+        const status = snapshot();
+        if (compositionActive) return;
+        if (status.preview && !drag) {
+            const cell = cellFromPointer(event, element, status.state, true);
+            if (cell && (cell.x !== status.preview.position.x || cell.y !== status.preview.position.y)) run(() => command({type: "positionPreview", ...cell}));
+            return;
+        }
+        if (!drag || event.pointerId !== drag.id) return;
+        const raw = cellFromPointer(event, element, status.state, true); if (!raw) return;
+        const focus = {x: Math.max(0, Math.min(status.state.columns - 1, raw.x)), y: Math.max(0, Math.min(status.state.rows - 1, raw.y))};
+        if (focus.x === drag.focus.x && focus.y === drag.focus.y) return;
+        drag.focus = focus;
+        const anchor = drag.anchor;
+        run(() => command({type: "selectRectangle", anchor, focus}));
+    };
+    const pointerUp = event => { if (drag && drag.id === event.pointerId) { pointerMove(event); release(); } };
+    const shiftMove = async action => {
+        const status = snapshot();
+        const {moveCursor} = require("./edit-cursor"), {unitAt} = require("./model");
+        const anchor = status.rectangle?.anchor || {x: status.cursor.x, y: status.cursor.y};
+        const focus = status.rectangle?.focus || anchor, unit = unitAt(status.state, focus.x, focus.y);
+        const current = shiftContext && shiftContext.state === status.state && shiftContext.focus.x === focus.x && shiftContext.focus.y === focus.y ? shiftContext.cursor : {x: unit.x, y: unit.y, preferredX: focus.x};
+        const moved = moveCursor({state: status.state, cursor: current, selection: {x: current.x, y: current.y, half: 0}, rectangle: null}, {type: action});
+        const next = {x: moved.cursor.x, y: moved.cursor.y};
+        await command({type: "selectRectangle", anchor, focus: next});
+        shiftContext = {state: snapshot().state, focus: next, cursor: moved.cursor};
     };
     const key = event => {
         if (formFocused(event.target) && !ownsFocus(event.target)) return;
@@ -35,18 +102,39 @@ function bindInput({element, snapshot, command}) {
         if (compositionActive || event.isComposing || event.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(event.key)) return;
         // Undo/save shortcuts are menu-owned in the real app. The controller's
         // single synthetic/renderer key route handles events not intercepted there.
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z") {
-            event.preventDefault(); command({type: event.shiftKey ? "redo" : "undo"});
+        const shortcut = {c: "copySelection", x: "cutSelection", v: "beginPaste", a: "selectAll", z: event.shiftKey ? "redo" : "undo"}[event.key.toLowerCase()];
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut) {
+            event.preventDefault(); if (!quarantined) command({type: shortcut});
             return;
         }
         if (!ownsFocus(event.target) || !focused() || event.altKey || event.ctrlKey || event.metaKey) return;
+        const status = snapshot();
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
-        if (action) { event.preventDefault(); command({type: "moveCursor", action: {type: action}}); }
-        else if (["Delete", "Backspace", "Enter"].includes(event.key)) {
-            event.preventDefault(); command({type: {Delete: "deleteText", Backspace: "backspaceText", Enter: "enterText"}[event.key]});
+        if (event.key === "Escape") {
+            event.preventDefault(); run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
         } else if (event.key === "Insert" && !event.shiftKey) {
-            event.preventDefault(); command({type: "setEditMode", mode: snapshot().editMode === "insert" ? "overwrite" : "insert"});
+            event.preventDefault(); command({type: "setEditMode", mode: status.editMode === "insert" ? "overwrite" : "insert"});
+        } else if (status.preview) {
+            if (action && event.key.startsWith("Arrow")) {
+                event.preventDefault(); run(() => { const p = snapshot().preview?.position; if (p) return command({type: "positionPreview", x: p.x + (action === "left" ? -1 : action === "right" ? 1 : 0), y: p.y + (action === "up" ? -1 : action === "down" ? 1 : 0)}); });
+            } else if (event.key === "Enter") { event.preventDefault(); run(() => command({type: "placePreview"})); }
+            else if (event.key !== "Tab") { event.preventDefault(); report("INPUT_ROUTE_DISABLED"); }
+        } else if (action) {
+            event.preventDefault(); quarantined = false;
+            run(async () => {
+                if (event.shiftKey) return shiftMove(action);
+                shiftContext = null;
+                if (snapshot().rectangle) {
+                    const deselected = await command({type: "deselect"});
+                    if (!deselected.ok || status.documentEpoch !== snapshot().documentEpoch) return;
+                }
+                return command({type: "moveCursor", action: {type: action}});
+            });
+        }
+        else if (["Delete", "Backspace", "Enter"].includes(event.key)) {
+            event.preventDefault(); command({type: status.rectangle && event.key === "Delete" ? "clearSelection" : {Delete: "deleteText", Backspace: "backspaceText", Enter: "enterText"}[event.key]});
         } else if (Array.from(event.key).length === 1) {
+            if (status.rectangle) { event.preventDefault(); report("INPUT_ROUTE_DISABLED"); return; }
             quarantined = false; arm = snapshot().documentEpoch;
         }
     };
@@ -57,27 +145,35 @@ function bindInput({element, snapshot, command}) {
             if (!event.isComposing && !compositionActive && !event.inputType?.includes("Composition")) report("INPUT_ROUTE_DISABLED");
             return;
         }
-        if (!focused() || compositionActive || quarantined || event.isComposing || typeof event.data !== "string" || arm !== snapshot().documentEpoch) { reject(event); return; }
+        if (snapshot().selectionMode !== "unit" || !focused() || compositionActive || quarantined || event.isComposing || typeof event.data !== "string" || arm !== snapshot().documentEpoch) { reject(event); return; }
         pending = {text: event.data, documentEpoch: arm}; arm = null;
     };
     const input = event => {
         const submitted = pending;
-        const authorized = submitted && focused() && !compositionActive && !quarantined && !event.isComposing &&
+        const authorized = submitted && snapshot().selectionMode === "unit" && focused() && !compositionActive && !quarantined && !event.isComposing &&
             event.inputType === "insertText" && event.data === submitted.text && submitted.documentEpoch === snapshot().documentEpoch;
         clear();
         if (authorized && submitted.text) command({type: "commitText", text: submitted.text, documentEpoch: submitted.documentEpoch});
     };
-    const start = () => { clear(); compositionActive = true; quarantined = true; report("IME_NOT_ENABLED"); };
+    const start = () => { release(); clear(); compositionActive = true; quarantined = true; report("IME_NOT_ENABLED"); };
     const update = () => { clear(); quarantined = true; };
     const end = () => { clear(); compositionActive = false; quarantined = true; };
     const disabled = event => { reject(event); report("INPUT_ROUTE_DISABLED"); };
-    const listeners = [[element, "mousedown", click], [document, "keydown", key], [sink, "beforeinput", before], [sink, "input", input],
+    const paste = event => {
+        reject(event);
+        if (focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
+    };
+    const blur = () => { release(); shiftContext = null; clear(); };
+    const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove],
+        [element, "pointerup", pointerUp], [element, "pointercancel", release], [element, "lostpointercapture", release],
+        [document, "keydown", key], [sink, "beforeinput", before], [sink, "input", input],
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
-        [sink, "blur", clear], [window, "blur", clear], [sink, "paste", disabled], [sink, "drop", disabled]];
+        [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
-    return {ownsFocus, resetForDocument: clear, dispose() {
+    return {ownsFocus, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined, idle: () => interactions,
+        resetForDocument() { blur(); }, resetForShortcut() { blur(); }, dispose() {
         if (disposed) return;
-        clear(); disposed = true;
+        blur(); disposed = true;
         for (const [target, type, listener] of listeners) target.removeEventListener(type, listener);
         sink.remove();
     }};

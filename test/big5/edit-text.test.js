@@ -167,6 +167,41 @@ test("blocked_pair_typing_preserves_nondefault_cursor_and_split_selection_contex
     assert.deepEqual(result.snapshot.state, input.state);
 });
 
+test("rejected_plan_does_not_freeze_or_alias_mutable_rectangle_context", () => {
+    const {state, profile} = editingFixture();
+    const rectangle = {anchor: {x: 5, y: 0}, focus: {x: 5, y: 1}, bounds: {x: 3, y: 0, columns: 3, rows: 2}};
+    const rejectedInput = structuredClone(createEditorSnapshot(state, {x: 5, y: 0}, profile, rectangle));
+    rejectedInput.cursor.preferredX = 4;
+    rejectedInput.selection = {x: 1, y: 0, half: 1};
+    const rejected = planTextEdit(rejectedInput, {type: "type", bytes: [0xa2, 0x69], fg: 6, bg: 3}, profile);
+    assert.equal(rejected.transaction, null);
+    assert.equal(Object.isFrozen(rejectedInput.rectangle), false);
+    assert.equal(Object.isFrozen(rejectedInput.rectangle.anchor), false);
+    assert.equal(Object.isFrozen(rejectedInput.rectangle.bounds), false);
+    assert.notStrictEqual(rejected.snapshot.rectangle, rejectedInput.rectangle);
+    assert.notStrictEqual(rejected.snapshot.rectangle.anchor, rejectedInput.rectangle.anchor);
+    assert.notStrictEqual(rejected.snapshot.rectangle.bounds, rejectedInput.rectangle.bounds);
+    rejectedInput.rectangle.anchor.x = 4;
+    assert.equal(rejected.snapshot.rectangle.anchor.x, 5);
+    assert.equal(rejectedInput.cursor.preferredX, 4);
+    assert.deepEqual(rejected.snapshot.selection, {x: 1, y: 0, half: 1});
+});
+
+test("noop_plan_does_not_freeze_or_alias_mutable_rectangle_context", () => {
+    const {state, profile} = editingFixture();
+    const rectangle = {anchor: {x: 5, y: 0}, focus: {x: 5, y: 1}, bounds: {x: 3, y: 0, columns: 3, rows: 2}};
+    const noopInput = structuredClone(createEditorSnapshot(state, {x: 0, y: 0}, profile, rectangle));
+    const noop = planTextEdit(noopInput, {type: "backspace", fg: 6, bg: 3}, profile);
+    assert.equal(noop.transaction, null);
+    assert.equal(Object.isFrozen(noopInput.rectangle), false);
+    assert.equal(Object.isFrozen(noopInput.rectangle.anchor), false);
+    assert.equal(Object.isFrozen(noopInput.rectangle.bounds), false);
+    assert.notStrictEqual(noop.snapshot.rectangle, noopInput.rectangle);
+    assert.notStrictEqual(noop.snapshot.rectangle.focus, noopInput.rectangle.focus);
+    noopInput.rectangle.focus.y = 0;
+    assert.equal(noop.snapshot.rectangle.focus.y, 1);
+});
+
 test("enter_advances_to_next_row_and_final_row_enter_is_a_noop", () => {
     const {state, profile} = editingFixture();
     const start = createEditorSnapshot(state, {x: 3, y: 0}, profile);

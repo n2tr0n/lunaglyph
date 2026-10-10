@@ -1,5 +1,5 @@
 const {unitAt} = require("./model");
-function createPanel({profile, rendering, command}) {
+function createPanel({profile, rendering, command, focusArtwork = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status;
@@ -40,6 +40,14 @@ function createPanel({profile, rendering, command}) {
     // Sampled split controls remain exclusively for explicit artwork operations.
     tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
     mode.onchange = () => command({type: "setEditMode", mode: mode.value});
+    const blockControls = make("div", "big5-block-controls"), blockButtons = {};
+    for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
+        ["select-all", "Select All", "selectAll"], ["clear", "Clear selection", "clearSelection"], ["copy-block", "Copy block", "beginCopyBlock"],
+        ["move-block", "Move block", "beginMoveBlock"], ["place-preview", "Place (Enter)", "placePreview"], ["cancel-preview", "Cancel (Escape)", "cancelPreview"]]) {
+        const button = make("button", `big5-${id}`, label, blockControls);
+        button.onclick = async () => { const result = await command({type}); if (result.ok) focusArtwork(); }; blockButtons[id] = button;
+    }
+    const guidance = make("div", "big5-mode-guidance", null, blockControls); guidance.setAttribute("role", "status");
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const warnings = make("ul", "big5-source-warnings");
     const feedback = make("ul", "big5-input-warnings"); feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
@@ -76,6 +84,17 @@ function createPanel({profile, rendering, command}) {
         }
         info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
         for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
+        const unavailable = !!next.blockedReasons.length || next.closed;
+        const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
+        for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
+        for (const [id, button] of Object.entries(blockButtons)) {
+            const placement = ["place-preview", "cancel-preview"].includes(id);
+            button.hidden = placement !== previewing;
+            button.disabled = unavailable || (placement ? !previewing || (id === "place-preview" && !next.preview.valid) :
+                previewing || (!["paste", "select-all"].includes(id) && !rectangle));
+        }
+        guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Drag or Shift+arrows to select a rectangle.";
     }, error(message) { error.textContent = message || ""; }, dispose() {
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

@@ -11,7 +11,8 @@ async function run() {
     let registered;
     app.once("browser-window-created", (event, win) => {
         win.webContents.once("did-start-loading", () => {
-            ipcMain.emit("big5_session_status", {sender: win.webContents}, {id: win.id, path: null, sourcePath: null, dirty: true, saving: false, canUndo: false, canRedo: false, blocked: false});
+            ipcMain.emit("big5_session_status", {sender: win.webContents}, {id: win.id, path: null, sourcePath: null, dirty: true, saving: false, canUndo: false, canRedo: false, blocked: false,
+                selectionMode: "unit", hasRectangle: false, previewValid: false});
             registered = win.getTitle().startsWith("* ");
         });
     });
