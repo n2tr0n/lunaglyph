@@ -110,9 +110,10 @@ and fractional computed-border fixture failures were corrected without product
 code changes. Final current-source configured690/690 and all six focused bank stages
 pass; public689 pass/one optional skip. This does not automate the user's desktop or replace human Linux
 interaction acceptance. Five scoped desktop workflows are user-reported accepted;
-ordinary plain-start desktop confirmation remains pending (see
+ordinary plain-start desktop confirmation was subsequently user-confirmed (see
 `../superpowers/plans/2026-10-10-p2e-normal-launch-closeout.md`).
 
-OS Chinese IME, custom character favourites/palettes/F-key banks, Windows/macOS,
+OS-level Traditional Chinese IME is optional future work and remains unvalidated/
+unsupported. Custom character favourites/palettes/F-key banks, Windows/macOS,
 public-release font/derived-asset licensing, BBS fidelity and faithful ANSI export
 remain separate work. Full mapping coverage is not proof of those capabilities.

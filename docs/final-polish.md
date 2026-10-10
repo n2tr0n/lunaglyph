@@ -16,8 +16,9 @@ requirements.
 
 When reaching P6, review the backlog with the user and agree its scope. Complete
 the accepted items with relevant verification/user acceptance, or explicitly defer
-them with the user. Keep IME, platform readiness, licensing, and BBS compatibility/export
-work in their separate milestones/workstreams.
+them with the user. OS-level Traditional Chinese IME is optional future work, not a
+mandatory release gate; platform readiness, licensing, and BBS compatibility/export
+work remain in their separate milestones/workstreams.
 
 ## Ideas
 

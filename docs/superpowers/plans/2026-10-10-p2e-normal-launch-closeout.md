@@ -1,5 +1,17 @@
 # P2e normal-launch closeout
 
+## Current scope and acceptance update (2026-10-10)
+
+The user confirmed that plain `npm start` shows the full character banks and that
+an accepted `.mb5` reopens for continued editing. This meets the remaining P2e
+Linux manual gate and the currently revised P2 Linux acceptance scope. It is
+user-reported acceptance, not additional automated evidence. OS-level Traditional
+Chinese IME is optional future work, not a mandatory P2/P5 requirement; incidental
+IME behavior is unvalidated and unsupported. Ordinary text input, Big5 character-bank
+drawing, and import/preservation of Chinese characters and byte semantics remain
+required. Windows/macOS validation, rights clearance, and BBS/export claims remain
+open release/workstream gates.
+
 ## Approved current contract
 
 Plain `npm start` automatically loads the accepted full UAO configuration as the
@@ -27,8 +39,8 @@ local resources do not establish redistribution rights or platform portability.
   automatic-default GREEN passed.
 - [x] Final regression matrix and independent current review passed for the
   automatic-startup implementation; details below.
-- [ ] Desktop next action: quit, run plain `npm start`, check full banks and
-  continued editing of an accepted `.mb5`.
+- [x] User confirmed plain `npm start` shows full banks and an accepted `.mb5`
+  reopens for continued editing (manual Linux acceptance; not automated proof).
 
 Logs: `/tmp/opencode/p2e-automatic-core-red.log`,
 `/tmp/opencode/p2e-automatic-core-green.log`,
@@ -43,9 +55,12 @@ proposed P2e desktop checks passed: bank/ordinary/split-colour integration, shap
 clipped clipboard, clipped overlapping Move/history, save/Close/reopen with
 continued editing, and artwork-only PNG on authentic 503/376 files. These are
 user-reported acceptance, not automated proof or screenshot evidence. Additional
-combined automated coverage extensions are now complete and verified below. P2d/P2e acceptance does not
-complete full P2: IME remains pending, as do Windows/macOS, public-release font and
-derived-asset licensing, BBS fidelity and faithful ANSI export.
+combined automated coverage extensions are now complete and verified below. With
+the subsequent plain-start confirmation, acceptance meets the remaining P2e Linux
+manual gate and current revised P2 Linux scope. IME is
+optional future work, not a mandatory acceptance requirement. Windows/macOS,
+public-release font and derived-asset licensing, BBS fidelity and faithful ANSI
+export remain open.
 
 ## Historical rejected approach: configuration chooser
 
@@ -102,10 +117,11 @@ Changed product files: `app/moebius.js`, `app/big5/config-selection.js`, new
 and documentation accompany them. The added selector code/tests were removed.
 All changes remain unstaged; no commits, staging or pushes.
 
-Next human check: quit existing instances, run plain `npm start` with no environment
-override, confirm full character banks, then reopen an accepted `.mb5` and continue
-editing. Earlier P2e manual acceptance stands; this normal-launch check remains
-pending. Full P2 is still not complete while IME remains deferred.
+The user subsequently confirmed the plain-start full-bank and `.mb5` reopen/continued-
+editing check described above. This closes the remaining P2e Linux manual gate and
+current revised P2 Linux acceptance scope; it does not add automated proof. IME is
+optional future work and remains unvalidated/unsupported. Cross-platform release,
+rights, and BBS/export validation remain pending.
 
 ## Combined-workflow test closeout
 
@@ -154,9 +170,10 @@ All recorded source/test identities stayed exact during/after runs; all789 prior
 local-resource hashes and application config hash remain exact. Prior10-case
 plain-start/process evidence is unchanged-source coverage for startup code, not
 invented fresh desktop acceptance. Source/test file changes do not replace the
-five earlier user-reported desktop passes; only the normal plain-start desktop
-confirmation still remains before P2e sign-off. IME/fullP2/platform/rights/BBS
-limits remain unchanged. Changes are unstaged; user owns commits/merge.
+five earlier user-reported desktop passes. The user has now also confirmed the
+normal plain-start desktop check; this remains reported manual acceptance only.
+IME is optional future work; Windows/macOS, rights and BBS/export limits remain.
+Changes are unstaged; user owns commits/merge.
 
 Final Git recheck: `P2e` now at `e0ec73e` (`origin/P2e`), user commit message
 “HITL final acceptance; some more tests to write still”. That Git change was not

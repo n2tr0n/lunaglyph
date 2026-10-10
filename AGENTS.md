@@ -15,8 +15,11 @@ Preserve Moebius's useful workflow and UI while developing an independently
 testable Big5 core. Upstream SBCS internals must not dictate Big5 behavior.
 Validate that integration direction at the fork viability checkpoint.
 
-The intended artist-ready release includes essential drawing tools, Chinese IME,
+The intended artist-ready release for English-speaking artists drawing Taiwanese
+Big5-style artwork includes essential drawing tools, Big5 character-bank drawing,
 dual-colour / 雙色字 creation/editing, lossless editable save/reopen, and PNG export.
+OS-level Traditional Chinese IME is optional future work, not a mandatory release
+requirement; incidental IME behavior has not been validated or supported.
 The editable file format remains a design decision; PNG alone is not editable storage.
 Linux is the development platform;
 a public release requires Windows and macOS validation too.
@@ -176,9 +179,11 @@ If documents conflict, surface the conflict rather than silently choosing a rule
   whole-character edits, and selection expansion remain candidate rules until
   validated. Ordinary edits must preserve the agreed integrity invariants;
   deliberate dual-colour/cell operations must retain required historical effects.
-- **Treat IME composition as committed text input, not individual key presses.**
-  Check representability in the target profile; never route Big5 input through
-  CP437 conversion or silently substitute unsupported characters.
+- If optional IME composition is implemented, treat it as committed text input,
+  not individual key presses. Check representability in the target profile; never
+  route Big5 input through CP437 conversion or silently substitute unsupported
+  characters. Ordinary text input, Big5 character-bank drawing, import/preservation,
+  and unsupported-input safeguards remain required independently of IME.
 - **Preserve malformed and unsupported content.** Retain source bytes and document
   limitations instead of inventing a normalization rule or silently discarding data.
 - **Optimize only after correctness.** ANSI optimization and PTT line-byte reduction
@@ -236,7 +241,7 @@ Track each user material contribution separately; unavailable material opens a
 specific acquisition task rather than making an evidence gap disappear.
 
 Follow the PNG-first roadmap: working-profile experiments → narrow fork viability
-→ import/render → safe editing/IME → editable save/reopen and PNG → artist tools
+→ import/render → safe editing → editable save/reopen and PNG → artist tools
 → cross-platform readiness. The narrow proof includes minimal storage/PNG early;
 later milestones harden that workflow. BBS validation/faithful ANSI export are a
 separate later workstream, not prerequisites for PNG-first work.
@@ -259,8 +264,9 @@ launch. The user also explicitly accepted all four scoped P2c Linux desktop chec
 (selection/live outline, black source clearing with exact character/colour Undo, clipped
 shaped Copy/Paste, and clipped overlapping Move with Undo/Redo). This is user-reported
 acceptance, not automated proof or screenshot evidence. It completes only scoped P2c
-Linux interaction acceptance: P2d IME and P2e combined acceptance remain pending, as do
-Windows/macOS and BBS/export validation. Why native Electron desktop event streams differ
+Linux interaction acceptance. The user subsequently accepted P2d/P2e, including the
+plain-launch/reopen check; P2's revised Linux scope is accepted. IME is optional
+future work. Windows/macOS and BBS/export validation remain pending. Why native Electron desktop event streams differ
 is unknown; the diagnostic does not establish compositor visibility. The opt-in observer
 below remains diagnostic only; it does not fix selection, add animation, change layout,
 or log outside diagnostic launches.
@@ -309,7 +315,8 @@ close-ready; canceled close keeps an unconsumed recorder available.
 No artwork bytes/text, snapshots, clipboard, font/profile data, file paths,
 preferences or credentials are included; unrelated terminal messages are not part
 of the report and should not be pasted. Logging failure must not fail artwork edits.
-This does not replace real desktop, Windows/macOS or IME validation.
+This does not replace real desktop or Windows/macOS validation. IME is optional
+future work and has not been validated or supported.
 
 Focused automated diagnostic check (real production startup and trusted CDP input):
 `timeout --kill-after=5s 120s bash scripts/headless-run.sh node test/electron/selection-diagnostic-process-tests.js`.
@@ -340,8 +347,8 @@ Focused automated diagnostic check (real production startup and trusted CDP inpu
 - Missing-display startup is an invocation/prerequisite failure, not a product
   defect or passing test. A timeout on a functioning headless display requires
   focused diagnosis; do not raise timeouts or weaken assertions blindly.
-- Xvfb verification does not replace real desktop IME/interaction testing or
-  Windows/macOS release validation.
+- Xvfb verification does not replace real desktop interaction testing or
+  Windows/macOS release validation; optional IME needs native validation if implemented.
 
 - Use authentic raw Big5 files; synthetic tests supplement rather than replace them.
 - Compare placement, colours, glyph geometry, and dual-colour effects with documented
@@ -354,7 +361,8 @@ Focused automated diagnostic check (real production startup and trusted CDP inpu
 - Verify PNG output against the editor's documented rendering path.
 - For later BBS exports, verify unchanged and edited files in the reference client.
   Internal parse/save/reparse alone is insufficient for that compatibility claim.
-- Validate IME, fonts, rendering, and packaging on all three release platforms.
+- Validate fonts, rendering, and packaging on all three release platforms. If IME
+  is later implemented, validate it on supported platforms before claiming support.
 - Run relevant checks before claiming success; report untested behavior and gaps.
 
 ## Upstream hotspots
