@@ -1,7 +1,10 @@
 # P6 Final polish
 
-P6 is the last currently planned PNG-first milestone and a growing backlog of
-polish ideas. The user may move or schedule an item into an earlier milestone.
+P6 is the final-polish milestone for the desktop PNG-first roadmap and a growing
+backlog of polish ideas; it is not the last milestone in the overall roadmap.
+P7 collaboration and P8 solo browser drawer are later extensions, not P6 backlog
+items or blockers for the P5 desktop release. The user may move or schedule an
+item into an earlier milestone.
 P6 does not authorize broad scope or waive earlier required gates; P5 still gates
 public release. Any release-blocking polish belongs in the relevant pre-release
 milestone if the user chooses to move it.
@@ -18,4 +21,12 @@ work in their separate milestones/workstreams.
 
 ## Ideas
 
-No ideas recorded yet.
+- [ ] **General UI tuning:** refine UI element placement, spacing, layout and appearance based on use.
+- [ ] **Menus and keyboard shortcuts:** give menu actions and shortcuts a one-to-one correspondence; revise bindings and add specific shortcuts as needs emerge. Add Ctrl+Y for Redo; keep the working Ctrl+Z Undo binding.
+- [ ] **Selection dragbox aesthetics:** improve the drag-selection outline with marching ants or a different colour/style, without changing selection semantics.
+- [ ] **Upper character-bank appearance:** refine layout, spacing and colours. Remove the old standalone glyph row and borrow its preferred bounding-box shapes, sizes and colour choices for the newer bank picker, retaining the F# labels underneath.
+- [ ] **Local agent API/MCP:** allow agents to perform everything a UI user can do through the same editing, history, save and export rules. This is a new feature requiring its own design before implementation, not merely cosmetic polish.
+- [ ] **Welcome screen:** provide New, Open and Recent files actions, rather than only a branded loading screen.
+
+Missing-character/font coverage is not duplicated here; existing F5 font research,
+P4 repertoire/rendering limits and P5 licensing/platform work own that issue.

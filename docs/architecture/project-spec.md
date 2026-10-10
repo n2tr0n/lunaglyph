@@ -109,7 +109,10 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 
 ### Deferred scope
 
-- Collaboration and associated server/web-client changes
+- Full collaboration/server and browser-drawer extensions are deferred beyond the
+  desktop milestones to P7 and P8 respectively; they are not discarded. P8 is a
+  solo browser drawer, not a collaboration client. Neither blocks the P5 desktop
+  release. Delivery and hosting details remain to be designed.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
@@ -286,7 +289,7 @@ Before implementing P1, review a Big5-only consolidation design and implementati
 plan: inventory dependencies, classify retain/adapt/retire, and preserve tested
 Big5 invariants while removing CP437-specific backend, legacy formats/font choices,
 and unrelated network routes. Do not delete shared tools solely because they came
-from Moebius. P2–P6 remain the broader production milestones below.
+from Moebius. P2–P8 remain the broader production milestones below.
 
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
@@ -296,15 +299,19 @@ from Moebius. P2–P6 remain the broader production milestones below.
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P5. Public-release readiness | Linux/Windows/macOS packaging, IME/font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
 | P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
+| P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P6's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
+| P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P5 gates
-public release. P6 is the last currently planned PNG-first milestone, not authorization
-for broad scope; user-chosen release-blocking polish belongs in the relevant earlier
-pre-release milestone. V demonstrates minimal save/reopen and PNG early; P3 hardens them
-for the usable workflow. C is deferred and is not a dependency of PNG-first V–P6.
-P6 does not waive P5's release gate. C gates any claim of faithful BBS compatibility.
+public release. P6 is the final-polish milestone for the desktop roadmap, not the last
+milestone in the overall roadmap or authorization for broad scope. P7 and P8 are later
+extensions, not blockers for P5's desktop release. User-chosen release-blocking polish
+belongs in the relevant earlier pre-release milestone. V demonstrates minimal save/reopen
+and PNG early; P3 hardens them for the usable workflow. C is separate deferred BBS work,
+not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
+compatibility. P6 does not waive P5's release gate.
 Detailed milestones still need
 design/plan review before implementation; this reorder does not approve their APIs.
 
