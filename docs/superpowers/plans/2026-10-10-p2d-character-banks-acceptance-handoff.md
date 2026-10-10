@@ -1,5 +1,24 @@
 # P2d character banks — acceptance handoff
 
+## Subsequent desktop feedback
+
+The user reported **all other desktop checks passed** after requesting three
+refinements: script filters within All, horizontal/vertical Blocks banks and
+black glyph-button surrounds. This is user-reported Linux interaction acceptance,
+not new automated/screenshot evidence. Those three refinements require their own
+desktop check after implementation. See the approved
+[refinement contract](2026-10-10-p2d-desktop-refinement.md); the older pending
+acceptance wording below describes the original handoff checkpoint.
+
+The refinement is implemented and independently reviewed, with ordering/padded
+slot/focus defects corrected through RED/GREEN. Final corrected-state checks:
+689/689 configured core tests and complete regression/focused native matrix,
+exit0; public688pass/one existing optional skip. One earlier aggregate timeout
+is retained separately, with focused UI diagnosis and a passing full rerun; its
+timing cause remains unknown. Exact logs/hashes and only the three required new
+desktop checks are in the refinement record. All other earlier desktop passes
+need not be repeated absent a newly observed regression.
+
 ## Status and accepted scope
 
 The user approved the design/plan, mixed Luna/Sol execution, full pinned UAO

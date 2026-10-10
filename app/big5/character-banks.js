@@ -1,12 +1,23 @@
 const {fail, freeze} = require("./util");
 
 const CHARACTER_BANK_GROUPS = freeze([
-    {id: "blocks", label: "Blocks/shading"}, {id: "lines", label: "Lines/frames"},
+    {id: "blocks", label: "Blocks"}, {id: "lines", label: "Lines/frames"},
     {id: "triangles", label: "Triangles/diagonals"}, {id: "symbols", label: "Shapes/symbols"},
     {id: "punctuation", label: "Punctuation/brackets"}, {id: "ascii", label: "ASCII"},
     {id: "all", label: "All characters"}
 ].map(group => freeze(group)));
 const DRAWING_GROUP_IDS = CHARACTER_BANK_GROUPS.slice(0, 6).map(group => group.id);
+const ALL_SCRIPT_FILTERS = freeze({all: "All scripts", han: "Han characters", hiragana: "Hiragana", katakana: "Katakana", bopomofo: "Bopomofo", other: "Other"});
+const BLOCK_HORIZONTAL = [0x2581,0x2582,0x2583,0x2584,0x2585,0x2586,0x2587,0x2588,0x2580,0x2594,0xffe3];
+const BLOCK_VERTICAL = [0x258f,0x258e,0x258d,0x258c,0x258b,0x258a,0x2589,0x2588,0x2595];
+function scriptOf(entry) {
+    const p = entry.unicode.codePointAt(0);
+    if ((p >= 0x3400 && p <= 0x4dbf) || (p >= 0x4e00 && p <= 0x9fff) || (p >= 0xf900 && p <= 0xfaff) || (p >= 0x20000 && p <= 0x2ffff) || (p >= 0x30000 && p <= 0x323af)) return "han";
+    if (p >= 0x3040 && p <= 0x309f) return "hiragana";
+    if ((p >= 0x30a0 && p <= 0x30ff) || (p >= 0x31f0 && p <= 0x31ff) || (p >= 0xff66 && p <= 0xff9f)) return "katakana";
+    if ((p >= 0x3100 && p <= 0x312f) || (p >= 0x31a0 && p <= 0x31bf)) return "bopomofo";
+    return "other";
+}
 
 function drawingCategory(entry) {
     const point = entry.unicode.codePointAt(0);
@@ -30,8 +41,15 @@ function createCharacterCatalog({profile, glyphStatus}) {
         groups[DRAWING_GROUP_IDS[category]] = all.filter(entry => entry.available && drawingCategory(entry) === category)
             .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
     }
-    const drawing = DRAWING_GROUP_IDS.flatMap(id => groups[id]);
-    return freeze({profileHash: profile.fingerprint, all, drawing, groups});
+    const identity = points => points.flatMap(point => all.filter(entry => entry.available && entry.unicode.codePointAt(0) === point));
+    const blockEntries = [identity(BLOCK_HORIZONTAL), identity(BLOCK_VERTICAL)];
+    if (blockEntries.some(entries => entries.length > 12)) fail("INVALID_BANK_LAYOUT", "Block orientation has more encoded identities than its twelve bank slots");
+    const blockBanks = blockEntries.map(entries => freeze([...entries, ...Array(12 - entries.length).fill(null)]));
+    groups.blocks = freeze(blockBanks.flat());
+    const scripts = Object.fromEntries(Object.keys(ALL_SCRIPT_FILTERS).slice(1).map(script => [script, freeze(all.filter(entry => scriptOf(entry) === script))]));
+    scripts.all = freeze(all.slice());
+    const drawing = DRAWING_GROUP_IDS.flatMap(id => groups[id]).filter(Boolean).filter((entry, index, allEntries) => allEntries.findIndex(other => other.key === entry.key) === index);
+    return freeze({profileHash: profile.fingerprint, all, drawing, groups, blockBanks, scripts});
 }
 
 function pageOf(entries, page, size) {
@@ -51,4 +69,4 @@ function stepPage(page, delta, totalPages) {
     if (!totalPages) return 0;
     return ((page + delta % totalPages) % totalPages + totalPages) % totalPages;
 }
-module.exports = {CHARACTER_BANK_GROUPS, createCharacterCatalog, bankPage, gridPage, locateEntry, stepPage};
+module.exports = {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, createCharacterCatalog, bankPage, gridPage, locateEntry, stepPage};

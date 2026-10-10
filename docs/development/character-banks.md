@@ -1,9 +1,18 @@
 # Big5 character banks
 
 P2d adds fixed twelve-slot F1–F12 banks and a paged character chooser. Choose
-Blocks/shading, Lines/frames, Triangles/diagonals, Shapes/symbols,
+Blocks, Lines/frames, Triangles/diagonals, Shapes/symbols,
 Punctuation/brackets, ASCII, or All characters. Each category remembers its own
 bank page. Arrows wrap; direct page numbers are one-based.
+
+Blocks uses horizontal items on page 1 and vertical items on page 2, ordered by
+increasing fill size with edge items afterward. Unused slots stay empty. There is
+no shading bank. The mapped UAO F9FE → ▓ remains in All, not a general Big5 claim.
+Within All's chooser, use All scripts, Han characters, Hiragana, Katakana,
+Bopomofo or Other. Han includes shared Chinese/Japanese character identities;
+these are script filters, not language guesses. Selecting a filtered character
+navigates to its complete All bank/slot. Filters reset when opening the chooser
+and are not saved; complete bank navigation is still remembered.
 
 - With artwork focus, F1–F12 types the corresponding slot. Click its glyph to
   type at the cursor. Typing colours and Insert/Overwrite mode apply.

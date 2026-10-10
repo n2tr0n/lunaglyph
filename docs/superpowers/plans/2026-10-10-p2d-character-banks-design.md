@@ -1,5 +1,10 @@
 # P2d — Big5 character banks and selector grid
 
+Approved subsequent desktop refinement: see
+[P2d desktop feedback refinement](2026-10-10-p2d-desktop-refinement.md).
+It supersedes the Blocks/shading label/order and adds script filtering within
+All's chooser; original byte identities and navigation persistence stay unchanged.
+
 Date: 2026-10-10
 Status: Consolidated written design approved by the user. Repertoire expansion
 prerequisite and specific Big5-UAO profile direction/limits are approved.
@@ -123,6 +128,11 @@ ASCII. Exact membership/order must be explicit and tested in implementation,
 using the existing research as reference rather than copying its assets.
 
 ### Approved prototype feedback refinement
+
+Historical first refinement: the subsequent approved desktop refinement linked
+above supersedes its Blocks label, broad block-range membership and byte-sorted
+block order, and lifts script-filter deferral for the five named chooser filters.
+Other category ranges and complete All ordering below remain unchanged.
 
 The user found the combined Drawing catalogue confusing and authorized six
 separate fixed categories before input/persistence: Blocks/shading, Lines/frames,

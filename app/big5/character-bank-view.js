@@ -1,12 +1,12 @@
-const {CHARACTER_BANK_GROUPS, bankPage, gridPage, locateEntry, stepPage} = require("./character-banks");
+const {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, bankPage, gridPage, locateEntry, stepPage} = require("./character-banks");
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork}) {
     if (!root || !catalog || !Array.isArray(catalog.drawing) || !Array.isArray(catalog.all)) throw new TypeError("Invalid character bank view inputs");
     const groupIds = CHARACTER_BANK_GROUPS.map(item => item.id), drawingIds = groupIds.slice(0, 6);
     if (!catalog.groups || drawingIds.some(id => !Array.isArray(catalog.groups[id]))) throw new TypeError("Invalid character bank groups");
-    let group = catalog.groups.blocks.length ? "blocks" : (drawingIds.find(id => catalog.groups[id].length) || "all");
+    let group = catalog.groups.blocks.some(Boolean) ? "blocks" : (drawingIds.find(id => catalog.groups[id].some(Boolean)) || "all");
     let pages = Object.fromEntries(groupIds.map(id => [id, 0])), gridPages = Object.fromEntries(groupIds.map(id => [id, 0]));
-    let chooserOpen = false, chooserOrigin = null, selectedKey = null, disposed = false, generation = 0;
+    let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
     const renderFailures = new Map();
     let status = {};
     const el = (tag, text, parent) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; (parent || root).appendChild(node); return node; };
@@ -23,6 +23,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const feedback = el("div"); feedback.dataset.viewFeedback = ""; feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
     const chooser = el("section"); chooser.dataset.chooser = ""; chooser.hidden = true; chooser.setAttribute("aria-label", "Character chooser"); chooser.setAttribute("role", "dialog"); chooser.tabIndex = -1;
     const gridBar = el("div", undefined, chooser); gridBar.className = "big5-character-grid-controls";
+    const scriptSelect = el("select", undefined, gridBar); scriptSelect.dataset.scriptFilter = ""; scriptSelect.setAttribute("aria-label", "Filter All characters by script");
+    for (const [id, label] of Object.entries(ALL_SCRIPT_FILTERS)) { const option = el("option", label, scriptSelect); option.value = id; }
     const gridPrevious = el("button", "‹", gridBar); gridPrevious.type = "button"; gridPrevious.dataset.gridPrevious = ""; gridPrevious.dataset.focusKey = "grid-previous"; gridPrevious.setAttribute("aria-label", "Previous grid page");
     const gridInput = el("input", undefined, gridBar); gridInput.type = "number"; gridInput.min = "1"; gridInput.step = "1"; gridInput.dataset.gridPageInput = ""; gridInput.dataset.focusKey = "grid-page"; gridInput.setAttribute("aria-label", "Grid page number");
     const gridLabel = el("span", undefined, gridBar); gridLabel.dataset.gridPageLabel = "";
@@ -31,17 +33,18 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const gridNode = el("div", undefined, chooser); gridNode.className = "big5-character-grid"; gridNode.setAttribute("role", "grid");
     const detail = el("div", undefined, chooser); detail.dataset.entryDetails = ""; detail.setAttribute("aria-live", "polite");
     const cancel = el("button", "Cancel", chooser); cancel.type = "button"; cancel.dataset.chooserCancel = ""; cancel.dataset.focusKey = "chooser-cancel";
-    const entries = () => group === "all" ? catalog.all : catalog.groups[group];
+    const entries = () => group === "all" ? catalog.all : group === "blocks" && catalog.blockBanks ? catalog.groups.blocks.filter(Boolean) : catalog.groups[group].filter(Boolean);
+    const gridEntries = () => group === "all" && scriptFilter !== "all" ? (catalog.scripts?.[scriptFilter] || catalog.all.filter(entry => scriptOf(entry) === scriptFilter)) : entries();
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
-    const totalBanks = () => Math.ceil(entries().length / 12);
+    const totalBanks = () => group === "blocks" && catalog.blockBanks ? catalog.blockBanks.length : Math.ceil(entries().length / 12);
     const totalGrids = () => Math.ceil(entries().length / 96);
     const navigation = () => ({group, pages: {...pages}});
     function publishNavigation() { onNavigation?.(navigation()); }
     function setGroup(value) { if (isBlocked() || chooserOpen || !groupIds.includes(value)) return; group = value; render(); publishNavigation(); }
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
-        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}};
+        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}}; scriptFilter = "all";
         if (key) {
             selectedKey = key;
             const location = locateEntry(entries(), key);
@@ -61,11 +64,18 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function choose(entry) {
         if (!chooserOpen || !entry || !entry.available || isBlocked() || renderFailures.has(entry.key)) return;
-        const loc = locateEntry(entries(), entry.key);
+        const source = group === "all" ? catalog.all : entries();
+        let loc = locateEntry(source, entry.key);
+        if (loc && group === "blocks" && catalog.blockBanks) {
+            const current = catalog.blockBanks[pages.blocks];
+            const page = current.some(item => item?.key === entry.key) ? pages.blocks : catalog.blockBanks.findIndex(items => items.some(item => item?.key === entry.key));
+            if (page < 0) return;
+            loc = {...loc, bankPage: page};
+        }
         // Selection can be in another group only when a future group selector is added;
         // this fixed prototype's grid always represents the active group.
         if (!loc) return;
-        pages[group] = loc.bankPage; selectedKey = entry.key; render();
+        pages[group] = loc.bankPage; gridPages[group] = loc.gridPage; selectedKey = entry.key; if (group === "all") scriptFilter = "all"; render();
         onSelect?.({bytes: [...entry.bytes], profileHash: catalog.profileHash});
         publishNavigation(); close(false); focusArtwork?.();
     }
@@ -89,14 +99,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function renderSlots(token) {
         slots.replaceChildren();
-        const page = bankPage(entries(), pages[group]);
+        const page = group === "blocks" && catalog.blockBanks ? {entries: catalog.blockBanks[pages[group]]} : bankPage(entries(), pages[group]);
         for (let i = 0; i < 12; i++) {
             const entry = page.entries[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
             if (!entry) {
                 const empty = el("button", "—", item); empty.disabled = true; empty.setAttribute("aria-label", `F${i + 1} empty`); empty.dataset.emptySlot = "";
                 const label = el("button", `F${i + 1}`, item); label.type = "button"; label.disabled = true; label.dataset.slotLabel = ""; label.setAttribute("aria-label", `F${i + 1} empty`); continue;
             }
-            const glyph = el("button", undefined, item); glyph.type = "button"; glyph.dataset.glyph = ""; glyph.dataset.key = entry.key; glyph.dataset.focusKey = `glyph-${entry.key}`;
+            const glyph = el("button", undefined, item); glyph.type = "button"; glyph.dataset.glyph = ""; glyph.classList.add("big5-bank-glyph-surround"); glyph.dataset.key = entry.key; glyph.dataset.focusKey = `glyph-${entry.key}`;
             glyph.setAttribute("aria-label", `F${i + 1} ${entry.unicode === " " ? "Space" : entry.unicode}${entry.available ? "" : " unavailable"}`);
             if (entry.unicode === " ") glyph.textContent = "Space";
             glyph.title = `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}`;
@@ -112,7 +122,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function renderGrid(token) {
         gridNode.replaceChildren();
-        const page = gridPage(entries(), gridPages[group]);
+        const source = gridEntries(), page = gridPage(source, gridPages[group]);
+        scriptSelect.value = group === "all" ? scriptFilter : "all"; scriptSelect.hidden = group !== "all";
         for (const entry of page.entries) {
             const button = el("button", entry.available ? (entry.unicode === " " ? "Space" : "") : "Unavailable", gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`;
             button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.classList.toggle("chosen", entry.key === selectedKey);
@@ -122,9 +133,10 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             button.onclick = () => { if (!button.isConnected || !chooserOpen || isBlocked()) return; selectedKey = entry.key; updateDetails(entry); if (entry.available && !renderFailures.has(entry.key)) choose(entry); };
             paint(button, entry, token);
         }
-        gridInput.value = String(gridPages[group] + 1); gridInput.max = String(Math.max(1, totalGrids())); gridLabel.textContent = `Grid page ${gridPages[group] + 1} / ${totalGrids()}`;
-        counts.textContent = `${entries().length} characters · ${totalBanks()} banks`;
-        const selected = entries().find(entry => entry.key === selectedKey);
+        const grids = Math.ceil(source.length / 96);
+        gridInput.value = String(gridPages[group] + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `Grid page ${gridPages[group] + 1} / ${grids}`;
+        counts.textContent = `${source.length} characters · ${group === "all" ? Math.ceil(source.length / 12) : totalBanks()} banks`;
+        const selected = source.find(entry => entry.key === selectedKey);
         updateDetails(selected);
     }
     function updateDetails(entry) {
@@ -145,7 +157,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
                 !entries().some(entry => entry.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
         slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen || !!control.closest("[data-bank-slot]")?.querySelector("[data-empty-slot]"); });
-        chooser.querySelectorAll("button, input").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (!entries().find(entry => entry.key === control.dataset.key)?.available || renderFailures.has(control.dataset.key))); });
+        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (!gridEntries().find(entry => entry.key === control.dataset.key)?.available || renderFailures.has(control.dataset.key))); });
     }
     function render() {
         const focusKey = chooserOpen && chooser.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
@@ -168,14 +180,16 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     next.onclick = () => { if (isBlocked() || chooserOpen) return; pages[group] = stepPage(pages[group], 1, totalBanks()); render(); publishNavigation(); };
     bankInput.onchange = () => changePage(bankInput, totalBanks, value => { pages[group] = value; });
     openChooser.onclick = () => open(); cancel.onclick = () => close(true);
-    gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, totalGrids()); render(); };
-    gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], 1, totalGrids()); render(); };
-    gridInput.onchange = () => changePage(gridInput, totalGrids, value => { gridPages[group] = value; });
+    const gridPageCount = () => Math.ceil(gridEntries().length / 96);
+    gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, gridPageCount()); render(); };
+    gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], 1, gridPageCount()); render(); };
+    gridInput.onchange = () => changePage(gridInput, gridPageCount, value => { gridPages[group] = value; });
+    scriptSelect.onchange = () => { if (!chooserOpen || group !== "all") return; scriptFilter = scriptSelect.value; gridPages.all = 0; render(); };
     function onKeyDown(event) {
         if (!chooserOpen) return;
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
         else if (event.key === "Tab") {
-            const focusable = [...chooser.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")];
+            const focusable = [...chooser.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")].filter(control => !control.closest("[hidden]"));
             if (!focusable.length) { event.preventDefault(); chooser.focus(); return; }
             const first = focusable[0], last = focusable.at(-1);
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -200,7 +214,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         snapshot: () => ({...navigation(), chooserOpen}),
         getBankSlot(index) {
             if (!Number.isSafeInteger(index) || index < 0 || index >= 12 || disposed || isBlocked() || placementBlocked() || chooserOpen) return null;
-            const entry = entries()[pages[group] * 12 + index];
+            const entry = group === "blocks" && catalog.blockBanks ? catalog.blockBanks[pages[group]][index] : entries()[pages[group] * 12 + index];
             if (!entry || !entry.available || renderFailures.has(entry.key)) return null;
             return {bytes: [...entry.bytes], profileHash: catalog.profileHash};
         },

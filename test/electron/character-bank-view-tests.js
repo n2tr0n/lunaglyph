@@ -19,9 +19,10 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-bank-group] option").length, 7, "compact selector lists every group");
     assert.equal(view.snapshot().group, "blocks", "nonempty Blocks group is the default");
     assert.equal(getComputedStyle(host.querySelector(".big5-bank-slots")).display, "grid", "harness loads tracked production CSS");
+    assert.equal(getComputedStyle(host.querySelector("[data-glyph]")).backgroundColor, "rgb(0, 0, 0)", "glyph surround is black without changing Typing preview attributes");
     assert.deepEqual(buttons("[data-slot-label]").slice(0, 12).map(button => button.textContent), Array.from({length: 12}, (_, i) => `F${i + 1}`));
     assert.equal(host.querySelector("[data-bank-page-label]").textContent, `Bank 1 / ${Math.ceil(catalog.groups.blocks.length / 12)}`);
-    assert.ok(buttons("[data-bank-slot]").every(button => button.querySelector("canvas")), "only active bank glyphs are painted");
+    assert.ok(buttons("[data-bank-slot]").every(button => button.querySelector("[data-empty-slot]") || button.querySelector("canvas")), "only populated active bank glyphs are painted");
     const slotIdentity = view.getBankSlot(0);
     assert.deepEqual(slotIdentity, {bytes: [...catalog.groups.blocks[0].bytes], profileHash: catalog.profileHash});
     assert.equal(view.getBankSlot(-1), null); assert.equal(view.getBankSlot(12), null);
@@ -72,6 +73,25 @@ async function run({configPath}) {
     assert.deepEqual({group: view.snapshot().group, pages: view.snapshot().pages}, {group: navBeforeCancel.group, pages: navBeforeCancel.pages});
     assert.equal(navigationChanges.length, navCountBeforeCancel, "cancel does not publish a navigation reset");
 
+    const groupSelect = host.querySelector("[data-bank-group]");
+    groupSelect.value = "all"; groupSelect.dispatchEvent(new Event("change", {bubbles: true}));
+    const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十").key;
+    click("[data-chooser-open]");
+    const scriptSelect = host.querySelector("[data-script-filter]");
+    assert.equal(scriptSelect.value, "all"); assert.equal(scriptSelect.options.length, 6);
+    scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.ok([...host.querySelectorAll("[data-grid-entry]")].every(entry => catalog.scripts.han.some(item => item.key === entry.dataset.key)));
+    click("[data-chooser-cancel]");
+    assert.deepEqual(view.snapshot(), navBeforeFilter, "script filter is ephemeral and cancel restores saved navigation");
+    click("[data-chooser-open]"); scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
+    const filteredIndex = catalog.scripts.han.findIndex(entry => entry.key === allKey);
+    host.querySelector("[data-grid-page-input]").value = String(Math.floor(filteredIndex / 96) + 1);
+    host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
+    const filteredEntry = host.querySelector(`[data-grid-entry][data-key="${allKey}"]`); assert.ok(filteredEntry);
+    filteredEntry.click();
+    assert.equal(view.snapshot().group, "all"); assert.equal(view.snapshot().pages.all, Math.floor(catalog.all.findIndex(entry => entry.key === allKey) / 12));
+    assert.equal(navigationChanges.at(-1).group, "all", "filtered selection publishes complete All navigation");
+
     const beforeCategoryCancel = view.snapshot();
     click("[data-chooser-open]");
     const categorySelect = host.querySelector("[data-bank-group]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
@@ -81,7 +101,6 @@ async function run({configPath}) {
 
     const staleLabel = host.querySelector("[data-slot-label]");
     click("[data-bank-group]");
-    const groupSelect = host.querySelector("[data-bank-group]");
     groupSelect.value = "all"; groupSelect.dispatchEvent(new Event("change", {bubbles: true}));
     staleLabel.click(); assert.equal(host.querySelector("[data-chooser]").hidden, true, "detached label callback cannot open chooser");
     click("[data-chooser-open]");
@@ -108,6 +127,8 @@ async function run({configPath}) {
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     const before = view.snapshot();
     click("[data-chooser-open]");
+    host.querySelector("[data-grid-page-input]").value = "1";
+    host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelectorAll("[data-grid-entry]").length, 96, "chooser paints only the active 96-entry grid page");
     assert.match(host.querySelector("[data-grid-counts]").textContent, /characters · .* banks/);
     const navCountAtOpen = navigationChanges.length, activationsAtOpen = activations.length;
@@ -136,7 +157,7 @@ async function run({configPath}) {
     assert.ok(host.querySelector("[data-chooser]").contains(document.activeElement), "forced focus escape is redirected into chooser");
     const updateTarget = host.querySelector("[data-grid-entry].chosen:not([disabled])") || host.querySelector("[data-grid-entry]:not([disabled])");
     const focusKeyBeforeUpdate = updateTarget.dataset.key; updateTarget.focus();
-    const focusable = [...host.querySelector("[data-chooser]").querySelectorAll("button:not([disabled]), input:not([disabled])")];
+    const focusable = [...host.querySelector("[data-chooser]").querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")];
     focusable.at(-1).focus();
     const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}); document.activeElement.dispatchEvent(tab);
     assert.equal(tab.defaultPrevented, true, "Tab navigation is trapped at chooser boundary");
@@ -225,7 +246,7 @@ async function run({configPath}) {
     colorView.dispose();
 
     const raceHost = document.createElement("div"); document.body.appendChild(raceHost);
-    const pending = [], raceCatalog = {profileHash: "prototype", all: catalog.all.slice(0, 13), drawing: catalog.drawing.slice(0, 13), groups: Object.fromEntries(Object.keys(catalog.groups).map(key => [key, catalog.groups[key].slice(0, 13)]))};
+    const pending = [], raceCatalog = {profileHash: "prototype", all: catalog.all.slice(0, 13), drawing: catalog.drawing.slice(0, 13), groups: {...Object.fromEntries(Object.keys(catalog.groups).map(key => [key, catalog.groups[key].slice(0, 13)])), blocks: catalog.all.slice(0, 13)}};
     const raceView = createCharacterBankView({root: raceHost, catalog: raceCatalog, rendering, getTypingColors: () => ({fg: 7, bg: 0}),
         renderGlyph: () => new Promise(resolve => pending.push(resolve)), onActivate() {}, onNavigation() {}, onChooserState() {}, focusArtwork() {}});
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -237,6 +258,36 @@ async function run({configPath}) {
     assert.equal(raceHost.querySelectorAll("canvas").length, 0, "stale page previews cannot publish");
     raceView.dispose(); pending[12]({canvas: document.createElement("canvas")}); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(raceHost.childElementCount, 0, "disposed view ignores late preview results");
+    const blockHost = document.createElement("div"); document.body.appendChild(blockHost);
+    const data = require("../big5/helpers").profileData();
+    for (const key of Object.keys(data.pairs)) data.pairs[key] = "一";
+    Object.assign(data.pairs, {a140: "▁", a141: "▏", a142: "█"});
+    const smallCatalog = createCharacterCatalog({profile: require("../../app/big5/profile").createProfile(data), glyphStatus: () => ({available: true, reason: null})});
+    const blockView = createCharacterBankView({root: blockHost, catalog: smallCatalog, rendering, getTypingColors: () => ({fg: 7, bg: 0}),
+        renderGlyph: async () => ({canvas: document.createElement("canvas")}), onSelect() {}, onActivate() {}, onNavigation() {}, onChooserState() {}, focusArtwork() {}});
+    blockView.update({selectionMode: "unit", documentEpoch: 0, blockedReasons: []});
+    assert.match(blockHost.querySelector("[data-bank-page-label]").textContent, /2$/, "Sparse profiles retain two separate orientation banks");
+    blockHost.querySelector("[data-bank-next]").click();
+    assert.equal(blockView.snapshot().pages.blocks, 1);
+    assert.deepEqual(blockView.getBankSlot(0).bytes, [161, 65], "Vertical page starts with narrow vertical block");
+    assert.equal(blockView.getBankSlot(2), null, "Padding is not implicit Space input");
+    blockHost.querySelector("[data-chooser-open]").click();
+    assert.equal(blockHost.querySelectorAll("[data-grid-entry]").length, 4, "Grid omits padding, retaining full-block orientation slots");
+    const blockCancel = blockHost.querySelector("[data-chooser-cancel]");
+    const firstVisibleControl = blockHost.querySelector("[data-grid-previous]");
+    assert.equal(blockHost.querySelector("[data-script-filter]").hidden, true);
+    blockCancel.focus();
+    blockCancel.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
+    assert.equal(document.activeElement, firstVisibleControl, "Non-All chooser wraps Tab to a visible control, not its hidden filter");
+    firstVisibleControl.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: true, bubbles: true, cancelable: true}));
+    assert.equal(document.activeElement, blockCancel, "Non-All chooser wraps Shift+Tab back to Cancel");
+    blockHost.querySelector('[data-grid-entry][data-key="a141"]').click();
+    assert.equal(blockView.snapshot().pages.blocks, 1, "Chooser selection maps to padded vertical page, not compacted index");
+    assert.deepEqual(blockView.getBankSlot(0).bytes, [161, 65]);
+    blockHost.querySelector("[data-chooser-open]").click();
+    blockHost.querySelector('[data-grid-entry][data-key="a142"]').click();
+    assert.equal(blockView.snapshot().pages.blocks, 1, "Shared full-block choice retains current orientation when possible");
+    blockView.dispose(); blockHost.remove();
     return "PASS: character bank view navigation, exact-byte prototype activation, chooser/cancel, scoped feedback and disposal";
 }
 module.exports = {run};
