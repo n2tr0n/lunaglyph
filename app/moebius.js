@@ -11,7 +11,8 @@ const win32 = process.platform === "win32";
 const frameless = darwin ? {frame: false, titleBarStyle: "hiddenInset"} : {frame: true};
 let prevent_splash_screen_at_startup = false;
 const fs = require("fs");
-const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1));
+const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1), {boolean: ["diagnose-selection"]});
+const diagnoseSelection = argv["diagnose-selection"] === true;
 const {classifyFile} = require("./file-routing");
 const pendingFiles = new Map();
 let nextOpenRequestId = 0;
@@ -31,7 +32,7 @@ async function new_document_window(options = {}) {
         configPath = selectConfigPath({explicitPath: options.configPath,
             environmentPath: process.env.MOEB5_LOCAL_CONFIG, rememberedPath: prefs.peek("big5_default_config_path")}).path;
     } catch (error) { configError = error.message; }
-    const win = await window.new_doc({configPath, configError, onCreated: register});
+    const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
     function register(win) {
@@ -43,7 +44,7 @@ async function new_document_window(options = {}) {
         }
         const win_pos = win.getPosition();
         last_win_pos = win_pos;
-        const doc = docs[win.id] = {win, backend: "big5", menu: menu.document_menu(win, prefs.get("debug")), edited: false,
+        const doc = docs[win.id] = {win, backend: "big5", diagnoseSelection, menu: menu.document_menu(win, prefs.get("debug")), edited: false,
             saving: false, ready: false, closeRequested: false, win_pos, destroyed: false};
         // One main-owned accelerator route. preventDefault also suppresses the
         // platform menu accelerator and renderer key/paste events (Electron 28).
@@ -85,6 +86,7 @@ function payloadKeys(payload, keys) {
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
 registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     remember: prefs.rememberBig5Config, validateConfig: require("./big5-config-validation").validateBig5Config});
+require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
     if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid"]) ||

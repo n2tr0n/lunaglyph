@@ -24,7 +24,7 @@ app.on("browser-window-created", (event, win) => {
 });
 app.whenReady().then(async () => {
     assert.ok(process.env.MOEB5_LOCAL_CONFIG);
-    const stages = process.argv.filter(a => ["--interaction", "--authentic"].includes(a));
+    const stages = process.argv.filter(a => ["--interaction", "--authentic", "--mouse-fallback"].includes(a));
     assert.ok(stages.length <= 1);
     console.log(JSON.stringify({scratch, config: process.env.MOEB5_LOCAL_CONFIG, display: process.env.DISPLAY,
         xauthority: process.env.XAUTHORITY, runtime: require("../../app/big5/runtime").runtimeFingerprint(process.versions, process.platform),
@@ -103,7 +103,9 @@ app.whenReady().then(async () => {
         await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller"))}).ready.then(ui=>ui.idle())`);
     }
     menu.document_menu = makeMenu;
-    if (process.argv.includes("--authentic")) {
+    if (process.argv.includes("--mouse-fallback")) {
+        await call(windows[0], "mouseFallback");
+    } else if (process.argv.includes("--authentic")) {
         const crypto = require("node:crypto"), hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
         const original = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
         const expanded = path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json");
@@ -152,6 +154,7 @@ app.whenReady().then(async () => {
         const result = await call(windows[0], "red");
         console.log(JSON.stringify(result)); assert.deepEqual(result.failures, [], "Initial production behavioral RED");
     } else {
+        console.log(await call(windows[0], "mouseFallback"));
         if (process.argv.includes("--interaction")) {
             console.log(await windows[0].webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "selection-clipped-preview-tests.js"))}).run(${JSON.stringify({scratch})})`));
             await windows[0].webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "selection-revision-tests.js"))}).authenticDrag(${JSON.stringify({scratch})})`);

@@ -8,9 +8,11 @@ All scoped reviews, independent whole-change review and scoped re-review of its
 consolidated correction are complete: **SPEC/QUALITY PASS**. The whole review's
 floating omitted-half finding was corrected using planner placement metadata, with
 genuine native pixel RED/GREEN; `final-fix-findings.md` independently accepts the
-correction with no new blocking findings. **Explicit human acceptance remains
-pending.** Historical FAIL findings are retained, not erased. Do not mark P2c or
-full P2 accepted.
+correction with no new blocking findings. On 2026-10-10 the user explicitly accepted
+all four scoped Linux desktop checks, including the live outline after the guarded
+mouse fallback. This is user-reported manual acceptance, not automated proof or
+screenshot evidence. Historical FAIL findings are retained, not erased. Scoped P2c
+Linux interaction acceptance is complete; do not mark full P2 accepted.
 
 The original [P2c handoff](2026-10-09-p2c-acceptance-handoff.md) is historical evidence
 for its previous contracts, not current revision verification or a current manual
@@ -88,37 +90,47 @@ renderer. No functioning-display timeout, modal stall or Close stall occurred.
 
 ## Live-outline evidence limitation
 
-The user-reported missing drag outline was **not reproduced**: the old production
-route already published and painted during a held pointer on a small fixture and
-on503.ans under rapid trusted movements without per-move idle waits, including
-focus/capture/scroll/zoom. New geometry/extension paint passes native guarantees,
-but this does **not** establish the desktop symptom's root cause or resolution.
-No speculative render-queue/coalescing fix was made: selection does not render full
-artwork. The user's next live-outline recheck is essential; if it still fails, record
-conditions and diagnose narrowly rather than interpreting automation as acceptance.
+Historical pre-fallback checks did not reproduce the user's missing drag outline:
+the old production route published and painted during held pointer automation. A later
+opt-in desktop trace observed trusted pointerdown/up and capture, but no matching
+pointermove at window, document or artwork while held mousemoves reached all three.
+Active primary mouse drags now have a guarded artwork mousemove fallback. The user
+confirmed on normal desktop launch that the live outline “works great now.” This is
+manual acceptance, not a determination of why native Electron event streams differ;
+neither automation nor the trace establishes compositor visibility. The fallback
+regression is covered in the diagnostic report at
+`.superpowers/sdd/2026-10-10-selection-timing-diagnostic/mouse-fallback/report.md`.
 Exact bitmap registration after every shrink/reverse/zoom remains parked nonblocking
 hardening: those cases check published context/capture/nonzero paint, not exhaustive
 pixel-edge registration. This is distinct from the new literal clipped-preview pixels.
 
-## Current manual guide — only four checks
+## Manual acceptance — four scoped checks complete (2026-10-10)
 
-Launch normal `npm start` with the existing valid remembered configuration; do not
-change resources or use Xvfb for human acceptance. Open503.ans and use new personal
-output paths if needed; never write into the corpus. Report each check pass/fail.
+The user accepted the four checks from the normal Linux desktop `npm start` guide
+for `503.ans`: checks 3 and 4 were previously reported “all good”; after the fallback,
+live selection was reported “works great now”; black clearing and character/colour
+Undo were explicitly confirmed with “yes they do.” These are user-reported outcomes,
+not screenshots, independent manual observation, or automated proof.
 
-1. **Held-pointer selection:** watch the requested outline and per-row whole-glyph
-   extensions before releasing. Drag back/reverse; unrelated rows must not widen.
-   Specifically recheck the previously reported missing live outline.
-2. **Black source clearing:** Delete/Cut/Move across coloured/split artwork must
-   leave selected source cells black; Undo restores exact characters and half colours.
-3. **Clipped shaped Copy/Paste:** position partly beyond each grid edge. Only whole
-   fitting characters place; incomplete pairs are omitted and holes preserve artwork
-   except necessary whole-destination-glyph cleanup. No-fit Copy stays cancelable.
-4. **See clipped overlapping Move:** using the familiar preview, move mixed
-   one/two-cell selected content across an edge with overlap. The entire selected
-   source becomes black except fitting content pasted back over it; omitted content
-   is dropped, not retained/protected. Undo restores everything, including dropped
-   glyphs; Redo drops it again. Explicitly report and approve this observed result.
+1. **Accepted:** held-pointer selection outline, including live update after guarded
+   mouse fallback. Original check: requested outline and per-row whole-glyph
+   extensions before release; shrink/reverse without widening unrelated rows.
+2. **Accepted:** Delete/Cut/Move black source clearing and Undo restoring original
+   characters/colours.
+3. **Accepted:** clipped shaped Copy/Paste. Original check: only whole fitting units
+   place across grid edges; incomplete pairs are omitted, holes preserve artwork
+   except necessary destination whole-glyph cleanup, and no-fit Copy is cancelable.
+4. **Accepted:** clipped overlapping Move with Undo/Redo. Original check: clear the
+   entire selected source, paste only fitting content, drop omitted content rather
+   than protecting it; Undo restores dropped glyphs and Redo drops them again.
+
+Later automated mouse-fallback verification is separate from this acceptance:
+public 643 pass / one optional local skip; configured aggregate 644 pass / no skips,
+including existing Electron interaction/authentic workflow stages. Behavioral
+RED/GREEN and independent scoped review passed; the controller also reran the final
+focused fallback harness. The execution report above retains the earlier test-fixture
+quarantine failure and correction. These figures supersede the earlier 627-test
+counts for the latest implementation, not the historical resource audit or its limits.
 
 Save/reopen/PNG and ordinary textboxes are regression coverage, **not additional
 manual requirements**. Textbox check remains not applicable if no suitable field
@@ -126,9 +138,13 @@ exists. Composition/IME remains quarantined; no P2d work is requested.
 
 ## Next action and carried limits
 
-Next: obtain explicit user acceptance of the four checks. Independent final-fix
-re-review accepted Important I1/status correction with no new blocking findings;
-see `final-fix-findings.md`. The accepted supplemental resource gate needs no reset.
+Next: user review and commit of the unstaged diagnostic, fallback, tests and acceptance
+documentation using the user's normal Git workflow. Read-only inspection still shows
+`p2c` at `8afd3e0`; no new commit, staging or push is inferred or performed. Then plan
+P2d only when separately authorized. P2d implementation and P2e combined acceptance are not
+approved by this P2c acceptance. Independent final-fix re-review accepted Important
+I1/status correction with no new blocking findings; see `final-fix-findings.md`. The
+accepted supplemental resource gate needs no reset.
 Do not modify other workers' ledgers or
 infer Git integration. The report distinguishes pre-fix behavioral RED from later
 supplemental coverage; authentic/native alias limitations and earlier RED-provenance

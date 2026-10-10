@@ -204,6 +204,71 @@ without Electron; avoid unrelated refactoring or expanding deferred scope.
 
 ## Verification
 
+### Opt-in desktop selection timing diagnostic
+
+The user reproduced the desktop missing-outline symptom: trusted pointerdown/up and
+capture worked, but no pointermove reached window/document/artwork while held mousemoves
+reached all three. Active primary mouse drags now use a guarded artwork mousemove
+fallback, and the user confirmed the live outline “works great now” on normal desktop
+launch. The user also explicitly accepted all four scoped P2c Linux desktop checks
+(selection/live outline, black source clearing with exact character/colour Undo, clipped
+shaped Copy/Paste, and clipped overlapping Move with Undo/Redo). This is user-reported
+acceptance, not automated proof or screenshot evidence. It completes only scoped P2c
+Linux interaction acceptance: P2d IME and P2e combined acceptance remain pending, as do
+Windows/macOS and BBS/export validation. Why native Electron desktop event streams differ
+is unknown; the diagnostic does not establish compositor visibility. The opt-in observer
+below remains diagnostic only; it does not fix selection, add animation, change layout,
+or log outside diagnostic launches.
+
+1. Quit prior app instances. From a terminal at the repository root, launch
+   `npm start -- --diagnose-selection` using the existing valid local configuration.
+2. Open `503.ans`, make the first artwork drag, hold still for two seconds, then
+   release. Each window automatically records only its first eligible drag.
+3. Paste only the terminal block between `=== SELECTION TIMING START ===` and
+   `=== SELECTION TIMING END ===`, including those markers. No DevTools is needed.
+4. Quit and relaunch with normal `npm start` to disable. The flag is not saved in
+   preferences and is not a file argument; normal launches have no trace observer,
+   frame loop or report. New windows inherit the launch's opt-in setting.
+
+The bounded report contains renderer-relative monotonic milliseconds (`t`), safe
+event/reason/mode enums, geometry, boolean flags and observed/dropped counts only.
+Pointer/outline/frame geometry is in viewport CSS pixels; publication geometry is
+in artwork pixels (10×20 per cell). Compare publication, outline mutation and frame
+samples with `pointerup` to distinguish updates while held from release-only updates.
+`frame` means a requestAnimationFrame callback, **not** proof that desktop compositor
+pixels were visible. Outline visibility means the DOM `hidden` attribute, not an
+occlusion/desktop visibility test. Timing/geometry reads can perturb timing slightly.
+
+Storage retains at most 192 ordinary non-frame samples, 32 route-observer samples
+and 32 frame samples, plus reserved pointerup/cancel and end samples (at most 258
+total). Route samples distinguish capture-phase window/document pointermove and
+mousemove from movement reaching the artwork container; one physical movement can
+be counted at multiple boundaries, so boundary counts are observations, not unique
+movement totals. They are installed only for diagnostic windows; route observations
+are recorded only while the first eligible drag is active.
+Unchanged frame samples use
+a 250 ms heartbeat; frame count and every other event kind count every observation,
+including sparse-sampling omissions and budget drops. Exact per-kind `counts` sum to
+`observed`; `observed = samples.length + dropped`, and `truncated` discloses any
+omissions. This distinguishes events never observed from events observed but not
+retained without exporting artwork content. Release/cancel ends the trace;
+capture loss, window blur, document activation or disposal can end it early. A
+consumed trace is not rearmed after opening another document. To collect another
+drag, use a fresh window or diagnostic launch. No trace is written to disk. Main
+accepts one strict, size-bounded report only from its opted-in window's main frame.
+Sample arrays must be dense with no extra own fields, including named fields that
+would disappear from JSON. The 64 KiB cap bounds serialized accepted report output,
+not transport allocation before IPC reception. Successful close ends collection,
+disposes synchronously and emits any held trace on closed publication before
+close-ready; canceled close keeps an unconsumed recorder available.
+No artwork bytes/text, snapshots, clipboard, font/profile data, file paths,
+preferences or credentials are included; unrelated terminal messages are not part
+of the report and should not be pasted. Logging failure must not fail artwork edits.
+This does not replace real desktop, Windows/macOS or IME validation.
+
+Focused automated diagnostic check (real production startup and trusted CDP input):
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node test/electron/selection-diagnostic-process-tests.js`.
+
 ### Core Linux test tool: headless display
 
 - Run automated Electron rendering, UI, lifecycle and authentic-workflow checks

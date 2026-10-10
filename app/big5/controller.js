@@ -124,7 +124,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
     }});
-    let panel, panelResources, input, pending = Promise.resolve();
+    let panel, panelResources, input, trace, pending = Promise.resolve();
     const ordinaryFormFocused = target => formFocused(target) && !input?.ownsFocus(target);
     function refreshPanel(status) {
         const active = session.activeResources();
@@ -149,6 +149,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard), notify(status) {
         if (!alive()) return;
+        trace?.publication(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
@@ -223,11 +224,20 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command});
+        if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
+            trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
+                eligible: event => {
+                    const status = session.snapshot();
+                    return !input.quarantined() && !status.preview && !status.closed && !status.blockedReasons.length &&
+                        !!require("./input").cellFromPointer(event, elements.canvas_container, status.state);
+                }, emit: report => send("big5_selection_trace", {report})});
+            trace.publication(session.snapshot());
+        }
         const focus = () => { if (alive()) send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); };
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
+            trace?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
         }, {once: true});
         return {session, command, controls, view, handleCommand,
             nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),

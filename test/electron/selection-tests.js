@@ -37,6 +37,95 @@ async function red() {
     if (!snap().rectangle) failures.push({assertion: "DOM pointer drag creates rectangle", actual: snap().rectangle});
     console.log("BEHAVIORAL_RED:", JSON.stringify(failures)); return {failures};
 }
+async function mouseFallback() {
+    const {ui, snap, pointer} = await context(), element = $("canvas_container");
+    const coordinates = (x, y) => {
+        const r = element.getBoundingClientRect(), s = snap().state;
+        return {clientX: r.left + (x + .5) * r.width / s.columns, clientY: r.top + (y + .5) * r.height / s.rows};
+    };
+    const mouseEvent = (type, x, y, buttons = 1) => element.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, button: 0, buttons, ...coordinates(x, y)}));
+    const pointerEvent = (type, x, y, options = {}) => element.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: "mouse", button: 0,
+        buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1, bubbles: true, cancelable: true, ...coordinates(x, y), ...options}));
+    const mouse = async (type, x, y, buttons = 1) => {
+        mouseEvent(type, x, y, buttons);
+        await ui.idle();
+    };
+    await pointer("pointerdown", 1, 1, {pointerType: "mouse"});
+    await mouse("mousemove", 4, 3);
+    assert.deepEqual(snap().rectangle?.focus, {x: 4, y: 3}, "Held mousemove updates active mouse selection before pointerup");
+    const once = snap().rectangle;
+    await mouse("mousemove", 4, 3);
+    assert.equal(snap().rectangle, once, "Same-cell mouse event is deduplicated synchronously");
+    await pointer("pointermove", 4, 3, {pointerType: "mouse"});
+    assert.equal(snap().rectangle, once, "Same-cell pointer event after mouse event is deduplicated");
+    await mouse("mousemove", 6, 4);
+    assert.deepEqual(snap().rectangle?.focus, {x: 6, y: 4});
+    await pointer("pointerup", 6, 4, {pointerType: "mouse"});
+    assert.deepEqual(snap().rectangle?.focus, {x: 6, y: 4}, "Final pointerup position remains authoritative");
+    await pointer("pointerdown", 2, 2, {pointerType: "pen", shiftKey: true}); const penStart = snap().rectangle; await mouse("mousemove", 7, 5);
+    assert.deepEqual(snap().rectangle, penStart, "Mouse fallback ignores non-mouse pointer drags");
+    await pointer("pointerup", 2, 2);
+    await pointer("pointerdown", 2, 2, {pointerType: "touch", shiftKey: true}); const touchStart = snap().rectangle; await mouse("mousemove", 7, 5);
+    assert.deepEqual(snap().rectangle, touchStart, "Mouse fallback ignores touch pointer drags");
+    await pointer("pointerup", 2, 2);
+    await pointer("pointerdown", 2, 2, {pointerType: "mouse", shiftKey: true}); const activeMouse = snap().rectangle;
+    await pointer("pointermove", 7, 5, {pointerId: 8, pointerType: "pen"});
+    assert.equal(snap().rectangle, activeMouse, "Unowned pointer cannot move the active drag");
+    await pointer("pointercancel", 2, 2); await mouse("mousemove", 8, 5);
+    assert.deepEqual(snap().rectangle?.focus, {x: 2, y: 2}, "Cancel prevents stale mouse edits");
+    await pointer("pointerdown", 3, 3, {pointerType: "mouse", shiftKey: true});
+    const held = snap().rectangle;
+    await mouse("mousemove", 8, 5, 0);
+    assert.equal(snap().rectangle, held, "Button-up mousemove cannot continue drag");
+    await pointer("pointercancel", 3, 3);
+    const idle = snap().rectangle;
+    await mouse("mousemove", 9, 5);
+    assert.equal(snap().rectangle, idle, "Mousemove cannot initiate a drag");
+
+    const {bindInput} = require("../../app/big5/input"), testElement = document.createElement("div");
+    document.body.appendChild(testElement);
+    testElement.getBoundingClientRect = () => ({left: 0, top: 0, width: 800, height: 460});
+    const testStatus = {state: {columns: 80, rows: 23}, documentEpoch: 1, cursor: {x: 0, y: 0}, rectangle: null, preview: null};
+    const routed = [];
+    const testInput = bindInput({element: testElement, snapshot: () => testStatus, command: command => {
+        if (command.type === "selectRectangle") {
+            routed.push({anchor: command.anchor, focus: command.focus});
+            testStatus.rectangle = {anchor: command.anchor, focus: command.focus};
+        } else if (command.type === "moveCursor") testStatus.cursor = {x: command.action.x, y: command.action.y};
+        else if (command.type === "deselect") testStatus.rectangle = null;
+        return Promise.resolve({ok: true});
+    }});
+    const testCell = (type, x, y, pointerEvent = false, options = {}) => {
+        const point = {clientX: (x + .5) * 10, clientY: (y + .5) * 20, bubbles: true, cancelable: true};
+        testElement.dispatchEvent(pointerEvent ? new PointerEvent(type, {pointerId: 7, pointerType: "mouse", button: 0,
+            buttons: type === "pointerup" ? 0 : 1, ...point, ...options}) : new MouseEvent(type, {button: 0, buttons: 1, ...point, ...options}));
+    };
+    try {
+        testCell("pointerdown", 1, 1, true); await testInput.idle();
+        routed.length = 0;
+        testCell("pointermove", 2, 1, true); testCell("mousemove", 2, 1);
+        testCell("mousemove", 4, 2); testCell("pointermove", 4, 2, true);
+        testCell("pointermove", 5, 3, true); testCell("mousemove", 5, 3);
+        testCell("pointerup", 6, 4, true);
+        await testInput.idle();
+        assert.deepEqual(routed.map(item => item.focus), [{x: 2, y: 1}, {x: 4, y: 2}, {x: 5, y: 3}, {x: 6, y: 4}],
+            "Both pointer/mouse orders deduplicate synchronously, each changed cell dispatches once, and different release coordinates are applied");
+        assert.deepEqual(testStatus.rectangle.focus, {x: 6, y: 4});
+
+        testCell("pointerdown", 1, 1, true, {shiftKey: true}); await testInput.idle();
+        routed.length = 0;
+        testCell("mousemove", 4, 3); testCell("pointerup", 4, 3, true);
+        await testInput.idle();
+        assert.deepEqual(routed, [{anchor: {x: 1, y: 1}, focus: {x: 4, y: 3}}], "Same-position release adds no duplicate rectangle command");
+        testCell("pointerdown", 1, 1, true); await testInput.idle(); routed.length = 0;
+        const testSink = Array.from(document.querySelectorAll("textarea[data-big5-input-owned]")).at(-1);
+        testSink.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true, data: "一"}));
+        testCell("mousemove", 8, 5); await testInput.idle();
+        assert.deepEqual(routed, [], "Mouse fallback dispatches nothing during composition");
+        testSink.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true, data: "一"}));
+    } finally { testInput.dispose(); testElement.remove(); $("big5-text-input").focus(); await ui.idle(); }
+    console.log("PASS: real DOM MouseEvent fallback is scoped to active mouse selection drag");
+}
 async function clickFailure({scratch}) {
     const {snap, ok, key, pointer, ui} = await context();
     const faults = require("./selection-faults"), initial = snap();
@@ -322,4 +411,4 @@ async function cutSource() {
     await native("Z", ["control", "shift"]); assert.deepEqual(snap().state, after); assert.equal(snap().canRedo, false);
     return "PASS: native Cut/Undo/Redo exactly once";
 }
-module.exports = {red, clickFailure, interaction, copySource, crossWindow, cutSource};
+module.exports = {red, mouseFallback, clickFailure, interaction, copySource, crossWindow, cutSource};

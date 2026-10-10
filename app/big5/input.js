@@ -62,10 +62,18 @@ function bindInput({element, snapshot, command}) {
         }
         release();
         const anchor = event.shiftKey ? status.rectangle?.anchor || {x: status.cursor.x, y: status.cursor.y} : cell;
-        drag = {id: event.pointerId, anchor, focus: cell};
+        drag = {id: event.pointerId, pointerType: event.pointerType, anchor, focus: cell};
         // Synthetic PointerEvents have no active native pointer to capture.
         if (event.isTrusted) element.setPointerCapture(event.pointerId);
         run(() => event.shiftKey ? command({type: "selectRectangle", anchor, focus: cell}) : point(cell));
+    };
+    const moveDragTo = (cell, status) => {
+        if (!drag || !cell) return;
+        const focus = {x: Math.max(0, Math.min(status.state.columns - 1, cell.x)), y: Math.max(0, Math.min(status.state.rows - 1, cell.y))};
+        if (focus.x === drag.focus.x && focus.y === drag.focus.y) return;
+        drag.focus = focus;
+        const anchor = drag.anchor;
+        run(() => command({type: "selectRectangle", anchor, focus}));
     };
     const pointerMove = event => {
         const status = snapshot();
@@ -76,12 +84,12 @@ function bindInput({element, snapshot, command}) {
             return;
         }
         if (!drag || event.pointerId !== drag.id) return;
-        const raw = cellFromPointer(event, element, status.state, true); if (!raw) return;
-        const focus = {x: Math.max(0, Math.min(status.state.columns - 1, raw.x)), y: Math.max(0, Math.min(status.state.rows - 1, raw.y))};
-        if (focus.x === drag.focus.x && focus.y === drag.focus.y) return;
-        drag.focus = focus;
-        const anchor = drag.anchor;
-        run(() => command({type: "selectRectangle", anchor, focus}));
+        moveDragTo(cellFromPointer(event, element, status.state, true), status);
+    };
+    const mouseMove = event => {
+        if (disposed || compositionActive || !drag || drag.pointerType !== "mouse" || !(event.buttons & 1)) return;
+        const status = snapshot();
+        moveDragTo(cellFromPointer(event, element, status.state, true), status);
     };
     const pointerUp = event => { if (drag && drag.id === event.pointerId) { pointerMove(event); release(); } };
     const shiftMove = async action => {
@@ -164,7 +172,7 @@ function bindInput({element, snapshot, command}) {
         if (focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
     };
     const blur = () => { release(); shiftContext = null; clear(); };
-    const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove],
+    const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", release], [element, "lostpointercapture", release],
         [document, "keydown", key], [sink, "beforeinput", before], [sink, "input", input],
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
