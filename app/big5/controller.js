@@ -1,7 +1,7 @@
 const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
-const fs = require("node:fs/promises");
+const {writePng} = require("./png-io");
 const {createResourceRegistry} = require("./resources");
 const {loadResourceBundle} = require("./resource-bundle");
 const {createProjectIO} = require("./project-io");
@@ -230,8 +230,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if (result.ok) {
                 try {
                     if (path.extname(destination.filePath).toLowerCase() !== ".png" || destination.filePath === session.snapshot().sourcePath || destination.filePath === session.snapshot().projectPath) throw Error("PNG export requires a separate .png destination");
-                    await fs.writeFile(destination.filePath, result.bytes, {flag: "wx"});
-                } catch (error) { panel.error(`PNG export failed: ${error.message}`); }
+                    const saved = await writePng({destination: destination.filePath, bytes: result.bytes});
+                    if (saved.cleanupError) panel.error(`PNG saved, but temporary file cleanup failed: ${saved.cleanupError.message}`);
+                } catch (error) {
+                    panel.error(`PNG export failed: ${error.message}${error.cleanupError ? `; temporary file cleanup failed: ${error.cleanupError.message}` : ""}`);
+                }
             }
             return;
         }

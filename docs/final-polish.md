@@ -28,6 +28,7 @@ work remain in their separate milestones/workstreams.
 - [ ] **Upper character-bank appearance:** refine layout, spacing and colours. Remove the old standalone glyph row and borrow its preferred bounding-box shapes, sizes and colour choices for the newer bank picker, retaining the F# labels underneath.
 - [ ] **Local agent API/MCP:** allow agents to perform everything a UI user can do through the same editing, history, save and export rules. This is a new feature requiring its own design before implementation, not merely cosmetic polish.
 - [ ] **Welcome screen:** provide New, Open and Recent files actions, rather than only a branded loading screen.
+- [ ] **Big5 ANSI serialization:** serialize edited artwork back to genuine Big5 `.ans`, not renamed `.mb5` JSON. Review byte/split-colour preservation and handling of rendering metadata or state ANSI cannot represent; independently verified BBS fidelity remains a separate gate.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research,
 P4 repertoire/rendering limits and P5 licensing/platform work own that issue.

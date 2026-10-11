@@ -16,6 +16,7 @@ app.whenReady().then(async () => {
     assert.equal(restricted.getMenuItemById("change_font"), null);
     const result = await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "session-tests.js"))}).run()`);
     console.log(result);
+    console.log(await require("./png-delivery-tests").run({win, scratch}));
     console.log(await require("./routing-tests").run({win, scratch}));
     console.log(await require("./window-tests").run({win, scratch}));
     console.log(await require("./resource-tests").run({win, scratch}));

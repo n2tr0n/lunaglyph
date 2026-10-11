@@ -58,6 +58,30 @@ Xvfb runner; they do not silently install dependencies or substitute mocks.
 
 ## Guarded workspace and session
 
+### PNG file delivery — P3a hardening
+
+PNG export keeps the existing artwork-only rendering and requires a new separate
+`.png` destination (`.PNG` is also accepted). It never replaces an existing file,
+link or directory. The writer captures the encoded bytes, writes/syncs/closes a
+private exclusive sibling file, then publishes the completed image with a
+no-overwrite hard link. A file appearing at publication wins; the export fails
+without replacing it. Unsupported hard-link/filesystem operations fail explicitly,
+with no unsafe direct-write fallback.
+
+Write, sync, close or publication failure leaves the chosen destination absent or
+unchanged and removes only the operation's temporary file where cleanup succeeds.
+If cleanup also fails, the error reports that limitation. If the PNG was already
+published, a cleanup failure explicitly says **PNG saved** and warns about the
+remaining temporary file; it does not claim the delivered image was lost. Export
+does not change project paths, artwork, history, dirty state or floating previews.
+
+This does not promise parent-directory sync/power-loss durability, hostile namespace
+protection, universal filesystem support or Windows/macOS acceptance. `.mb5` and
+ANSI import/export contracts are unchanged. See the
+[P3a execution record](../superpowers/plans/2026-10-10-p3a-png-delivery-execution.md).
+
+### Original integration checkpoint
+
 `createSession` owns mutations/history, source and project paths, owner-based
 selection, blocked-resource status and lifecycle queues. It stages open candidates
 before unsaved-work confirmation, captures save checkpoints, awaits save-on-close,
