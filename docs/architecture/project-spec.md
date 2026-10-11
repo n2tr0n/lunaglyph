@@ -305,7 +305,7 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | --- | --- | --- |
 | P1. Converter-baseline import/rendering and Big5-only consolidation | Byte-aware import under a declared working profile, fixed-grid rendering, source retention, and unsupported-case diagnostics; make Big5 the normal startup/New/Open workflow and retire legacy-specific routes after a dependency audit. | Supported examples match documented converter-baseline placement/colours/split effects within reviewed criteria; unsupported content is retained and limitations explicit. One Big5 product workflow, reusable infrastructure preserved, obsolete routes retired under reviewed design. No BBS fidelity claim. |
 | P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, ordinary text input, and Big5 character-bank drawing; specialized dual-colour behavior kept distinct from ordinary edits. OS-level Traditional Chinese IME is optional future work. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, boundaries, and unsupported input. IME composition is not a required acceptance case. |
-| P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. Storage format requires design. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
+| P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. The existing `.mb5` v1 JSON format is accepted for scoped Linux P3 only; this is not blanket approval of future storage architecture or portability. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P5. Public-release readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. OS-level Traditional Chinese IME is optional future work, not a release requirement. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
 | P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
@@ -386,6 +386,53 @@ retention, modification notices and availability requirements. Review the Ruby
 Big5-UAO source notices for any derived mapping asset separately. No current font
 bundling or redistribution is approved by this requirement; distribution and
 modification obligations must be satisfied and reviewed before release.
+
+### P5 editable-project portability follow-up
+
+- [ ] Before public release, define and test editable-project portability across
+  computers and application/runtime upgrades. Review a compatibility and resource
+  restoration strategy, including behavior when required rendering resources are
+  unavailable or differ. P3's accepted Linux workflow does not settle whether
+  resources should be bundled, how migrations should work, or whether exact hashes
+  remain the policy; those choices need a separate reviewed design and tests.
+
+### P3 scoped Linux closeout
+
+The user reported the requested P3 desktop check complete with all checks passing:
+open artwork and change a character/split colours; save `.mb5`, close and reopen;
+confirm appearance is unchanged and continue editing; export to a new PNG filename
+and confirm it contains artwork only, without selection, guides, or previews. This
+is scoped Linux desktop acceptance reported by the user, not automation, screenshots,
+named-file or per-fixture proof. It does not establish full-corpus, cross-platform,
+font-rights, BBS/ANSI, or IME acceptance.
+
+The accepted scoped workflow uses the existing `.mb5` v1 UTF-8 JSON
+`{format: 'moeB5ius-experiment', version: 1, state}` representation, retained without
+migration. It preserves encoded identities, grid, per-half foreground/background,
+source bytes/hash and import diagnostics, and rendering metadata. Font/mapping assets and
+Undo history are not embedded; reopening starts with fresh history. Rendering and
+editing require the exact mapping, font, face, geometry, palette, and OS/Electron/
+Chrome software-rendering runtime. If required resources are unavailable or mismatch,
+the valid project state is retained, while render/edit/save/export are blocked with
+the existing recovery path; there is no silent substitution or automatic upgrade.
+This contract is accepted for the current Linux setup only. Portability across
+computers and application/runtime upgrades is required before public release; see
+the P5 follow-up above. `.ans` remains read-only import; editable ANSI serialization
+is a P6 item, and independent BBS fidelity remains a later gate. Validation of the
+full approximately 7,000-file ANS collection (user-reported size) is also recorded
+in the P6 backlog, not completed by P3's selected-fixture acceptance.
+
+Automation and independent review for P3a/P3b remain distinct from this manual
+acceptance. Their execution records document commands, hashes, and limitations:
+[P3a PNG delivery](../superpowers/plans/2026-10-10-p3a-png-delivery-execution.md)
+and [P3b save-failure coverage](../superpowers/plans/2026-10-10-p3b-save-failure-execution.md).
+Final P3b automation reported public 716 total (715 pass, one optional skip),
+configured 716/716, and all six bank stages including authentic workflows and two
+second true Close/reopen cycles. A subsequent identity recheck verified all 1,125
+captured source/test/script/config/resource/font identities and final log hashes;
+see `/tmp/opencode/p3-closeout-identity-recheck.json`. These reused results do not
+claim P3 user acceptance from automation or extend coverage beyond their documented
+scope. The closeout record is [here](../superpowers/plans/2026-10-10-p3-linux-closeout.md).
 
 ## 7. Architecture direction
 
