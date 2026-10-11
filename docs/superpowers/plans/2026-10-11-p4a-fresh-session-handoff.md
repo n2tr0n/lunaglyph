@@ -2,6 +2,25 @@
 
 Date: 2026-10-11
 
+## Subsequent Colorize execution update
+
+The user approved the bounded physical-cell Colorize design and
+[implementation plan](2026-10-11-p4a-colorize-implementation.md), then chose the
+current `P4a` checkout for execution. Implementation, independent correction and
+whole-change review, and all eleven final automated commands are complete. Public
+Node: 767 pass/one optional skip; configured: 768/768; original reviewed corpus:
+28 exact supported renders/three exclusions. Consult the
+[execution ledger](2026-10-11-p4a-colorize-execution.md) for current evidence;
+do not restart brainstorming or repeat plan/workspace approval. Colorize uses
+independent FG/BG toggles, FG-only by default, with exact physical-half attribute
+painting and one Undo per stroke. No eyedropper, shapes or larger brushes were
+added. The user subsequently reported scoped Linux Colorize acceptance on
+2026-10-11 (“all tests passed”), in response to the requested desktop checks.
+This is user-reported acceptance, not screenshots or independent per-case/native
+evidence. Eyedropper remains unimplemented and needs separate design/authorization;
+no P4a completion, Windows/macOS or BBS acceptance is claimed. The older unapproved-colour wording
+below is historical and superseded only for this approved slice.
+
 ## Subsequent Freehand execution update
 
 The user subsequently approved the overwriting Freehand

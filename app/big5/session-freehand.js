@@ -2,28 +2,35 @@
 const {isDeepStrictEqual} = require("node:util");
 const {fail} = require("./util");
 const {planFreehandBatch} = require("./stroke-edit");
+const {planColorizeBatch} = require("./colorize-edit");
 
 // Admission is synchronous; artwork and history mutate only inside the session queue.
 function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoch, publish, feedback}) {
     let admission = null, active = null, lastId = 0, ended = null;
-    const same = (a, b) => a && b && a.strokeId === b.strokeId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
+    const family = command => command.type.endsWith("Colorize") ? "Colorize" : "Freehand";
+    const begins = command => command.type === `begin${family(command)}`;
+    const extendsStroke = command => command.type === `extend${family(command)}`;
+    const same = (a, b) => a && b && family(a) === family(b) && a.strokeId === b.strokeId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
     function checkToken(command) {
         if (command.documentEpoch !== getEpoch() || command.profileHash !== getProfile()?.fingerprint) fail("STALE_INPUT", "Freehand belongs to different document resources");
     }
     function checkTargets(command, brush) {
         const {columns, rows} = getHistory().snapshot().state;
-        const targets = command.type === "beginFreehand" ? [command.origin] : command.targets;
-        for (const {x, y} of targets) if (x < -1 || (x === -1 && brush.bytes.length !== 2) || x >= columns || y >= rows || (x - brush.origin.x) % brush.bytes.length !== 0) fail("INVALID_COMMAND", "Target outside anchored stroke grid");
+        const targets = begins(command) ? [command.origin] : command.targets;
+        const width = family(brush) === "Colorize" ? 1 : brush.bytes.length;
+        for (const {x, y} of targets) if (x < -1 || (x === -1 && width !== 2) || x >= columns || y >= rows || (x - brush.origin.x) % width !== 0) fail("INVALID_COMMAND", "Target outside anchored stroke grid");
     }
     function admit(command) {
         checkToken(command);
-        if (command.type === "beginFreehand") {
+        if (begins(command)) {
             if (admission || active || command.strokeId <= lastId) fail("INVALID_STROKE", "A stroke is active or its identity was reused");
-            if (!getProfile().lookup(command.bytes)) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
-            if (!getRenderer().glyphStatus?.(command.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the brush character");
+            if (family(command) === "Freehand") {
+                if (!getProfile().lookup(command.bytes)) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
+                if (!getRenderer().glyphStatus?.(command.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the brush character");
+            }
             checkTargets(command, command);
             admission = {command, open: true, visited: new Set([`${command.origin.x},${command.origin.y}`]), endQueued: false}; lastId = command.strokeId;
-        } else if (command.type === "extendFreehand") {
+        } else if (extendsStroke(command)) {
             if (!admission?.open || !same(admission.command, command)) fail("INVALID_STROKE", "Stroke no longer accepts movement");
             checkTargets(command, admission.command);
             const targets = command.targets.filter(p => {
@@ -57,12 +64,12 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
     }
     async function execute(command) {
         checkToken(command);
-        if (command.type === "endFreehand") {
+        if (command.type === `end${family(command)}`) {
             if (same(active?.command, command)) return finish();
             if (same(ended, command)) return {ok: true, changed: false};
             fail("INVALID_STROKE", "End belongs to a different stroke");
         }
-        if (command.type === "beginFreehand") {
+        if (begins(command)) {
             if (!same(admission?.command, command)) fail("INVALID_STROKE", "Stroke was invalidated");
             const base = getHistory().snapshot();
             active = {command, base, working: base, render: null, visited: new Set(), warned: false};
@@ -70,9 +77,12 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
         if (!same(active?.command, command)) fail("INVALID_STROKE", "Stroke was finished");
         const stroke = active;
         try {
-            const targets = (command.type === "beginFreehand" ? [command.origin] : command.targets).filter(p => !stroke.visited.has(`${p.x},${p.y}`));
+            const targets = (begins(command) ? [command.origin] : command.targets).filter(p => !stroke.visited.has(`${p.x},${p.y}`));
             if (!targets.length) return {ok: true, changed: false};
-            const result = planFreehandBatch(stroke.working, {brush: {bytes: stroke.command.bytes, fg: stroke.command.fg, bg: stroke.command.bg}, targets}, getProfile());
+            const colorize = family(stroke.command) === "Colorize";
+            const brush = colorize ? {paintFg: stroke.command.paintFg, paintBg: stroke.command.paintBg, fg: stroke.command.fg, bg: stroke.command.bg} :
+                {bytes: stroke.command.bytes, fg: stroke.command.fg, bg: stroke.command.bg};
+            const result = (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
             const render = result.transaction ? await getRenderer().render(result.snapshot.state) : stroke.render;
             for (const p of targets) stroke.visited.add(`${p.x},${p.y}`);
             stroke.working = result.snapshot; stroke.render = render;
@@ -80,7 +90,7 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
             publish();
             return {ok: true, changed: !!result.transaction};
         } catch (error) {
-            feedback([{code: "FREEHAND_FAILED"}]); finish(); throw error;
+            feedback([{code: family(stroke.command) === "Colorize" ? "COLORIZE_FAILED" : "FREEHAND_FAILED"}]); finish(); throw error;
         }
     }
     return {admit, execute, finish, stopAdmission, snapshot, effectiveSnapshot,

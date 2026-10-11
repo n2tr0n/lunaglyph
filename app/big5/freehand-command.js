@@ -35,4 +35,10 @@ function captureFreehandCommand(command) {
     }
     return freeze(value);
 }
-module.exports = {captureFreehandCommand, freehandCommands, MAX_FREEHAND_BATCH};
+const {colorizeCommands, captureColorizeCommand} = require("./colorize-command");
+const strokeCommands = Object.freeze([...freehandCommands, ...colorizeCommands]);
+function captureStrokeCommand(command) {
+    const type = command && Object.getOwnPropertyDescriptor(command, "type");
+    return type && Object.hasOwn(type, "value") && colorizeCommands.includes(type.value) ? captureColorizeCommand(command) : captureFreehandCommand(command);
+}
+module.exports = {captureFreehandCommand, freehandCommands, MAX_FREEHAND_BATCH, strokeCommands, captureStrokeCommand};

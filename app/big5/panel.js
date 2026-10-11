@@ -37,10 +37,16 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"]]) {
+    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
     }
-    tool.onchange = () => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); };
+    const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
+    const fgLabel = make("label", "big5-colorize-fg-label", "Paint FG ", channels), bgLabel = make("label", "big5-colorize-bg-label", "Paint BG ", channels);
+    const paintFg = make("input", "big5-colorize-fg", null, fgLabel), paintBg = make("input", "big5-colorize-bg", null, bgLabel);
+    paintFg.type = paintBg.type = "checkbox"; paintFg.checked = true; paintBg.checked = false;
+    function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
+    tool.onchange = () => { channels.hidden = tool.value !== "colorize"; finishControlChange(); };
+    paintFg.onchange = paintBg.onchange = finishControlChange;
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
     let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
     const defaultStamp = () => profile.lookup([35]);
@@ -115,8 +121,9 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
-        if (activated) { tool.value = "select"; paintBrush(defaultStamp()); }
+        if (activated) { tool.value = "select"; paintFg.checked = true; paintBg.checked = false; paintBrush(defaultStamp()); }
         else if (stampChoice && brushColors !== `${tf.value}:${tb.value}`) paintBrush(stampChoice);
+        channels.hidden = tool.value !== "colorize";
         feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
             const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
             if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
@@ -131,8 +138,8 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             item.textContent = parts.join(" · "); return item;
         })));
         dismiss.hidden = !next.inputFeedback.length;
-        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED"].includes(d.code));
-        if (strokeWarning) showError(strokeWarning.code === "FREEHAND_NO_FIT" ? "FREEHAND_NO_FIT: Character skipped where it cannot fit; drawing does not wrap." : "FREEHAND_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it.");
+        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED"].includes(d.code));
+        if (strokeWarning) showError(strokeWarning.code === "FREEHAND_NO_FIT" ? "FREEHAND_NO_FIT: Character skipped where it cannot fit; drawing does not wrap." : `${strokeWarning.code}: Drawing stopped; the last rendered part was kept. Undo removes it.`);
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
@@ -155,9 +162,11 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke.";
     }, getBankSlot: index => banks?.getBankSlot(index) || null,
     getTool: () => tool.value,
+    getColorizeChoice: () => !disposed && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
     getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,

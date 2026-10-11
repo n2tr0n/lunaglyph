@@ -12,7 +12,7 @@ const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
-const {freehandCommands, captureFreehandCommand} = require("./freehand-command");
+const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
 
 function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle}) {
@@ -28,7 +28,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...freehandCommands]);
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands]);
     const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
         blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
@@ -186,9 +186,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
-        if (freehandCommands.includes(command.type)) {
+        if (strokeCommands.includes(command.type)) {
             requireUsable();
-            if (command.type === "beginFreehand") {
+            if (["beginFreehand", "beginColorize"].includes(command.type)) {
                 selectionCoordinator.guard("stampEncoded");
                 if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             }
@@ -287,10 +287,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
             if (selectionCommands.includes(type.value)) command = captureSelectionCommand(command, type.value);
             if (type.value === "typeEncoded") command = captureEncodedInput(command);
-            if (freehandCommands.includes(type.value)) {
-                command = captureFreehandCommand(command);
+            if (strokeCommands.includes(type.value)) {
+                command = captureStrokeCommand(command);
                 requireUsable();
-                if (command.type === "beginFreehand") {
+                if (["beginFreehand", "beginColorize"].includes(command.type)) {
                     if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
                     selectionCoordinator.guard("stampEncoded");
                     if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
@@ -305,7 +305,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Stamp belongs to different document resources");
             }
         } catch (error) { return Promise.resolve(resultError(error)); }
-        if (!freehandCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
+        if (!strokeCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
         }
@@ -317,7 +317,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             lifecycle = pending.catch(() => undefined);
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }
-        if (destructivePending && !freehandCommands.includes(command.type)) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
+        if (destructivePending && !strokeCommands.includes(command.type)) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
         const pending = edits.then(() => editCommand(command));
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);

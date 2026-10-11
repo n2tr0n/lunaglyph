@@ -22,7 +22,7 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
-const {freehandCommands, captureFreehandCommand} = require("./freehand-command");
+const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -31,7 +31,7 @@ window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, 
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
     // Stroke batches are local input/session work, never native menu IPC work.
-    if (freehandCommands.includes(cmd.type)) return;
+    if (strokeCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
         const status = ui?.session.snapshot();
         if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
@@ -193,12 +193,12 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd) {
-        const freehand = freehandCommands.includes(cmd.type);
+        const freehand = strokeCommands.includes(cmd.type);
         if (freehand) {
-            try { cmd = captureFreehandCommand(cmd); }
+            try { cmd = captureStrokeCommand(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
         }
-        if (cmd.type === "beginFreehand" && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
+        if (["beginFreehand", "beginColorize"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
@@ -218,8 +218,9 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if (!alive()) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED"].includes(d.code));
-            if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
+            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED"].includes(d.code));
+            if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
+            else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
         });
@@ -274,7 +275,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
-            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(),
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,

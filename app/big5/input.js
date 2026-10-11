@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getStampChoice = () => null, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getStampChoice = () => null, getColorizeChoice = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -27,11 +27,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const work = (async () => {
             if (!stroke.begun) {
                 stroke.begun = true;
-                const result = await freehandCommand(stroke, "beginFreehand", {...stroke.brush, origin: stroke.origin});
+                const result = await freehandCommand(stroke, `begin${stroke.family}`, {...stroke.brush, origin: stroke.origin});
                 if (!result.ok) { stroke.path.finish(); releaseFreehand(stroke); return false; }
             }
             while (stroke.path.pendingCount()) {
-                const result = await freehandCommand(stroke, "extendFreehand", {targets: stroke.path.take(128)});
+                const result = await freehandCommand(stroke, `extend${stroke.family}`, {targets: stroke.path.take(128)});
                 if (!result.ok) { stroke.path.finish(); releaseFreehand(stroke); return false; }
             }
             return true;
@@ -47,7 +47,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (!stroke) return freehandPending;
         if (stroke.finishing) return stroke.finishing;
         stroke.path.finish(); releaseFreehand(stroke);
-        const work = pumpFreehand(stroke).then(ok => ok ? freehandCommand(stroke, "endFreehand") : undefined);
+        const work = pumpFreehand(stroke).then(ok => ok ? freehandCommand(stroke, `end${stroke.family}`) : undefined);
         freehandWork++;
         work.finally(() => { freehandWork--; });
         stroke.finishing = work; freehandPending = work.then(() => undefined);
@@ -56,13 +56,15 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function beginFreehand(event, origin, status) {
         event.preventDefault();
         if (freehand || freehandWork > 0 || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const choice = getStampChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
+        const tool = getTool(), colorize = tool === "colorize";
+        const choice = colorize ? getColorizeChoice() : getStampChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
+        if (colorize && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
-        const path = require("./stroke-path").createStrokePath({columns: status.state.columns, rows: status.state.rows, width: choice.bytes.length, origin});
+        const path = require("./stroke-path").createStrokePath({columns: status.state.columns, rows: status.state.rows, width: colorize ? 1 : choice.bytes.length, origin});
         path.take(1); // Begin paints the captured origin; subsequent batches start after it.
-        const stroke = {id: event.pointerId, pointerType: event.pointerType, origin: {...origin}, path,
+        const stroke = {id: event.pointerId, pointerType: event.pointerType, origin: {...origin}, path, tool, family: colorize ? "Colorize" : "Freehand",
             token: {strokeId: ++freehandId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
-            brush: {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg}};
+            brush: colorize ? {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg} : {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg}};
         freehand = stroke;
         if (event.isTrusted) element.setPointerCapture(event.pointerId);
         pumpFreehand(stroke);
@@ -70,7 +72,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function moveFreehand(event) {
         if (!freehand) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state);
-        if (!cell || !(event.buttons & 1) || artworkInputBlocked() || disposed || compositionActive || quarantined || getTool() !== "freehand" || status.documentEpoch !== freehand.token.documentEpoch) {
+        if (!cell || !(event.buttons & 1) || artworkInputBlocked() || disposed || compositionActive || quarantined || getTool() !== freehand.tool || status.documentEpoch !== freehand.token.documentEpoch) {
             finishFreehand(); return;
         }
         freehand.path.push(cell); pumpFreehand(freehand);
@@ -123,6 +125,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         // events follow pointerdown exclusively, so one click cannot edit twice.
         if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (["freehand", "colorize"].includes(getTool())) { event.preventDefault(); return; }
         const cell = cellFromPointer(event, element, snapshot().state);
         if (cell && getTool() === "stamp") { stampAt(event, cell, snapshot()); return; }
         if (cell && !snapshot().preview) {
@@ -135,7 +138,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
         if (!cell) return;
-        if (getTool() === "freehand") { beginFreehand(event, cell, status); return; }
+        if (["freehand", "colorize"].includes(getTool())) { beginFreehand(event, cell, status); return; }
         if (getTool() === "stamp") { stampAt(event, cell, status); return; }
         event.preventDefault(); clear(); sink.focus({preventScroll: true}); shiftContext = null;
         if (status.preview) {
