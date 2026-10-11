@@ -6,6 +6,7 @@ const {createEditorSnapshot, validateEditorSnapshot, moveCursor} = require("./ed
 const {planTextEdit} = require("./text-edit");
 const {prepareTextInput} = require("./text-input");
 const {captureEncodedInput} = require("./encoded-input");
+const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
@@ -25,7 +26,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
     const snapshot = () => Object.freeze({...history.snapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: !selectionCoordinator.preview() && history.canUndo(), canRedo: !selectionCoordinator.preview() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
@@ -181,6 +182,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         selectionCoordinator.guard(command.type);
+        if (command.type === "stampEncoded" && history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect the rectangle before stamping");
         if (selectionCommands.includes(command.type)) {
             requireUsable(); return selectionCoordinator.execute(command);
         }
@@ -241,7 +243,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             } else planned = {type: {deleteText: "delete", backspaceText: "backspace", enterText: "enter"}[command.type], ...typingColors};
             result = planTextEdit(history.snapshot(), planned, profile);
         } else {
-            const operation = applyOperation(history.snapshot().state, command, profile);
+            let operationCommand = command;
+            if (command.type === "stampEncoded") {
+                if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Stamp belongs to different document resources");
+                const entry = profile.lookup(command.bytes);
+                if (!entry) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
+                if (!renderer.glyphStatus?.(command.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the stamp character");
+                operationCommand = {type: "place", x: command.x, y: command.y, bytes: command.bytes,
+                    attrs: Array.from({length: entry.width}, () => ({fg: command.fg, bg: command.bg}))};
+            }
+            const operation = applyOperation(history.snapshot().state, operationCommand, profile);
             if (!operation.transaction) return {ok: true, changed: false};
             result = wrapOperation(operation.state);
         }
@@ -263,6 +274,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
             if (selectionCommands.includes(type.value)) command = captureSelectionCommand(command, type.value);
             if (type.value === "typeEncoded") command = captureEncodedInput(command);
+            if (type.value === "stampEncoded") {
+                command = captureStampInput(command);
+                requireUsable(); selectionCoordinator.guard(command.type);
+                if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect the rectangle before stamping");
+                if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Stamp belongs to different document resources");
+            }
         } catch (error) { return Promise.resolve(resultError(error)); }
         const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {

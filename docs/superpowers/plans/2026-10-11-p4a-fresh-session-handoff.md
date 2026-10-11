@@ -7,34 +7,40 @@ Date: 2026-10-11
 The user approved a high-level P4 delivery breakdown recorded in the [living
 specification](../../architecture/project-spec.md#p4-delivery-slices). A subsequent
 bounded first-interaction design was approved in the current chat (details below).
-This newer approval is not implementation authorization, implementation, test proof,
-or artist acceptance. P4a is
+This newer approval was followed by explicit user authorization to build the bounded
+click-stamp slice, which is implemented and recorded in the
+[execution record](2026-10-11-p4a-click-stamp-execution.md). Automated checks and
+independent review are recorded there; Linux desktop artist feedback remains pending.
+This does not complete P4a or P4. P4a is
 drawing basics: character stamping/freehand drawing, foreground/background colour
-painting, and character/colour sampling (eyedropper). Beyond the narrow design below,
-tool semantics, UI, APIs, persistence, and implementation remain unapproved. P4 remains the artist-ready
-workflow umbrella; P4 is not complete. Each slice needs an appropriately scoped
+painting, and character/colour sampling (eyedropper). The remaining freehand, colour
+painting, and eyedropper interactions are not approved by the click-stamp slice. P4
+remains the artist-ready workflow umbrella; P4 is not complete. Each slice needs an appropriately scoped
 reviewed design, automated checks, independent review, and Linux artist feedback.
 Architectural changes also need a reviewed written implementation plan; bounded
 existing-flow work follows AGENTS.md's approved short chat-design workflow.
 Do not defer testing to P4f.
 
 The whole-P4 gap inventory and focused source/test audit are complete and recorded
-below. A fresh session should read that existing audit, recheck relevant source,
-tests, and project changes, and continue from the approved bounded first P4a slice.
-Do not restart the inventory, repeat completed research, or re-ask for that first
-interaction's approval. Remaining P4a semantics and every other slice still need
-their own design; do not extend scope or assume choices for general brush gestures,
-stroke history, fill criteria, UI, or storage.
+below as historical source/test inspection only. The bounded click-stamp slice is
+now implemented; do not assume it is missing, restart the inventory, repeat completed
+research, or re-ask for its design/implementation authorization. Next action is Linux
+desktop feedback using the execution record's checklist. Remaining P4a interactions
+and every other slice still need their own design/authorization; do not extend scope
+or assume choices for general brush gestures, stroke history, fill criteria, UI, or
+storage.
 
 ## Fresh-session context and constraints
 
 Recheck `git status`, branch, and HEAD. The audit baseline was a clean P4a tree at
 `d2acf0b`; compared with `8e30530` (`Merge PR16 p3`), only specification/handoff
-documentation had changed. This is a historical baseline, not a claim about the
-current checkout. Do not assume commits,
+documentation had changed. The implementation baseline was clean P4a documentation
+commit `412b187`. Both are historical baselines, not claims about the current checkout.
+Do not assume commits,
 merges, or branch changes. Preserve user work. No staging, commits or pushes without
-the user's specific authorization. Follow AGENTS.md's delegation/model rules for
-subsequently approved work; the preceding task authorized roadmap/handoff edits only.
+the user's specific authorization. The explicit implementation authorization was
+limited to the click-stamp slice. Follow AGENTS.md's delegation/model rules for any
+subsequent work.
 
 Read `AGENTS.md`, this handoff, `docs/architecture/project-spec.md`,
 `docs/architecture/big5-design.md`, the P3 Linux closeout at
@@ -101,9 +107,12 @@ in `test/big5/{operations,session,session-editing,edit-row}.test.js` and
 attributes, boundaries, Undo, render atomicity, storage, and PNG; it is not brush or
 eyedropper proof.
 
-### Approved bounded first P4a interaction (design only)
+### Approved bounded first P4a interaction (implemented; feedback pending)
 
-The user approved this narrow first click interaction in the current chat:
+The user approved this narrow first click interaction in chat, then explicitly
+authorized “Build proceed.” The slice is implemented; see the
+[execution record](2026-10-11-p4a-click-stamp-execution.md) for automated evidence,
+review, and pending desktop feedback. The accepted interaction is:
 
 - Keep default Select/Text unchanged. Add opt-in Stamp; the bank chooser selects the
   visible stamp character. Current Typing fg/bg applies uniformly to both halves;
@@ -117,11 +126,10 @@ The user approved this narrow first click interaction in the current chat:
   composition quarantine/blocked, closed, or replacement states. Failures leave
   artwork, context, and history unchanged.
 
-This approval is not implementation, automated verification, or artist acceptance.
-Do not add a model, project, or resource change. Start with the smallest click slice,
-then seek early Linux artist feedback before separately designing freehand, colour
-paint, and eyedropper interactions. Tests should accompany each approved slice. For
-future authentic Electron workflow checks use isolated sequential invocations of
+This bounded slice did not add a model, project, or resource change. Seek early Linux
+artist feedback now, before separately designing freehand, colour-paint, and
+eyedropper interactions. Tests should accompany each approved slice. For future
+authentic Electron workflow checks use isolated sequential invocations of
 `scripts/headless-run.sh`, pinned configuration, authentic ordinary/split fixtures,
 true close/reopen, and PNG verification, followed by independent review. Historical
 results remain historical and must not be reported as fresh.
@@ -133,10 +141,10 @@ results remain historical and must not be reported as fresh.
 > in `docs/architecture/project-spec.md`. First recheck Git status, branch, HEAD, and
 > relevant source/test changes; read AGENTS.md and applicable project/research/closeout
 > documents. Do not restart the completed inventory, repeat completed research, or
-> re-ask approval for the recorded stamp-click design. That approval is design only,
-> not implementation, test evidence, or artist acceptance. Continue only the approved
-> narrow click slice under the existing workflow; obtain any needed implementation
-> authorization through the supervising session. Keep remaining P4a interactions
+> re-ask approval for the recorded stamp-click design or its implementation. That
+> bounded slice is implemented; consult its execution record and gather the listed
+> Linux desktop feedback. Do not imply feedback or final P4a acceptance has happened.
+> Keep remaining P4a interactions
 > separate and unsettled; audit legacy algorithms and avoid CP437 behavior.
 > Each slice needs its own tests/review/Linux feedback. Preserve P1–P3 and P5 scope;
 > do not repeat evidence acquisition, claim old test results are fresh, stage, commit,

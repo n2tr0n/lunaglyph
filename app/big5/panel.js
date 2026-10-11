@@ -35,6 +35,32 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
     const tf = swatch("big5-typing-fg", 16, 7, typing, "Fg "), tb = swatch("big5-typing-bg", 8, 0, typing, "Bg ");
     const modeLabel = make("label", "big5-edit-mode-label", "Mode ", typing);
     const mode = make("select", "big5-edit-mode", null, modeLabel);
+    const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
+    const tool = make("select", "big5-tool-mode", null, toolLabel);
+    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
+    }
+    tool.onchange = () => focusArtwork();
+    const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
+    let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
+    const defaultStamp = () => profile.lookup([35]);
+    function paintBrush(entry) {
+        stampChoice = entry; const generation = ++brushGeneration;
+        brush.replaceChildren();
+        const available = entry && renderer?.glyphStatus(entry.bytes).available;
+        make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
+        brushColors = `${tf.value}:${tb.value}`;
+        if (!available) { stampChoice = null; return; }
+        Promise.resolve().then(() => renderer.renderGlyph({bytes: [...entry.bytes], rendering,
+            attrs: Array.from({length: entry.width}, () => ({fg: Number(tf.value), bg: Number(tb.value)}))})).then(result => {
+            if (disposed || generation !== brushGeneration) return;
+            const canvas = result.canvas || result; canvas.setAttribute("aria-hidden", "true"); brush.prepend(canvas);
+        }).catch(() => {
+            if (disposed || generation !== brushGeneration) return;
+            stampChoice = null; brush.textContent = "Stamp character preview unavailable — choose another character";
+        });
+    }
+    paintBrush(defaultStamp());
     for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; mode.appendChild(option);
     }
@@ -56,7 +82,7 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
-            onSelect: ({bytes}) => selectChoice(bytes), onNavigation, onChooserState, focusArtwork});
+            onSelect: ({bytes}) => { selectChoice(bytes); paintBrush(profile.lookup(bytes)); }, onNavigation, onChooserState, focusArtwork});
     }
     const blockControls = make("div", "big5-block-controls"), blockButtons = {};
     for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
@@ -67,6 +93,13 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
     }
     const guidance = make("div", "big5-mode-guidance", null, blockControls); guidance.setAttribute("role", "status");
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
+    const showError = message => {
+        error.textContent = message || "";
+        if (!message) return;
+        const panelRect = root.getBoundingClientRect(), errorRect = error.getBoundingClientRect();
+        if (errorRect.bottom > panelRect.bottom) root.scrollTop += errorRect.bottom - panelRect.bottom;
+        else if (errorRect.top < panelRect.top) root.scrollTop -= panelRect.top - errorRect.top;
+    };
     const warnings = make("ul", "big5-source-warnings");
     const feedback = make("ul", "big5-input-warnings"); feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
     feedback.setAttribute("aria-label", "Input warnings");
@@ -75,11 +108,14 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
     document.getElementById("toolbar").appendChild(root);
     let selectedOwner = null, selectedState = null;
     return {update(next) {
+        const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
         warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
+        if (activated) { tool.value = "select"; paintBrush(defaultStamp()); }
+        else if (stampChoice && brushColors !== `${tf.value}:${tb.value}`) paintBrush(stampChoice);
         feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
             const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
             if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
@@ -116,13 +152,17 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Drag or Shift+arrows to select a rectangle.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: one click into consecutive spaces; no drag repeat.";
     }, getBankSlot: index => banks?.getBankSlot(index) || null,
+    getTool: () => tool.value,
+    getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
     bankFeedback: message => banks?.update({feedback: message}),
-    chooserOpen: () => !!banks?.snapshot().chooserOpen, error(message) { error.textContent = message || ""; }, dispose() {
+     chooserOpen: () => !!banks?.snapshot().chooserOpen, error: showError, dispose() {
+        disposed = true; brushGeneration++;
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

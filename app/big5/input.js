@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getStampChoice = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -36,6 +36,21 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, artwor
         return run(() => command(payload));
     };
     const reject = event => { if (event.cancelable) event.preventDefault(); clear(); };
+    const stampAt = (event, cell, status) => {
+        event.preventDefault();
+        if (disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
+        const choice = getStampChoice();
+        if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
+        // Capture before joining the pointer queue, including DOM Typing colours.
+        const payload = {type: "stampEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash,
+            documentEpoch: status.documentEpoch, ...cell, fg: choice.fg, bg: choice.bg};
+        clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
+        run(() => {
+            const current = snapshot();
+            if (compositionActive || quarantined || current.selectionMode !== "unit" || current.closed || current.blockedReasons.length || getTool() !== "stamp") return;
+            return command(payload);
+        });
+    };
     const point = async cell => {
         const epoch = snapshot().documentEpoch;
         shiftContext = null;
@@ -50,6 +65,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, artwor
         if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
         const cell = cellFromPointer(event, element, snapshot().state);
+        if (cell && getTool() === "stamp") { stampAt(event, cell, snapshot()); return; }
         if (cell && !snapshot().preview) {
             event.preventDefault(); run(() => point(cell));
             sink.focus({preventScroll: true});
@@ -60,6 +76,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, artwor
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
         if (!cell) return;
+        if (getTool() === "stamp") { stampAt(event, cell, status); return; }
         event.preventDefault(); clear(); sink.focus({preventScroll: true}); shiftContext = null;
         if (status.preview) {
             run(async () => {

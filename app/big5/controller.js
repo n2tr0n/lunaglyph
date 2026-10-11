@@ -20,7 +20,7 @@ let ui, stopped = false, delivery = Promise.resolve();
 let pendingDocumentChanges = 0;
 const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
-    "commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
+    "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const queued = [];
 let resolveReady;
@@ -29,6 +29,12 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "stampEncoded") {
+        const status = ui?.session.snapshot();
+        if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
+        try { cmd = require("./stamp-input").captureStampInput(cmd); } catch { return; }
+        if (cmd.documentEpoch !== status.documentEpoch || cmd.profileHash !== status.state.profileHash) return;
+    }
     if (cmd.type === "close" && !ui) {
         stopped = true; queued.length = 0; send("big5_close_ready"); return;
     }
@@ -183,10 +189,12 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd) {
+        if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
+            error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
         if (panel?.chooserOpen() && documentActions.has(cmd.type)) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Close the character chooser before artwork commands"}});
         }
-        if (input?.quarantined() && ["typeEncoded", "copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
+        if (input?.quarantined() && ["typeEncoded", "stampEncoded", "copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
             const result = {ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Finish composition and press a fresh artwork key before block commands"}};
             panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
         }
@@ -252,6 +260,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(),
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,

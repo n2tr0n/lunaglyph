@@ -359,12 +359,15 @@ changes also need a reviewed implementation plan; bounded existing-flow changes 
 use the approved short chat-design workflow described in `AGENTS.md`.
 Testing and review belong to each slice, not only the final acceptance slice.
 See the [P4a fresh-session handoff](../superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md).
-That handoff contains the completed source/test-inspection gap audit and the narrowly
-approved first P4a interaction; consult it before re-auditing or designing P4 work.
+That handoff contains the completed historical source/test-inspection gap audit and
+the implemented bounded click-stamp slice; see its
+[execution record](../superpowers/plans/2026-10-11-p4a-click-stamp-execution.md) for
+automated evidence and pending desktop feedback. Consult the handoff before
+re-auditing or designing P4 work.
 
 | Slice | Focus | Completion gate |
 | --- | --- | --- |
-| P4a — Drawing basics | Character stamping and freehand drawing; foreground/background colour painting; character and colour sampling (eyedropper). | Approved slice design; focused automated checks and Linux artist feedback validate supported drawing and sampling interactions without damaging character boundaries, bytes, or attributes. |
+| P4a — Drawing basics | Character stamping and freehand drawing; foreground/background colour painting; character and colour sampling (eyedropper). | **Partial:** bounded spaces-only click-stamp is implemented and has focused automated checks and independent review; Linux desktop artist feedback is pending. Freehand, colour painting, and eyedropper remain unapproved. P4a is not complete until its approved scope and artist-feedback gate are met. |
 | P4b — Shape tools | Lines, rectangles, and ellipses. | Approved slice design; focused automated checks and Linux artist feedback validate tool outcomes and relevant integrity invariants. |
 | P4c — Flood fill | Fill regions without corrupting two-cell characters. | Approved slice design; focused automated checks and Linux artist feedback demonstrate supported fills preserve character integrity and attributes. |
 | P4d — Split-colour workflow | Convenient, deliberate left/right split-colour creation and editing building on existing controls and validated behavior; keep ordinary-edit behavior distinct. | Approved slice design; focused automated checks and Linux artist feedback validate creation/editing while ordinary-edit behavior remains distinct. |
@@ -376,8 +379,8 @@ before reuse and must not reactivate CP437-specific behavior. Existing fixed cha
 banks, basic split-colour editing, selection/clipboard/history, and accepted storage/PNG
 workflow are inputs to evaluate, not blanket approval of new behavior or APIs. This
 decomposition does not settle general brush gestures, stroke history, fill criteria, UI design,
-or persistence format. The handoff records a bounded approved first P4a interaction;
-it does not approve implementation or settle remaining P4a behavior. Half-block drawing remains
+or persistence format. The handoff records the bounded implemented click-stamp slice;
+it does not settle or authorize remaining P4a behavior. Half-block drawing remains
 research, not a first-release requirement; IME is optional; ANSI serialization and
 validation of the user-reported approximately 7,000-file ANS collection are P6 work.
 Cross-platform readiness and editable-project portability across computers/app upgrades
