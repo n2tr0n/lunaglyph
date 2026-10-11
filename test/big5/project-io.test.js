@@ -7,6 +7,7 @@ const {createProjectIO} = require("../../app/big5/project-io");
 const {createBlank} = require("../../app/big5/model");
 const {applyOperation} = require("../../app/big5/operations");
 const {createHistory} = require("../../app/big5/history");
+const {encodeProject} = require("../../app/big5/project");
 const {profile, rendering} = require("./helpers");
 const p = profile(), r = rendering();
 const blank = () => createBlank({columns: 4, rows: 1, profile: p, rendering: r});
@@ -117,4 +118,126 @@ test("edits made while fsync waits remain dirty after the older snapshot finishe
     assert.equal(h.isDirty(), true);
     assert.equal((await io.open(file)).state.cells[1].bytes[0], 32);
     h.undo(); assert.equal(h.isDirty(), false);
+});
+
+test("a close error after closing the temp preserves the old project and the queue can retry", async t => {
+    const dir = await directory(t), file = path.join(dir, "work.mb5"), sentinel = path.join(dir, "keep.txt");
+    const oldState = blank(), nextState = applyOperation(blank(), {type: "place", x: 0, y: 0, bytes: [65]}, p).state;
+    await fs.writeFile(file, encodeProject(oldState, p)); await fs.writeFile(sentinel, "keep");
+    const originalBytes = await fs.readFile(file); const closeError = Object.assign(Error("close reported failure"), {code: "CLOSE_FAILED"});
+    let inject = true;
+    const injected = {...fs, async open(name, flags, mode) {
+        const handle = await fs.open(name, flags, mode);
+        if (flags !== "wx") return handle;
+        return {writeFile: data => handle.writeFile(data), sync: () => handle.sync(), async close() {
+            await handle.close(); if (inject) { inject = false; throw closeError; }
+        }};
+    }};
+    const io = createProjectIO({fs: injected, resolveResources});
+    await assert.rejects(io.save({state: nextState, profile: p, destination: file}), error => error === closeError);
+    assert.deepEqual(await fs.readFile(file), originalBytes);
+    assert.deepEqual(await fs.readdir(dir), ["keep.txt", "work.mb5"]);
+    const saved = await io.save({state: nextState, profile: p, destination: file});
+    assert.deepEqual((await io.open(file)).state, saved.savedState);
+    assert.deepEqual((await fs.readFile(file)), encodeProject(nextState, p));
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+});
+
+test("primary write error retains identity with close and cleanup errors and retry leaves failed temp alone", async t => {
+    const dir = await directory(t), file = path.join(dir, "work.mb5"), sentinel = path.join(dir, "keep.txt");
+    const oldState = blank(), nextState = applyOperation(blank(), {type: "place", x: 0, y: 0, bytes: [66]}, p).state;
+    await fs.writeFile(file, encodeProject(oldState, p)); await fs.writeFile(sentinel, "keep");
+    const originalBytes = await fs.readFile(file);
+    const primary = Object.assign(Error("partial write"), {code: "WRITE_FAILED"});
+    const closeError = Error("close failed"), cleanupError = Error("unlink failed");
+    let inject = true, failedTemporary;
+    const injected = {...fs, async open(name, flags, mode) {
+        const handle = await fs.open(name, flags, mode);
+        if (flags !== "wx" || !inject) return handle;
+        failedTemporary = name;
+        return {async writeFile(data) { await handle.writeFile(data.subarray(0, 12)); throw primary; },
+            sync: () => handle.sync(), async close() { await handle.close(); throw closeError; }};
+    }, async unlink(name) { if (inject && name === failedTemporary) throw cleanupError; return fs.unlink(name); }};
+    const io = createProjectIO({fs: injected, resolveResources});
+    await assert.rejects(io.save({state: nextState, profile: p, destination: file}), error => {
+        assert.equal(error, primary); assert.equal(error.code, "WRITE_FAILED");
+        assert.equal(error.closeError, closeError); assert.equal(error.cleanupError, cleanupError); return true;
+    });
+    assert.deepEqual(await fs.readFile(file), originalBytes);
+    assert.deepEqual((await fs.readdir(dir)).sort(), [path.basename(failedTemporary), "keep.txt", "work.mb5"].sort());
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+    inject = false;
+    const saved = await io.save({state: nextState, profile: p, destination: file});
+    assert.deepEqual((await io.open(file)).state, saved.savedState);
+    assert.deepEqual(await fs.readFile(file), encodeProject(nextState, p));
+    assert.equal(await fs.readFile(failedTemporary, "utf8").then(() => true, () => false), true);
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+});
+
+test("a second destination check failure cleans only its temp and allows queue retry", async t => {
+    const dir = await directory(t), file = path.join(dir, "work.mb5"), sentinel = path.join(dir, "keep.txt");
+    const oldState = blank(), nextState = applyOperation(blank(), {type: "place", x: 0, y: 0, bytes: [67]}, p).state;
+    await fs.writeFile(file, encodeProject(oldState, p)); await fs.writeFile(sentinel, "keep");
+    const originalBytes = await fs.readFile(file), checkError = Object.assign(Error("second lstat failed"), {code: "CHECK_FAILED"});
+    let checks = 0, inject = true;
+    const injected = {...fs, async lstat(name) {
+        if (inject && path.resolve(name) === file && ++checks === 2) throw checkError;
+        return fs.lstat(name);
+    }};
+    const io = createProjectIO({fs: injected, resolveResources});
+    await assert.rejects(io.save({state: nextState, profile: p, destination: file}), error => error === checkError);
+    assert.deepEqual(await fs.readFile(file), originalBytes);
+    assert.deepEqual((await fs.readdir(dir)).sort(), ["keep.txt", "work.mb5"]);
+    inject = false;
+    const saved = await io.save({state: nextState, profile: p, destination: file});
+    assert.deepEqual((await io.open(file)).state, saved.savedState);
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+});
+
+test("missing ANSI sources block new and existing project saves without affecting files", async t => {
+    const dir = await directory(t), source = path.join(dir, "drawing.ans"), moved = path.join(dir, "moved.ans");
+    const existing = path.join(dir, "existing.mb5"), fresh = path.join(dir, "fresh.mb5"), sentinel = path.join(dir, "keep.txt");
+    const oldState = blank(), nextState = applyOperation(blank(), {type: "place", x: 0, y: 0, bytes: [68]}, p).state;
+    await fs.writeFile(existing, encodeProject(oldState, p)); await fs.writeFile(sentinel, "keep");
+    const originalBytes = await fs.readFile(existing), sourceBytes = Buffer.from([0x81, 0x40, 0x41, 0x0d, 0x0a]);
+    await fs.writeFile(source, sourceBytes); await fs.rename(source, moved);
+    const io = createProjectIO({fs, resolveResources});
+    for (const destination of [fresh, existing]) {
+        await assert.rejects(io.save({state: nextState, profile: p, sourcePath: source, destination}), {code: "ENOENT"});
+        assert.deepEqual(await fs.readdir(dir), ["existing.mb5", "keep.txt", "moved.ans"]);
+    }
+    assert.deepEqual(await fs.readFile(existing), originalBytes);
+    assert.deepEqual(await fs.readFile(moved), sourceBytes);
+    await fs.rename(moved, source);
+    const saved = await io.save({state: nextState, profile: p, sourcePath: source, destination: existing});
+    assert.deepEqual((await io.open(existing)).state, saved.savedState);
+    assert.deepEqual(await fs.readFile(source), sourceBytes);
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+});
+
+test("source disappearance after staging fails without replacing the project and retry works", async t => {
+    const dir = await directory(t), file = path.join(dir, "work.mb5"), source = path.join(dir, "drawing.ans");
+    const moved = path.join(dir, "moved.ans"), sentinel = path.join(dir, "keep.txt");
+    const oldState = blank(), nextState = applyOperation(blank(), {type: "place", x: 0, y: 0, bytes: [69]}, p).state;
+    await fs.writeFile(file, encodeProject(oldState, p)); await fs.writeFile(source, Buffer.from([0x81, 0x40, 0x45]));
+    await fs.writeFile(sentinel, "keep");
+    const originalBytes = await fs.readFile(file), sourceBytes = await fs.readFile(source);
+    let destinationChecks = 0, movedDuringCheck = false;
+    const injected = {...fs, async lstat(name) {
+        const result = await fs.lstat(name);
+        if (!movedDuringCheck && path.resolve(name) === file && ++destinationChecks === 2) {
+            movedDuringCheck = true; await fs.rename(source, moved);
+        }
+        return result;
+    }};
+    const io = createProjectIO({fs: injected, resolveResources});
+    await assert.rejects(io.save({state: nextState, profile: p, sourcePath: source, destination: file}), {code: "ENOENT"});
+    assert.deepEqual(await fs.readFile(file), originalBytes);
+    assert.deepEqual(await fs.readFile(moved), sourceBytes);
+    assert.deepEqual((await fs.readdir(dir)).sort(), ["keep.txt", "moved.ans", "work.mb5"]);
+    await fs.rename(moved, source);
+    const saved = await io.save({state: nextState, profile: p, sourcePath: source, destination: file});
+    assert.deepEqual((await io.open(file)).state, saved.savedState);
+    assert.deepEqual(await fs.readFile(source), sourceBytes);
+    assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
 });

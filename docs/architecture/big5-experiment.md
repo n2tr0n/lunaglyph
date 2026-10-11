@@ -42,8 +42,20 @@ start fresh history; callers own dirty status and successful path updates.
 - Create an exclusive random sibling with mode 0600, write and fsync it, close it,
   check the destination again, then rename atomically. Failure cleans only that
   operation's created temp and propagates to the caller; the existing file is kept.
-- Linux tests verify create/write/fsync/rename failures, concurrent ordering,
-  source/alias protection, bounded reads and edits during a pending save.
+- Linux tests verify create/write/fsync/close/rename failures, secondary
+  close/cleanup errors, second destination-check failure, concurrent ordering,
+  source/alias protection, missing/moved source paths, bounded reads and edits
+  during a pending save. Session tests verify failed Save/Save As/save-on-close
+  retain exact edited state, populated Undo/Redo targets, dirty state and paths,
+  with successful same-session retry after the fault/source path is restored.
+- If temporary cleanup fails, lower-level I/O retains that secondary error and
+  may leave its operation-owned sibling behind. Retry does not sweep other
+  operations' files. Existing artist-visible session errors show the primary
+  failure; this slice does not add secondary-error or source-relocation UI.
+- A live import still uses its original path for overwrite protection. A reopened
+  `.mb5` retains the historical source bytes inside the project and can continue
+  editing/saving without the old ANSI path. See the
+  [P3b execution record](../superpowers/plans/2026-10-10-p3b-save-failure-execution.md).
 - This is **not universal crash durability or race-proof filesystem security**.
   The parent directory is not fsynced; power loss may affect rename durability.
   Concurrent hostile namespace changes, other processes, unusual/network filesystems
