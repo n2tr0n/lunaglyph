@@ -350,6 +350,38 @@ slice; P2e is not a deferred testing phase. Later-slice
 interfaces and detailed semantics remain provisional. Preserve P1 accepted
 profiles/resources/source bytes and deferred malformed-input limitations.
 
+### P4 delivery slices
+
+High-level breakdown agreed with the user on 2026-10-11. These slices refine the
+P4 umbrella and do not change its overall acceptance gate. They are not completed;
+each slice needs an appropriately scoped reviewed design before coding. Architectural
+changes also need a reviewed implementation plan; bounded existing-flow changes may
+use the approved short chat-design workflow described in `AGENTS.md`.
+Testing and review belong to each slice, not only the final acceptance slice.
+See the [P4a fresh-session handoff](../superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md).
+
+| Slice | Focus | Completion gate |
+| --- | --- | --- |
+| P4a — Drawing basics | Character stamping and freehand drawing; foreground/background colour painting; character and colour sampling (eyedropper). | Approved slice design; focused automated checks and Linux artist feedback validate supported drawing and sampling interactions without damaging character boundaries, bytes, or attributes. |
+| P4b — Shape tools | Lines, rectangles, and ellipses. | Approved slice design; focused automated checks and Linux artist feedback validate tool outcomes and relevant integrity invariants. |
+| P4c — Flood fill | Fill regions without corrupting two-cell characters. | Approved slice design; focused automated checks and Linux artist feedback demonstrate supported fills preserve character integrity and attributes. |
+| P4d — Split-colour workflow | Convenient, deliberate left/right split-colour creation and editing building on existing controls and validated behavior; keep ordinary-edit behavior distinct. | Approved slice design; focused automated checks and Linux artist feedback validate creation/editing while ordinary-edit behavior remains distinct. |
+| P4e — Personal character banks | Favourites and custom F-key banks, distinct from ANSI colour palettes and P2d's fixed drawing banks. | Approved slice design; focused automated checks and Linux artist feedback validate the documented personal-bank workflow without conflating the separate palette/bank concepts. |
+| P4f — Artist workflow acceptance | Combine drawing tools, selection/move/copy/paste, editable save/reopen, and PNG export; user-assisted web-drawer comparisons; publish supported repertoire and rendering limits. | Integrated automated checks, independent review, and Linux artist acceptance demonstrate the combined workflow; publish its tested repertoire and rendering limitations. |
+
+The P4 umbrella remains in force. Each slice's design must audit legacy algorithms
+before reuse and must not reactivate CP437-specific behavior. Existing fixed character
+banks, basic split-colour editing, selection/clipboard/history, and accepted storage/PNG
+workflow are inputs to evaluate, not blanket approval of new behavior or APIs. This
+decomposition does not settle brush gestures, stroke history, fill criteria, UI design,
+or persistence format. P4 as a whole requires a brief gap audit first; then design P4a
+as the next focused slice and split it further if needed. Half-block drawing remains
+research, not a first-release requirement; IME is optional; ANSI serialization and
+validation of the user-reported approximately 7,000-file ANS collection are P6 work.
+Cross-platform readiness and editable-project portability across computers/app upgrades
+remain required before public release under P5; rights and BBS validation remain
+separate gates.
+
 P4 follow-up requested by the user: design personal character palettes/favourites
 and user-defined F-key banks, separately from ANSI colour palettes and P2d's fixed
 Drawing/All banks. This requires a separate design covering byte/profile identity,
