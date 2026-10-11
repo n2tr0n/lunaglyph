@@ -1,8 +1,9 @@
 # P4a Click-Stamp — Execution Record
 
 Date: 2026-10-11  
-Status: bounded implementation and automated/review checks complete; Linux desktop
-artist feedback pending. This is a slice record, not P4a or P4 completion.
+Status: bounded implementation and automated/review checks complete; user-reported
+scoped Linux desktop acceptance received 2026-10-11. This is a slice record, not P4a
+or P4 completion.
 
 ## Authorization and scope
 
@@ -75,13 +76,21 @@ for a disposed panel has no current production retained-panel route; focused
 brush-supersession/rejection cases are absent. A post-IPC mutation in one input test
 is not itself a gated-queue proof; the stronger coverage is real gated session plus
 synchronous-controller mutation. These limits were not represented as complete
-coverage. This record makes no claim of full P4a/P4 completion or
-human artist acceptance.
+coverage. This record makes no claim of full P4a/P4 completion.
 
-## Pending Linux desktop feedback
+## User-reported Linux desktop acceptance
 
-Next action is early hands-on feedback on the bounded prototype, not a new design
-approval and not implementation of the missing P4a tools. Use a normal desktop
+On 2026-10-11, after testing the approved click-stamp slice, the user said: “i accept
+for p4a, it's functional. i might want to adjust the behaviour in the polish stage.
+for now i want raw function”. This records scoped user-reported Linux acceptance of
+the click-stamp functionality. The preference is for immediate raw/core function;
+possible behavior refinements may be revisited during P6 polish. No concrete adjustment
+was requested, and this is not authorization to redesign or implement one. It is not
+automated evidence, screenshot evidence, or per-check/per-fixture evidence.
+
+The checklist below is retained as the historical manual feedback request, not a claim
+that each item was individually reported as passed. Next action is to design the next
+bounded P4a interaction, not to re-ask for stamp acceptance. Use a normal desktop
 `npm start`, then a new scratch document or blank area in `503.ans` or `376.ans`:
 
 1. Confirm default Select/Text still selects by dragging.
@@ -93,7 +102,7 @@ approval and not implementation of the missing P4a tools. Use a normal desktop
    unchanged artwork. Check Undo/Redo once per changed click.
 5. Return to Select/Text and verify drag selection again.
 
-Ask whether character selection and refusal feedback feel understandable. A quick
-save/reopen/PNG sanity check is optional, not a request to repeat previously accepted
-P2/P3 gates. Feedback is prototype feedback, not final P4a acceptance. Windows/macOS,
-BBS/export compatibility, IME, rights, and portability remain outside this slice.
+The above was the requested feedback checklist; it is not evidence of separate
+per-check results. A quick save/reopen/PNG sanity check was optional, not a request to
+repeat previously accepted P2/P3 gates. Windows/macOS, BBS/export compatibility, IME,
+rights, and portability remain outside this slice.

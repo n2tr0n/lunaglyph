@@ -10,7 +10,8 @@ bounded first-interaction design was approved in the current chat (details below
 This newer approval was followed by explicit user authorization to build the bounded
 click-stamp slice, which is implemented and recorded in the
 [execution record](2026-10-11-p4a-click-stamp-execution.md). Automated checks and
-independent review are recorded there; Linux desktop artist feedback remains pending.
+independent review are recorded there; the user has since reported scoped Linux
+acceptance of the functional click-stamp slice (2026-10-11; see execution record).
 This does not complete P4a or P4. P4a is
 drawing basics: character stamping/freehand drawing, foreground/background colour
 painting, and character/colour sampling (eyedropper). The remaining freehand, colour
@@ -24,9 +25,14 @@ Do not defer testing to P4f.
 The whole-P4 gap inventory and focused source/test audit are complete and recorded
 below as historical source/test inspection only. The bounded click-stamp slice is
 now implemented; do not assume it is missing, restart the inventory, repeat completed
-research, or re-ask for its design/implementation authorization. Next action is Linux
-desktop feedback using the execution record's checklist. Remaining P4a interactions
-and every other slice still need their own design/authorization; do not extend scope
+research, or re-ask for its design/implementation authorization or user acceptance.
+The execution record's manual checklist is historical feedback-request context, not
+per-check evidence. Next action is to design a narrow freehand slice building on the
+accepted stamp interaction; detailed design remains pending and this handoff does not
+authorize implementation. The user prefers immediate raw/core function; optional
+behavior refinements may be revisited in P6 polish, with no specific adjustment
+requested or authorized now. Remaining P4a interactions and every other slice still
+need their own design/authorization; do not extend scope
 or assume choices for general brush gestures, stroke history, fill criteria, UI, or
 storage.
 
@@ -107,12 +113,13 @@ in `test/big5/{operations,session,session-editing,edit-row}.test.js` and
 attributes, boundaries, Undo, render atomicity, storage, and PNG; it is not brush or
 eyedropper proof.
 
-### Approved bounded first P4a interaction (implemented; feedback pending)
+### Approved bounded first P4a interaction (implemented; scoped Linux acceptance reported)
 
 The user approved this narrow first click interaction in chat, then explicitly
 authorized “Build proceed.” The slice is implemented; see the
 [execution record](2026-10-11-p4a-click-stamp-execution.md) for automated evidence,
-review, and pending desktop feedback. The accepted interaction is:
+review, and the separately recorded user-reported Linux acceptance. The accepted
+interaction is:
 
 - Keep default Select/Text unchanged. Add opt-in Stamp; the bank chooser selects the
   visible stamp character. Current Typing fg/bg applies uniformly to both halves;
@@ -126,9 +133,12 @@ review, and pending desktop feedback. The accepted interaction is:
   composition quarantine/blocked, closed, or replacement states. Failures leave
   artwork, context, and history unchanged.
 
-This bounded slice did not add a model, project, or resource change. Seek early Linux
-artist feedback now, before separately designing freehand, colour-paint, and
-eyedropper interactions. Tests should accompany each approved slice. For future
+This bounded slice did not add a model, project, or resource change. Its scoped Linux
+functional acceptance is reported; it does not complete P4a. Next, design a narrow
+freehand interaction building on the accepted stamp behavior. Detailed design and
+implementation authorization remain pending; do not infer stroke semantics from the
+stamp slice. Colour-paint and eyedropper interactions also need separate design and
+authorization. Tests should accompany each approved slice. For future
 authentic Electron workflow checks use isolated sequential invocations of
 `scripts/headless-run.sh`, pinned configuration, authentic ordinary/split fixtures,
 true close/reopen, and PNG verification, followed by independent review. Historical
@@ -142,8 +152,13 @@ results remain historical and must not be reported as fresh.
 > relevant source/test changes; read AGENTS.md and applicable project/research/closeout
 > documents. Do not restart the completed inventory, repeat completed research, or
 > re-ask approval for the recorded stamp-click design or its implementation. That
-> bounded slice is implemented; consult its execution record and gather the listed
-> Linux desktop feedback. Do not imply feedback or final P4a acceptance has happened.
+> bounded slice is implemented and its scoped Linux functional acceptance was reported
+> on 2026-10-11; do not re-ask for stamp acceptance or imply full P4a completion. The
+> execution record's checklist is historical request context, not per-check evidence.
+> Next design a narrow freehand slice building on the accepted stamp, without assuming
+> stroke semantics; detailed design and implementation authorization are pending.
+> The user's preference is immediate raw/core function; optional behavior refinement
+> may be revisited at P6 polish, with no specific change requested or authorized now.
 > Keep remaining P4a interactions
 > separate and unsettled; audit legacy algorithms and avoid CP437 behavior.
 > Each slice needs its own tests/review/Linux feedback. Preserve P1–P3 and P5 scope;
