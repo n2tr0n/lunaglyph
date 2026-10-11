@@ -139,6 +139,9 @@ Before architectural work, read:
 Also read the [PNG-first handoff](docs/superpowers/plans/2026-10-04-png-first-handoff.md),
 [completed intake](docs/architecture/test-corpus.md), and
 [converter research](docs/architecture/converter-research.md) for the next task.
+For P4 work, read the [P4 gap audit and P4a handoff](docs/superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md)
+before starting research; its inventory is authoritative context, not implementation
+or test evidence.
 
 Use the completed supplementary intakes when relevant; do not repeat acquisition:
 

@@ -359,6 +359,8 @@ changes also need a reviewed implementation plan; bounded existing-flow changes 
 use the approved short chat-design workflow described in `AGENTS.md`.
 Testing and review belong to each slice, not only the final acceptance slice.
 See the [P4a fresh-session handoff](../superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md).
+That handoff contains the completed source/test-inspection gap audit and the narrowly
+approved first P4a interaction; consult it before re-auditing or designing P4 work.
 
 | Slice | Focus | Completion gate |
 | --- | --- | --- |
@@ -373,9 +375,9 @@ The P4 umbrella remains in force. Each slice's design must audit legacy algorith
 before reuse and must not reactivate CP437-specific behavior. Existing fixed character
 banks, basic split-colour editing, selection/clipboard/history, and accepted storage/PNG
 workflow are inputs to evaluate, not blanket approval of new behavior or APIs. This
-decomposition does not settle brush gestures, stroke history, fill criteria, UI design,
-or persistence format. P4 as a whole requires a brief gap audit first; then design P4a
-as the next focused slice and split it further if needed. Half-block drawing remains
+decomposition does not settle general brush gestures, stroke history, fill criteria, UI design,
+or persistence format. The handoff records a bounded approved first P4a interaction;
+it does not approve implementation or settle remaining P4a behavior. Half-block drawing remains
 research, not a first-release requirement; IME is optional; ANSI serialization and
 validation of the user-reported approximately 7,000-file ANS collection are P6 work.
 Cross-platform readiness and editable-project portability across computers/app upgrades
