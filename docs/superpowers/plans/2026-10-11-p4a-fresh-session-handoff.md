@@ -2,6 +2,22 @@
 
 Date: 2026-10-11
 
+## Subsequent Freehand execution update
+
+The user subsequently approved the overwriting Freehand
+[design](2026-10-11-p4a-freehand-design.md),
+[implementation plan](2026-10-11-p4a-freehand-implementation.md), mixed Luna/Sol
+ownership and Build execution in the current P4a checkout. Implementation,
+independent correction review and the refreshed final automated matrix are complete;
+the user reported scoped Linux Freehand functional acceptance on 2026-10-11 (“all works
+great, whats next?”). This is not per-case attestation or screenshot/native proof. See the
+[execution record](2026-10-11-p4a-freehand-execution.md) for current evidence.
+The dated audit and pending-design wording below are historical and superseded on
+Freehand status by this update; do not redesign or rebuild the accepted scope from them.
+Click-Stamp remains spaces-only.
+Colour painting and eyedropper remain separately unimplemented/unapproved.
+No staging, commits or pushes were performed. Recheck Git before resuming.
+
 ## Accepted direction and status
 
 The user approved a high-level P4 delivery breakdown recorded in the [living
@@ -27,9 +43,10 @@ below as historical source/test inspection only. The bounded click-stamp slice i
 now implemented; do not assume it is missing, restart the inventory, repeat completed
 research, or re-ask for its design/implementation authorization or user acceptance.
 The execution record's manual checklist is historical feedback-request context, not
-per-check evidence. Next action is to design a narrow freehand slice building on the
-accepted stamp interaction; detailed design remains pending and this handoff does not
-authorize implementation. The user prefers immediate raw/core function; optional
+per-check evidence. The subsequent Freehand slice is implemented and its scoped Linux
+functional acceptance is user-reported above; its checklist remains request context,
+not per-case evidence. Next action is not authorized by this acceptance. The user
+prefers immediate raw/core function; optional
 behavior refinements may be revisited in P6 polish, with no specific adjustment
 requested or authorized now. Remaining P4a interactions and every other slice still
 need their own design/authorization; do not extend scope

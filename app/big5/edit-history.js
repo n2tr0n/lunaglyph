@@ -44,7 +44,7 @@ function createEditHistory(initial, profile) {
         snapshot: () => current,
         peekUndo: () => history.canUndo() ? freeze(copySnapshot(contexts[contexts.length - 1].before, profile)) : current,
         peekRedo: () => history.canRedo() ? freeze(copySnapshot(redoContexts[redoContexts.length - 1].after, profile)) : current,
-        isDirty: () => history.isDirty(),
+        isDirty(candidate = current) { validateEditorSnapshot(candidate, profile); return history.isDirty(candidate.state); },
         canUndo: () => history.canUndo(),
         canRedo: () => history.canRedo(),
         move(snapshot) {

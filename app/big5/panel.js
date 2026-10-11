@@ -1,7 +1,7 @@
 const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
-function createPanel({profile, rendering, renderer, command, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
+function createPanel({profile, rendering, renderer, command, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status;
@@ -37,10 +37,10 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
     const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"]]) {
+    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
     }
-    tool.onchange = () => focusArtwork();
+    tool.onchange = () => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); };
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
     let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
     const defaultStamp = () => profile.lookup([35]);
@@ -82,7 +82,8 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
-            onSelect: ({bytes}) => { selectChoice(bytes); paintBrush(profile.lookup(bytes)); }, onNavigation, onChooserState, focusArtwork});
+            onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
+            onNavigation, onChooserState: open => { if (open) finishFreehand(); onChooserState(open); }, focusArtwork});
     }
     const blockControls = make("div", "big5-block-controls"), blockButtons = {};
     for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
@@ -130,6 +131,8 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
             item.textContent = parts.join(" · "); return item;
         })));
         dismiss.hidden = !next.inputFeedback.length;
+        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED"].includes(d.code));
+        if (strokeWarning) showError(strokeWarning.code === "FREEHAND_NO_FIT" ? "FREEHAND_NO_FIT: Character skipped where it cannot fit; drawing does not wrap." : "FREEHAND_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it.");
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
@@ -152,7 +155,7 @@ function createPanel({profile, rendering, renderer, command, activateBank = () =
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: one click into consecutive spaces; no drag repeat.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke.";
     }, getBankSlot: index => banks?.getBankSlot(index) || null,
     getTool: () => tool.value,
     getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?

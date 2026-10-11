@@ -1,0 +1,79 @@
+"use strict";
+
+const MAX_CELLS = 24000;
+const MAX_BATCH = 128;
+
+function integer(value) { return Number.isSafeInteger(value); }
+
+function line(x0, y0, x1, y1) {
+    const dx = Math.abs(x1 - x0);
+    const sx = x0 < x1 ? 1 : -1;
+    const dy = Math.abs(y1 - y0);
+    const sy = y0 < y1 ? 1 : -1;
+    let err = (dx > dy ? dx : -dy) / 2;
+    const points = [];
+    while (true) {
+        points.push({x: x0, y: y0});
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = err;
+        if (e2 > -dx) { err -= dy; x0 += sx; }
+        if (e2 < dy) { err += dx; y0 += sy; }
+    }
+    return points;
+}
+
+function createStrokePath({columns, rows, width, origin} = {}) {
+    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+        ![1, 2].includes(width) || !origin || !integer(origin.x) || !integer(origin.y) ||
+        origin.x < 0 || origin.x >= columns || origin.y < 0 || origin.y >= rows) {
+        throw new TypeError("invalid stroke path configuration");
+    }
+    origin = {x: origin.x, y: origin.y};
+    const anchorCapacity = Math.min(MAX_CELLS, Math.ceil(columns / width) * rows + rows);
+    const visited = new Uint8Array(anchorCapacity);
+    const queue = [];
+    let head = 0;
+    let previous = null;
+    let open = true;
+
+    function enqueue(gx, y) {
+        const x = origin.x + gx * width;
+        // Anchors are indexed in the brush-grid domain; include the possible -1
+        // odd-origin slot without clamping it to a physical cell.
+        const minX = Math.floor((0 - origin.x) / width);
+        const maxX = Math.floor((columns - 1 - origin.x) / width);
+        if (gx < minX || gx > maxX || y < 0 || y >= rows) return;
+        const slot = y * (maxX - minX + 1) + (gx - minX);
+        if (visited[slot]) return;
+        visited[slot] = 1;
+        queue.push(Object.freeze({x, y}));
+    }
+
+    function appendGrid(gx, y) {
+        if (!previous) enqueue(gx, y);
+        else for (const point of line(previous.x, previous.y, gx, y)) enqueue(point.x, point.y);
+        previous = {x: gx, y};
+    }
+
+    appendGrid(0, origin.y);
+    return {
+        push(point) {
+            if (!open) return;
+            if (!point || !integer(point.x) || !integer(point.y)) throw new TypeError("point must have integer coordinates");
+            if (point.x < 0 || point.x >= columns || point.y < 0 || point.y >= rows) throw new RangeError("point outside stroke grid");
+            appendGrid(Math.floor((point.x - origin.x) / width), point.y);
+        },
+        take(limit) {
+            if (!integer(limit) || limit < 1 || limit > MAX_BATCH) throw new RangeError("batch limit must be 1..128");
+            const end = Math.min(queue.length, head + limit);
+            const batch = Object.freeze(queue.slice(head, end));
+            head = end;
+            if (head === queue.length) { queue.length = 0; head = 0; }
+            return batch;
+        },
+        pendingCount() { return queue.length - head; },
+        finish() { open = false; }
+    };
+}
+
+module.exports = {createStrokePath};

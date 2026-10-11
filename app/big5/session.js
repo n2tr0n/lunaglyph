@@ -12,6 +12,8 @@ const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
+const {freehandCommands, captureFreehandCommand} = require("./freehand-command");
+const {createFreehandCoordinator} = require("./session-freehand");
 
 function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
@@ -26,14 +28,17 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands]);
-    const snapshot = () => Object.freeze({...history.snapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
-        blockedReasons, saving, closed, dirty: history.isDirty(), canUndo: !selectionCoordinator.preview() && history.canUndo(), canRedo: !selectionCoordinator.preview() && history.canRedo(),
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...freehandCommands]);
+    const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
+        freehand: freehandCoordinator.snapshot(),
+        blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
     const publish = () => { revision++; notify(snapshot()); };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
         getRendering: () => rendering, getRenderer: () => renderer, getEpoch: () => documentEpoch,
         getTypingColors: () => typingColors, clipboard, publish, feedback});
+    const freehandCoordinator = createFreehandCoordinator({getHistory: () => history, getProfile: () => profile,
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, publish, feedback});
     const activeResources = () => resources;
     const codecResources = bundle => bundle && ({profile: bundle.profile,
         font: bundle.font || {fontHash: bundle.rendering.fontHash, faceIndex: bundle.rendering.faceIndex},
@@ -69,7 +74,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         validateEditorSnapshot(next, profile);
         return {snapshot: next, transaction: {before, after: next}, diagnostics: []};
     }
-    async function prepareOpen(file, kind) {
+    async function prepareOpenCandidate(file, kind) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         const preparedRevision = revision;
         if (!["project", "ansi"].includes(kind) || typeof file !== "string") fail("INVALID_COMMAND", "Open requires a path and explicit project/ansi kind");
@@ -100,7 +105,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
         blockedReasons = candidate.blockedReasons;
-        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset();
+        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset();
         resources = candidate.resources;
         profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
         publish();
@@ -157,7 +162,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 const file = command.type === "revert" ? projectPath : command.path;
                 if (!file) fail("NO_PROJECT", "No saved project to revert");
                 const kind = command.type === "revert" ? "project" : command.kind;
-                let candidate = await prepareOpen(file, kind);
+                let candidate = await prepareOpenCandidate(file, kind);
                 if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 const confirmation = await confirmWork(command);
                 if (!confirmation.proceed) return {ok: true, changed: false, canceled: true};
@@ -166,7 +171,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 // before activation; failure retains the legitimate saved work.
                 if (confirmation.saved && kind === "project") {
                     candidates.delete(candidate);
-                    candidate = await prepareOpen(file, kind);
+                    candidate = await prepareOpenCandidate(file, kind);
                     if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 }
                 return activateCandidate(candidate, revision);
@@ -181,6 +186,14 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
+        if (freehandCommands.includes(command.type)) {
+            requireUsable();
+            if (command.type === "beginFreehand") {
+                selectionCoordinator.guard("stampEncoded");
+                if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
+            }
+            return freehandCoordinator.execute(command);
+        }
         selectionCoordinator.guard(command.type);
         if (command.type === "stampEncoded" && history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect the rectangle before stamping");
         if (selectionCommands.includes(command.type)) {
@@ -274,6 +287,17 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
             if (selectionCommands.includes(type.value)) command = captureSelectionCommand(command, type.value);
             if (type.value === "typeEncoded") command = captureEncodedInput(command);
+            if (freehandCommands.includes(type.value)) {
+                command = captureFreehandCommand(command);
+                requireUsable();
+                if (command.type === "beginFreehand") {
+                    if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
+                    selectionCoordinator.guard("stampEncoded");
+                    if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
+                }
+                command = freehandCoordinator.admit(command);
+                if (!command) return Promise.resolve({ok: true, changed: false});
+            }
             if (type.value === "stampEncoded") {
                 command = captureStampInput(command);
                 requireUsable(); selectionCoordinator.guard(command.type);
@@ -281,6 +305,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Stamp belongs to different document resources");
             }
         } catch (error) { return Promise.resolve(resultError(error)); }
+        if (!freehandCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
+            freehandCoordinator.stopAdmission();
+            edits = edits.then(() => freehandCoordinator.finish());
+        }
         const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {
             const priorEdits = edits;
@@ -289,18 +317,24 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             lifecycle = pending.catch(() => undefined);
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }
-        if (destructivePending) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
+        if (destructivePending && !freehandCommands.includes(command.type)) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
         const pending = edits.then(() => editCommand(command));
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);
     }
+    function prepareOpen(file, kind) {
+        freehandCoordinator.stopAdmission();
+        const pending = edits.then(() => freehandCoordinator.finish());
+        edits = pending.catch(() => undefined);
+        return lifecycle.then(async () => { await pending; return prepareOpenCandidate(file, kind); });
+    }
     return Object.freeze({dispatch, prepareOpen, snapshot, activeResources, async activate(candidate) {
-        if (closed || history.isDirty() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
+        if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
         const priorEdits = edits;
         destructivePending++;
         const pending = lifecycle.then(async () => {
             await priorEdits;
-            if (closed || history.isDirty() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
+            if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
             return activateCandidate(candidate);
         });
         lifecycle = pending.catch(() => undefined);

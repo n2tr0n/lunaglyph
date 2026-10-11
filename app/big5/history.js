@@ -19,7 +19,7 @@ function createHistory(initial) {
         peekRedo: () => redos.length ? redos[redos.length - 1].after : state,
         canUndo: () => undos.length > 0,
         canRedo: () => redos.length > 0,
-        isDirty: () => stateIdentity(state) !== saved,
+        isDirty(candidate = state) { validateState(candidate); return stateIdentity(candidate) !== saved; },
         markSaved(snapshot) { saved = stateIdentity(snapshot); },
         commit(result) {
             if (!result || !result.state) fail("INVALID_TRANSACTION", "Missing transaction state");

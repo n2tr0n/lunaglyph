@@ -73,3 +73,12 @@ project assets. `/tmp` temporary files and logs are not durable. A clone or
 another machine must arrange its own compatible tooling and authentic local
 profile; this wrapper does not acquire either automatically. Xvfb tests are not
 real desktop IME/interaction tests and do not establish Windows/macOS readiness.
+# Aggregate scheduling
+
+`npm run test:big5-all` owns its headless wrapper: it runs the tools group and
+workflow group sequentially, each on an authenticated isolated Xvfb display with
+the unchanged 240-second group bound. Run this driver directly rather than adding
+another 240-second timeout around both groups. All checks remain included; focused
+Electron commands still use `scripts/headless-run.sh` and their existing 120-second
+limits. This split was approved after the enlarged monolithic suite exceeded its
+total bound; it does not increase individual deadlines or permit concurrent Electron.
