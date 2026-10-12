@@ -76,4 +76,12 @@ function createStrokePath({columns, rows, width, origin} = {}) {
     };
 }
 
-module.exports = {createStrokePath};
+function createLineTargets({endpoint, ...configuration} = {}) {
+    const path = createStrokePath(configuration);
+    path.push(endpoint);
+    const targets = [];
+    while (path.pendingCount()) targets.push(...path.take(MAX_BATCH));
+    return Object.freeze(targets);
+}
+
+module.exports = {createStrokePath, createLineTargets};

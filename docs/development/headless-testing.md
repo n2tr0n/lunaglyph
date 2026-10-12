@@ -75,10 +75,14 @@ profile; this wrapper does not acquire either automatically. Xvfb tests are not
 real desktop IME/interaction tests and do not establish Windows/macOS readiness.
 # Aggregate scheduling
 
-`npm run test:big5-all` owns its headless wrapper: it runs the tools group and
-workflow group sequentially, each on an authenticated isolated Xvfb display with
-the unchanged 240-second group bound. Run this driver directly rather than adding
-another 240-second timeout around both groups. All checks remain included; focused
-Electron commands still use `scripts/headless-run.sh` and their existing 120-second
-limits. This split was approved after the enlarged monolithic suite exceeded its
-total bound; it does not increase individual deadlines or permit concurrent Electron.
+`npm run test:big5-all` runs three sequential, fail-fast groups: the configured Node
+core (`test:big5`), configured Electron checks (`test:big5-electron`), and configured
+workflows (`test:big5-workflows`). Each group is invoked through
+`timeout --kill-after=5s 240s bash scripts/headless-run.sh ...`; the wrapper provides
+the established authenticated isolated Xvfb display and mandatory local profile.
+The core group is intentionally wrapped too, preserving its configured environment.
+The Electron group runs its nine checks in order; `test:big5-tools` remains a
+backward-compatible composite of core followed by Electron, but is not itself an
+aggregate scheduling group. Run `test:big5-all` directly rather than adding another
+240-second outer timeout. Focused Electron commands retain their existing 120-second
+limits. No checks, deadlines, resource guards, or concurrency rules are relaxed.

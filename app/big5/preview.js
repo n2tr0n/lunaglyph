@@ -41,7 +41,7 @@ function createPreview({layer, outline, showArtwork}) {
             }));
             outline.hidden = true;
         } else {
-            install(committed);
+            install(status.line?.render || committed);
             const unit = require("./model").unitAt(status.state, status.cursor.x, status.cursor.y);
             const bounds = status.rectangle?.bounds || {x: unit.x, y: unit.y, columns: unit.width, rows: 1};
             Object.assign(outline.style, {left: `${bounds.x * 10}px`, top: `${bounds.y * 20}px`, width: `${bounds.columns * 10}px`, height: `${bounds.rows * 20}px`});

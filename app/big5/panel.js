@@ -37,7 +37,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["eyedropper", "Eyedropper (sample once)"]]) {
+    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["eyedropper", "Eyedropper (sample once)"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
     }
     const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
@@ -49,12 +49,12 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     tool.onchange = () => {
         sampleGeneration++;
         if (tool.value === "eyedropper" && lastTool !== "eyedropper") previousTool = lastTool;
-        lastTool = tool.value; channels.hidden = tool.value !== "colorize"; finishControlChange();
+        lastTool = tool.value; channels.hidden = !["colorize", "line-colorize"].includes(tool.value); finishControlChange();
     };
     function cancelEyedropper() {
         if (tool.value !== "eyedropper") return false;
         sampleGeneration++; tool.value = lastTool = previousTool;
-        channels.hidden = tool.value !== "colorize"; return true;
+        channels.hidden = !["colorize", "line-colorize"].includes(tool.value); return true;
     }
     paintFg.onchange = paintBg.onchange = finishControlChange;
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
@@ -132,7 +132,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
         if (activated) { sampleGeneration++; previousTool = lastTool = tool.value = "select"; paintFg.checked = true; paintBg.checked = false; paintBrush(defaultStamp()); }
         else if (stampChoice && brushColors !== `${tf.value}:${tb.value}`) paintBrush(stampChoice);
-        channels.hidden = tool.value !== "colorize";
+        channels.hidden = !["colorize", "line-colorize"].includes(tool.value);
         feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
             const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
             if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
@@ -147,8 +147,8 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             item.textContent = parts.join(" · "); return item;
         })));
         dismiss.hidden = !next.inputFeedback.length;
-        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED"].includes(d.code));
-        if (strokeWarning) showError(strokeWarning.code === "FREEHAND_NO_FIT" ? "FREEHAND_NO_FIT: Character skipped where it cannot fit; drawing does not wrap." : `${strokeWarning.code}: Drawing stopped; the last rendered part was kept. Undo removes it.`);
+        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED"].includes(d.code));
+        if (strokeWarning) showError(strokeWarning.code.endsWith("NO_FIT") ? `${strokeWarning.code}: Character skipped where it cannot fit; drawing does not wrap.` : strokeWarning.code === "LINE_FAILED" ? "LINE_FAILED: Preview discarded; artwork and history unchanged." : `${strokeWarning.code}: Drawing stopped; the last rendered part was kept. Undo removes it.`);
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
@@ -171,7 +171,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line: drag to preview, release to place; leaving artwork or Escape discards. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }, getBankSlot: index => banks?.getBankSlot(index) || null,
     getTool: () => tool.value,
     cancelEyedropper,
