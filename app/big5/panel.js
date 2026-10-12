@@ -37,7 +37,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"]]) {
+    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["eyedropper", "Eyedropper (sample once)"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
     }
     const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
@@ -45,15 +45,24 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const paintFg = make("input", "big5-colorize-fg", null, fgLabel), paintBg = make("input", "big5-colorize-bg", null, bgLabel);
     paintFg.type = paintBg.type = "checkbox"; paintFg.checked = true; paintBg.checked = false;
     function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
-    tool.onchange = () => { channels.hidden = tool.value !== "colorize"; finishControlChange(); };
+    let previousTool = "select", lastTool = "select", sampleGeneration = 0;
+    tool.onchange = () => {
+        sampleGeneration++;
+        if (tool.value === "eyedropper" && lastTool !== "eyedropper") previousTool = lastTool;
+        lastTool = tool.value; channels.hidden = tool.value !== "colorize"; finishControlChange();
+    };
+    function cancelEyedropper() {
+        if (tool.value !== "eyedropper") return false;
+        sampleGeneration++; tool.value = lastTool = previousTool;
+        channels.hidden = tool.value !== "colorize"; return true;
+    }
     paintFg.onchange = paintBg.onchange = finishControlChange;
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
     let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
     const defaultStamp = () => profile.lookup([35]);
-    function paintBrush(entry) {
+    function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
         stampChoice = entry; const generation = ++brushGeneration;
         brush.replaceChildren();
-        const available = entry && renderer?.glyphStatus(entry.bytes).available;
         make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
         brushColors = `${tf.value}:${tb.value}`;
         if (!available) { stampChoice = null; return; }
@@ -121,7 +130,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
-        if (activated) { tool.value = "select"; paintFg.checked = true; paintBg.checked = false; paintBrush(defaultStamp()); }
+        if (activated) { sampleGeneration++; previousTool = lastTool = tool.value = "select"; paintFg.checked = true; paintBg.checked = false; paintBrush(defaultStamp()); }
         else if (stampChoice && brushColors !== `${tf.value}:${tb.value}`) paintBrush(stampChoice);
         channels.hidden = tool.value !== "colorize";
         feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
@@ -162,9 +171,22 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels.";
     }, getBankSlot: index => banks?.getBankSlot(index) || null,
     getTool: () => tool.value,
+    cancelEyedropper,
+    captureSample() {
+        const generation = sampleGeneration, epoch = status?.documentEpoch;
+        if (disposed || tool.value !== "eyedropper" || banks?.snapshot().chooserOpen || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
+        return sample => {
+            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || tool.value !== "eyedropper" || banks?.snapshot().chooserOpen || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
+            const entry = profile.lookup(sample.bytes); if (!entry) return false;
+            choice = entry;
+            for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
+            // The owning session already checked this exact renderer's glyph.
+            tf.value = sample.fg; tb.value = sample.bg; paintBrush(entry, true); cancelEyedropper(); return true;
+        };
+    },
     getColorizeChoice: () => !disposed && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
     getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?

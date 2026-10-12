@@ -276,6 +276,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            cancelEyedropper: () => panel?.cancelEyedropper(),
+            captureSample: () => {
+                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), accept = ownedPanel?.captureSample();
+                if (!accept) return null;
+                return (cell, admitted) => session.sampleArtwork({...cell, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash}, sample =>
+                    alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && admitted() && accept(sample));
+            },
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,

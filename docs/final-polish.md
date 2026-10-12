@@ -30,6 +30,7 @@ work remain in their separate milestones/workstreams.
 - [ ] **Welcome screen:** provide New, Open and Recent files actions, rather than only a branded loading screen.
 - [ ] **Big5 ANSI serialization:** serialize edited artwork back to genuine Big5 `.ans`, not renamed `.mb5` JSON. Review byte/split-colour preservation and handling of rendering metadata or state ANSI cannot represent; independently verified BBS fidelity remains a separate gate.
 - [ ] **Full ANS collection validation:** run a validation pass over all approximately 7,000 locally held `.ans` files (user-reported collection size), preserving originals and reporting supported cases, failures and exclusions under the documented working profile. This expands beyond the existing selected-fixture coverage; it does not by itself establish BBS fidelity.
+- [ ] **Eyedropper cursor:** use an eyedropper-shaped mouse pointer in Eyedropper mode so active sampling is recognizable.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research,
 P4 repertoire/rendering limits and P5 licensing/platform work own that issue.

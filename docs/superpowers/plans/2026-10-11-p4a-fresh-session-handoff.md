@@ -37,6 +37,29 @@ Click-Stamp remains spaces-only.
 Colour painting and eyedropper remain separately unimplemented/unapproved.
 No staging, commits or pushes were performed. Recheck Git before resuming.
 
+## Subsequent Eyedropper execution update
+
+The bounded chat design was approved and Build enabled. The one-shot dropdown returns
+to the previous tool after a successful click; Escape cancels. Sampling preserves exact
+owner bytes and uses the physical-click half for Typing FG/BG. Brush and legacy character
+choices update, while banks, Split controls, context, and history remain unchanged. See
+the [execution ledger](2026-10-11-p4a-eyedropper-execution.md). Implementation and
+focused tests and the final verification matrix are complete. All 13 sequential
+commands exited 0 with hashes independently recomputed; public Node: 771 total, 770
+pass/one optional skip; configured: 771/771; Eyedropper default/original UI: 11/10
+PASS groups. Independent review passed with no findings. See the [execution
+ledger](2026-10-11-p4a-eyedropper-execution.md) and its linked results/identity records
+for exact commands, durations, hashes, preserved RED/GREEN evidence and resource
+identities. The user reported “it works” after the scoped Linux manual checks. This is
+user-reported functional acceptance, not per-case attestation, screenshot evidence, or
+independent native-platform proof. Stamp, Freehand, Colorize and Eyedropper now have
+scoped Linux user-reported acceptance, completing the remaining scoped P4a drawing
+basics; this does not complete all P4, Windows/macOS readiness, or BBS acceptance.
+The user also requested a polish-later idea: make the Eyedropper pointer look like an
+eyedropper. It is recorded in the P6 backlog only, with no implementation authorized.
+Historical missing/unapproved wording elsewhere is superseded only for this eyedropper
+slice.
+
 ## Accepted direction and status
 
 The user approved a high-level P4 delivery breakdown recorded in the [living

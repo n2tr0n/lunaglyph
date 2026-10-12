@@ -328,7 +328,43 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         edits = pending.catch(() => undefined);
         return lifecycle.then(async () => { await pending; return prepareOpenCandidate(file, kind); });
     }
-    return Object.freeze({dispatch, prepareOpen, snapshot, activeResources, async activate(candidate) {
+    // Local artwork input only. The synchronous accept callback owns transient
+    // panel/input admission, and commits its choice in the same turn as colours.
+    // No renderer, history, cursor or selection operation is involved.
+    function sampleArtwork(request, accept) {
+        function guard() {
+            requireUsable();
+            if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            if (selectionCoordinator.preview() || history.snapshot().rectangle) fail("INPUT_ROUTE_DISABLED", "Deselect before sampling");
+            if (request.documentEpoch !== documentEpoch || request.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Sample belongs to different document resources");
+        }
+        try {
+            const fields = ["x", "y", "documentEpoch", "profileHash"];
+            if (!request || Reflect.ownKeys(request).length !== fields.length || typeof accept !== "function") fail("INVALID_COMMAND", "Invalid sample request");
+            const captured = {};
+            for (const key of fields) {
+                const d = Object.getOwnPropertyDescriptor(request, key);
+                if (!d?.enumerable || !Object.hasOwn(d, "value")) fail("INVALID_COMMAND", "Sample fields must be own data fields");
+                captured[key] = d.value;
+            }
+            if (!Number.isSafeInteger(captured.documentEpoch) || captured.documentEpoch < 0 || typeof captured.profileHash !== "string") fail("INVALID_COMMAND", "Invalid sample identity");
+            request = Object.freeze(captured); guard(); unitAt(history.snapshot().state, request.x, request.y);
+        } catch (error) { return Promise.resolve(resultError(error)); }
+        if (freehandCoordinator.hasStroke()) {
+            freehandCoordinator.stopAdmission(); edits = edits.then(() => freehandCoordinator.finish());
+        }
+        const pending = edits.then(() => {
+            guard();
+            const state = history.snapshot().state, unit = unitAt(state, request.x, request.y);
+            if (!renderer.glyphStatus?.(unit.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the sampled character");
+            const {fg, bg} = state.cells[request.y * state.columns + request.x];
+            const sample = freeze({bytes: [...unit.bytes], profileHash: profile.fingerprint, fg, bg});
+            if (accept(sample) !== true) fail("STALE_INPUT", "Sample input or panel ownership changed");
+            typingColors = freeze({fg, bg}); publish(); return {ok: true, changed: false};
+        });
+        edits = pending.catch(() => undefined); return pending.catch(resultError);
+    }
+    return Object.freeze({dispatch, prepareOpen, sampleArtwork, snapshot, activeResources, async activate(candidate) {
         if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
         const priorEdits = edits;
         destructivePending++;
