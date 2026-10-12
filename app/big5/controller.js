@@ -20,8 +20,9 @@ let ui, stopped = false, delivery = Promise.resolve();
 let pendingDocumentChanges = 0;
 const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
-    "commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
+    "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
+const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -29,6 +30,14 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    // Stroke batches are local input/session work, never native menu IPC work.
+    if (strokeCommands.includes(cmd.type)) return;
+    if (cmd.type === "stampEncoded") {
+        const status = ui?.session.snapshot();
+        if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
+        try { cmd = require("./stamp-input").captureStampInput(cmd); } catch { return; }
+        if (cmd.documentEpoch !== status.documentEpoch || cmd.profileHash !== status.state.profileHash) return;
+    }
     if (cmd.type === "close" && !ui) {
         stopped = true; queued.length = 0; send("big5_close_ready"); return;
     }
@@ -43,6 +52,7 @@ function receive(cmd) {
     if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
     const changesDocument = documentChanges.has(cmd.type);
     if (changesDocument) pendingDocumentChanges++;
+    ui?.finishFreehand(); // Stop held input at native receipt, not delayed delivery.
     queued.push({cmd, receipt, changesDocument});
     if (ui) drain();
 }
@@ -137,7 +147,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if (panel) panel.dispose();
             panelResources = active;
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
-                renderer: active?.renderer || renderer, command, focusArtwork: () => input?.focus(),
+                renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     const epoch = session.snapshot().documentEpoch;
                     input?.activateBank(choice).then(result => {
@@ -183,10 +193,19 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd) {
+        const freehand = strokeCommands.includes(cmd.type);
+        if (freehand) {
+            try { cmd = captureStrokeCommand(cmd); }
+            catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
+        }
+        if (["beginFreehand", "beginColorize"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
+            error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
+        if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
+            error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
         if (panel?.chooserOpen() && documentActions.has(cmd.type)) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Close the character chooser before artwork commands"}});
         }
-        if (input?.quarantined() && ["typeEncoded", "copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
+        if (input?.quarantined() && ["typeEncoded", "stampEncoded", "copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
             const result = {ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Finish composition and press a fresh artwork key before block commands"}};
             panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
         }
@@ -194,11 +213,14 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         // Exact selection command fields are part of the session trust boundary.
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
-        const task = session.dispatch(routed).then(result => {
+        const dispatch = () => session.dispatch(routed);
+        const task = (!freehand && input?.freehandBusy() ? input.finishFreehand().then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
+            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED"].includes(d.code));
+            if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
+            else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
         });
@@ -207,6 +229,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
+        await input?.finishFreehand();
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
             (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type)) input?.resetForShortcut();
@@ -252,6 +275,14 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            cancelEyedropper: () => panel?.cancelEyedropper(),
+            captureSample: () => {
+                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), accept = ownedPanel?.captureSample();
+                if (!accept) return null;
+                return (cell, admitted) => session.sampleArtwork({...cell, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash}, sample =>
+                    alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && admitted() && accept(sample));
+            },
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
@@ -268,7 +299,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         window.addEventListener("unload", () => {
             trace?.dispose(); bankNavigation?.dispose(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
         }, {once: true});
-        return {session, command, controls, view, handleCommand,
+        return {session, command, controls, view, handleCommand, finishFreehand: () => input.finishFreehand(),
             nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
              idle: async () => { await delivery; await input.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); }};
     }};

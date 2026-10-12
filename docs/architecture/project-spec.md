@@ -350,6 +350,45 @@ slice; P2e is not a deferred testing phase. Later-slice
 interfaces and detailed semantics remain provisional. Preserve P1 accepted
 profiles/resources/source bytes and deferred malformed-input limitations.
 
+### P4 delivery slices
+
+High-level breakdown agreed with the user on 2026-10-11. These slices refine the
+P4 umbrella and do not change its overall acceptance gate. They are not completed;
+each slice needs an appropriately scoped reviewed design before coding. Architectural
+changes also need a reviewed implementation plan; bounded existing-flow changes may
+use the approved short chat-design workflow described in `AGENTS.md`.
+Testing and review belong to each slice, not only the final acceptance slice.
+See the [P4a fresh-session handoff](../superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md).
+That handoff contains the completed historical source/test-inspection gap audit and
+the implemented bounded click-stamp slice; see its
+[execution record](../superpowers/plans/2026-10-11-p4a-click-stamp-execution.md) for
+automated evidence and scoped user-reported Linux acceptance. Consult the handoff before
+re-auditing or designing P4 work.
+
+| Slice | Focus | Completion gate |
+| --- | --- | --- |
+| P4a — Drawing basics | Character stamping and freehand drawing; foreground/background colour painting; character and colour sampling (eyedropper). | **Scoped Linux drawing basics accepted:** bounded spaces-only click-stamp, overwriting Freehand, physical-cell Colorize, and Eyedropper have automation/review and user-reported functional acceptance. Prior evidence remains in the [Stamp execution record](../superpowers/plans/2026-10-11-p4a-click-stamp-execution.md), [Freehand execution record](../superpowers/plans/2026-10-11-p4a-freehand-execution.md), and [Colorize execution ledger](../superpowers/plans/2026-10-11-p4a-colorize-execution.md), including its two nonblocking coverage notes. Click-Stamp remains spaces-only. Eyedropper final verification: all 13 sequential commands passed; public Node 770 passed/one optional skip, configured 771/771; corpus 28 supported renders/three exclusions. See the [Eyedropper execution ledger](../superpowers/plans/2026-10-11-p4a-eyedropper-execution.md). User acceptance is not per-case attestation, screenshot evidence, or independent native-platform proof. This completes scoped Linux P4a, not all P4. Windows/macOS readiness and BBS fidelity remain separate open gates. Eyedropper cursor styling is recorded as a P6 idea only. |
+| P4b — Shape tools | Lines, rectangles, and ellipses. | Approved slice design; focused automated checks and Linux artist feedback validate tool outcomes and relevant integrity invariants. |
+| P4c — Flood fill | Fill regions without corrupting two-cell characters. | Approved slice design; focused automated checks and Linux artist feedback demonstrate supported fills preserve character integrity and attributes. |
+| P4d — Split-colour workflow | Convenient, deliberate left/right split-colour creation and editing building on existing controls and validated behavior; keep ordinary-edit behavior distinct. | Approved slice design; focused automated checks and Linux artist feedback validate creation/editing while ordinary-edit behavior remains distinct. |
+| P4e — Personal character banks | Favourites and custom F-key banks, distinct from ANSI colour palettes and P2d's fixed drawing banks. | Approved slice design; focused automated checks and Linux artist feedback validate the documented personal-bank workflow without conflating the separate palette/bank concepts. |
+| P4f — Artist workflow acceptance | Combine drawing tools, selection/move/copy/paste, editable save/reopen, and PNG export; user-assisted web-drawer comparisons; publish supported repertoire and rendering limits. | Integrated automated checks, independent review, and Linux artist acceptance demonstrate the combined workflow; publish its tested repertoire and rendering limitations. |
+
+The P4 umbrella remains in force. Each slice's design must audit legacy algorithms
+before reuse and must not reactivate CP437-specific behavior. Existing fixed character
+banks, basic split-colour editing, selection/clipboard/history, and accepted storage/PNG
+workflow are inputs to evaluate, not blanket approval of new behavior or APIs. This
+decomposition does not settle general brush gestures, stroke history, fill criteria, UI design,
+or persistence format. The handoff records the bounded implemented and user-accepted
+click-stamp slice; it does not settle or authorize remaining P4a behavior. The next
+planning action is a narrow freehand design building on the accepted stamp; this is
+not implementation authorization. Half-block drawing remains
+research, not a first-release requirement; IME is optional; ANSI serialization and
+validation of the user-reported approximately 7,000-file ANS collection are P6 work.
+Cross-platform readiness and editable-project portability across computers/app upgrades
+remain required before public release under P5; rights and BBS validation remain
+separate gates.
+
 P4 follow-up requested by the user: design personal character palettes/favourites
 and user-defined F-key banks, separately from ANSI colour palettes and P2d's fixed
 Drawing/All banks. This requires a separate design covering byte/profile identity,

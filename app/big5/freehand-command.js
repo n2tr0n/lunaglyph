@@ -1,0 +1,44 @@
+"use strict";
+const {fail, freeze} = require("./util");
+const {captureEncodedInput} = require("./encoded-input");
+const freehandCommands = Object.freeze(["beginFreehand", "extendFreehand", "endFreehand"]);
+const MAX_FREEHAND_BATCH = 128;
+function record(value, keys) {
+    if (!value || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Expected freehand data record");
+    const fields = Object.getOwnPropertyDescriptors(value);
+    if (Reflect.ownKeys(fields).length !== keys.length || keys.some(k => !fields[k]?.enumerable || !Object.hasOwn(fields[k], "value"))) fail("INVALID_COMMAND", "Unexpected or accessor freehand fields");
+    return Object.fromEntries(keys.map(k => [k, fields[k].value]));
+}
+function point(value, minX = -1) {
+    const p = record(value, ["x", "y"]);
+    if (!Number.isSafeInteger(p.x) || p.x < minX || p.x > 79 || !Number.isSafeInteger(p.y) || p.y < 0 || p.y > 299) fail("INVALID_COMMAND", "Invalid freehand point");
+    return p;
+}
+function captureFreehandCommand(command) {
+    const type = command && Object.getOwnPropertyDescriptor(command, "type");
+    if (!type?.enumerable || !Object.hasOwn(type, "value") || !freehandCommands.includes(type.value)) fail("INVALID_COMMAND", "Invalid freehand command");
+    const extras = type.value === "beginFreehand" ? ["bytes", "fg", "bg", "origin"] : type.value === "extendFreehand" ? ["targets"] : [];
+    const value = record(command, ["type", "strokeId", "documentEpoch", "profileHash", ...extras]);
+    if (!Number.isSafeInteger(value.strokeId) || value.strokeId < 1 || !Number.isSafeInteger(value.documentEpoch) || value.documentEpoch < 0 || typeof value.profileHash !== "string" || !/^[0-9a-f]{64}$/.test(value.profileHash)) fail("INVALID_COMMAND", "Invalid freehand identity");
+    if (value.type === "beginFreehand") {
+        const encoded = captureEncodedInput({type: "typeEncoded", bytes: value.bytes, documentEpoch: value.documentEpoch, profileHash: value.profileHash});
+        value.bytes = encoded.bytes; value.origin = point(value.origin, 0);
+        if (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7) fail("INVALID_COMMAND", "Invalid freehand colours");
+    } else if (value.type === "extendFreehand") {
+        if (!Array.isArray(value.targets) || Object.getPrototypeOf(value.targets) !== Array.prototype) fail("INVALID_COMMAND", "Expected target array");
+        const fields = Object.getOwnPropertyDescriptors(value.targets), length = fields.length.value;
+        if (length < 1 || length > MAX_FREEHAND_BATCH || Reflect.ownKeys(fields).length !== length + 1) fail("INVALID_COMMAND", "Expected bounded dense targets");
+        value.targets = Array.from({length}, (_, i) => {
+            if (!fields[i]?.enumerable || !Object.hasOwn(fields[i], "value")) fail("INVALID_COMMAND", "Invalid target field");
+            return point(fields[i].value);
+        });
+    }
+    return freeze(value);
+}
+const {colorizeCommands, captureColorizeCommand} = require("./colorize-command");
+const strokeCommands = Object.freeze([...freehandCommands, ...colorizeCommands]);
+function captureStrokeCommand(command) {
+    const type = command && Object.getOwnPropertyDescriptor(command, "type");
+    return type && Object.hasOwn(type, "value") && colorizeCommands.includes(type.value) ? captureColorizeCommand(command) : captureFreehandCommand(command);
+}
+module.exports = {captureFreehandCommand, freehandCommands, MAX_FREEHAND_BATCH, strokeCommands, captureStrokeCommand};
