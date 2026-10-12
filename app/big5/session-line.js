@@ -1,16 +1,16 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {fail} = require("./util");
-const {createLineTargets, createRectangleTargets} = require("./stroke-path");
+const {createLineTargets, createRectangleTargets, createEllipseTargets} = require("./stroke-path");
 const {planFreehandBatch} = require("./stroke-edit");
 const {planColorizeBatch} = require("./colorize-edit");
 
-// Unlike Freehand, Lines/Rectangles are replaceable endpoint candidates. Only commit mutates
+// Unlike Freehand, Lines/Rectangles/Ellipses are replaceable endpoint candidates. Only commit mutates
 // history; cancellation invalidates in-flight renders synchronously at receipt.
 function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, guard, inputAllowed, publish, feedback}) {
     let active = null, lastId = 0, ended = null;
-    const rectangle = command => command.type.endsWith("Rectangle");
-    const same = (a, b) => a && b && rectangle(a) === rectangle(b) && a.lineId === b.lineId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
+    const family = command => command.type.replace(/^(begin|update|commit|cancel)/, "");
+    const same = (a, b) => a && b && family(a) === family(b) && a.lineId === b.lineId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
     function token(command) {
         if (command.documentEpoch !== getEpoch() || command.profileHash !== getProfile()?.fingerprint) fail("STALE_INPUT", "Line belongs to different document resources");
     }
@@ -68,7 +68,8 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                 const version = line.version, brush = line.command.mode === "character" ?
                     {bytes: line.command.bytes, fg: line.command.fg, bg: line.command.bg} :
                     {paintFg: line.command.paintFg, paintBg: line.command.paintBg, fg: line.command.fg, bg: line.command.bg};
-                const targets = (rectangle(line.command) ? createRectangleTargets : createLineTargets)({...line.base.state,
+                const shape = family(line.command);
+                const targets = (shape === "Ellipse" ? createEllipseTargets : shape === "Rectangle" ? createRectangleTargets : createLineTargets)({...line.base.state,
                     width: line.command.mode === "character" ? brush.bytes.length : 1, origin: line.command.origin, endpoint: line.endpoint, fill: line.command.fill});
                 let working = line.base, skipped = [];
                 for (let i = 0; i < targets.length; i += 128) {
@@ -80,7 +81,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                 if (!valid(line) || version !== line.version) return {ok: true, changed: false};
                 line.result = {snapshot: working, transaction: changed ? {before: line.base, after: working} : null, diagnostics: []};
                 line.render = render; line.paintedVersion = version;
-                if (skipped.length && !line.warned) { feedback([{code: rectangle(line.command) ? "RECTANGLE_NO_FIT" : "LINE_NO_FIT"}]); line.warned = true; }
+                if (skipped.length && !line.warned) { feedback([{code: `${shape.toUpperCase()}_NO_FIT`}]); line.warned = true; }
                 publish();
             }
             if (!command.type.startsWith("commit")) return {ok: true, changed: false};
@@ -90,7 +91,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
             ended = line.command; active = null; publish();
             return {ok: true, changed: !!result.transaction, ...(render ? {render} : {})};
         } catch (error) {
-            if (active === line) { feedback([{code: rectangle(line.command) ? "RECTANGLE_FAILED" : "LINE_FAILED"}]); cancel(); }
+            if (active === line) { feedback([{code: `${family(line.command).toUpperCase()}_FAILED`}]); cancel(); }
             throw error;
         }
     }

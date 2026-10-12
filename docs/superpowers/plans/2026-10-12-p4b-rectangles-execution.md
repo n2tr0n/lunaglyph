@@ -34,7 +34,7 @@ TDD skill and writing-good-tests reference read before implementation.
 - [x] Sequential default/original isolated-Xvfb authentic checks
 - [x] Focused Node/public suite, diff check, identities and evidence
 - [x] Independent coordinator review and final configured/aggregate matrix
-- [ ] Linux artist feedback (pending)
+- [x] Scoped Linux artist checks reported successful by the user (see acceptance below)
 
 Electron invocation: `timeout --kill-after=5s 120s bash scripts/headless-run.sh node
 test/electron/rectangles-process-tests.js --config app/big5/data/default-config.json`;
@@ -242,3 +242,16 @@ report Rectangle acceptance before the user provides it. No Ellipse, all-P4,
 platform, or BBS-fidelity claim is made. At closeout the branch is `p4b` at
 `d4a5f98`; changes are unstaged and there are no agent commits. Only this ledger
 was edited by this documentation batch.
+
+## Scoped Linux acceptance
+
+The user reported **“rectangle tests: all successful; continue”** in response to
+the requested Linux desktop checklist (Character Outline/Filled with ASCII/Big5,
+held preview and one Undo/Redo; physical-cell Colorize FG/BG; cancellation;
+editable save/Close/reopen/continued editing and artwork-only PNG).
+This is user-reported scoped Linux Rectangle acceptance, not screenshots or
+independent native evidence, and does not extend platform/BBS or full-size
+rendered-performance claims. It supersedes the pending-feedback wording above.
+Read-only Git recheck found clean `p4b` at user commit `bcef2d3` (`p4b-2`);
+no agent Git writes were performed. Next: separately approve the Ellipse design
+before implementing it; the request to continue is not approval of an unseen design.

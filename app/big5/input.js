@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -19,8 +19,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
     let sampleGeneration = 0, sampleGesture = null;
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
-    // Both settled shapes share endpoint-candidate ownership and release safety.
-    const lineTool = () => ["line-character", "line-colorize", "rectangle-character", "rectangle-colorize"].includes(getTool());
+    // All three settled shapes share endpoint-candidate ownership and release safety.
+    const lineTool = () => ["line-character", "line-colorize", "rectangle-character", "rectangle-colorize", "ellipse-character", "ellipse-colorize"].includes(getTool());
     function releaseLine(stroke) {
         if (line === stroke) line = null;
         if (element.hasPointerCapture?.(stroke.id)) element.releasePointerCapture(stroke.id);
@@ -36,6 +36,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
             (stroke.family !== "Rectangle" || getRectangleFill() === stroke.fill) &&
+            (stroke.family !== "Ellipse" || getEllipseFill() === stroke.fill) &&
             getTool() === stroke.tool && status.documentEpoch === stroke.token.documentEpoch && status.selectionMode === "unit" &&
             !status.closed && !status.blockedReasons.length && choice && choice.profileHash === stroke.token.profileHash &&
             choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg && (stroke.mode === "colorize" ?
@@ -49,7 +50,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             if (!stroke.begun) {
                 stroke.begun = true;
                 const result = await command({type: `begin${stroke.family}`, ...stroke.token, mode: stroke.mode,
-                    ...(stroke.family === "Rectangle" ? {fill: stroke.fill} : {}), origin: stroke.origin, ...stroke.brush});
+                    ...(stroke.family !== "Line" ? {fill: stroke.fill} : {}), origin: stroke.origin, ...stroke.brush});
                 if (!result.ok) { stroke.canceled = true; releaseLine(stroke); return false; }
             }
             while (stroke.pending && lineOwned(stroke)) {
@@ -73,7 +74,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (mode === "colorize" && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode,
-            family: tool.startsWith("rectangle-") ? "Rectangle" : "Line", fill: getRectangleFill(),
+            family: tool.startsWith("ellipse-") ? "Ellipse" : tool.startsWith("rectangle-") ? "Rectangle" : "Line",
+            fill: tool.startsWith("ellipse-") ? getEllipseFill() : getRectangleFill(),
             owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
             token: {lineId: ++lineId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
             brush: mode === "character" ? {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg} :

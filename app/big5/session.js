@@ -33,7 +33,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands]);
     const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
-        // Retain the existing render-only Lines slot for both endpoint shapes.
+        // Retain the existing render-only Lines slot for all three endpoint shapes.
         line: lineCoordinator.snapshot(),
         blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
