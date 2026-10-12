@@ -1,15 +1,16 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {fail} = require("./util");
-const {createLineTargets} = require("./stroke-path");
+const {createLineTargets, createRectangleTargets} = require("./stroke-path");
 const {planFreehandBatch} = require("./stroke-edit");
 const {planColorizeBatch} = require("./colorize-edit");
 
-// Unlike Freehand, a line is a replaceable endpoint candidate. Only commit mutates
+// Unlike Freehand, Lines/Rectangles are replaceable endpoint candidates. Only commit mutates
 // history; cancellation invalidates in-flight renders synchronously at receipt.
 function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, guard, inputAllowed, publish, feedback}) {
     let active = null, lastId = 0, ended = null;
-    const same = (a, b) => a && b && a.lineId === b.lineId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
+    const rectangle = command => command.type.endsWith("Rectangle");
+    const same = (a, b) => a && b && rectangle(a) === rectangle(b) && a.lineId === b.lineId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
     function token(command) {
         if (command.documentEpoch !== getEpoch() || command.profileHash !== getProfile()?.fingerprint) fail("STALE_INPUT", "Line belongs to different document resources");
     }
@@ -23,7 +24,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
     }
     function admit(command) {
         token(command);
-        if (command.type === "beginLine") {
+        if (command.type.startsWith("begin")) {
             guard(); inside(command.origin);
             if (!inputAllowed(command)) fail("INPUT_ROUTE_DISABLED", "Line input no longer owns artwork");
             if (active || command.lineId <= lastId) fail("INVALID_LINE", "Line is active or identity was reused");
@@ -35,13 +36,13 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
             active = {command, endpoint: command.origin, version: 0, paintedVersion: -1, open: true, updateQueued: false,
                 profile: getProfile(), renderer: getRenderer(), history: getHistory(), base: null, result: null, render: null, warned: false};
         } else {
-            if (same(ended, command) && ["cancelLine", "commitLine"].includes(command.type)) return null;
+            if (same(ended, command) && (command.type.startsWith("cancel") || command.type.startsWith("commit"))) return null;
             if (!same(active?.command, command)) fail("INVALID_LINE", "Line no longer owns input");
-            if (command.type === "cancelLine") { cancel(); return null; }
+            if (command.type.startsWith("cancel")) { cancel(); return null; }
             if (!active.open) return null;
             guard();
             if (!inputAllowed(active.command)) { cancel(); fail("INPUT_ROUTE_DISABLED", "Line input no longer owns artwork"); }
-            if (command.type === "updateLine") {
+            if (command.type.startsWith("update")) {
                 inside(command.endpoint);
                 if (active.endpoint.x === command.endpoint.x && active.endpoint.y === command.endpoint.y) return null;
                 active.endpoint = command.endpoint; active.version++;
@@ -61,13 +62,14 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
         if (!same(line?.command, command)) return {ok: true, changed: false};
         try {
             if (!valid(line)) return {ok: true, changed: false};
-            if (command.type === "updateLine") line.updateQueued = false;
+            if (command.type.startsWith("update")) line.updateQueued = false;
             if (!line.base) line.base = getHistory().snapshot();
             if (line.paintedVersion !== line.version) {
                 const version = line.version, brush = line.command.mode === "character" ?
                     {bytes: line.command.bytes, fg: line.command.fg, bg: line.command.bg} :
                     {paintFg: line.command.paintFg, paintBg: line.command.paintBg, fg: line.command.fg, bg: line.command.bg};
-                const targets = createLineTargets({...line.base.state, width: line.command.mode === "character" ? brush.bytes.length : 1, origin: line.command.origin, endpoint: line.endpoint});
+                const targets = (rectangle(line.command) ? createRectangleTargets : createLineTargets)({...line.base.state,
+                    width: line.command.mode === "character" ? brush.bytes.length : 1, origin: line.command.origin, endpoint: line.endpoint, fill: line.command.fill});
                 let working = line.base, skipped = [];
                 for (let i = 0; i < targets.length; i += 128) {
                     const result = (line.command.mode === "character" ? planFreehandBatch : planColorizeBatch)(working, {brush, targets: targets.slice(i, i + 128)}, line.profile);
@@ -78,17 +80,17 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                 if (!valid(line) || version !== line.version) return {ok: true, changed: false};
                 line.result = {snapshot: working, transaction: changed ? {before: line.base, after: working} : null, diagnostics: []};
                 line.render = render; line.paintedVersion = version;
-                if (skipped.length && !line.warned) { feedback([{code: "LINE_NO_FIT"}]); line.warned = true; }
+                if (skipped.length && !line.warned) { feedback([{code: rectangle(line.command) ? "RECTANGLE_NO_FIT" : "LINE_NO_FIT"}]); line.warned = true; }
                 publish();
             }
-            if (command.type !== "commitLine") return {ok: true, changed: false};
+            if (!command.type.startsWith("commit")) return {ok: true, changed: false};
             if (!valid(line) || line.paintedVersion !== line.version) return {ok: true, changed: false};
             const result = line.result, render = line.render;
             if (result.transaction) getHistory().commit(result);
             ended = line.command; active = null; publish();
             return {ok: true, changed: !!result.transaction, ...(render ? {render} : {})};
         } catch (error) {
-            if (active === line) { feedback([{code: "LINE_FAILED"}]); cancel(); }
+            if (active === line) { feedback([{code: rectangle(line.command) ? "RECTANGLE_FAILED" : "LINE_FAILED"}]); cancel(); }
             throw error;
         }
     }

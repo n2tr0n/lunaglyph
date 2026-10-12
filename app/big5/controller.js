@@ -23,7 +23,7 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
-const {lineCommands, captureLineCommand} = require("./line-command");
+const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -199,7 +199,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (line) {
             try { cmd = captureLineCommand(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
-            if (cmd.type !== "cancelLine" && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) {
+            if (!cmd.type.startsWith("cancel") && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) {
                 input?.cancelLine();
                 return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Line input is currently unavailable"}});
             }
@@ -231,8 +231,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if (line && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED"].includes(d.code));
-            if (strokeWarning?.code === "LINE_FAILED" && line && !result.ok) panel.error(`LINE_FAILED: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
+            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED"].includes(d.code));
+            if (["LINE_FAILED", "RECTANGLE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
             else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
             else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
@@ -290,6 +290,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            getRectangleFill: () => panel?.getRectangleFill() || "outline",
             captureLineOwner: () => {
                 const ownedPanel = panel, resources = session.activeResources();
                 return () => panel === ownedPanel && session.activeResources() === resources;

@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -19,7 +19,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
     let sampleGeneration = 0, sampleGesture = null;
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
-    const lineTool = () => ["line-character", "line-colorize"].includes(getTool());
+    // Both settled shapes share endpoint-candidate ownership and release safety.
+    const lineTool = () => ["line-character", "line-colorize", "rectangle-character", "rectangle-colorize"].includes(getTool());
     function releaseLine(stroke) {
         if (line === stroke) line = null;
         if (element.hasPointerCapture?.(stroke.id)) element.releasePointerCapture(stroke.id);
@@ -28,12 +29,13 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const stroke = line;
         if (!stroke) return linePending;
         stroke.canceled = true; releaseLine(stroke);
-        return command({type: "cancelLine", ...stroke.token});
+        return command({type: `cancel${stroke.family}`, ...stroke.token});
     }
     function lineOwned(stroke) {
         const status = snapshot(), choice = stroke.mode === "colorize" ? getColorizeChoice() : getStampChoice();
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
+            (stroke.family !== "Rectangle" || getRectangleFill() === stroke.fill) &&
             getTool() === stroke.tool && status.documentEpoch === stroke.token.documentEpoch && status.selectionMode === "unit" &&
             !status.closed && !status.blockedReasons.length && choice && choice.profileHash === stroke.token.profileHash &&
             choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg && (stroke.mode === "colorize" ?
@@ -46,12 +48,13 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             if (!lineOwned(stroke)) { cancelLine(); return false; }
             if (!stroke.begun) {
                 stroke.begun = true;
-                const result = await command({type: "beginLine", ...stroke.token, mode: stroke.mode, origin: stroke.origin, ...stroke.brush});
+                const result = await command({type: `begin${stroke.family}`, ...stroke.token, mode: stroke.mode,
+                    ...(stroke.family === "Rectangle" ? {fill: stroke.fill} : {}), origin: stroke.origin, ...stroke.brush});
                 if (!result.ok) { stroke.canceled = true; releaseLine(stroke); return false; }
             }
             while (stroke.pending && lineOwned(stroke)) {
                 const endpoint = stroke.pending; stroke.pending = null;
-                const result = await command({type: "updateLine", ...stroke.token, endpoint});
+                const result = await command({type: `update${stroke.family}`, ...stroke.token, endpoint});
                 if (!result.ok) { stroke.canceled = true; releaseLine(stroke); return false; }
             }
             if (!lineOwned(stroke)) { cancelLine(); return false; }
@@ -64,12 +67,14 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function beginLine(event, origin, status) {
         event.preventDefault();
         if (event.shiftKey || line || lineWork || freehand || freehandWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const tool = getTool(), mode = tool === "line-colorize" ? "colorize" : "character";
+        const tool = getTool(), mode = tool.endsWith("-colorize") ? "colorize" : "character";
         const choice = mode === "colorize" ? getColorizeChoice() : getStampChoice();
         if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (mode === "colorize" && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
-        const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode, owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
+        const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode,
+            family: tool.startsWith("rectangle-") ? "Rectangle" : "Line", fill: getRectangleFill(),
+            owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
             token: {lineId: ++lineId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
             brush: mode === "character" ? {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg} :
                 {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg}};
@@ -99,7 +104,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             // A move can arrive in the promise-settlement turn; consume the latest.
             if (stroke.pending && !(await pumpLine(stroke))) return;
             if (!lineOwned(stroke)) return;
-            const result = await command({type: "commitLine", ...stroke.token});
+            const result = await command({type: `commit${stroke.family}`, ...stroke.token});
             releaseLine(stroke); return result;
         });
         lineWork++; linePending = stroke.finishing.then(() => undefined);

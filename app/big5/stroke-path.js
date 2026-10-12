@@ -84,4 +84,22 @@ function createLineTargets({endpoint, ...configuration} = {}) {
     return Object.freeze(targets);
 }
 
-module.exports = {createStrokePath, createLineTargets};
+function createRectangleTargets({columns, rows, width, origin, endpoint, fill} = {}) {
+    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+        ![1, 2].includes(width) || !["outline", "filled"].includes(fill) ||
+        [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
+        throw new TypeError("invalid rectangle path configuration");
+    }
+    const gx = Math.floor((endpoint.x - origin.x) / width);
+    const left = Math.min(0, gx), right = Math.max(0, gx);
+    const top = Math.min(origin.y, endpoint.y), bottom = Math.max(origin.y, endpoint.y);
+    const targets = [];
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+        if (fill === "filled" || y === top || y === bottom || x === left || x === right) {
+            targets.push(Object.freeze({x: origin.x + x * width, y}));
+        }
+    }
+    return Object.freeze(targets);
+}
+
+module.exports = {createStrokePath, createLineTargets, createRectangleTargets};

@@ -1,5 +1,5 @@
 const path = require("node:path");
-const {isDeepStrictEqual} = require("node:util");
+const {isDeepStrictEqual, types: {isProxy}} = require("node:util");
 const {createBlank, validateState, unitAt} = require("./model");
 const {createEditHistory} = require("./edit-history");
 const {createEditorSnapshot, validateEditorSnapshot, moveCursor} = require("./edit-cursor");
@@ -14,7 +14,7 @@ const {fail, freeze, readBounded} = require("./util");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
-const {lineCommands, captureLineCommand} = require("./line-command");
+const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {createLineCoordinator} = require("./session-line");
 
 function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true}) {
@@ -33,6 +33,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands]);
     const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
+        // Retain the existing render-only Lines slot for both endpoint shapes.
         line: lineCoordinator.snapshot(),
         blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
@@ -294,6 +295,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     function dispatch(command) {
         try {
+            if (isProxy(command)) fail("INVALID_COMMAND", "Command must not be a proxy");
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
