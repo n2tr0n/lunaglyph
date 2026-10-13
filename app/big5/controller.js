@@ -23,6 +23,7 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
+const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -31,7 +32,7 @@ window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, 
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
     // Stroke batches are local input/session work, never native menu IPC work.
-    if (strokeCommands.includes(cmd.type)) return;
+    if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
         const status = ui?.session.snapshot();
         if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
@@ -174,7 +175,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         view.setArtwork({...render, ice_color_collection: render.canvases, preview_collection: previews});
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
-    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard), notify(status) {
+    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
+        lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
         if (!alive()) return;
         trace?.publication(status);
         if (panel) refreshPanel(status);
@@ -192,7 +194,22 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const {response} = await remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 project?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1});
         return ["save", "cancel", "discard"][response];
     }
-    function command(cmd) {
+    function command(cmd, fillOwned) {
+        const fill = cmd.type === "fillColor";
+        if (fill) {
+            try { cmd = require("./fill-edit").captureFillInput(cmd); }
+            catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
+            if (typeof fillOwned !== "function" || !fillOwned() || pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined()) return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Fill input is currently unavailable"}});
+        }
+        const line = lineCommands.includes(cmd.type);
+        if (line) {
+            try { cmd = captureLineCommand(cmd); }
+            catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
+            if (!cmd.type.startsWith("cancel") && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) {
+                input?.cancelLine();
+                return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Line input is currently unavailable"}});
+            }
+        } else input?.cancelLine();
         const freehand = strokeCommands.includes(cmd.type);
         if (freehand) {
             try { cmd = captureStrokeCommand(cmd); }
@@ -210,16 +227,20 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
         }
         const epoch = session.snapshot().documentEpoch;
+        const ownedPanel = panel, ownedResources = session.activeResources();
         // Exact selection command fields are part of the session trust boundary.
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
-        const dispatch = () => session.dispatch(routed);
+        const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
         const task = (!freehand && input?.freehandBusy() ? input.finishFreehand().then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
+            if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED"].includes(d.code));
-            if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
+            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
+            if (["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
+            else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
+            else if (fill && result.refused) panel.error("Fill: click a space or invisible character with one flat colour; visible/split units are barriers. Artwork unchanged.");
             else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
@@ -276,12 +297,24 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            getRectangleFill: () => panel?.getRectangleFill() || "outline",
+            getEllipseFill: () => panel?.getEllipseFill() || "outline",
+            captureLineOwner: () => {
+                const ownedPanel = panel, resources = session.activeResources();
+                return () => panel === ownedPanel && session.activeResources() === resources;
+            },
             cancelEyedropper: () => panel?.cancelEyedropper(),
             captureSample: () => {
                 const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), accept = ownedPanel?.captureSample();
                 if (!accept) return null;
                 return (cell, admitted) => session.sampleArtwork({...cell, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash}, sample =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && admitted() && accept(sample));
+            },
+            captureFill: () => {
+                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), choice = ownedPanel?.captureFill();
+                if (!choice) return null;
+                return (cell, admitted) => command({type: "fillColor", ...cell, bg: choice.bg, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
+                    alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {

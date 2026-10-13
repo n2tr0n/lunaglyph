@@ -76,4 +76,74 @@ function createStrokePath({columns, rows, width, origin} = {}) {
     };
 }
 
-module.exports = {createStrokePath};
+function createLineTargets({endpoint, ...configuration} = {}) {
+    const path = createStrokePath(configuration);
+    path.push(endpoint);
+    const targets = [];
+    while (path.pendingCount()) targets.push(...path.take(MAX_BATCH));
+    return Object.freeze(targets);
+}
+
+function createRectangleTargets({columns, rows, width, origin, endpoint, fill} = {}) {
+    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+        ![1, 2].includes(width) || !["outline", "filled"].includes(fill) ||
+        [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
+        throw new TypeError("invalid rectangle path configuration");
+    }
+    const gx = Math.floor((endpoint.x - origin.x) / width);
+    const left = Math.min(0, gx), right = Math.max(0, gx);
+    const top = Math.min(origin.y, endpoint.y), bottom = Math.max(origin.y, endpoint.y);
+    const targets = [];
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+        if (fill === "filled" || y === top || y === bottom || x === left || x === right) {
+            targets.push(Object.freeze({x: origin.x + x * width, y}));
+        }
+    }
+    return Object.freeze(targets);
+}
+
+function createEllipseTargets({columns, rows, width, origin, endpoint, fill} = {}) {
+    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+        ![1, 2].includes(width) || !["outline", "filled"].includes(fill) ||
+        [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
+        throw new TypeError("invalid ellipse path configuration");
+    }
+    const gx = Math.floor((endpoint.x - origin.x) / width);
+    const left = Math.min(0, gx), top = Math.min(origin.y, endpoint.y);
+    const a = Math.abs(gx), b = Math.abs(endpoint.y - origin.y);
+    const perimeter = new Uint8Array((a + 1) * (b + 1));
+    const mark = (x, y) => { perimeter[y * (a + 1) + x] = 1; };
+    // Doubled center-relative coordinates avoid half-integer centers. Round the
+    // ideal ellipse intersection to the nearest same-parity grid distance;
+    // squared midpoint comparisons use integers only (ties round outward).
+    function extent(span, other, distance) {
+        const numerator = span * span * (other * other - distance * distance);
+        let value = span % 2;
+        while (value + 2 <= span && (value + 1) ** 2 * other * other <= numerator) value += 2;
+        return value;
+    }
+    if (!a || !b) {
+        for (let y = 0; y <= b; y++) for (let x = 0; x <= a; x++) mark(x, y);
+    } else {
+        // Sample both axes: row-only sampling would disconnect very flat ovals.
+        for (let y = 0; y <= b; y++) {
+            const dx = extent(a, b, Math.abs(2 * y - b));
+            mark((a - dx) / 2, y); mark((a + dx) / 2, y);
+        }
+        for (let x = 0; x <= a; x++) {
+            const dy = extent(b, a, Math.abs(2 * x - a));
+            mark(x, (b - dy) / 2); mark(x, (b + dy) / 2);
+        }
+    }
+    const targets = [];
+    for (let y = 0; y <= b; y++) {
+        let first = a, last = 0;
+        for (let x = 0; x <= a; x++) if (perimeter[y * (a + 1) + x]) { first = Math.min(first, x); last = Math.max(last, x); }
+        for (let x = 0; x <= a; x++) if (perimeter[y * (a + 1) + x] || (fill === "filled" && x >= first && x <= last)) {
+            targets.push(Object.freeze({x: origin.x + (left + x) * width, y: top + y}));
+        }
+    }
+    return Object.freeze(targets);
+}
+
+module.exports = {createStrokePath, createLineTargets, createRectangleTargets, createEllipseTargets};
