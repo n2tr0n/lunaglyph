@@ -6,7 +6,9 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
+    const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
+}, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -154,14 +156,14 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         event.preventDefault();
         if (freehand || freehandWork > 0 || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
         const tool = getTool(), colorize = tool === "colorize";
-        const choice = colorize ? getColorizeChoice() : getStampChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
+        const choice = colorize ? getColorizeChoice() : getDrawingChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (colorize && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         const path = require("./stroke-path").createStrokePath({columns: status.state.columns, rows: status.state.rows, width: colorize ? 1 : choice.bytes.length, origin});
         path.take(1); // Begin paints the captured origin; subsequent batches start after it.
         const stroke = {id: event.pointerId, pointerType: event.pointerType, origin: {...origin}, path, tool, family: colorize ? "Colorize" : "Freehand",
             token: {strokeId: ++freehandId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
-            brush: colorize ? {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg} : {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg}};
+            brush: colorize ? {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg} : {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)}};
         freehand = stroke;
         if (event.isTrusted) element.setPointerCapture(event.pointerId);
         pumpFreehand(stroke);
@@ -197,11 +199,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const stampAt = (event, cell, status) => {
         event.preventDefault();
         if (disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const choice = getStampChoice();
+        const choice = getDrawingChoice();
         if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         // Capture before joining the pointer queue, including DOM Typing colours.
         const payload = {type: "stampEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash,
-            documentEpoch: status.documentEpoch, ...cell, fg: choice.fg, bg: choice.bg};
+            documentEpoch: status.documentEpoch, ...cell, attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)};
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         run(() => {
             const current = snapshot();

@@ -81,7 +81,7 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
             if (!targets.length) return {ok: true, changed: false};
             const colorize = family(stroke.command) === "Colorize";
             const brush = colorize ? {paintFg: stroke.command.paintFg, paintBg: stroke.command.paintBg, fg: stroke.command.fg, bg: stroke.command.bg} :
-                {bytes: stroke.command.bytes, fg: stroke.command.fg, bg: stroke.command.bg};
+                {bytes: stroke.command.bytes, ...(stroke.command.attrs ? {attrs: stroke.command.attrs} : {fg: stroke.command.fg, bg: stroke.command.bg})};
             const result = (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
             const render = result.transaction ? await getRenderer().render(result.snapshot.state) : stroke.render;
             for (const p of targets) stroke.visited.add(`${p.x},${p.y}`);

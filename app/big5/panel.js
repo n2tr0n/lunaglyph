@@ -1,6 +1,7 @@
 const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
+const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
 function createPanel({profile, rendering, renderer, command, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
@@ -60,6 +61,8 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         channels.hidden = !["colorize", "line-colorize", "rectangle-colorize", "ellipse-colorize"].includes(tool.value);
         fillLabel.hidden = !["rectangle-character", "rectangle-colorize"].includes(tool.value);
         ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(tool.value);
+        updateDrawingControls();
+        if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         if (status) updateGuidance();
     }
     function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
@@ -75,17 +78,39 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         updateToolControls(); return true;
     }
     paintFg.onchange = paintBg.onchange = fill.onchange = ellipseFill.onchange = finishControlChange;
+    const drawing = make("div", "big5-drawing-controls", null, typing); drawing.hidden = true;
+    const drawingLabel = make("label", "big5-drawing-split-label", "Split drawing ", drawing);
+    const drawingSplit = make("input", "big5-drawing-split", null, drawingLabel); drawingSplit.type = "checkbox";
+    const drawingPairs = make("div", "big5-drawing-pairs", null, drawing); drawingPairs.hidden = true;
+    const dlf = swatch("big5-drawing-left-fg", 16, 7, drawingPairs, "Left FG "), dlb = swatch("big5-drawing-left-bg", 8, 0, drawingPairs, "Left BG ");
+    const drf = swatch("big5-drawing-right-fg", 16, 7, drawingPairs, "Right FG "), drb = swatch("big5-drawing-right-bg", 8, 0, drawingPairs, "Right BG ");
+    const rightUnused = make("span", "big5-drawing-right-unused", "Right unused for a one-cell character", drawingPairs); rightUnused.hidden = true;
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
     let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
+    const drawingTool = () => ["stamp", "freehand"].includes(tool.value);
+    function drawingAttrs(entry) {
+        return drawingSplit.checked ? captureDrawingAttrs([{fg: Number(dlf.value), bg: Number(dlb.value)}, {fg: Number(drf.value), bg: Number(drb.value)}].slice(0, entry.width), entry.width) :
+            uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
+    }
+    const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
+    const brushKey = entry => `${tool.value}:${JSON.stringify(previewAttrs(entry))}`;
+    function updateDrawingControls() {
+        drawing.hidden = !drawingTool(); drawingPairs.hidden = !drawingSplit.checked;
+        const unused = stampChoice?.width === 1;
+        rightUnused.hidden = !drawingSplit.checked || !unused;
+        drf.disabled = drb.disabled = !!unused || !!status?.blockedReasons.length || !!status?.closed || (status && status.selectionMode !== "unit");
+    }
+    drawingSplit.onchange = dlf.onchange = dlb.onchange = drf.onchange = drb.onchange = () => { finishControlChange(); updateToolControls(); };
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
         stampChoice = entry; const generation = ++brushGeneration;
         brush.replaceChildren();
         make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
-        brushColors = `${tf.value}:${tb.value}`;
+        brushColors = entry ? brushKey(entry) : null;
+        updateDrawingControls();
         if (!available) { stampChoice = null; return; }
-        Promise.resolve().then(() => renderer.renderGlyph({bytes: [...entry.bytes], rendering,
-            attrs: Array.from({length: entry.width}, () => ({fg: Number(tf.value), bg: Number(tb.value)}))})).then(result => {
+        const payload = {bytes: [...entry.bytes], rendering, attrs: previewAttrs(entry)};
+        Promise.resolve().then(() => renderer.renderGlyph(payload)).then(result => {
             if (disposed || generation !== brushGeneration) return;
             const canvas = result.canvas || result; canvas.setAttribute("aria-hidden", "true"); brush.prepend(canvas);
         }).catch(() => {
@@ -129,7 +154,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     function updateGuidance() {
         const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : tool.value === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : tool.value === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const showError = message => {
@@ -153,8 +178,10 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
-        if (activated) { sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false; paintBrush(defaultStamp()); }
-        else if (stampChoice && brushColors !== `${tf.value}:${tb.value}`) paintBrush(stampChoice);
+        if (activated) {
+            sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
+            drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
+        }
         updateToolControls();
         feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
             const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
@@ -187,6 +214,8 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         }
         const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
+        for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
+        updateDrawingControls();
         for (const [id, button] of Object.entries(blockButtons)) {
             const placement = ["place-preview", "cancel-preview"].includes(id);
             button.hidden = placement !== previewing;
@@ -212,13 +241,15 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             choice = entry;
             for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
             // The owning session already checked this exact renderer's glyph.
-            tf.value = sample.fg; tb.value = sample.bg; paintBrush(entry, true); cancelEyedropper(); return true;
+            tf.value = sample.fg; tb.value = sample.bg; cancelEyedropper(); paintBrush(entry, true); return true;
         };
     },
     getColorizeChoice: () => !disposed && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
     getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
+    getDrawingChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),

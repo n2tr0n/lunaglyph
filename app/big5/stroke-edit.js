@@ -4,9 +4,11 @@ const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
 const {unitAt, validateState} = require("./model");
 const {validateEditorSnapshot} = require("./edit-cursor");
+const {isProxy} = require("node:util").types;
+const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
 
 function dataRecord(value, keys) {
-    if (!value || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Expected a data record");
+    if (!value || isProxy(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Expected a data record");
     const fields = Object.getOwnPropertyDescriptors(value);
     if (Reflect.ownKeys(fields).length !== keys.length || keys.some(k => !fields[k]?.enumerable || !Object.hasOwn(fields[k], "value"))) fail("INVALID_COMMAND", "Unexpected or accessor fields");
     return Object.fromEntries(keys.map(k => [k, fields[k].value]));
@@ -23,10 +25,12 @@ function captureTargets(targets) {
     });
 }
 function captureBrush(brush) {
-    const value = dataRecord(brush, ["bytes", "fg", "bg"]);
+    if (isProxy(brush)) fail("INVALID_COMMAND", "Brush must not be a proxy");
+    const split = brush && !!Object.getOwnPropertyDescriptor(brush, "attrs");
+    const value = dataRecord(brush, ["bytes", ...(split ? ["attrs"] : ["fg", "bg"])]);
     const {bytes} = captureEncodedInput({type: "typeEncoded", bytes: value.bytes, profileHash: "0".repeat(64), documentEpoch: 0});
-    if (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7) fail("INVALID_COMMAND", "Invalid brush colours");
-    return freeze({...value, bytes});
+    const attrs = split ? captureDrawingAttrs(value.attrs, bytes.length) : uniformDrawingAttrs(value.fg, value.bg, bytes.length);
+    return freeze({bytes, attrs});
 }
 function planFreehandBatch(before, plan, profile) {
     validateEditorSnapshot(before, profile);
@@ -47,8 +51,8 @@ function planFreehandBatch(before, plan, profile) {
                 state.cells[i] = {owner: i, bytes: [32], fg, bg};
             }
         }
-        state.cells[start] = {owner: start, bytes: [...brush.bytes], fg: brush.fg, bg: brush.bg};
-        if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, fg: brush.fg, bg: brush.bg};
+        state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};
+        if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, ...brush.attrs[1]};
     }
     validateState(state, profile);
     const cursorUnit = unitAt(state, before.cursor.x, before.cursor.y), selectionUnit = unitAt(state, before.selection.x, before.selection.y);
