@@ -215,6 +215,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             try { cmd = captureStrokeCommand(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
         }
+        // Capture caller-owned Stamp data before an active input stroke drains.
+        if (cmd.type === "stampEncoded") {
+            try { cmd = require("./stamp-input").captureStampInput(cmd); }
+            catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
+        }
         if (["beginFreehand", "beginColorize"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
@@ -296,7 +301,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
-            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
             getEllipseFill: () => panel?.getEllipseFill() || "outline",
             captureLineOwner: () => {

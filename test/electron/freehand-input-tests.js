@@ -77,5 +77,34 @@ async function run() {
         }
         console.log("PASS: freehand trusted live input, frozen alias/colours, sparse path, one Undo, gated bounded drain and blocked termination");
     } finally { element.removeEventListener("pointerdown", rememberPointer); input.dispose(); element.remove(); }
+    await splitRouting();
+}
+async function splitRouting() {
+    const p = profile(), s = createSession({profile: p, rendering: rendering(), io: {}, renderer: {glyphStatus: () => ({available: true}), async render() { return {}; }}});
+    const element = document.createElement("div"); element.style.cssText = "position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999"; document.body.appendChild(element);
+    let tool = "stamp";
+    const drawing = {bytes: [162, 204], profileHash: p.fingerprint, attrs: [{fg: 12, bg: 1}, {fg: 3, bg: 6}]};
+    const uniform = {bytes: [162, 204], profileHash: p.fingerprint, fg: 9, bg: 4};
+    const input = bindInput({element, snapshot: s.snapshot, command: s.dispatch, getTool: () => tool,
+        getDrawingChoice: () => drawing, getStampChoice: () => uniform, getColorizeChoice: () => ({profileHash: p.fingerprint, paintFg: true, paintBg: false, fg: 14, bg: 0})});
+    const pointer = (type, x, y = 0) => element.dispatchEvent(new PointerEvent(type, {button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 71, pointerType: "mouse", clientX: x * 10 + 5, clientY: y * 20 + 5}));
+    try {
+        pointer("pointerdown", 3); drawing.attrs[0].fg = 2; drawing.attrs[1].bg = 0; await input.idle(); pointer("pointerup", 3); await input.idle();
+        assert.deepEqual(s.snapshot().state.cells.slice(3, 5), [{owner: 3, bytes: [162, 204], fg: 12, bg: 1}, {owner: 3, bytes: null, fg: 3, bg: 6}], "Stamp captures nested drawing pairs before pointer queue");
+        drawing.attrs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}]; tool = "freehand";
+        pointer("pointerdown", 7); await input.idle(); drawing.attrs[0].bg = 7;
+        element.dispatchEvent(new MouseEvent("mousemove", {buttons: 1, clientX: 115, clientY: 5})); await input.idle();
+        const prefix = s.snapshot().state; pointer("pointermove", 11); await input.idle(); assert.deepEqual(s.snapshot().state, prefix);
+        pointer("pointerup", 11); await input.idle();
+        for (const x of [7, 9, 11]) assert.deepEqual(s.snapshot().state.cells.slice(x, x + 2), [{owner: x, bytes: [162, 204], fg: 12, bg: 1}, {owner: x, bytes: null, fg: 3, bg: 6}]);
+        for (const [row, shape] of [[1, "line-character"], [2, "rectangle-character"], [3, "ellipse-character"]]) {
+            tool = shape; pointer("pointerdown", 3, row); pointer("pointermove", 7, row); await input.idle(); pointer("pointerup", 7, row); await input.idle();
+            for (const cell of s.snapshot().state.cells.slice(row * 80, (row + 1) * 80).filter(c => c.bytes?.length === 2 || c.bytes === null)) assert.deepEqual({fg: cell.fg, bg: cell.bg}, {fg: 9, bg: 4}, `${shape} remains uniform`);
+            assert.deepEqual(s.snapshot().state.cells[row * 80 + 3].bytes, [162, 204]);
+        }
+        tool = "colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
+        assert.deepEqual(s.snapshot().state.cells[4], {owner: 3, bytes: null, fg: 14, bg: 6});
+        console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/uniform shape and Colorize isolation");
+    } finally { input.dispose(); element.remove(); }
 }
 module.exports = {run};

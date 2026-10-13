@@ -279,7 +279,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 if (!entry) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
                 if (!renderer.glyphStatus?.(command.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the stamp character");
                 operationCommand = {type: "place", x: command.x, y: command.y, bytes: command.bytes,
-                    attrs: Array.from({length: entry.width}, () => ({fg: command.fg, bg: command.bg}))};
+                    attrs: command.attrs || Array.from({length: entry.width}, () => ({fg: command.fg, bg: command.bg}))};
             }
             const operation = applyOperation(history.snapshot().state, operationCommand, profile);
             if (!operation.transaction) return {ok: true, changed: false};
