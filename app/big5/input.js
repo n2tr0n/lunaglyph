@@ -6,7 +6,7 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -18,6 +18,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let drag = null, interactions = Promise.resolve(), shiftContext = null;
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
     let sampleGeneration = 0, sampleGesture = null;
+    let fillBusy = false, fillGesture = null, suppressFillMouse = false;
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
     // All three settled shapes share endpoint-candidate ownership and release safety.
     const lineTool = () => ["line-character", "line-colorize", "rectangle-character", "rectangle-colorize", "ellipse-character", "ellipse-colorize"].includes(getTool());
@@ -220,6 +221,15 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             return sample(cell, () => !disposed && generation === sampleGeneration && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "eyedropper" && status.documentEpoch === snapshot().documentEpoch);
         });
     };
+    const fillAt = (event, cell, status) => {
+        event.preventDefault();
+        if (event.shiftKey || fillBusy || fillGesture !== null || freehand || freehandWork || line || lineWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
+        const fill = captureFill(); if (!fill) return;
+        fillBusy = true; fillGesture = event.pointerId; suppressFillMouse = true;
+        clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
+        const admitted = () => !disposed && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "fill" && snapshot().documentEpoch === status.documentEpoch && snapshot().state === status.state;
+        run(() => fill(cell, admitted)).finally(() => { fillBusy = false; });
+    };
     const point = async cell => {
         const epoch = snapshot().documentEpoch;
         shiftContext = null;
@@ -228,12 +238,13 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return command({type: "moveCursor", action: {type: "point", ...cell}});
     };
     const click = event => {
+        if (suppressFillMouse) { suppressFillMouse = false; event.preventDefault(); return; }
         if (artworkInputBlocked()) return;
         // Compatibility for synthetic legacy mousedown callers. Trusted mouse
         // events follow pointerdown exclusively, so one click cannot edit twice.
         if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (sampleGesture !== null || lineTool() || ["freehand", "colorize", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
+        if (fillBusy || fillGesture !== null || sampleGesture !== null || lineTool() || ["fill", "freehand", "colorize", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
         const cell = cellFromPointer(event, element, snapshot().state);
         if (cell && getTool() === "stamp") { stampAt(event, cell, snapshot()); return; }
         if (cell && !snapshot().preview) {
@@ -243,10 +254,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const pointerDown = event => {
         if (artworkInputBlocked()) return;
+        if (fillBusy || fillGesture !== null) { event.preventDefault(); return; }
         if (sampleGesture !== null) { event.preventDefault(); return; }
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
         if (!cell) return;
+        if (getTool() === "fill") { fillAt(event, cell, status); return; }
         if (lineTool()) { beginLine(event, cell, status); return; }
         if (getTool() === "eyedropper") { sampleAt(event, cell, status); return; }
         if (["freehand", "colorize"].includes(getTool())) { beginFreehand(event, cell, status); return; }
@@ -297,12 +310,14 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         moveDragTo(cellFromPointer(event, element, status.state, true), status);
     };
     const pointerUp = event => {
+        if (fillGesture === event.pointerId) { fillGesture = null; return; }
         if (line && event.pointerId === line.id) { commitLine(event); return; }
         if (sampleGesture === event.pointerId) { sampleGesture = null; return; }
         if (freehand && freehand.id === event.pointerId) { finishFreehand(); return; }
         if (drag && drag.id === event.pointerId) { pointerMove(event); release(); }
     };
     const cancelPointer = event => {
+        if (fillGesture === event.pointerId) fillGesture = null;
         if (line && event.pointerId === line.id && !(line.released && event.type === "lostpointercapture")) cancelLine();
         if (sampleGesture === event.pointerId) { sampleGesture = null; sampleGeneration++; }
         if (freehand && event.pointerId === freehand.id) finishFreehand();
@@ -310,7 +325,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const windowPointerMove = event => { if (line && event.pointerId === line.id) moveLine(event); if (freehand && event.pointerId === freehand.id) moveFreehand(event); };
     const windowMouseMove = event => { if (line?.pointerType === "mouse") moveLine(event); if (freehand?.pointerType === "mouse") moveFreehand(event); };
-    const windowPointerUp = event => { if (line && event.pointerId === line.id) commitLine(event); if (sampleGesture === event.pointerId) sampleGesture = null; if (freehand && event.pointerId === freehand.id) finishFreehand(); };
+    const windowPointerUp = event => { if (fillGesture === event.pointerId) fillGesture = null; if (line && event.pointerId === line.id) commitLine(event); if (sampleGesture === event.pointerId) sampleGesture = null; if (freehand && event.pointerId === freehand.id) finishFreehand(); };
     const leaveArtwork = () => { cancelLine(); if (freehand) finishFreehand(); };
     const shiftMove = async action => {
         const status = snapshot();
@@ -400,7 +415,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         reject(event);
         if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
     };
-    const blur = () => { sampleGeneration++; sampleGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
+    const blur = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
     const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", cancelPointer], [element, "lostpointercapture", cancelPointer],
         [element, "pointerleave", leaveArtwork], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],

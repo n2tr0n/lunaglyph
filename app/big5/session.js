@@ -16,6 +16,7 @@ const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {createLineCoordinator} = require("./session-line");
+const {captureFillInput, planFill} = require("./fill-edit");
 
 function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
@@ -28,6 +29,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let inputFeedback = freeze([]), feedbackId = 0;
     let blockedReasons = freeze([]), saving = false, closed = false, destructivePending = 0;
     let lifecycle = Promise.resolve(), edits = Promise.resolve();
+    let fillGeneration = 0, pendingFill = null;
+    const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands]);
@@ -323,6 +326,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Stamp belongs to different document resources");
             }
         } catch (error) { return Promise.resolve(resultError(error)); }
+        // Control changes keep a captured click's destination. Artwork commands
+        // and destructive receipt revoke it immediately, before queue delivery.
+        if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
         if (!lineCommands.includes(command.type)) lineCoordinator.cancel();
         if (!strokeCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
             freehandCoordinator.stopAdmission();
@@ -342,11 +348,49 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         return pending.catch(resultError);
     }
     function prepareOpen(file, kind) {
+        cancelFill();
         lineCoordinator.cancel();
         freehandCoordinator.stopAdmission();
         const pending = edits.then(() => freehandCoordinator.finish());
         edits = pending.catch(() => undefined);
         return lifecycle.then(async () => { await pending; return prepareOpenCandidate(file, kind); });
+    }
+    // Local click admission, not an IPC/native command. The callback checks the
+    // captured input/panel owner without putting functions in the data command.
+    function fillArtwork(request, inputAllowed) {
+        let command, token, before, ownedHistory, ownedResources;
+        function guard() {
+            requireUsable();
+            if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            if (typeof inputAllowed !== "function" || inputAllowed() !== true) fail("STALE_INPUT", "Fill input ownership changed");
+            selectionCoordinator.guard("stampEncoded");
+            if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before filling");
+            if (freehandCoordinator.hasStroke() || lineCoordinator.snapshot()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
+            if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Fill belongs to different document resources");
+            if (token !== undefined && (token !== fillGeneration || history !== ownedHistory || resources !== ownedResources || history.snapshot() !== before)) fail("STALE_INPUT", "Artwork changed after Fill receipt");
+        }
+        try {
+            command = captureFillInput(request);
+            if (pendingFill) fail("SESSION_BUSY", "A Fill click is already pending");
+            guard(); unitAt(history.snapshot().state, command.x, command.y);
+            token = fillGeneration; before = history.snapshot(); ownedHistory = history; ownedResources = resources;
+        } catch (error) { return Promise.resolve(resultError(error)); }
+        const receipt = {}; pendingFill = receipt;
+        const pending = edits.then(async () => {
+            guard();
+            const {refused, ...result} = planFill(before, command, profile);
+            if (refused) {
+                feedback([{code: "FILL_BARRIER", x: command.x, y: command.y}]); publish();
+                return {ok: true, changed: false, refused: true};
+            }
+            if (!result.transaction) return {ok: true, changed: false};
+            const painted = await ownedResources.renderer.render(result.snapshot.state);
+            guard();
+            history.commit(result); publish();
+            return {ok: true, changed: true, render: painted};
+        });
+        edits = pending.catch(() => undefined);
+        return pending.catch(resultError).finally(() => { if (pendingFill === receipt) pendingFill = null; });
     }
     // Local artwork input only. The synchronous accept callback owns transient
     // panel/input admission, and commits its choice in the same turn as colours.
@@ -385,7 +429,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         });
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
-    return Object.freeze({dispatch, prepareOpen, sampleArtwork, snapshot, activeResources, async activate(candidate) {
+    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, snapshot, activeResources, async activate(candidate) {
+        cancelFill();
         lineCoordinator.cancel();
         if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
         const priorEdits = edits;
