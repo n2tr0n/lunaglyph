@@ -114,6 +114,11 @@ ordinary plain-start desktop confirmation was subsequently user-confirmed (see
 `../superpowers/plans/2026-10-10-p2e-normal-launch-closeout.md`).
 
 OS-level Traditional Chinese IME is optional future work and remains unvalidated/
-unsupported. Custom character favourites/palettes/F-key banks, Windows/macOS,
+unsupported. Windows/macOS,
 public-release font/derived-asset licensing, BBS fidelity and faithful ANSI export
 remain separate work. Full mapping coverage is not proof of those capabilities.
+
+Custom favourites and F-key banks are implemented preferences, not a future-only
+feature. See the [artist workflow guide](artist-workflow.md). The repertoire counts
+above are recorded availability evidence, not an exhaustive P4f visual audit or visual
+acceptance; they are distinct from the 393-pair P1a corpus baseline.
