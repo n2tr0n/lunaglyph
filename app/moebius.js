@@ -19,6 +19,11 @@ let nextOpenRequestId = 0;
 const {selectConfigPath} = require("./big5/config-selection");
 const {registerBig5ConfigIPC} = require("./big5-config-ipc");
 const {registerBig5BankIPC} = require("./big5-bank-ipc");
+const {registerPersonalBankIPC} = require("./big5-personal-bank-ipc");
+const knownBankProfiles = new Map();
+function rememberKnownBankProfile(profile) {
+    if (profile && (knownBankProfiles.has(profile.fingerprint) || knownBankProfiles.size < 32)) knownBankProfiles.set(profile.fingerprint, profile);
+}
 
 function cleanup(id) {
     menu.cleanup(id);
@@ -37,6 +42,10 @@ async function new_document_window(options = {}) {
             // remain available; opening projects still resolves their exact state.
             defaultPath: path.join(__dirname, "big5/data/default-config.json")}).path;
     } catch (error) { configError = error.message; }
+    if (configPath) {
+        try { rememberKnownBankProfile((await require("./big5/profile-config").loadLocalConfig(configPath)).profile); }
+        catch { /* The existing renderer setup owns resource-error feedback and recovery. */ }
+    }
     const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
@@ -90,9 +99,13 @@ function payloadKeys(payload, keys) {
 }
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
 registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
-    remember: prefs.rememberBig5Config, validateConfig: require("./big5-config-validation").validateBig5Config});
+    remember: prefs.rememberBig5Config, validateConfig: async (...args) => {
+        rememberKnownBankProfile(await require("./big5-config-validation").validateBig5Config(...args));
+    }});
 registerBig5BankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     read: prefs.readBankNavigation, remember: prefs.rememberBankNavigation});
+registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
+    read: prefs.readPersonalBanks, mutate: prefs.mutatePersonalBanks, lookupProfile: hash => knownBankProfiles.get(hash) || null});
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
