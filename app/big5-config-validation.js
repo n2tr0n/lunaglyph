@@ -25,6 +25,7 @@ async function validateBig5Config(configPath, sender) {
     // Validation does not install a font into the artist's document. The load()
     // above performs the genuine native load; only registration is omitted.
     await loadFontResource(config, {FontFace: NativeFontFace, fonts: {add() {}, ready: Promise.resolve()}});
+    return config.profile;
 }
 
 module.exports = {validateBig5Config};

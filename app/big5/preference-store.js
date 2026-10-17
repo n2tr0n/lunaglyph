@@ -4,6 +4,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const JSON5 = require("json5");
 const {validateProfileHash, validateBankNavigation, validateBankPreferences} = require("./bank-preferences");
+const {emptyPersonalProfile, capturePersonalOperation, capturePersonalRecord, validatePersonalProfileHash,
+    validatePersonalPreferences, reducePersonalBanks} = require("./personal-banks");
 
 function createBig5PreferenceStore({file, preferences, io = {
     read: file => fs.readFile(file, "utf8"),
@@ -77,7 +79,51 @@ function createBig5PreferenceStore({file, preferences, io = {
         pending = result.catch(() => {});
         return result;
     }
-    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation});
+    function readPersonalBanks(profileHash) {
+        validatePersonalProfileHash(profileHash);
+        return validatePersonalPreferences(current.big5_personal_character_banks).profiles[profileHash] || emptyPersonalProfile();
+    }
+    function mutatePersonalBanks(profileHash, value, {authorize = () => true, createBankId = () => crypto.randomBytes(16).toString("hex"), lookupEntry} = {}) {
+        let request, operation;
+        try {
+            validatePersonalProfileHash(profileHash);
+            request = capturePersonalRecord(value, ["expectedRevision", "operation"]);
+            if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0) throw Object.assign(Error("Invalid expected revision"), {code: "PERSONAL_BANK_INVALID"});
+            operation = capturePersonalOperation(request.operation);
+        } catch (error) { return Promise.reject(error); }
+        const result = pending.then(async () => {
+            const check = () => { if (!authorize()) throw Object.assign(Error("Personal-bank write is no longer authorized"), {code: "UNAUTHORIZED"}); };
+            let next, allocatedId;
+            const changes = () => {
+                const saved = validatePersonalPreferences(current.big5_personal_character_banks);
+                const before = saved.profiles[profileHash] || emptyPersonalProfile();
+                if (before.revision !== request.expectedRevision) throw Object.assign(Error("Personal banks changed in another window; review before retrying"), {code: "PERSONAL_BANK_CONFLICT", state: before});
+                const reduced = reducePersonalBanks(before, operation, {createBankId: allocatedId ? () => allocatedId : createBankId, lookupEntry});
+                next = reduced.state;
+                if (operation.type === "createBank" && reduced.changed) allocatedId = next.banks[next.banks.length - 1].id;
+                if (!reduced.changed) return null;
+                return {big5_personal_character_banks: validatePersonalPreferences({version: 1, profiles: {...saved.profiles, [profileHash]: next}})};
+            };
+            try {
+                check();
+                if (!changes()) return next;
+                await transaction(changes, authorize);
+                return next;
+            } catch (error) {
+                const known = ["UNAUTHORIZED", "PERSONAL_BANK_INVALID", "PERSONAL_BANK_LIMIT", "PERSONAL_BANK_CONFLICT", "PERSONAL_BANK_TARGET_MISSING"];
+                if (!known.includes(error.code)) {
+                    const failure = Object.assign(new Error(`Personal banks were not saved: ${error.message}`, {cause: error}), {code: "PERSONAL_BANK_SAVE_FAILED"});
+                    if (error.cleanupError) failure.cleanupError = error.cleanupError;
+                    error = failure;
+                }
+                try { error.state = readPersonalBanks(profileHash); } catch { /* Preserve malformed records without publishing defaults. */ }
+                throw error;
+            }
+        });
+        pending = result.catch(() => {});
+        return result;
+    }
+    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation, readPersonalBanks, mutatePersonalBanks});
 }
 
 module.exports = {createBig5PreferenceStore};
