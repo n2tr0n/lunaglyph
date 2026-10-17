@@ -2,10 +2,11 @@ const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
-function createPanel({profile, rendering, renderer, command, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
+const {createPersonalBankManager} = require("./personal-bank-manager");
+function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
-    let choice = profile.picker()[0], status;
+    let choice = profile.picker()[0], status, banks, bankCatalog;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
     for (const entry of profile.picker()) {
         const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
@@ -86,7 +87,15 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const drf = swatch("big5-drawing-right-fg", 16, 7, drawingPairs, "Right FG "), drb = swatch("big5-drawing-right-bg", 8, 0, drawingPairs, "Right BG ");
     const rightUnused = make("span", "big5-drawing-right-unused", "Right unused for a one-cell character", drawingPairs); rightUnused.hidden = true;
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
-    let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null;
+    let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null, manager;
+    const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
+    const favourite = personalClient ? make("button", "big5-personal-favourite", "Add brush to favourites", typing) : null;
+    function updateFavourite() {
+        if (!favourite) return;
+        const state = personalClient.snapshot(), key = stampChoice && Buffer.from(stampChoice.bytes).toString("hex");
+        favourite.textContent = state.effective.favourites.includes(key) ? "Remove brush from favourites" : "Add brush to favourites";
+        favourite.disabled = !key || state.phase !== "ready" || modalOpen() || !!status?.closed || !!status?.blockedReasons.length;
+    }
     const drawingTool = () => ["stamp", "freehand"].includes(tool.value);
     function drawingAttrs(entry) {
         return drawingSplit.checked ? captureDrawingAttrs([{fg: Number(dlf.value), bg: Number(dlb.value)}, {fg: Number(drf.value), bg: Number(drb.value)}].slice(0, entry.width), entry.width) :
@@ -104,18 +113,19 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
         stampChoice = entry; const generation = ++brushGeneration;
+        updateFavourite();
         brush.replaceChildren();
         make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
         brushColors = entry ? brushKey(entry) : null;
         updateDrawingControls();
-        if (!available) { stampChoice = null; return; }
+        if (!available) { stampChoice = null; updateFavourite(); return; }
         const payload = {bytes: [...entry.bytes], rendering, attrs: previewAttrs(entry)};
         Promise.resolve().then(() => renderer.renderGlyph(payload)).then(result => {
             if (disposed || generation !== brushGeneration) return;
             const canvas = result.canvas || result; canvas.setAttribute("aria-hidden", "true"); brush.prepend(canvas);
         }).catch(() => {
             if (disposed || generation !== brushGeneration) return;
-            stampChoice = null; brush.textContent = "Stamp character preview unavailable — choose another character";
+            stampChoice = null; updateFavourite(); brush.textContent = "Stamp character preview unavailable — choose another character";
         });
     }
     paintBrush(defaultStamp());
@@ -126,7 +136,6 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
     // Sampled split controls remain exclusively for explicit artwork operations.
     tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
     mode.onchange = () => command({type: "setEditMode", mode: mode.value});
-    let banks, bankCatalog;
     if (renderer) {
         const host = make("div", "big5-bank-host");
         const selectChoice = bytes => {
@@ -138,10 +147,58 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         };
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
+            beforeOpen: () => {
+                if (disposed || modalOpen()) return false;
+                if (!strokeBusy()) return true;
+                const epoch = status?.documentEpoch;
+                return finishFreehand().then(() => !disposed && epoch === status?.documentEpoch && !modalOpen());
+            },
+            personalState: personalClient?.snapshot().effective,
+            onPersonalOperation: operation => personalClient.submit(operation),
+            onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
             onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
-            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); onChooserState(open); }, focusArtwork});
+            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); updateFavourite(); onChooserState(open || !!manager?.isOpen()); },
+            focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
+        if (personalClient) {
+            const manage = make("button", "big5-personal-manage", "Manage banks…");
+            const personalFeedback = make("div", "big5-personal-status"); personalFeedback.setAttribute("role", "status");
+            const retry = make("button", "big5-personal-retry", "Retry personal change"), discard = make("button", "big5-personal-discard", "Discard personal change");
+            const managerRoot = make("section", "big5-personal-manager");
+            manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
+                getTypingColors: () => status?.typingColors || {fg: 7, bg: 0}, getState: () => personalClient.snapshot().effective,
+                mutate: operation => personalClient.submit(operation),
+                chooseCharacter: args => banks.openAssignmentChooser({...args,
+                    onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
+                    onCancel: () => { args.onCancel?.(); if (!disposed && manager.isOpen()) managerRoot.focus(); }}),
+                onModalState: open => { sampleGeneration++; updateFavourite(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
+            manage.onclick = async () => {
+                const epoch = status?.documentEpoch;
+                await finishFreehand();
+                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length && !banks.snapshot().chooserOpen) manager.open();
+            };
+            favourite.onclick = () => {
+                const key = stampChoice && Buffer.from(stampChoice.bytes).toString("hex");
+                if (!key || modalOpen() || disposed) return;
+                personalClient.submit({type: personalClient.snapshot().effective.favourites.includes(key) ? "favouriteRemove" : "favouriteAdd", key});
+            };
+            retry.onclick = () => personalClient.retry(); discard.onclick = () => personalClient.discard();
+            function personalFocus(event) { if (manager.isOpen() && !banks.snapshot().chooserOpen && !managerRoot.contains(event.target)) managerRoot.focus(); }
+            document.addEventListener("focusin", personalFocus);
+            root.personalCleanup = () => document.removeEventListener("focusin", personalFocus);
+            let collectionKey, navigationKey;
+            root.personalUpdate = value => {
+                const nextCollections = JSON.stringify([value.effective.favourites, value.effective.banks]), nextNavigation = JSON.stringify(value.localNavigation);
+                if (collectionKey !== nextCollections) { banks.updatePersonal(value.effective); collectionKey = nextCollections; }
+                if (navigationKey !== nextNavigation && banks.restorePersonalNavigation(value.localNavigation)) navigationKey = nextNavigation;
+                personalFeedback.textContent = value.feedback;
+                retry.hidden = discard.hidden = value.phase !== "unsaved";
+                manage.disabled = !["ready", "saving", "unsaved"].includes(value.phase) || !!status?.closed || !!status?.blockedReasons.length;
+                manager.update(); updateFavourite();
+            };
+            root.personalUpdate(personalClient.snapshot());
+        }
     }
     const blockControls = make("div", "big5-block-controls"), blockButtons = {};
     for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
@@ -179,6 +236,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
         }));
         tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
         if (activated) {
+            manager?.close();
             sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
             drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
         }
@@ -212,6 +270,7 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             banks.update(next);
             if (unavailable) for (const control of root.querySelectorAll("#big5-bank-host button, #big5-bank-host select, #big5-bank-host input")) control.disabled = true;
         }
+        if (personalClient) root.personalUpdate(personalClient.snapshot());
         const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
@@ -222,21 +281,22 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             button.disabled = unavailable || (placement ? !previewing || (id === "place-preview" && !next.preview.valid) :
                 previewing || (!["paste", "select-all"].includes(id) && !rectangle));
         }
-    }, getBankSlot: index => banks?.getBankSlot(index) || null,
+    }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+    updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool: () => tool.value,
     getRectangleFill: () => fill.value,
     getEllipseFill: () => ellipseFill.value,
     cancelEyedropper,
     captureFill() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && tool.value === "fill" && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
+        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && tool.value === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
         return allowed() ? {bg: Number(tb.value), profileHash: profile.fingerprint, allowed} : null;
     },
     captureSample() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        if (disposed || tool.value !== "eyedropper" || banks?.snapshot().chooserOpen || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
+        if (disposed || tool.value !== "eyedropper" || modalOpen() || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
         return sample => {
-            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || tool.value !== "eyedropper" || banks?.snapshot().chooserOpen || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
+            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || tool.value !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
             const entry = profile.lookup(sample.bytes); if (!entry) return false;
             choice = entry;
             for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
@@ -244,18 +304,19 @@ function createPanel({profile, rendering, renderer, command, finishFreehand = ()
             tf.value = sample.fg; tb.value = sample.bg; cancelEyedropper(); paintBrush(entry, true); return true;
         };
     },
-    getColorizeChoice: () => !disposed && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+    getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
-    getStampChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+    getStampChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
-    getDrawingChoice: () => stampChoice && !banks?.snapshot().chooserOpen && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
+    getDrawingChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
     bankFeedback: message => banks?.update({feedback: message}),
-     chooserOpen: () => !!banks?.snapshot().chooserOpen, error: showError, dispose() {
-        disposed = true; brushGeneration++;
+     chooserOpen: modalOpen, error: showError, dispose() {
+         disposed = true; brushGeneration++;
+         root.personalCleanup?.(); manager?.dispose();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

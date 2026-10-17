@@ -34,6 +34,28 @@ test("owned same-profile subscriptions receive only canonical saved revisions", 
     s.service.dispose(); assert.equal(Object.keys(s.handlers).length, 0);
 });
 
+test("closed cleanup never reads destroyed BrowserWindow webContents and removes both observers", async () => {
+    const s = setup(); await s.call("subscribe", s.first, {profileHash: hash});
+    Object.defineProperty(s.first.win, "webContents", {get() { throw Error("Object has been destroyed"); }});
+    assert.doesNotThrow(() => s.first.win.emit("closed"));
+    assert.equal(s.first.sender.listenerCount("destroyed"), 0);
+    assert.equal(s.first.win.listenerCount("closed"), 0);
+    s.service.dispose();
+});
+
+test("wire size includes untrimmed names and refuses oversized valid operations before persistence", async () => {
+    let writes = 0;
+    const s = setup({write: async () => { writes++; }}), sub = await s.call('subscribe', s.first, {profileHash: hash});
+    const result = await s.call('mutate', s.first, {...request(sub), operation: {type: 'createBank', name: ' '.repeat(20000) + 'X'}});
+    assert.equal(result.error?.code, 'PERSONAL_BANK_LIMIT');
+    assert.equal(writes, 0); assert.equal(s.messages.length, 0); assert.equal(s.store.readPersonalBanks(hash).revision, 0);
+    let reads = 0;
+    const navigation = {kind: 'fixed', bankId: null, page: 0};
+    Object.defineProperty(navigation, 'page', {enumerable: true, get() { reads++; return 0; }});
+    assert.equal((await s.call('mutate', s.first, {...request(sub), operation: {type: 'navigate', navigation}})).error.code, 'PERSONAL_BANK_INVALID');
+    assert.equal(reads, 0); assert.equal(writes, 0);
+});
+
 test("duplicate request IDs return their prior result without replay; altered payload is refused", async () => {
     const s = setup(), a = await s.call("subscribe", s.first, {profileHash: hash});
     const original = request(a), first = await s.call("mutate", s.first, original);

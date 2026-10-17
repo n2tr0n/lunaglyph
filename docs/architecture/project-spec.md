@@ -371,7 +371,7 @@ re-auditing or designing P4 work.
 | P4b — Shape tools | Lines, rectangles, and ellipses. | Approved slice design; focused automated checks and Linux artist feedback validate tool outcomes and relevant integrity invariants. |
 | P4c — Flood fill | Fill regions without corrupting two-cell characters. | Approved slice design; focused automated checks and Linux artist feedback demonstrate supported fills preserve character integrity and attributes. |
 | P4d — Split-colour workflow | Convenient, deliberate left/right split-colour creation and editing building on existing controls and validated behavior; keep ordinary-edit behavior distinct. | First Stamp/Freehand drawing slice accepted: dedicated split FG/BG, preview, stroke history, unchanged typing/shapes, and scoped `.mb5` save/reopen/continued drawing/PNG workflow. User reported “1-6 passed” on 2026-10-13; see the [execution evidence and six desktop checks](../superpowers/plans/2026-10-12-p4d-split-drawing-execution.md). This is user-reported scoped Linux acceptance, not independent observation, screenshots, or automation. It does not complete whole P4, future existing-character convenience work, cross-platform/IME validation, or BBS/ANSI fidelity. Automated evidence remains separately documented in the execution record. |
-| P4e — Personal character banks | Favourites and custom F-key banks, distinct from ANSI colour palettes and P2d's fixed drawing banks. | Approved slice design; focused automated checks and Linux artist feedback validate the documented personal-bank workflow without conflating the separate palette/bank concepts. |
+| P4e — Personal character banks | Favourites and custom F-key banks, distinct from ANSI colour palettes and P2d's fixed drawing banks. | Approved Tasks 1–5/Linux scope complete. Production integration, restart/authentic checks and independent correction review complete. Final automated matrix: all 27 commands exit 0, public core 893 pass/one optional skip, configured core 894/894, 509 identities unchanged. On 2026-10-16 the user reported all six integrated Linux desktop checks passed; this is manual acceptance, not automated proof. See the [execution record](../superpowers/plans/2026-10-13-p4e-personal-character-banks-execution.md). P4f/overall P4 and platform/rights/BBS gates remain separate. |
 | P4f — Artist workflow acceptance | Combine drawing tools, selection/move/copy/paste, editable save/reopen, and PNG export; user-assisted web-drawer comparisons; publish supported repertoire and rendering limits. | Integrated automated checks, independent review, and Linux artist acceptance demonstrate the combined workflow; publish its tested repertoire and rendering limitations. |
 
 The P4 umbrella remains in force. Each slice's design must audit legacy algorithms
@@ -389,11 +389,10 @@ Cross-platform readiness and editable-project portability across computers/app u
 remain required before public release under P5; rights and BBS validation remain
 separate gates.
 
-P4 follow-up requested by the user: design personal character palettes/favourites
-and user-defined F-key banks, separately from ANSI colour palettes and P2d's fixed
-Drawing/All banks. This requires a separate design covering byte/profile identity,
-naming, organization, persistence and interaction with fixed banks. It is future
-design work only; do not add P2d implementation scaffolding or custom-bank storage.
+P4e now follows its separately approved personal-bank design and implementation
+plan, covering exact byte/profile identity, naming, organization, persistence and
+interaction with unchanged fixed banks. The earlier design-only follow-up is
+superseded for that approved scope; final integrated acceptance remains separate.
 
 ### P5 release identity and acknowledgements follow-up
 

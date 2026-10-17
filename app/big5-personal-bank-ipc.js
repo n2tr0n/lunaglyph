@@ -7,6 +7,15 @@ function token(value) {
     if (typeof value !== "string" || !/^[0-9a-f]{32}$/.test(value)) throw error("PERSONAL_BANK_INVALID", "Invalid personal-bank request identity");
     return value;
 }
+function captureWireOperation(value) {
+    const data = capturePersonalRecord(value);
+    const primitive = value => {
+        if (value !== null && !["string", "number", "boolean"].includes(typeof value)) throw error("PERSONAL_BANK_INVALID", "Operation fields must be plain data");
+        return value;
+    };
+    return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, key === "navigation" ?
+        Object.fromEntries(Object.entries(capturePersonalRecord(value, ["kind", "bankId", "page"])).map(([key, value]) => [key, primitive(value)])) : primitive(value)]));
+}
 function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProfile = () => null}) {
     if (!ipcMain || typeof ipcMain.handle !== "function" || [getDocument, read, mutate, lookupProfile].some(fn => typeof fn !== "function")) throw TypeError("Invalid personal-bank IPC dependencies");
     if (registered.has(ipcMain)) return registered.get(ipcMain);
@@ -24,7 +33,7 @@ function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProf
         if (!record) return;
         if (subscriptions.get(record.id) === record) subscriptions.delete(record.id);
         record.win.removeListener?.("closed", record.cleanup);
-        record.win.webContents.removeListener?.("destroyed", record.cleanup);
+        record.sender.removeListener?.("destroyed", record.cleanup);
     }
     function authorized(record) { return subscriptions.get(record.id) === record && record.owned(); }
     function check(record) { if (!authorized(record)) throw error("UNAUTHORIZED", "Personal-bank subscription is no longer authorized"); }
@@ -51,7 +60,7 @@ function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProf
                 validatePersonalProfileHash(request.profileHash);
                 const owner = owningWindow(event, request.id);
                 retire(subscriptions.get(request.id));
-                record = {...owner, id: request.id, profileHash: request.profileHash, subscriptionId: crypto.randomBytes(16).toString("hex"), last: null, pending: null};
+                record = {...owner, sender: event.sender, id: request.id, profileHash: request.profileHash, subscriptionId: crypto.randomBytes(16).toString("hex"), last: null, pending: null};
                 record.cleanup = () => retire(record);
                 subscriptions.set(request.id, record);
                 record.win.once?.("closed", record.cleanup);
@@ -75,9 +84,10 @@ function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProf
                 const request = capturePersonalRecord(payload, ["id", "subscriptionId", "requestId", "expectedRevision", "operation"]);
                 token(request.subscriptionId); token(request.requestId);
                 if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0) throw error("PERSONAL_BANK_INVALID", "Invalid expected revision");
-                const operation = capturePersonalOperation(request.operation);
-                const captured = {...request, operation};
+                const rawOperation = captureWireOperation(request.operation);
+                const captured = {...request, operation: rawOperation};
                 if (Buffer.byteLength(JSON.stringify(captured), "utf8") > 16 * 1024) throw error("PERSONAL_BANK_LIMIT", "Personal-bank request exceeds 16 KiB");
+                const operation = capturePersonalOperation(rawOperation);
                 owningWindow(event, request.id);
                 const record = subscriptions.get(request.id);
                 if (!record || record.subscriptionId !== request.subscriptionId) throw error("UNAUTHORIZED", "Personal-bank subscription does not belong to this window");

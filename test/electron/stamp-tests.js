@@ -22,7 +22,7 @@ async function environment() {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         assert.ok(node.querySelector("canvas"), "Chooser uses renderer-backed previews");
         const before = ui.session.snapshot(); node.click(); await ui.idle(); assert.deepEqual(ui.session.snapshot(), before, "Choosing does not edit");
-        assert.ok(document.getElementById("big5-stamp-character").textContent.includes(key.toUpperCase()), "Brush visibly identifies exact bytes");
+        assert.ok(document.getElementById("big5-stamp-character").textContent.includes(key.toUpperCase()), `Brush visibly identifies exact bytes (chosen node connected: ${node.isConnected}; label: ${document.getElementById("big5-stamp-character").textContent})`);
     };
     return {ui, ok, click, cellEvent, tool, choose};
 }

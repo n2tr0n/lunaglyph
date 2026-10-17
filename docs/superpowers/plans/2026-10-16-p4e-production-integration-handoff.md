@@ -1,8 +1,39 @@
-# P4e handoff — prototype accepted; production integration next
+# P4e handoff — Linux scope accepted
 
 Date: 2026-10-16
 
-## Next action
+## Subsequent execution update
+
+The user checkpointed Tasks 1–3 as `3f9c5bc` and asked to continue from Task 4.
+Tasks 4 production integration and Task 5 restart/authentic checks are now
+implemented, with independent whole-change and scoped correction review. The
+final-state automated matrix passed all 27 sequential commands; the user accepted
+all six integrated Linux desktop checks on 2026-10-16 ("all tests passed"). This
+is user-reported manual acceptance, distinct from automated evidence. Read the current [execution record](2026-10-13-p4e-personal-character-banks-execution.md)
+and its final checklist for current evidence/next action. The original Task 4
+kickoff below is historical; do not rebuild it or infer final acceptance.
+
+Changes since the checkpoint remain unstaged; no agent commits, staging, pushes,
+branch/worktree creation or local-resource changes. Preserve the ignored ledger
+and full logs. Its `final-summary.log` / `final-results-0.json` and before/after
+identity files describe the matrix's actual outcome, not the historical counts
+below. Recheck Git status/branch/log before any fresh-session continuation.
+
+Public core: 893 passed/one optional skip (894 total); configured core: 894/894.
+Personal production/default-original interaction, real restart, authentic
+history/save/reopen/PNG and existing drawing/corpus regressions passed. All 509
+source/test/config/resource identities matched before/after and on subsequent
+recheck; every final log hash was verified. First-attempt fixed-bank preview
+failure and its correction are documented in the execution record; original
+logs remain in `final-attempt-1/`. No assertions or deadlines were weakened.
+
+**Current status:** the approved P4e Tasks 1–5/Linux scope is complete, including
+all six normal-launch desktop checks accepted by the user. No further P4e work
+is pending under this plan. Await the user's next scope; do not start P4f,
+restart implementation, or rerun unchanged checks merely because the historical
+kickoff follows. P4f/overall P4 and Windows/macOS/IME/rights/BBS gates remain separate.
+
+## Historical Task 4 kickoff (superseded by the update above)
 
 Resume **Task 4** of `2026-10-13-p4e-personal-character-banks-implementation.md`, using the adjacent approved design and execution record. Task 3's early human-feedback gate is cleared. Do not rebuild Tasks 1–3 or mistake prototype acceptance for final P4e acceptance. Recheck Git status, branch and log before work; read the approved design, plan constraints and Task 4 contracts plus changed authoritative sections. Project AGENTS.md required reading still applies.
 
@@ -32,7 +63,7 @@ See `2026-10-13-p4e-personal-character-banks-execution.md` for exact commands, h
 - Overlap regression RED: at 800px, F2's center hit F1. After the isolation fix, coordinator independently reran default/local personal view and manager checks under Xvfb, each exit 0. Tests cover all twelve bank slots at 800/1280px and manager F1/F2 center targets. Logs `overlap-sol-{0,1,2}.log`.
 - Overlap public core rerun: 878 total/877 pass/one existing optional skip, zero failures, exit 0 (`overlap-public-core.log`). Whitespace checks passed.
 - Existing Electron insecure-CSP warning remains. No claim that native hit testing alone established desktop acceptance; the user's later confirmation is the separate desktop evidence.
-- No fresh whole-P4e final matrix has run; Tasks 4/5 do not exist yet. Do not reuse historical fixed-bank acceptance as proof of personal production workflows.
+- At the original kickoff, no whole-P4e final matrix had run and Tasks 4/5 were not implemented. This historical limitation is superseded by the subsequent execution update above; prototype feedback remains distinct from integrated desktop acceptance.
 
 ## Task 4 integration boundaries
 

@@ -2,7 +2,7 @@ const {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, bankPage, gridPage, 
 const {capturePersonalProfile, resolvePersonalEntry} = require("./personal-banks");
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
-    personalState, onPersonalOperation, onPersonalNavigation}) {
+    personalState, onPersonalOperation, onPersonalNavigation, beforeOpen}) {
     if (!root || !catalog || !Array.isArray(catalog.drawing) || !Array.isArray(catalog.all)) throw new TypeError("Invalid character bank view inputs");
     const groupIds = CHARACTER_BANK_GROUPS.map(item => item.id), drawingIds = groupIds.slice(0, 6);
     if (!catalog.groups || drawingIds.some(id => !Array.isArray(catalog.groups[id]))) throw new TypeError("Invalid character bank groups");
@@ -11,7 +11,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
     let personal = personalState ? capturePersonalProfile(personalState) : null, personalSource = null, favouritePage = 0, assignment = null;
     const renderFailures = new Map();
-    let status = {};
+    let status = {}, renderedColors;
     const el = (tag, text, parent) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; (parent || root).appendChild(node); return node; };
     root.replaceChildren(); root.classList.add("big5-bank-view");
     const bar = el("section"); bar.className = "big5-bank-bar";
@@ -81,6 +81,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
         (selected || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
     }
+    function requestOpen(key) {
+        const allowed = beforeOpen?.();
+        if (allowed?.then) allowed.then(ok => { if (ok) open(key); });
+        else if (allowed !== false) open(key);
+    }
     function close(restore, chosen = false) {
         if (!chooserOpen) return;
         const ownedAssignment = assignment; assignment = null;
@@ -143,7 +148,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             if (entry.key === selectedKey) glyph.classList.add("chosen");
             glyph.onclick = () => { if (glyph.isConnected && entry.available && !placementBlocked() && !chooserOpen && !renderFailures.has(entry.key)) onActivate?.({bytes: [...entry.bytes], profileHash: catalog.profileHash}); };
             paint(glyph, entry, token);
-            const label = el("button", `F${i + 1}`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character for F${i + 1}`); label.onclick = () => { if (label.isConnected) open(entry.key); };
+            const label = el("button", `F${i + 1}`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character for F${i + 1}`); label.onclick = () => { if (label.isConnected) requestOpen(entry.key); };
         }
         bankInput.value = String(activePage() + 1); bankInput.max = String(Math.max(1, totalBanks()));
         bankLabel.textContent = `Bank ${activePage() + 1} / ${totalBanks()}`;
@@ -218,6 +223,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         });
     }
     function render() {
+        renderedColors = JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0});
         const focusKey = chooserOpen && chooser.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
         const token = ++generation; refreshFeedback();
         renderSlots(token); if (chooserOpen) renderGrid(token);
@@ -231,13 +237,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const number = Number(input.value);
         if (isBlocked() || (input === bankInput && chooserOpen) || (input === gridInput && !chooserOpen)) return;
         if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[group]) + 1); return; }
-        assign(number - 1); render(); publishNavigation();
+        assign(number - 1); render(); if (input === bankInput) publishNavigation();
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
     previous.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), -1, totalBanks())); render(); publishNavigation(); };
     next.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), 1, totalBanks())); render(); publishNavigation(); };
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
-    openChooser.onclick = () => open(); cancel.onclick = () => close(true);
+    openChooser.onclick = () => requestOpen(); cancel.onclick = () => close(true);
     const gridPageCount = () => Math.ceil(gridEntries().length / 96);
     gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, gridPageCount()); render(); };
     gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], 1, gridPageCount()); render(); };
@@ -262,7 +268,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         update(next = {}) {
             if (disposed) return;
             if (status.documentEpoch !== undefined && next.documentEpoch !== undefined && status.documentEpoch !== next.documentEpoch && chooserOpen) close(true);
-            status = {...status, ...next}; render();
+            status = {...status, ...next};
+            // Persistence feedback must not retire the glyph a user is clicking.
+            if (Object.keys(next).length && Object.keys(next).every(key => key === "feedback") && renderedColors === JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0})) refreshFeedback(); else render();
         },
         restoreNavigation(record) {
             if (disposed || !record || !groupIds.includes(record.group) || !record.pages ||

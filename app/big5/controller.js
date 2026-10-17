@@ -11,6 +11,8 @@ const {bindInput, formFocused} = require("./input");
 const {createClipboardAdapter} = require("./clipboard");
 const {createPreview} = require("./preview");
 const {createBankNavigationPersistence} = require("./bank-navigation");
+const {createPersonalBankClient} = require("./personal-bank-client");
+const {createPersonalBankLifecycle} = require("./personal-bank-lifecycle");
 const {createWorkspaceView} = require("../document/ui/workspace-view");
 const {createWorkspaceControls} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
@@ -136,18 +138,48 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
     }});
-    let panel, panelResources, bankNavigation, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
+    let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
+    let leavePending = 0, leaveGeneration = 0;
+    const invalidateLeave = () => { leaveGeneration++; };
+    window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!panel?.chooserOpen() || (formFocused(target) && !input?.ownsFocus(target));
     function refreshPanel(status) {
         const active = session.activeResources();
         const sameResources = active === panelResources || (active && panelResources &&
             active.profile === panelResources.profile && active.rendering === panelResources.rendering && active.renderer === panelResources.renderer);
         if (!panel || !sameResources) {
+            if (personalClient) retiredBankWrites = Promise.all([retiredBankWrites, personalClient.idle()]).then(() => undefined);
+            personalLifecycle?.retire();
             if (bankNavigation) retiredBankWrites = Promise.all([retiredBankWrites, bankNavigation.writesIdle()]).then(() => undefined);
             bankNavigation?.dispose();
             if (panel) panel.dispose();
             panelResources = active;
+            const ownedResources = panelResources, activeProfile = active?.profile || profile, activeRenderer = active?.renderer || renderer;
+            let ownedPanel;
+            const ownedClient = createPersonalBankClient({profileHash: activeProfile.fingerprint,
+                lookupEntry: key => {
+                    const bytes = [...Buffer.from(key, "hex")], entry = activeProfile.lookup(bytes);
+                    return entry ? {...entry, available: activeRenderer.glyphStatus(bytes).available} : null;
+                }, transport: {
+                    subscribe: profileHash => ipcRenderer.invoke("big5_personal_banks_subscribe", {id: win.id, profileHash}),
+                    mutate: request => ipcRenderer.invoke("big5_personal_banks_mutate", {id: win.id, ...request}),
+                    unsubscribe: subscriptionId => ipcRenderer.invoke("big5_personal_banks_unsubscribe", {id: win.id, subscriptionId}),
+                    onChanged(listener) {
+                        const changed = (event, value) => listener(value);
+                        ipcRenderer.on("big5_personal_banks_changed", changed);
+                        return () => ipcRenderer.removeListener("big5_personal_banks_changed", changed);
+                    }
+                }, publish: value => { if (alive() && panel === ownedPanel && panelResources === ownedResources) ownedPanel.updatePersonal(value); }});
+            personalClient = ownedClient;
+            const personalAllowed = () => alive() && !leavePending && !pendingDocumentChanges && personalClient === ownedClient;
+            const refusePersonal = () => Promise.resolve({ok: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Personal-bank input is unavailable during document departure"}});
+            const panelClient = {...ownedClient,
+                submit: operation => personalAllowed() ? ownedClient.submit(operation) : refusePersonal(),
+                setLocalNavigation: value => personalAllowed() ? ownedClient.setLocalNavigation(value) : refusePersonal(),
+                retry: () => personalAllowed() ? ownedClient.retry() : refusePersonal(),
+                discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
+                personalClient: panelClient, strokeBusy: () => !!input?.freehandBusy(),
                 renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     const epoch = session.snapshot().documentEpoch;
@@ -157,7 +189,16 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 },
                 onNavigation: value => bankNavigation?.changed(value),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement)})});
-            const ownedPanel = panel;
+            ownedPanel = panel;
+            personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
+                isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
+                confirmDiscard: async () => {
+                    const generation = leaveGeneration, epoch = session.snapshot().documentEpoch;
+                    const {response} = await remote.dialog.showMessageBox(win, {message: "Personal character-bank changes are not saved. Discard them and leave?",
+                        buttons: ["Stay", "Discard"], defaultId: 0, cancelId: 0});
+                    return response === 1 && generation === leaveGeneration && epoch === session.snapshot().documentEpoch;
+                }});
+            ownedClient.start();
             bankNavigation = createBankNavigationPersistence({profileHash: (active?.profile || profile).fingerprint, pageCounts: panel.bankPageCounts(),
                 read: profileHash => ipcRenderer.invoke("big5_bank_navigation_read", {id: win.id, profileHash}),
                 write: (profileHash, navigation) => ipcRenderer.invoke("big5_bank_navigation_write", {id: win.id, profileHash, navigation}),
@@ -195,6 +236,23 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd, fillOwned) {
+        if (documentChanges.has(cmd.type)) {
+            const ownedLifecycle = personalLifecycle, epoch = session.snapshot().documentEpoch;
+            const captured = {...cmd};
+            leavePending++;
+            const task = (async () => {
+                if (!await ownedLifecycle.beforeLeave() || ownedLifecycle !== personalLifecycle || epoch !== session.snapshot().documentEpoch) return {ok: true, canceled: true, closed: false};
+                return artworkCommand(captured, fillOwned);
+            })().finally(() => { leavePending--; });
+            pending = Promise.all([pending, task]).then(() => undefined);
+            return task;
+        }
+        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || cmd.type === "fillColor")) {
+            return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
+        }
+        return artworkCommand(cmd, fillOwned);
+    }
+    function artworkCommand(cmd, fillOwned) {
         const fill = cmd.type === "fillColor";
         if (fill) {
             try { cmd = require("./fill-edit").captureFillInput(cmd); }
@@ -261,11 +319,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type)) input?.resetForShortcut();
         if (["zoomIn", "zoomOut", "actualSize"].includes(cmd.type)) return controls[cmd.type]();
         if (cmd.type === "resolveResources") {
+            const ownedLifecycle = personalLifecycle, epoch = session.snapshot().documentEpoch;
+            if (!await ownedLifecycle.beforeLeave()) return;
             const selected = await remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
-            if (selected.canceled) return;
+            if (selected.canceled || ownedLifecycle !== personalLifecycle || epoch !== session.snapshot().documentEpoch) return;
             try {
                 const bundle = await registry.register(selected.filePaths[0]);
-                if (alive()) await command({type: "resolveResources", bundle});
+                if (alive() && ownedLifecycle === personalLifecycle && epoch === session.snapshot().documentEpoch) await command({type: "resolveResources", bundle});
             } catch (error) { panel.error(`Resource resolution failed: ${error.message}`); }
             return;
         }
@@ -292,6 +352,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             // Keep this window authorized until captured navigation is durable.
             // Closing the document first prevents new artist navigation meanwhile.
             await retiredBankWrites; await bankNavigation?.writesIdle();
+            await personalLifecycle?.idle(); personalLifecycle?.retire();
             stopped = true; queued.length = 0; send("big5_close_ready");
         }
         return result;
@@ -304,7 +365,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
             getEllipseFill: () => panel?.getEllipseFill() || "outline",
-            captureLineOwner: () => {
+             captureLineOwner: () => {
                 const ownedPanel = panel, resources = session.activeResources();
                 return () => panel === ownedPanel && session.activeResources() === resources;
             },
@@ -321,7 +382,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return (cell, admitted) => command({type: "fillColor", ...cell, bg: choice.bg, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
+            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
                 eligible: event => {
@@ -335,11 +396,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            trace?.dispose(); bankNavigation?.dispose(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur);
+            trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         return {session, command, controls, view, handleCommand, finishFreehand: () => input.finishFreehand(),
             nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
-             idle: async () => { await delivery; await input.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {
