@@ -1,0 +1,135 @@
+# Artist workflow and tested limits
+
+**Status: scoped Linux P4/P4f accepted.** See the
+[closeout inventory](../superpowers/plans/2026-10-17-p4-accepted-p5-handoff.md). This is scoped desktop
+acceptance, not cross-platform readiness or exact web-drawer agreement.
+Combined-workflow checks, sheet generation and the 31-command final matrix have
+passed. The user reported **“all five passed”** for create/rearrange, revise,
+Undo/Redo, save/close/reopen/continued editing and PNG checks on 2026-10-17.
+Limited drawer feedback is recorded below; exact drawer equivalence remains
+unverified. See the
+[execution record](../superpowers/plans/2026-10-17-p4f-artist-workflow-execution.md)
+and [P4f plan](../superpowers/plans/2026-10-17-p4f-artist-workflow-implementation.md)
+and [project specification](../architecture/project-spec.md).
+
+## Drawing workflow
+
+Create or open artwork, choose a character from the banks/chooser, choose a tool,
+and draw on the fixed cell grid. Stamp places a character in eligible spaces;
+Freehand overwrites along a stroke. Fill colours eligible spaces/invisible regions
+and respects visible barriers; it is not general character-replacement flood fill.
+Colorize paints a physical cell, so it can change one half of a two-cell unit.
+Eyedropper samples exact character bytes and the clicked half's colours. Lines,
+rectangles and ellipses retain their existing colour source. Selection, Copy/Paste
+and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
+
+### Typing colours and Split drawing
+
+Typing FG/BG are ordinary typing and shape colours. Split colours are a separate
+left/right pair used by Stamp and Freehand when Split drawing is enabled; they do
+not recolour typing or shapes. Eyedropper samples the clicked physical half into
+Typing colours; it does not promise to populate both Split pairs. Existing artwork
+stores each half's attributes independently.
+
+### Personal preferences and artwork
+
+Personal favourites, custom banks, F-key assignments and navigation are preferences,
+not artwork. Changing them does not edit the canvas or add artwork history, and they
+are not saved in `.mb5`. Artwork state and rendering identity are saved separately.
+Undo history and transient brush/Split selections are not promised to survive reopen.
+
+## Save, reopen and PNG
+
+Save editable work as `.mb5`. The scoped Linux format is version-1 JSON containing
+document state; reopening restores artwork and starts with fresh Undo/Redo history.
+Continue editing after reopening and save again as needed. `.ans` is an import format
+here; this workflow does not provide editable ANSI serialization.
+
+PNG export is committed artwork through the editor's rendering path, without
+selection, floating previews, guides or other UI overlays. PNG is not editable
+storage. Canvas/PNG agreement verifies delivery consistency, not independent glyph
+rendering correctness.
+
+## Runtime and resources
+
+The development baseline is Linux Electron 28 / Chromium 120 software rendering,
+the pinned full-UAO profile and UMing font face 0. Cells are fixed at 10×20 pixels
+(font size 20, baseline 17), with the traditional 16-colour palette and
+`converter-shapes-v1` geometry. P4f pins runtime
+`linux-electron-28.0.0-chrome-120.0.6099.56-software`, profile SHA-256
+`c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6`, and font
+SHA-256 `fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2`.
+See the [character-bank guide](character-banks.md) for local resource details.
+These are development resources, not bundled assets or a portability promise.
+
+An existing `.mb5` retains its saved exact profile; a full-UAO launch does not
+upgrade it. If mapping/font/rendering resources are missing or differ, use the
+explicit recovery path. Do not substitute resources or assume portability across
+machines/runtime upgrades.
+
+## Repertoire and import bounds
+
+Full-UAO mapping contains 19,877 byte identities, including 95 printable ASCII.
+Under the pinned font/geometry, 19,136 are available and 741 disabled. These are
+mapping and glyph-availability counts, not exhaustive visual validation. **These
+figures are recorded availability evidence, not a fresh exhaustive visual audit by P4f.**
+
+Separately, the P1a corpus baseline covers 393 observed byte pairs under its own
+corpus profile, with 28 accepted supported images and three accepted exclusions.
+It is not a full-UAO availability count or visual acceptance of every available
+glyph. Exclusions remain B5-0005 (font glyph), B5-0022 (SGR 5), and B5-0027
+(physical-row overflow); B5-0030 is supported with its retained incomplete-final-
+escape warning. See the [P1a profile](../architecture/p1a-working-profile.md).
+
+Importer contract bounds, checked against `app/big5/import.js` and
+`app/big5/model.js`: 80 physical cells per row, at most 300 rows, no automatic
+wrapping, and overflow rejection rather than cropping. Short imports create at least
+23 rows. These are importer limits, not universal ANSI limits.
+
+## Character comparison checklist — pending
+
+Every user comparison result is **PENDING**. Sheet generation verified availability,
+identities, literal cells and PNG delivery for all twelve examples. Positions refer
+to the local sheet (four examples per row, read left to right).
+Do not substitute identities if unavailable; record a configuration blocker.
+
+| Identity (bytes) | Character | Availability | User result | Evidence |
+| --- | --- | --- | --- | --- |
+| `a262` | ▁ | Available | PENDING | Sheet 1 |
+| `a269` | █ | Available | PENDING | Sheet 2 |
+| `a26a` | ▏ | Available | PENDING | Sheet 3 |
+| `a279` | ▕ | Available | PENDING | Sheet 4 |
+| `a2a8` | ◢ | Available | PENDING | Sheet 5 |
+| `a2a9` | ◣ | Available | PENDING | Sheet 6 |
+| `a2ab` | ◤ | Available | PENDING | Sheet 7 |
+| `a2aa` | ◥ | Available | PENDING | Sheet 8 |
+| `a27e` | ╭ | Available | PENDING | Sheet 9 |
+| `a141` | ， | Available | PENDING | Sheet 10 |
+| `a4a4` | 中 | Available | PENDING | Sheet 11 |
+| `a262` split: L FG12/BG1; R FG3/BG6 | ▁ | Available | PENDING | Sheet 12 |
+
+Sheet generation is automated evidence, not a user-reported visual result. See the
+execution record for local artifact paths. Drawer comparison is user-assisted, not
+encoding authority or BBS compatibility evidence. Windows/macOS, public resource
+licensing, optional IME, broad corpus support and faithful BBS/ANSI export remain
+separate gates.
+
+### First comparison observation — 2026-10-17
+
+The user reported that sheet entries 3/4 (▏/▕) looked equally thin in the inline
+view but the right entry looked roughly twice as thick when viewing the PNG.
+Inspection of the actual PNG confirms asymmetric coverage: `a26a` ▏ is one
+solid pixel column; `a279` ▕ has two principal columns and a fainter third edge.
+The left shape uses converter-aligned geometric drawing; the right uses the
+pinned font with antialiasing. This is a current rendering limitation/observation,
+not proof of a PNG-export discrepancy or a completed web-drawer comparison.
+No geometry/profile change is authorized by this feedback. The subsequent feedback
+below records tentative acceptance; exact external equivalence remains unverified.
+
+The user subsequently inspected the Chinese-language web drawer but could not
+reliably identify corresponding characters or its instructions. They observed
+both thinner and thicker lines and reported **“I *think* we are ok here.”** Record
+this as tentative approval of the current line appearance and a limited user-
+assisted comparison, not verified identity-by-identity agreement. The precise
+drawer equivalence of all twelve entries remains unverified; no code/asset reuse
+or rendering-profile expansion follows from this observation.

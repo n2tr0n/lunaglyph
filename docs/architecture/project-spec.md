@@ -353,8 +353,10 @@ profiles/resources/source bytes and deferred malformed-input limitations.
 ### P4 delivery slices
 
 High-level breakdown agreed with the user on 2026-10-11. These slices refine the
-P4 umbrella and do not change its overall acceptance gate. They are not completed;
-each slice needs an appropriately scoped reviewed design before coding. Architectural
+P4 umbrella and do not change its overall acceptance gate. Current scoped outcomes
+are recorded below; scoped Linux P4/P4f are accepted as of 2026-10-17 (see the
+[gate inventory and handoff](../superpowers/plans/2026-10-17-p4-accepted-p5-handoff.md)). Each slice needs an
+appropriately scoped reviewed design before coding. Architectural
 changes also need a reviewed implementation plan; bounded existing-flow changes may
 use the approved short chat-design workflow described in `AGENTS.md`.
 Testing and review belong to each slice, not only the final acceptance slice.
@@ -368,11 +370,11 @@ re-auditing or designing P4 work.
 | Slice | Focus | Completion gate |
 | --- | --- | --- |
 | P4a — Drawing basics | Character stamping and freehand drawing; foreground/background colour painting; character and colour sampling (eyedropper). | **Scoped Linux drawing basics accepted:** bounded spaces-only click-stamp, overwriting Freehand, physical-cell Colorize, and Eyedropper have automation/review and user-reported functional acceptance. Prior evidence remains in the [Stamp execution record](../superpowers/plans/2026-10-11-p4a-click-stamp-execution.md), [Freehand execution record](../superpowers/plans/2026-10-11-p4a-freehand-execution.md), and [Colorize execution ledger](../superpowers/plans/2026-10-11-p4a-colorize-execution.md), including its two nonblocking coverage notes. Click-Stamp remains spaces-only. Eyedropper final verification: all 13 sequential commands passed; public Node 770 passed/one optional skip, configured 771/771; corpus 28 supported renders/three exclusions. See the [Eyedropper execution ledger](../superpowers/plans/2026-10-11-p4a-eyedropper-execution.md). User acceptance is not per-case attestation, screenshot evidence, or independent native-platform proof. This completes scoped Linux P4a, not all P4. Windows/macOS readiness and BBS fidelity remain separate open gates. Eyedropper cursor styling is recorded as a P6 idea only. |
-| P4b — Shape tools | Lines, rectangles, and ellipses. | Approved slice design; focused automated checks and Linux artist feedback validate tool outcomes and relevant integrity invariants. |
-| P4c — Flood fill | Fill regions without corrupting two-cell characters. | Approved slice design; focused automated checks and Linux artist feedback demonstrate supported fills preserve character integrity and attributes. |
+| P4b — Shape tools | Lines, rectangles, and ellipses. | Scoped Linux shapes accepted: Lines/Rectangle/Ellipse automation and review are recorded separately from user-reported desktop acceptance. The [Ellipse closeout](../superpowers/plans/2026-10-12-p4b-ellipses-execution.md#scoped-linux-acceptance-and-p4b-outcome) records completion of scoped P4b, not maximum rendered performance or cross-platform/BBS readiness. |
+| P4c — Flood fill | Fill regions without corrupting two-cell characters. | Bounded first colour-bucket slice accepted: connected spaces/invisible flat-colour regions using Typing BG, visible/split barriers, preserved byte/owner integrity and history. See the [Fill acceptance](../superpowers/plans/2026-10-12-p4c-colour-fill-execution.md#scoped-linux-artist-acceptance); automation/review and user-reported Linux feedback are distinct. This does not establish general character/half-block fill or whole-P4 completion. |
 | P4d — Split-colour workflow | Convenient, deliberate left/right split-colour creation and editing building on existing controls and validated behavior; keep ordinary-edit behavior distinct. | First Stamp/Freehand drawing slice accepted: dedicated split FG/BG, preview, stroke history, unchanged typing/shapes, and scoped `.mb5` save/reopen/continued drawing/PNG workflow. User reported “1-6 passed” on 2026-10-13; see the [execution evidence and six desktop checks](../superpowers/plans/2026-10-12-p4d-split-drawing-execution.md). This is user-reported scoped Linux acceptance, not independent observation, screenshots, or automation. It does not complete whole P4, future existing-character convenience work, cross-platform/IME validation, or BBS/ANSI fidelity. Automated evidence remains separately documented in the execution record. |
 | P4e — Personal character banks | Favourites and custom F-key banks, distinct from ANSI colour palettes and P2d's fixed drawing banks. | Approved Tasks 1–5/Linux scope complete. Production integration, restart/authentic checks and independent correction review complete. Final automated matrix: all 27 commands exit 0, public core 893 pass/one optional skip, configured core 894/894, 509 identities unchanged. On 2026-10-16 the user reported all six integrated Linux desktop checks passed; this is manual acceptance, not automated proof. See the [execution record](../superpowers/plans/2026-10-13-p4e-personal-character-banks-execution.md). P4f/overall P4 and platform/rights/BBS gates remain separate. |
-| P4f — Artist workflow acceptance | Combine drawing tools, selection/move/copy/paste, editable save/reopen, and PNG export; user-assisted web-drawer comparisons; publish supported repertoire and rendering limits. | Integrated automated checks, independent review, and Linux artist acceptance demonstrate the combined workflow; publish its tested repertoire and rendering limitations. |
+| P4f — Artist workflow acceptance | Combine drawing tools, selection/move/copy/paste, editable save/reopen, and PNG export; user-assisted web-drawer comparisons; publish supported repertoire and rendering limits. | Scoped Linux P4f/P4 accepted; see the [gate inventory](../superpowers/plans/2026-10-17-p4-accepted-p5-handoff.md). User reported “all five passed” on 2026-10-17 for create/rearrange, revise, history, save/reopen/continued editing and PNG. Separate automation: all 31 matrix commands exit 0; independent review found no blocking issues. Drawer feedback is limited/tentative, not exact twelve-case equivalence. See the [execution record](../superpowers/plans/2026-10-17-p4f-artist-workflow-execution.md) and [artist workflow guide](../development/artist-workflow.md). |
 
 The P4 umbrella remains in force. Each slice's design must audit legacy algorithms
 before reuse and must not reactivate CP437-specific behavior. Existing fixed character
@@ -380,9 +382,9 @@ banks, basic split-colour editing, selection/clipboard/history, and accepted sto
 workflow are inputs to evaluate, not blanket approval of new behavior or APIs. This
 decomposition does not settle general brush gestures, stroke history, fill criteria, UI design,
 or persistence format. The handoff records the bounded implemented and user-accepted
-click-stamp slice; it does not settle or authorize remaining P4a behavior. The next
-planning action is a narrow freehand design building on the accepted stamp; this is
-not implementation authorization. Half-block drawing remains
+click-stamp slice; it does not settle or authorize remaining P4a behavior. The
+previously planned next-Freehand action is superseded by completed scoped P4a/P4d/P4e
+work and accepted P4f integrated Linux workflows. Half-block drawing remains
 research, not a first-release requirement; IME is optional; ANSI serialization and
 validation of the user-reported approximately 7,000-file ANS collection are P6 work.
 Cross-platform readiness and editable-project portability across computers/app upgrades
@@ -392,7 +394,11 @@ separate gates.
 P4e now follows its separately approved personal-bank design and implementation
 plan, covering exact byte/profile identity, naming, organization, persistence and
 interaction with unchanged fixed banks. The earlier design-only follow-up is
-superseded for that approved scope; final integrated acceptance remains separate.
+superseded for that approved scope. Final integrated Linux acceptance was reported
+by the user on 2026-10-16 and is recorded separately from automated evidence in
+the P4e execution record linked above. P4f subsequently supplied the integrated
+workflow checks and user acceptance; the final gate inventory closes scoped Linux
+P4, not P5 release readiness or universal rendering/BBS compatibility.
 
 ### P5 release identity and acknowledgements follow-up
 
