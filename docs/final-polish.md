@@ -34,6 +34,7 @@ work remain in their separate milestones/workstreams.
 - [ ] **PNG-only hybrid character mode:** explore mixing CP437 ANSI-art characters, especially shade blocks, with Big5 artwork. Restrict artwork export to PNG; do not assume mixed character sets can be represented faithfully in Big5 ANSI. This is a future design idea, not a change to the current Big5-only scope or authorization to implement.
 - [ ] **Historical colour accuracy pass:** verify that all shades displayed and saved are historically accurate against documented reference palettes and behaviour; distinguish converter-baseline agreement from independently verified BBS fidelity.
 - [ ] **Refined keyboard drawing controls:** refine keyboard controls for drawing workflows.
+- [ ] **Bundled fonts:** include required fonts such as `uming.ttc` in the distribution, with proper attribution and required licence notices; verify exact-file redistribution rights before bundling. This does not waive P5 licensing requirements.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research,
 P4 repertoire/rendering limits and P5 licensing/platform work own that issue.
