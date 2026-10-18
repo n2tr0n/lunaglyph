@@ -1,16 +1,23 @@
 # P4.5 Performance and responsiveness
 
-**Status:** Planned; implementation design still required.
+**Status:** In progress; one bounded dirty-check cache approved. P4.5 exit pending.
 
 Capture preparation: the separately approved opt-in development launcher and
 Windows instructions are in the [profiling guide](../../development/performance-profiling.md)
 and [bounded execution record](2026-10-17-p4-5-profiling-launcher-execution.md).
 This does not approve an optimization or establish a native Windows baseline.
 
+The [first Windows trace analysis](2026-10-17-p4-5-windows-trace-analysis.md)
+records user-supplied native timing/profiling observations and remaining workload/
+resource-identity gaps. It identifies measured costs, not an approved fix or budget.
+
 P4.5 sits after accepted P4 and before P5. The user reports sluggish Windows
-drawing/editing. No diagnosis has been reproduced and there are no performance
-results yet. This plan authorizes baseline, profiling and bounded optimization
-design; it does not approve particular implementation or runtime changes.
+drawing/editing. Initial native traces identify substantial repeated document
+maintenance work. The user subsequently approved an instance-private dirty-check
+cache and a 90% warmed repeated-query reduction target; see the
+[bounded execution record](2026-10-17-p4-5-dirty-cache-execution.md).
+This limited approval does not authorize other optimizations or runtime changes,
+and the initial traces are not a complete matched native baseline.
 
 ## Phases
 
@@ -59,6 +66,7 @@ regressions to pass, independent review for meaningful product changes, Linux
 regression checks and scoped Windows user confirmation. If blocked, defer P4.5
 only by explicit user decision; do not silently skip it.
 
-No new API or storage changes are approved. Review the implementation approach
-from measurements before coding. This scope does not authorize broad P5 work,
-dependency upgrades, asset acquisition or code implementation.
+No new API or storage changes are approved. Review each implementation approach
+from measurements before coding. Beyond the separately approved bounded cache,
+this scope does not authorize code implementation, broad P5 work, dependency
+upgrades or asset acquisition.

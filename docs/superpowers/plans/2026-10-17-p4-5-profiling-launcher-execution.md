@@ -26,7 +26,8 @@ No staging, commits, pushes or branch changes by the agent. Changes remain unsta
   are explicitly not established by process tests.
 - [x] Focused real-process checks and public core verified.
 - [x] Relevant aggregate regression run completed (record result below).
-- [ ] Native Windows launcher check and two warm Performance recordings.
+- [x] Native Windows launcher used and two trace files supplied; exact resource/
+  workload comparison settings remain pending (see trace-analysis follow-up).
 
 Files:
 
@@ -208,7 +209,19 @@ Native artifact details (`trace-artifacts.json`): **652,110 bytes / 2,838 events
 zero Screenshot events in either. Artifact sizes are observations, not a size
 budget. Full traces remain local; file identities are in the artifact manifest.
 
-No Windows direct-save or viewer-import UI verification is claimed. Parsed JSON
+At that verification point, no Windows direct-save or viewer-import UI verification was claimed. Parsed JSON
 with CPU events is not input-to-visible latency evidence or a full comparable
 performance baseline. User must sync through their own Git workflow and perform
 the Windows captures; no staging/commits/pushes by the agent.
+
+### User-supplied Windows trace follow-up
+
+The user subsequently supplied `typing-trace.json` and `moving-trace.json` under
+ignored `.local-corpus/intake/other/`. Both parse as native trace JSON, contain
+Electron 28.0.0 Windows metadata and actual artwork-renderer CPU samples, and
+remain unchanged/local. This establishes receipt of usable native capture data,
+not Windows product/readiness acceptance, viewer-import verification or improved
+responsiveness. See the [analysis](2026-10-17-p4-5-windows-trace-analysis.md) for
+individual hashes, metrics, method, measured common costs and comparison gaps.
+No application optimization, performance budget or runtime change is approved
+by these observations. This analysis changed documentation only.

@@ -36,7 +36,16 @@ function copySnapshot(snapshot, profile) {
 }
 
 function createEditHistory(initial, profile) {
-    let current = freeze(copySnapshot(initial, profile));
+    // Only detached, validated snapshots frozen here belong to this instance.
+    // Caller-provided objects (even frozen ones) must always be revalidated.
+    const owned = new WeakSet();
+    let dirtyCache = new WeakMap();
+    function own(snapshot) {
+        freeze(snapshot);
+        owned.add(snapshot);
+        return snapshot;
+    }
+    let current = own(copySnapshot(initial, profile));
     const history = createHistory(current.state);
     const contexts = [];
     const redoContexts = [];
@@ -44,13 +53,19 @@ function createEditHistory(initial, profile) {
         snapshot: () => current,
         peekUndo: () => history.canUndo() ? freeze(copySnapshot(contexts[contexts.length - 1].before, profile)) : current,
         peekRedo: () => history.canRedo() ? freeze(copySnapshot(redoContexts[redoContexts.length - 1].after, profile)) : current,
-        isDirty(candidate = current) { validateEditorSnapshot(candidate, profile); return history.isDirty(candidate.state); },
+        isDirty(candidate = current) {
+            if (owned.has(candidate) && dirtyCache.has(candidate)) return dirtyCache.get(candidate);
+            validateEditorSnapshot(candidate, profile);
+            const dirty = history.isDirty(candidate.state);
+            if (owned.has(candidate)) dirtyCache.set(candidate, dirty);
+            return dirty;
+        },
         canUndo: () => history.canUndo(),
         canRedo: () => history.canRedo(),
         move(snapshot) {
             const next = copySnapshot(snapshot, profile);
             if (!sameDocument(next, current)) fail("INVALID_TRANSACTION", "Cannot move to a different document");
-            current = freeze(next);
+            current = own(next);
             return current;
         },
         commit(result) {
@@ -66,12 +81,12 @@ function createEditHistory(initial, profile) {
                 if (!transaction || typeof transaction !== "object" || Reflect.ownKeys(transaction).length !== 2 || !Object.hasOwn(transaction, "before") || !Object.hasOwn(transaction, "after")) fail("INVALID_TRANSACTION", "Malformed transaction");
                 const before = copySnapshot(transaction.before, profile), after = copySnapshot(transaction.after, profile);
                 if (!isDeepStrictEqual(before, current) || !isDeepStrictEqual(after, next) || sameDocument(before, after)) fail("INVALID_TRANSACTION", "Stale or inconsistent transaction");
-                meta = {before: freeze(before), after: freeze(after)};
+                meta = {before: own(before), after: own(after)};
             }
             const stateResult = {state: next.state, transaction: meta ? {before: current.state, after: next.state} : null};
             history.commit(stateResult);
             if (meta) { contexts.push(meta); redoContexts.length = 0; }
-            current = freeze(next);
+            current = own(next);
             return current;
         },
         undo() {
@@ -94,6 +109,9 @@ function createEditHistory(initial, profile) {
         },
         markSaved(snapshot) {
             history.markSaved(copySnapshot(snapshot, profile).state);
+            // A completed save may refer to an older snapshot, not current.
+            // Replace only after success; every cached answer used the old checkpoint.
+            dirtyCache = new WeakMap();
         }
     });
 }
