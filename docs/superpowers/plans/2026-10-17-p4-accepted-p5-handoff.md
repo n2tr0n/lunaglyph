@@ -1,4 +1,16 @@
-# P4 accepted — P5 fresh-session handoff
+# P4 accepted — P4.5 fresh-session handoff
+
+Next milestone: **P4.5 — Performance and responsiveness**, followed by P5 public-release readiness.
+
+## Scheduling update — 2026-10-17
+
+P4 remains closed with the historical acceptance and evidence below. P4.5,
+**Performance and responsiveness**, has been inserted between P4 and P5; its
+[plan](2026-10-17-p4-5-performance-plan.md) schedules reproducible baselines,
+profiling and reviewed, measured improvements before P5. The user-reported
+Windows drawing/editing sluggishness is motivation, not a reproduced diagnosis
+or a performance result. This is planning authorization only; no implementation
+or runtime change is approved. P5's existing outstanding release work remains.
 
 ## Accepted outcome and current state
 
@@ -79,14 +91,17 @@ Evidence root (ignored, local only):
 ## Essential reading and next action
 
 Read this handoff, recheck Git status/branch/log, then read the living
-`docs/architecture/project-spec.md`, relevant P5 section and
+`docs/architecture/project-spec.md`, the [P4.5 plan](2026-10-17-p4-5-performance-plan.md),
+the relevant P5 sections, and
 `docs/architecture/big5-design.md` before architectural planning. Preserve the
 PNG-first handoff/intake/converter research required by AGENTS.md; for provenance
 and redistribution use the completed AAC/font research rather than guessing rights.
 P4 evidence details: adjacent P4f design, implementation and execution records;
 accepted preceding checkpoint: `2026-10-16-p4e-accepted-next-session-handoff.md`.
 
-**Next action:** discuss and design a bounded P5 readiness audit, starting with
-existing packaging/resource/licensing status and available Windows/macOS testing.
-No P5 implementation, installation, acquisition or publication is authorized by
-P4 closeout. The user can review/commit the unstaged P4f changes in VS Code first.
+**Next action:** establish the P4.5 reproducible native Windows/Linux workload
+and baseline, then profile before proposing budgets or implementation. P5 follows
+P4.5 and remains outstanding: its packaging/resource/licensing status and
+Windows/macOS release work still need review. No implementation, installation,
+acquisition or publication is authorized by this planning update. The user can
+review/commit the unstaged P4f changes in VS Code first.

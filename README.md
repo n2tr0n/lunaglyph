@@ -55,6 +55,18 @@ or cross-platform acceptance.
 Local profiles/fonts/artwork are not bundled or approved for redistribution.
 See [experiment details and checks](docs/architecture/big5-experiment.md).
 
+### Windows development launch
+
+Requires a local Windows configuration at `.local-corpus/windows/config.json` and its matching font. From the repository root, run:
+
+```powershell
+# Run from the repository root
+$env:MOEB5_LOCAL_CONFIG = "$PWD\.local-corpus\windows\config.json"
+npm start
+```
+
+If PowerShell blocks `npm.ps1`, use `npm.cmd start`.
+
 ## P1a corpus tooling
 
 **P1a scoped gate passed.** The user completed visual review of all 28 supported

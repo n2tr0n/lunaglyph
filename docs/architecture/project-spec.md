@@ -307,6 +307,7 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P2. Safe basic editing | Cursor, insert/delete, selections, move/copy/paste, undo/redo, ordinary text input, and Big5 character-bank drawing; specialized dual-colour behavior kept distinct from ordinary edits. OS-level Traditional Chinese IME is optional future work. | Automated operation/invariant tests and Linux interaction tests cover ordinary and difficult cases, boundaries, and unsupported input. IME composition is not a required acceptance case. |
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. The existing `.mb5` v1 JSON format is accepted for scoped Linux P3 only; this is not blanket approval of future storage architecture or portability. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
+| P4.5. Performance and responsiveness | Measure and improve drawing/editing responsiveness, especially on Windows, with Linux regression checks; see the [P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md). | Reproducible baselines and profiles are recorded; agreed workload budgets are met; Big5, history, save/reopen and PNG correctness are unchanged; the user confirms improved Windows interaction. No timing targets are assumed before measurement. |
 | P5. Public-release readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. OS-level Traditional Chinese IME is optional future work, not a release requirement. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
 | P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
 | P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P6's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
@@ -314,8 +315,9 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
-editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P5 gates
-public release. P6 is the final-polish milestone for the desktop roadmap, not the last
+editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
+measures and improves responsiveness before P5 gates public release. P6 is the
+final-polish milestone for the desktop roadmap, not the last
 milestone in the overall roadmap or authorization for broad scope. P7 and P8 are later
 extensions, not blockers for P5's desktop release. User-chosen release-blocking polish
 belongs in the relevant earlier pre-release milestone. V demonstrates minimal save/reopen
@@ -399,6 +401,16 @@ by the user on 2026-10-16 and is recorded separately from automated evidence in
 the P4e execution record linked above. P4f subsequently supplied the integrated
 workflow checks and user acceptance; the final gate inventory closes scoped Linux
 P4, not P5 release readiness or universal rendering/BBS compatibility.
+
+### P4.5 performance and responsiveness
+
+Scheduled by the user on 2026-10-17 after accepted P4 and before P5. Windows
+drawing/editing sluggishness is user-reported motivation; no diagnosis has been
+reproduced and no performance result is established. The
+[P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md) defines baseline
+and profiling work, measured optimization candidates, and correctness/interaction
+acceptance. This scheduling update authorizes planning, not a particular
+optimization or runtime change.
 
 ### P5 release identity and acknowledgements follow-up
 
