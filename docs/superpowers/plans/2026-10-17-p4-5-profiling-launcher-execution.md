@@ -106,3 +106,109 @@ Linux command-path exploration remains local at
 Windows timing, input-to-visible latency, reviewed budgets or a complete cold/warm
 baseline. Windows traces are still needed before reviewing optimization budgets
 and implementation. P4.5 remains open; P5 is not started by this addition.
+
+## Direct native trace saving follow-up
+
+The original launcher above was subsequently committed by the user as `ef42215`
+(`big5 windows diag/capture mode`). This follow-up began on clean `P4.5`
+tracking `origin/P4.5` at that commit; the agent did not make that commit.
+
+### Authorization and scope
+
+On native Windows, Performance Save opened a dialog then failed with
+`NotAllowedError`, also in Documents. [Electron issue 39818](https://github.com/electron/electron/issues/39818)
+documents the exact error persisting on Electron 28: a strong upstream match,
+not independent proof of every detail of this installation. Changing folders,
+elevating privileges, upgrading Electron or allowing filesystem permissions was
+not selected as a fix. The user explicitly approved direct trace recording/saving
+in the existing opt-in launcher, bypassing DevTools Save.
+
+Sol owns this bounded main-process lifecycle/input change. Luna
+`openai/gpt-6-luna#low` updated only the capture guide against settled controls,
+without helpers. No separate architectural spec/implementation plan or
+performance optimization is implied.
+
+Changes:
+
+- `scripts/profile-trace.js`: manual native `contentTracing`, unique destination
+  per capture under isolated userData, nonempty-file check before success.
+  Transitions cannot overlap; errors require a fresh launch. Automatic stop
+  after 30 seconds from start acknowledgement; 32 MiB record-until-full buffer,
+  not an output-size guarantee.
+- `scripts/profile-big5.js`: artwork-local Ctrl+Shift+F9, document URL checked at
+  receipt; no global shortcut, new IPC, permissions, screenshots, heap snapshots
+  or startup recording. Existing software runtime/config/preference isolation
+  remains. Owner destruction requests best-effort stop, but normal quit is not
+  delayed: await `PROFILE TRACE SAVED` before closing. Tracing covers this app's
+  processes; do not concurrently record in DevTools.
+- `test/profile-trace.test.js`: controller filesystem/transition/automatic-stop/
+  failure checks with tracing and scheduler doubles; not a substitute for native
+  artifact verification.
+- `test/electron/profile-trace-{process-tests,observer}.js`: real startup/native
+  shortcut capture; two distinct preserved JSON files with actual renderer
+  markers/CPU samples, no screenshot events, unchanged normal preferences and
+  artwork, unrelated-window/navigation exclusion.
+- `docs/development/performance-profiling.md`: direct-save instructions replace
+  broken Save workflow; recapture old unsaved timelines; preserve privacy,
+  overhead, early-close and importer/UI caveats.
+
+### Verification
+
+Local evidence: `.superpowers/sdd/2026-10-17-p4-5-performance/direct-trace/`.
+
+- `red.log`: exit 1 before implementation, assertion **Ctrl+Shift+F9 must start
+  native trace recording**. Diagnostic behavior RED, not performance RED.
+- `native-green.log`: initial native integration exit 0; two nonempty JSON
+  captures with renderer markers/CPU ProfileChunks and no screenshot events.
+- `navigation-red.log`: exit 1 detecting controls retained after navigation to
+  a non-document; corrected with receipt-time URL gating.
+- `final-native.log`: native integration exit 0 after that correction, including
+  preserved first trace, unchanged normal preferences/artwork and route checks.
+- `final-launcher.log`: existing real default/environment/ordinary startup
+  checks **3/3 passed**, exit 0, after recorder integration.
+- `syntax-results.json`: five JavaScript syntax checks and `git diff --check`,
+  all exit 0. Not Windows or performance evidence.
+- `identities.json`: initial 419 source/test/config/resource hashes, including
+  production runtime, both configured profiles and pinned font.
+  `final-identities.json` refreshes only the review-added unit-test cases; all
+  other source/test/config/resource identities were rechecked unchanged.
+
+Focused commands:
+
+```sh
+node --test test/profile-trace.test.js
+timeout --kill-after=5s 120s bash scripts/headless-run.sh node test/electron/profile-trace-process-tests.js
+timeout --kill-after=5s 120s bash scripts/headless-run.sh node test/electron/profile-big5-process-tests.js
+```
+
+Both Electron invocations retain authenticated isolated Xvfb 1280×1024×24, TCP
+disabled, mandatory original `MOEB5_LOCAL_CONFIG`, pinned software runtime and
+existing deadlines. Launcher checks separately cover unoverridden full-UAO.
+No concurrent Electron suites, timeout increases or relaxed assertions.
+
+Independent read-only Sol review `openai/gpt-6.1-sol#medium`: no
+Critical/Important findings; one nonblocking missing/empty trace-file validation
+test gap. Two regression cases were added without changing the implementation.
+The reviewer independently ran the original six unit cases successfully.
+Coordinator final unit run: **8/8 passed, zero skips/failures**, exit 0
+(`final-unit.log`; `TMPDIR=/tmp/opencode` for temporary unit fixtures).
+Public core: **893 passed, 1 optional local-fixture skip, zero failures (894 total)**,
+exit 0 (`final-public-core.log`), using `env -u MOEB5_LOCAL_CONFIG npm run test:big5`.
+Configured aggregate `npm run test:big5-all`: **exit 0**; configured core
+**894/894 passed, zero skips/failures**, all nine Electron checks and both workflow
+checks completed (`final-aggregate.log`, 87 `PASS:` lines, not 87 enumerated tests).
+Aggregate SHA-256:
+`0ebf361dda4a2bce12db4bc901d4247855a7781649203330ac12def4184c0efb`.
+Final identity manifest SHA-256:
+`29bed10d7aa3bf5a7b08f50d89b3a250bf0cece0644a4185f26028cbb12b9ae1`.
+All 419 manifest entries were freshly rechecked unchanged after completion.
+
+Native artifact details (`trace-artifacts.json`): **652,110 bytes / 2,838 events /
+76 CPU ProfileChunks**, and **486,366 bytes / 2,021 events / 66 CPU ProfileChunks**;
+zero Screenshot events in either. Artifact sizes are observations, not a size
+budget. Full traces remain local; file identities are in the artifact manifest.
+
+No Windows direct-save or viewer-import UI verification is claimed. Parsed JSON
+with CPU events is not input-to-visible latency evidence or a full comparable
+performance baseline. User must sync through their own Git workflow and perform
+the Windows captures; no staging/commits/pushes by the agent.
