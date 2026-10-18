@@ -2,6 +2,11 @@
 
 **Status:** Planned; implementation design still required.
 
+Capture preparation: the separately approved opt-in development launcher and
+Windows instructions are in the [profiling guide](../../development/performance-profiling.md)
+and [bounded execution record](2026-10-17-p4-5-profiling-launcher-execution.md).
+This does not approve an optimization or establish a native Windows baseline.
+
 P4.5 sits after accepted P4 and before P5. The user reports sluggish Windows
 drawing/editing. No diagnosis has been reproduced and there are no performance
 results yet. This plan authorizes baseline, profiling and bounded optimization
