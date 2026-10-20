@@ -1,24 +1,32 @@
-# P6 Final polish
+# P5 Product refinement and polish
 
-P6 is the final-polish milestone for the desktop PNG-first roadmap and a growing
-backlog of polish ideas; it is not the last milestone in the overall roadmap.
-P7 collaboration and P8 solo browser drawer are later extensions, not P6 backlog
-items or blockers for the P5 desktop release. The user may move or schedule an
-item into an earlier milestone.
-P6 does not authorize broad scope or waive earlier required gates; P5 still gates
-public release. Any release-blocking polish belongs in the relevant pre-release
-milestone if the user chooses to move it.
+P5 is product refinement and polish: improve practical workflows, UI, Fill, missing
+capabilities, and performance before the final project name is settled at the end
+of this milestone. P6 is platform and distribution readiness; P7 is collaboration
+and P8 is a solo browser drawer. Public release follows P8 only if the user
+explicitly decides it is ready. No milestone automatically authorizes publication.
+
+Screen licensing and editable-project portability constraints early in P5, before
+committing to font or storage features; complete readiness evidence in P6. Prioritize
+the backlog with the user. Substantial new features such as local agent API/MCP,
+hybrid character mode, or ANSI serialization need separate design and are not
+automatic prerequisites for each UI or workflow fix. Checks affected by later P7/P8
+changes must be revalidated.
 
 When the user asks to add an idea to final polish, append a short, faithful
 description below without extra approval, brainstorming, or planning just to
 record it. Recording is not authorization to implement or a change to release
 requirements.
 
-When reaching P6, review the backlog with the user and agree its scope. Complete
+When reaching P5, review the backlog with the user and agree its scope. Complete
 the accepted items with relevant verification/user acceptance, or explicitly defer
 them with the user. OS-level Traditional Chinese IME is optional future work, not a
 mandatory release gate; platform readiness, licensing, and BBS compatibility/export
-work remain in their separate milestones/workstreams.
+work remain in their separate milestones/workstreams. P6 readiness is required
+before any permitted distribution; publication remains a separate user decision after P8.
+
+P6 readiness checklist items moved from this backlog: [Bundled fonts and clean
+release repository](platform-readiness.md). These remain tracked, not dropped.
 
 ## Ideas
 
@@ -34,13 +42,12 @@ work remain in their separate milestones/workstreams.
 - [ ] **PNG-only hybrid character mode:** explore mixing CP437 ANSI-art characters, especially shade blocks, with Big5 artwork. Restrict artwork export to PNG; do not assume mixed character sets can be represented faithfully in Big5 ANSI. This is a future design idea, not a change to the current Big5-only scope or authorization to implement.
 - [ ] **Historical colour accuracy pass:** verify that all shades displayed and saved are historically accurate against documented reference palettes and behaviour; distinguish converter-baseline agreement from independently verified BBS fidelity.
 - [ ] **Refined keyboard drawing controls:** refine keyboard controls for drawing workflows.
-- [ ] **Bundled fonts:** include required fonts such as `uming.ttc` in the distribution, with proper attribution and required licence notices; verify exact-file redistribution rights before bundling. This does not waive P5 licensing requirements.
 - [ ] **Performance pass:** revisit typing/F-key typing, selection Move and general editing responsiveness. Current Windows performance is fast enough to use for now, not fully optimized; profile remaining costs and pursue measured improvements while preserving editing, history, save and rendering correctness.
 - [ ] **Stamp-bar workflow review:** explain and assess the top stamp bar, including Stamp into Spaces and Replace Unit, and consider simplifying or removing it. Retain Apply Colours controls, but move colour selection to Typing Colours; evaluate whether there is a better overall workflow before settling the UI.
 - [ ] **Fill-tool colour problems:** investigate the user's observation that Fill seems to work only on black regions. It should also fill regions of any other solid colour, not just black; reproduce and verify the behaviour before choosing a fix.
 - [ ] **Original Moebius control/workflow comparison:** assess which useful original controls or capabilities are missing and needed in MoeB5ius, including canvas resizing. Review findings with the user before selecting additions.
 - [ ] **Final project name:** apply the user-chosen final project name consistently across the application, documentation and release metadata, preserving required upstream attribution. Confirm the name before implementation.
-- [ ] **Clean release repository:** review and remove unneeded files from the release repository, then clone the cleaned release repository and verify it builds and runs without private maintenance files or ignored local resources. Preserve required attribution/licences; cleanup and repository operations require separately agreed scope and do not waive P5 release gates.
 
-Missing-character/font coverage is not duplicated here; existing F5 font research,
-P4 repertoire/rendering limits and P5 licensing/platform work own that issue.
+Missing-character/font coverage is not duplicated here; existing F5 font research
+and P4 repertoire/rendering limits own that issue. Licensing screening starts early
+in P5 and full licensing/platform readiness is completed in P6.

@@ -26,6 +26,12 @@ a public release requires Windows and macOS validation too.
 Collaboration and unrelated legacy formats are deferred. Half-block drawing is
 a research item, not a first-release requirement.
 
+P5 is product refinement and polish; screen licensing and editable-project
+portability constraints early, before committing to font or storage features. P6
+is platform and distribution readiness, not public release approval. Public
+release follows planned milestones through P8 only when the user explicitly
+decides it is ready; milestone completion does not authorize publication.
+
 ## Repository changes and commits
 
 - Create and edit repository files as needed for the user's requested task,
@@ -48,7 +54,7 @@ a research item, not a first-release requirement.
 - Completion summaries should identify changed files and verification results;
   leave committing to the user.
 - For a request to add an idea to final polish, append a short faithful description
-  directly to [the P6 backlog](docs/final-polish.md), without extra approval,
+  directly to [the P5 backlog](docs/final-polish.md), without extra approval,
   brainstorming, or planning just to record it. Respect Plan-mode edit restrictions;
   recording an idea does not authorize implementation or change release requirements.
 
