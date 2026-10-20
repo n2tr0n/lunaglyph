@@ -1,6 +1,7 @@
 # P4.5 Performance and responsiveness
 
-**Status:** In progress; one bounded dirty-check cache approved. P4.5 exit pending.
+**Status:** In progress; dirty-check cache and single-authority history implemented
+and locally verified. Native Windows responsiveness/P4.5 exit pending.
 
 Capture preparation: the separately approved opt-in development launcher and
 Windows instructions are in the [profiling guide](../../development/performance-profiling.md)
@@ -18,6 +19,18 @@ cache and a 90% warmed repeated-query reduction target; see the
 [bounded execution record](2026-10-17-p4-5-dirty-cache-execution.md).
 This limited approval does not authorize other optimizations or runtime changes,
 and the initial traces are not a complete matched native baseline.
+The [post-cache Windows analysis](2026-10-18-p4-5-windows-post-cache-analysis.md)
+records reduced status work but the user's continued sluggishness report;
+responsiveness acceptance remains pending. The user subsequently approved the
+single-authority history direction, guided by the supplied original Moebius
+source and then approved its
+[written specification](2026-10-18-p4-5-single-history-design.md), including the
+slice-level performance gates. The
+[implementation plan](2026-10-18-p4-5-single-history-implementation.md) was approved
+and executed inline with independent Sol review. The
+[execution ledger](2026-10-18-p4-5-single-history-execution.md) records passing local
+performance gates and the full automated matrix. Updated native Windows acceptance
+is pending; Move-preview planning/rendering remains unchanged.
 
 ## Phases
 

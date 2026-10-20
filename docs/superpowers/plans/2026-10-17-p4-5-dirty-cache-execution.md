@@ -178,6 +178,16 @@ JavaScript syntax, documentation links and `git diff --check` passing.
 
 ## Remaining gates
 
+### Native Windows follow-up (2026-10-18)
+
+The user committed/synced the cache and reports that the updated build is still
+too slow; scoped responsiveness acceptance is not obtained. Pair-2 captures had
+inadvertently used old code and are excluded from post-cache conclusions.
+The [pair-3 Windows analysis](2026-10-18-p4-5-windows-post-cache-analysis.md)
+shows source positions matching the cache, much less status-query work, but
+substantial remaining edit-commit and Move-preview work. No additional product
+change is approved by that investigation.
+
 No improved Windows responsiveness, input-to-visible latency, matched full native
 baseline, memory budget or P4.5 exit is claimed. Native before/after workload
 identity, timing variation and user feedback remain required. Preserve the pinned

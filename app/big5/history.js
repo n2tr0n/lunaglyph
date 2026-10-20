@@ -1,12 +1,6 @@
-const {fail, freeze, hash} = require("./util");
+const {fail, freeze} = require("./util");
 const {validateState} = require("./model");
-
-function canonical(value) {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
-    return value;
-}
-function stateIdentity(state) { return hash(JSON.stringify(canonical(state))); }
+const {stateIdentity} = require("./state-identity");
 
 function createHistory(initial) {
     validateState(initial);

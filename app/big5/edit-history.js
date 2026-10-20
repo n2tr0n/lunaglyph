@@ -2,7 +2,7 @@
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {validateEditorSnapshot} = require("./edit-cursor");
-const {createHistory} = require("./history");
+const {stateIdentity} = require("./state-identity");
 
 function copy(value) {
     try { return structuredClone(value); }
@@ -39,76 +39,92 @@ function createEditHistory(initial, profile) {
     // Only detached, validated snapshots frozen here belong to this instance.
     // Caller-provided objects (even frozen ones) must always be revalidated.
     const owned = new WeakSet();
+    const identities = new WeakMap();
     let dirtyCache = new WeakMap();
     function own(snapshot) {
         freeze(snapshot);
         owned.add(snapshot);
         return snapshot;
     }
+    function admit(snapshot, memo) {
+        if (owned.has(snapshot)) return snapshot;
+        if (memo?.has(snapshot)) return memo.get(snapshot);
+        const next = copySnapshot(snapshot, profile);
+        memo?.set(snapshot, next);
+        return next;
+    }
+    // Only called for document states belonging to this instance's frozen snapshots.
+    function identity(state) {
+        if (!identities.has(state)) identities.set(state, stateIdentity(state));
+        return identities.get(state);
+    }
+    function contextOnly(next) {
+        return own(next.state === current.state ? next : {...next, state: current.state});
+    }
     let current = own(copySnapshot(initial, profile));
-    const history = createHistory(current.state);
-    const contexts = [];
-    const redoContexts = [];
+    let saved = identity(current.state);
+    const undos = [], redos = [];
     return Object.freeze({
         snapshot: () => current,
-        peekUndo: () => history.canUndo() ? freeze(copySnapshot(contexts[contexts.length - 1].before, profile)) : current,
-        peekRedo: () => history.canRedo() ? freeze(copySnapshot(redoContexts[redoContexts.length - 1].after, profile)) : current,
+        peekUndo: () => undos.length ? undos[undos.length - 1].before : current,
+        peekRedo: () => redos.length ? redos[redos.length - 1].after : current,
         isDirty(candidate = current) {
             if (owned.has(candidate) && dirtyCache.has(candidate)) return dirtyCache.get(candidate);
-            validateEditorSnapshot(candidate, profile);
-            const dirty = history.isDirty(candidate.state);
-            if (owned.has(candidate)) dirtyCache.set(candidate, dirty);
+            const isOwned = owned.has(candidate);
+            if (!isOwned) validateEditorSnapshot(candidate, profile);
+            const dirty = (isOwned ? identity(candidate.state) : stateIdentity(candidate.state)) !== saved;
+            if (isOwned) dirtyCache.set(candidate, dirty);
             return dirty;
         },
-        canUndo: () => history.canUndo(),
-        canRedo: () => history.canRedo(),
+        canUndo: () => undos.length > 0,
+        canRedo: () => redos.length > 0,
         move(snapshot) {
-            const next = copySnapshot(snapshot, profile);
+            const next = admit(snapshot);
             if (!sameDocument(next, current)) fail("INVALID_TRANSACTION", "Cannot move to a different document");
-            current = own(next);
+            current = contextOnly(next);
             return current;
         },
         commit(result) {
             keysOnly(result, ["snapshot", "transaction", "diagnostics", "originalText"]);
-            if (!Object.hasOwn(result, "snapshot") || !Object.hasOwn(result, "transaction") || !Object.hasOwn(result, "diagnostics") || (Object.hasOwn(result, "originalText") && typeof result.originalText !== "string")) fail("INVALID_TRANSACTION", "Malformed edit result");
-            const next = copySnapshot(result.snapshot, profile);
-            validateDiagnostics(result.diagnostics, next);
-            let meta = null;
-            if (result.transaction === null) {
+            const {snapshot, transaction, diagnostics, originalText} = result;
+            if (!Object.hasOwn(result, "snapshot") || !Object.hasOwn(result, "transaction") || !Object.hasOwn(result, "diagnostics") || (Object.hasOwn(result, "originalText") && typeof originalText !== "string")) fail("INVALID_TRANSACTION", "Malformed edit result");
+            const memo = new Map(), next = admit(snapshot, memo);
+            validateDiagnostics(diagnostics, next);
+            if (transaction === null) {
                 if (!sameDocument(next, current)) fail("INVALID_TRANSACTION", "A changed state needs a transaction");
+                current = contextOnly(next);
             } else {
-                const transaction = result.transaction;
                 if (!transaction || typeof transaction !== "object" || Reflect.ownKeys(transaction).length !== 2 || !Object.hasOwn(transaction, "before") || !Object.hasOwn(transaction, "after")) fail("INVALID_TRANSACTION", "Malformed transaction");
-                const before = copySnapshot(transaction.before, profile), after = copySnapshot(transaction.after, profile);
+                const {before: beforeInput, after: afterInput} = transaction;
+                const before = admit(beforeInput, memo), after = admit(afterInput, memo);
                 if (!isDeepStrictEqual(before, current) || !isDeepStrictEqual(after, next) || sameDocument(before, after)) fail("INVALID_TRANSACTION", "Stale or inconsistent transaction");
-                meta = {before: own(before), after: own(after)};
+                const accepted = own(next);
+                undos.push({before: current, after: accepted});
+                redos.length = 0;
+                current = accepted;
             }
-            const stateResult = {state: next.state, transaction: meta ? {before: current.state, after: next.state} : null};
-            history.commit(stateResult);
-            if (meta) { contexts.push(meta); redoContexts.length = 0; }
-            current = own(next);
             return current;
         },
         undo() {
-            if (history.canUndo()) {
-                const meta = contexts.pop();
-                history.undo();
-                redoContexts.push(meta);
+            if (undos.length) {
+                const meta = undos.pop();
+                redos.push(meta);
                 current = meta.before;
             }
             return current;
         },
         redo() {
-            if (history.canRedo()) {
-                const meta = redoContexts.pop();
-                history.redo();
-                contexts.push(meta);
+            if (redos.length) {
+                const meta = redos.pop();
+                undos.push(meta);
                 current = meta.after;
             }
             return current;
         },
         markSaved(snapshot) {
-            history.markSaved(copySnapshot(snapshot, profile).state);
+            const next = admit(snapshot);
+            const checkpoint = owned.has(next) ? identity(next.state) : stateIdentity(next.state);
+            saved = checkpoint;
             // A completed save may refer to an older snapshot, not current.
             // Replace only after success; every cached answer used the old checkpoint.
             dirtyCache = new WeakMap();
