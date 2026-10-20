@@ -9,15 +9,27 @@ Plan: [implementation](2026-10-18-p4-5-single-history-implementation.md).
 
 ## Progress
 
+P4.5 is now closed against the agreed usable-performance scope; see the
+[closeout and P5 handoff](2026-10-19-p4-5-closeout-p5-handoff.md). The automated
+matrix and approved local gates remain historical evidence, not a rerun for
+closeout. Broader native profiling, Moebius parity and further optimization
+(deferred to P6) are not claimed.
+
 - [x] Task 1: freeze source/resources/probes; baseline; identity RED/GREEN.
 - [x] Task 2: ownership/behavior RED/GREEN and single authority.
 - [x] Task 3: performance gates, public/core/Electron/authentic matrix and review.
-- [ ] Updated native Windows interaction measurements and user acceptance.
+- [x] Scoped native Windows interaction acceptance for typing/F-key typing and
+  selection Move (user-reported; no updated measurements).
 
 Local probe/evidence directory: `.superpowers/sdd/2026-10-18-p4-5-single-history/`.
 Skill progress ledger: `.superpowers/sdd/2026-10-18-p4-5-single-history-implementation/progress.md`.
-Automated slice verification is complete. Native Windows responsiveness, original
-Moebius performance parity, Move-preview optimization and P4.5 exit are not claimed.
+Automated slice verification is complete. The user reports that Windows feels
+"pretty speedy" and confirmed this includes both typing/F-key typing and selection
+Move. This is scoped native interaction acceptance only—not automated evidence,
+new traces, matched latency measurements, proven Moebius parity or broad Windows
+release validation. Original Moebius performance parity and Move-preview
+optimization are not claimed; P4.5 is closed by the subsequent explicit user
+decision recorded in the handoff.
 
 ## Rulings
 
@@ -148,10 +160,11 @@ baseline manifest. Current-source verification must not be inferred solely from
 the comparator's successful exit.
 
 Reviewer declined native Windows/Move-preview judgment and delegated full matrix
-to coordinator. Rulings: native responsiveness/preview acceptance stays explicitly
-pending (cost if wrong: unverified interaction claims); coordinator ran and checked
-the entire configured/Electron/authentic matrix (cost if wrong: undetected wider
-regression). No new product fixes were required by review.
+to coordinator. At the time, native responsiveness/preview acceptance remained
+pending; the subsequent scoped user feedback is recorded above and below. The
+coordinator ran and checked the entire configured/Electron/authentic matrix (cost
+if wrong: undetected wider regression). No new product fixes were required by
+review.
 
 Final checks confirm only two existing product files differ in the 231-entry
 baseline manifest; all old tests/config/resources remain unchanged. New helper,
@@ -165,12 +178,18 @@ no staged changes, commits or pushes.
 | `public-core.log` | `b775f0515fdd0d9b2815022ceafe4adfdf921eb3074a5c01bb66834e1c4b34b5` |
 | `final-matrix.log` | `6cb7380366fe2c4a7c00a668aa3494a2901df994315aaa139fc47db8dac2cdc6` |
 
-## Remaining native gate
+## Scoped native feedback and closeout
 
-After the user syncs this change, confirm the updated source is running and repeat
-plain-launch typing, F-key typing and Move checks, then collect fresh direct native
-traces using the existing [profiling guide](../../development/performance-profiling.md).
-Check trace source-version attribution before comparing. History work is improved
-locally; the full-document renderer and per-position Move planner are unchanged.
-Do not infer Moebius parity or start another optimization without reviewing the new
-evidence and obtaining scope approval.
+On 2026-10-19, after reporting that Windows "feels pretty speedy," the user confirmed this covered
+"both" typing/F-key typing and selection Move. Record this as scoped user-reported
+native interaction acceptance following the single-history change. Launch mode was
+not explicitly identified. It is not automated evidence, new traces, matched latency
+numbers, proof of Moebius parity or broad Windows release validation. The full-document
+renderer and per-position Move planner remain unchanged. No extra optimization is
+authorized. The user subsequently explicitly requested full P4.5 closure and a
+transition to P5; the handoff records that decision and the deferred measurements.
+
+The user clarified that both interactions are **fast enough to use for now**, not
+fully optimized: further speed improvements remain desirable. This is provisional
+usability acceptance, not a claim that no further optimization is needed or an
+authorization to implement additional performance changes.

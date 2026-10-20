@@ -35,6 +35,12 @@ work remain in their separate milestones/workstreams.
 - [ ] **Historical colour accuracy pass:** verify that all shades displayed and saved are historically accurate against documented reference palettes and behaviour; distinguish converter-baseline agreement from independently verified BBS fidelity.
 - [ ] **Refined keyboard drawing controls:** refine keyboard controls for drawing workflows.
 - [ ] **Bundled fonts:** include required fonts such as `uming.ttc` in the distribution, with proper attribution and required licence notices; verify exact-file redistribution rights before bundling. This does not waive P5 licensing requirements.
+- [ ] **Performance pass:** revisit typing/F-key typing, selection Move and general editing responsiveness. Current Windows performance is fast enough to use for now, not fully optimized; profile remaining costs and pursue measured improvements while preserving editing, history, save and rendering correctness.
+- [ ] **Stamp-bar workflow review:** explain and assess the top stamp bar, including Stamp into Spaces and Replace Unit, and consider simplifying or removing it. Retain Apply Colours controls, but move colour selection to Typing Colours; evaluate whether there is a better overall workflow before settling the UI.
+- [ ] **Fill-tool colour problems:** investigate the user's observation that Fill seems to work only on black regions. It should also fill regions of any other solid colour, not just black; reproduce and verify the behaviour before choosing a fix.
+- [ ] **Original Moebius control/workflow comparison:** assess which useful original controls or capabilities are missing and needed in MoeB5ius, including canvas resizing. Review findings with the user before selecting additions.
+- [ ] **Final project name:** apply the user-chosen final project name consistently across the application, documentation and release metadata, preserving required upstream attribution. Confirm the name before implementation.
+- [ ] **Clean release repository:** review and remove unneeded files from the release repository, then clone the cleaned release repository and verify it builds and runs without private maintenance files or ignored local resources. Preserve required attribution/licences; cleanup and repository operations require separately agreed scope and do not waive P5 release gates.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research,
 P4 repertoire/rendering limits and P5 licensing/platform work own that issue.

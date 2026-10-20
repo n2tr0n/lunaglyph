@@ -4,8 +4,9 @@ Status: conceptual single-authority direction approved by â€œproceed as plannedâ
 The [written specification](2026-10-18-p4-5-single-history-design.md) is approved.
 The [implementation plan](2026-10-18-p4-5-single-history-implementation.md) is approved
 and its automated scope implemented/verified with independent Sol review. See the
-[execution ledger](2026-10-18-p4-5-single-history-execution.md). Native Windows
-interaction acceptance remains pending; Move previews are unchanged.
+[execution ledger](2026-10-18-p4-5-single-history-execution.md) and
+[P4.5 closeout/P5 handoff](2026-10-19-p4-5-closeout-p5-handoff.md). P4.5 is
+closed against the agreed usable-performance scope; Move previews are unchanged.
 
 ## Intent and constraints
 
@@ -14,7 +15,8 @@ not merely a repeated-query microbenchmark. Preserve byte identities, independen
 half attributes, complete-context Undo/Redo/order, no-op/failed-operation atomicity,
 dirty/saved identity, historical saves, rendering and editable/PNG output. Keep
 Move-preview planning, rendering optimization, runtime/GPU changes, storage and
-input scheduling outside this design. Windows interaction acceptance is pending.
+input scheduling outside this design. (Original design-time acceptance status is
+superseded by the closeout linked above.)
 
 The first dirty-query cache is retained. Pair 3 shows remaining editor-commit
 stacks at 43.4% of attributed typing samples; these inclusive samples are not an

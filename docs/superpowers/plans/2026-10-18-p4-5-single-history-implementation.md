@@ -14,8 +14,8 @@
 execution plus independent Sol review selected. Automated Tasks 1–3 complete; the
 [execution ledger](2026-10-18-p4-5-single-history-execution.md) records per-step
 evidence and rulings. The checkboxes below preserve the original execution recipe;
-the ledger is the authoritative completed-work record. Native Windows acceptance
-remains pending.
+the ledger is the authoritative completed-work record. P4.5 has since been closed
+against the agreed usable-performance scope; see the [closeout and P5 handoff](2026-10-19-p4-5-closeout-p5-handoff.md).
 
 ## Global constraints
 
@@ -27,7 +27,7 @@ remains pending.
 - Existing 15 dirty-cache tests remain. Failed operations must preserve current, both stacks, checkpoint and valid dirty-cache answers.
 - Linux Electron uses `scripts/headless-run.sh`: isolated authenticated Xvfb 1280×1024×24, no TCP, pinned software rendering, original mandatory `MOEB5_LOCAL_CONFIG`. Do not use the user's display or extend existing deadlines.
 - No staging, commits, pushes or destructive Git actions. Leave changes unstaged and preserve earlier analysis documents. Recheck workspace before execution; no new worktree/branch is assumed authorized.
-- History ownership/lifecycle and performance validation are Sol work; independent Sol whole-change review is required. Native Windows acceptance and overall P4.5 exit remain pending after local checks.
+- History ownership/lifecycle and performance validation are Sol work; independent Sol whole-change review is required. (Historical plan constraint; current acceptance/exit are recorded in the closeout.)
 
 ## Review focus
 

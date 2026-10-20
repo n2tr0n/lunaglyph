@@ -404,13 +404,14 @@ P4, not P5 release readiness or universal rendering/BBS compatibility.
 
 ### P4.5 performance and responsiveness
 
-Scheduled by the user on 2026-10-17 after accepted P4 and before P5. Windows
-drawing/editing sluggishness is user-reported motivation; no diagnosis has been
-reproduced and no performance result is established. The
-[P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md) defines baseline
-and profiling work, measured optimization candidates, and correctness/interaction
-acceptance. This scheduling update authorizes planning, not a particular
-optimization or runtime change.
+P4.5 was closed on 2026-10-19 against the agreed usable-performance scope. The
+user reports Windows is “fast enough to use for now,” covering typing/F-key
+typing and selection Move. Approved local gates and automated checks passed;
+broader native matched/cold and input-to-visible/frame/full-app-memory profiling
+were not completed or claimed. This does not establish Moebius parity, Windows/
+macOS release readiness, or P5 completion. Further optimization is deferred to
+P6. See the [P4.5 closeout and P5 handoff](../superpowers/plans/2026-10-19-p4-5-closeout-p5-handoff.md)
+and [performance plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md).
 
 ### P5 release identity and acknowledgements follow-up
 

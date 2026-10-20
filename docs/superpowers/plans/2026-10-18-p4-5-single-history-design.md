@@ -6,7 +6,9 @@ The conceptual direction was previously approved with “proceed as planned”. 
 separate plan was subsequently approved after its summary, with native inline
 execution and independent Sol review. See the
 [execution ledger](2026-10-18-p4-5-single-history-execution.md) for local automated
-results; native Windows responsiveness and P4.5 exit remain pending.
+results. P4.5 has since been closed against its agreed usable-performance scope.
+See the [closeout and P5 handoff](2026-10-19-p4-5-closeout-p5-handoff.md);
+broader native profiling and Moebius parity are not claimed.
 
 ## 1. Outcome and scope
 
