@@ -2,6 +2,12 @@
 
 Next milestone: **P4.5 — Performance and responsiveness**, followed by P5 public-release readiness.
 
+> **Superseded for current scheduling:** P4.5 has since been closed against the
+> agreed usable-performance scope. Continue from the
+> [2026-10-19 P4.5 closeout and P5 handoff](2026-10-19-p4-5-closeout-p5-handoff.md)
+> for current status, limits and next action. The P4 acceptance inventory and
+> evidence below remain historical context.
+
 ## Scheduling update — 2026-10-17
 
 P4 remains closed with the historical acceptance and evidence below. P4.5,
