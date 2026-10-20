@@ -331,6 +331,15 @@ not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful B
 compatibility. IME remains optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
 
+### P5.1 delivery tracks
+
+The agreed [P5.1 UI refinement workflow](../superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md)
+coordinates layout/control-bank refinement (A) with an original Moebius
+menu/shortcut comparison (B). This records an approved user-guided process only;
+individual UI slices remain unselected and unapproved until separately designed
+with the user. B informs A but is not a prerequisite for starting a bounded A
+slice. Other P5 backlog items are not authorized by this workflow.
+
 ### P2 delivery slices
 
 High-level breakdown agreed with the user on 2026-10-08. These slices refine P2,

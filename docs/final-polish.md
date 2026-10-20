@@ -28,6 +28,13 @@ before any permitted distribution; publication remains a separate user decision 
 P6 readiness checklist items moved from this backlog: [Bundled fonts and clean
 release repository](platform-readiness.md). These remain tracked, not dropped.
 
+## P5.1 UI refinement workflow
+
+Use the [P5.1 UI refinement workflow](superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md)
+for the user-guided layout/control-bank track (A) and original Moebius menu/
+shortcut comparison (B). It defines a design gate and process, not selected UI
+changes or authorization to implement backlog ideas.
+
 ## Ideas
 
 - [ ] **General UI tuning:** refine UI element placement, spacing, layout and appearance based on use.
