@@ -9,10 +9,13 @@ Direction update: the user has confirmed the narrow Linux proof and a Big5-only
 product direction. The approved narrow experiment does not settle broader production
 model, mapping, renderer, or storage designs.
 Direction update (2026-10-10): OS-level Traditional Chinese IME is optional future
-work, not a mandatory P2 or P5 acceptance/release requirement. The audience is
+work, not a mandatory editing or platform-readiness requirement. The audience is
 English-speaking artists drawing Taiwanese Big5-style artwork; incidental IME
 behavior is unvalidated and unsupported. Ordinary text input, Big5 character-bank
 drawing, and Chinese-character/byte-preserving import remain in scope.
+Release sequencing clarification (2026-10-19): P5 is product refinement and polish;
+P6 is platform and distribution readiness, not publication approval. Public release
+follows P5 through P8 only when the user explicitly decides it is ready.
 
 ## 1. Purpose and success
 
@@ -120,8 +123,8 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 
 - Full collaboration/server and browser-drawer extensions are deferred beyond the
   desktop milestones to P7 and P8 respectively; they are not discarded. P8 is a
-  solo browser drawer, not a collaboration client. Neither blocks the P5 desktop
-  release. Delivery and hosting details remain to be designed.
+  solo browser drawer, not a collaboration client. Delivery and hosting details
+  remain to be designed.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
@@ -129,7 +132,7 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
   serialization optimization; deferred until the later compatibility workstream
 - Advanced project-format features beyond the required lossless editable save/reopen
 - Advanced convenience features that do not support the agreed baseline
-- OS-level Traditional Chinese IME; optional future work, not a P2/P5 release gate.
+- OS-level Traditional Chinese IME; optional future work, not an editing or platform-readiness gate.
 
 ### Documentation roles
 
@@ -308,24 +311,25 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. The existing `.mb5` v1 JSON format is accepted for scoped Linux P3 only; this is not blanket approval of future storage architecture or portability. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P4.5. Performance and responsiveness | Measure and improve drawing/editing responsiveness, especially on Windows, with Linux regression checks; see the [P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md). | Reproducible baselines and profiles are recorded; agreed workload budgets are met; Big5, history, save/reopen and PNG correctness are unchanged; the user confirms improved Windows interaction. No timing targets are assumed before measurement. |
-| P5. Public-release readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits. OS-level Traditional Chinese IME is optional future work, not a release requirement. | The release matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distributions contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. |
-| P6. Final polish | User-curated polish backlog; see [P6 Final polish](../final-polish.md). Items may be scheduled earlier by the user. | Agree P6 scope, complete accepted items with relevant checks/user acceptance, or explicitly defer them with the user. Recording ideas does not authorize implementation or waive earlier gates. |
-| P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P6's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
+| P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. Final project name is settled at the end of P5. Substantial new features (including local agent API/MCP, hybrid character mode, and ANSI serialization) need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
+| P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. Revalidate affected checks after P7/P8 changes. |
+| P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P5's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
 | P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
 | C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
-measures and improves responsiveness before P5 gates public release. P6 is the
-final-polish milestone for the desktop roadmap, not the last
-milestone in the overall roadmap or authorization for broad scope. P7 and P8 are later
-extensions, not blockers for P5's desktop release. User-chosen release-blocking polish
-belongs in the relevant earlier pre-release milestone. V demonstrates minimal save/reopen
+measures and improves responsiveness before P5 product refinement and polish.
+Screen rights and portability constraints early in P5; complete P6 platform and
+distribution readiness after the final project name is settled. The sequence is
+P5 refinement → P6 readiness → P7 collaboration → P8 solo browser drawer → separate,
+user-controlled public release. Completing P6 or P8 does not automatically authorize
+publication. P6 readiness remains necessary before any permitted distribution;
+content changed later needs relevant checks revalidated. V demonstrates minimal save/reopen
 and PNG early; P3 hardens them for the usable workflow. C is separate deferred BBS work,
 not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
-compatibility. P6 does not waive P5's release gate.
-Detailed milestones still need
-design/plan review before implementation; this reorder does not approve their APIs.
+compatibility. IME remains optional future work. Detailed milestones still need
+design/plan review before implementation; this sequence does not approve their APIs.
 
 ### P2 delivery slices
 
@@ -347,7 +351,8 @@ evidence. This is not cross-platform release acceptance or validated IME support
 P2d replaces the former P2d IME slice. The user subsequently removed OS-level IME
 from mandatory P2/P5 requirements; composition is not a current acceptance gate.
 This scope update supersedes earlier IME-mandatory wording in archived plans and
-research, without implying incidental IME behavior works. Build tests alongside each
+research, without implying incidental IME behavior works. The historical P5
+reference here denotes platform readiness, now P6. Build tests alongside each
 slice; P2e is not a deferred testing phase. Later-slice
 interfaces and detailed semantics remain provisional. Preserve P1 accepted
 profiles/resources/source bytes and deferred malformed-input limitations.
@@ -388,10 +393,10 @@ click-stamp slice; it does not settle or authorize remaining P4a behavior. The
 previously planned next-Freehand action is superseded by completed scoped P4a/P4d/P4e
 work and accepted P4f integrated Linux workflows. Half-block drawing remains
 research, not a first-release requirement; IME is optional; ANSI serialization and
-validation of the user-reported approximately 7,000-file ANS collection are P6 work.
-Cross-platform readiness and editable-project portability across computers/app upgrades
-remain required before public release under P5; rights and BBS validation remain
-separate gates.
+validation of the user-reported approximately 7,000-file ANS collection are P5 backlog
+work. Cross-platform readiness and editable-project portability across computers/app
+upgrades remain required before any permitted distribution under P6; rights and BBS
+validation remain separate gates, with rights/portability constraints screened early in P5.
 
 P4e now follows its separately approved personal-bank design and implementation
 plan, covering exact byte/profile identity, naming, organization, persistence and
@@ -400,7 +405,7 @@ superseded for that approved scope. Final integrated Linux acceptance was report
 by the user on 2026-10-16 and is recorded separately from automated evidence in
 the P4e execution record linked above. P4f subsequently supplied the integrated
 workflow checks and user acceptance; the final gate inventory closes scoped Linux
-P4, not P5 release readiness or universal rendering/BBS compatibility.
+P4, not P6 platform/distribution readiness or universal rendering/BBS compatibility.
 
 ### P4.5 performance and responsiveness
 
@@ -410,12 +415,15 @@ typing and selection Move. Approved local gates and automated checks passed;
 broader native matched/cold and input-to-visible/frame/full-app-memory profiling
 were not completed or claimed. This does not establish Moebius parity, Windows/
 macOS release readiness, or P5 completion. Further optimization is deferred to
-P6. See the [P4.5 closeout and P5 handoff](../superpowers/plans/2026-10-19-p4-5-closeout-p5-handoff.md)
+the P5 backlog. See the [P4.5 closeout and P5 handoff](../superpowers/plans/2026-10-19-p4-5-closeout-p5-handoff.md)
 and [performance plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md).
 
-### P5 release identity and acknowledgements follow-up
+The historical P4a status table above called eyedropper cursor styling a P6
+idea; it is now a P5 refinement backlog item under the revised sequence.
 
-User-required release work recorded 2026-10-08:
+### P6 readiness identity and acknowledgements follow-up
+
+User-required release-preparation work recorded 2026-10-08:
 
 - [ ] Create a new MoeB5ius acknowledgements presentation/artwork for the release,
   preserving required upstream credits, copyright/licence notices and third-party
@@ -427,11 +435,11 @@ User-required release work recorded 2026-10-08:
   and acknowledgements for links that need updating; keep genuine upstream credit
   links distinct from the MoeB5ius project link.
 
-The final public repository URL is not yet specified. These are required P5
-follow-ups, not authorization to create/publish repositories, change visibility,
+The final public repository URL is not yet specified. These are required P6
+readiness follow-ups, not authorization to create/publish repositories, change visibility,
 redirect links now, or remove existing attribution during P1.
 
-### P5 exact-file licensing and redistribution review
+### P6 exact-file licensing and redistribution review (screen constraints early in P5)
 
 Before release, perform and record an exact-file provenance, license and
 redistribution-obligations pass for every mapping table, font face/file and
@@ -444,7 +452,7 @@ Big5-UAO source notices for any derived mapping asset separately. No current fon
 bundling or redistribution is approved by this requirement; distribution and
 modification obligations must be satisfied and reviewed before release.
 
-### P5 editable-project portability follow-up
+### P6 editable-project portability follow-up (screen constraints early in P5)
 
 - [ ] Before public release, define and test editable-project portability across
   computers and application/runtime upgrades. Review a compatibility and resource
@@ -473,11 +481,12 @@ Chrome software-rendering runtime. If required resources are unavailable or mism
 the valid project state is retained, while render/edit/save/export are blocked with
 the existing recovery path; there is no silent substitution or automatic upgrade.
 This contract is accepted for the current Linux setup only. Portability across
-computers and application/runtime upgrades is required before public release; see
-the P5 follow-up above. `.ans` remains read-only import; editable ANSI serialization
-is a P6 item, and independent BBS fidelity remains a later gate. Validation of the
+computers and application/runtime upgrades is P6 readiness work required before
+any permitted distribution; see
+the P6 follow-up above. `.ans` remains read-only import; editable ANSI serialization
+is a P5 backlog item, and independent BBS fidelity remains a later gate. Validation of the
 full approximately 7,000-file ANS collection (user-reported size) is also recorded
-in the P6 backlog, not completed by P3's selected-fixture acceptance.
+in the P5 backlog, not completed by P3's selected-fixture acceptance.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:

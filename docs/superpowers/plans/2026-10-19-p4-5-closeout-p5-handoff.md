@@ -1,17 +1,17 @@
-# P4.5 closed — P5 fresh-session handoff
+# P4.5 closed — P5 refinement fresh-session handoff
 
 Date: 2026-10-19. P4.5 is closed against the agreed usable-performance scope.
 Implementation, approved local performance gates, correctness matrix and
 independent review are complete. The user reports Windows is “pretty speedy,”
 confirms this covers both typing/F-key typing and selection Move, and clarifies
-it is “fast enough to use for now.” Further optimization is deferred to P6,
+it is “fast enough to use for now.” Further optimization is deferred to P5,
 already recorded in `docs/final-polish.md`.
 The user explicitly requested “fully close out 4.5” and will manage branch closure
 before moving to P5. Broader measurement work listed below is deferred by this
 closeout, not represented as completed.
 
 This is not a claim of comprehensive native performance measurement, Moebius
-parity, cross-platform readiness, or P5 release readiness. No P5 implementation,
+parity, cross-platform readiness, or P6 platform/distribution readiness. No product implementation,
 packaging, publication, or repository/visibility change is authorized by this
 closeout. The user manages Git in VS Code.
 
@@ -40,15 +40,24 @@ closeout. The user manages Git in VS Code.
 
 Broader native matched/cold workload profiling, input-to-visible/frame timing,
 full-application memory profiling and further optimization are deferred; they
-were not measured as a comprehensive baseline. Further optimization is a P6
+were not measured as a comprehensive baseline. Further optimization is a P5
 backlog item, not approved work in this handoff. The local comparator does not
 automatically enforce the source/full-manifest identity; current evidence was
 independently checked, and this guard should be hardened before evidence reuse.
 No claims extend to Windows/macOS release validation, packaging, or BBS/export.
 
-## P5 scope and required review
+## P5 product refinement and polish; P6 readiness handoff
 
-P5 release-readiness priorities already recorded in the project specification:
+P5 is product refinement and polish. The current release sequence is
+P5 refinement → P6 platform and distribution readiness → P7 collaboration → P8 solo
+browser drawer → separate public release only if the user explicitly decides it is
+ready. Completion of P8 does not itself authorize publication. The current correction
+is recorded in the [project specification](../../architecture/project-spec.md), [P5 backlog](../../final-polish.md),
+and [P6 readiness checklist](../../platform-readiness.md).
+
+P6 readiness priorities are recorded in the project specification and checklist;
+screen rights and portability constraints early during P5, before committing to
+font or storage features:
 
 - Linux/Windows/macOS packaging, rendering/font validation and artist testing.
 - Exact-file provenance, licensing, redistribution and notices for mappings,
@@ -61,8 +70,17 @@ P5 release-readiness priorities already recorded in the project specification:
 - Publish accurate PNG-first limits; do not imply unverified BBS compatibility.
 
 IME remains optional future work. Faithful BBS ANSI/export remains separate.
-This handoff does not decide P5 architecture, implementation details, or release
-gates beyond those already documented.
+Prioritize the P5 backlog with the user; substantial new features such as MCP,
+hybrid character mode, and ANSI serialization need separate design and are not
+automatic prerequisites for each UI fix. Settle the final project name at the end
+of P5. P6 rights, platform, and portability requirements remain necessary before any
+permitted distribution. Relevant checks must be revisited for content changed by
+P7/P8; earlier evidence is not assumed to cover it. Existing acknowledgements and
+public-repository intentions are preparation tasks, not actual publication. P4.5
+remains CLOSED. The next action is to select a prioritized bounded P5 refinement
+slice after early rights/portability screening, then review its design before product
+implementation. No implementation, packaging, or publication is authorized by this
+handoff. It does not decide P5/P6 architecture or implementation details.
 
 ## Git, evidence and resources
 
@@ -84,7 +102,7 @@ resources are ignored and must not be reacquired merely for this handoff.
 
 ## Essential reading and next action
 
-Recheck Git status, branch and log. Then review P5 sections of
+Recheck Git status, branch and log. Then review the P5/P6 sections of
 `docs/architecture/project-spec.md`, `docs/architecture/big5-design.md`, and the
 [accepted P4 handoff](2026-10-17-p4-accepted-p5-handoff.md). Also read the
 [PNG-first handoff](2026-10-04-png-first-handoff.md), completed
@@ -92,7 +110,7 @@ Recheck Git status, branch and log. Then review P5 sections of
 `docs/architecture/aac-data-research.md` for font/mapping provenance and rights.
 Use existing local evidence/research; do not repeat completed intake.
 
-**Next action:** conduct a P5 scope/gap audit and prepare a reviewed release-
-readiness design/plan before implementation. Do not treat this handoff as an
-architecture decision or authorization to implement, package, publish, or change
-repository visibility.
+**Next action:** after early P5 rights/portability screening, select a prioritized
+bounded P5 refinement slice and review its design before implementation. Read the
+P5 backlog and P6 readiness checklist. Do not treat this handoff as authorization
+for product implementation, packaging, publication, or repository visibility changes.
