@@ -6,7 +6,18 @@ const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
-    const host = document.createElement("div"); document.body.appendChild(host);
+    // Exercise the actual document styles and panel margins, not the connecting screen.
+    document.querySelector('link[href$="connecting.css"]')?.remove();
+    for (const name of ["document", "toolbar"]) {
+        await new Promise((resolve, reject) => {
+            const link = document.createElement("link"); link.rel = "stylesheet";
+            link.href = new URL(`../../app/css/${name}.css`, `file://${__filename}`).href;
+            link.onload = resolve; link.onerror = reject; document.head.appendChild(link);
+        });
+    }
+    document.body.dataset.backend = "big5";
+    const panel = document.createElement("div"); panel.id = "big5-panel"; document.body.appendChild(panel);
+    const host = document.createElement("div"); panel.appendChild(host);
     const activations = [], chooserStates = [], focuses = [], requestedAttrs = [], navigationChanges = [];
     let typingColors = {fg: 7, bg: 0};
     const view = createCharacterBankView({root: host, catalog, renderGlyph: request => { requestedAttrs.push(request.attrs); return renderer.renderGlyph(request); }, rendering,
@@ -18,7 +29,60 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-bank-slot]").length, 12, "fixed bank has twelve slots");
     assert.equal(host.querySelectorAll("[data-bank-group] option").length, 7, "compact selector lists every group");
     assert.equal(view.snapshot().group, "blocks", "nonempty Blocks group is the default");
-    assert.equal(getComputedStyle(host.querySelector(".big5-bank-slots")).display, "grid", "harness loads tracked production CSS");
+    const bankPageInput = host.querySelector("[data-bank-page-input]"), bankPageTotal = host.querySelector("[data-bank-page-total]");
+    assert.ok(bankPageTotal, "compact bank selector exposes a visible current-page total");
+    assert.equal(bankPageTotal.textContent, "/2", "Blocks total is two banks in the explicit full UAO profile");
+    assert.equal(bankPageInput.value, "1");
+    assert.equal(bankPageInput.readOnly, false, "current bank number remains editable");
+    assert.equal(bankPageTotal.matches("input, button, select"), false, "bank-page total is read-only display text");
+    assert.equal(bankPageTotal.getBoundingClientRect().width > 0, true, "bank-page total is visibly rendered");
+    assert.equal(bankPageInput.nextElementSibling, bankPageTotal, "read-only total immediately follows the editable number");
+    assert.equal(bankPageTotal.nextElementSibling, host.querySelector("[data-bank-next]"), "read-only total precedes the next arrow");
+    assert.match(host.querySelector("[data-bank-page-label]").textContent, /Bank 1 \/ 2/, "accessible bank label retains current and total context");
+    const slotsRow = host.querySelector(".big5-bank-slots");
+    assert.deepEqual([...slotsRow.children].map(slot => [...slot.children].slice(0, 2).map(child => child.matches("[data-slot-label]") ? "label" : child.matches("[data-glyph]") ? "glyph" : "other")),
+        Array.from({length: 12}, (_, i) => i < 10 ? ["label", "glyph"] : ["label", "other"]), "each subdued chooser label precedes its glyph in F1–F12 order");
+    const firstSlot = host.querySelector('[data-bank-slot="0"]'), glyphButton = firstSlot.querySelector("[data-glyph]"), doubleCanvas = glyphButton.querySelector("canvas");
+    assert.deepEqual([glyphButton.getBoundingClientRect().width, glyphButton.getBoundingClientRect().height], [22, 22], "glyph boxes remain 22x22");
+    assert.deepEqual([doubleCanvas.width, doubleCanvas.height, doubleCanvas.getBoundingClientRect().width, doubleCanvas.getBoundingClientRect().height], [20, 20, 20, 20], "double-width canvas retains native 20x20 sizing");
+    assert.equal(Math.round(doubleCanvas.getBoundingClientRect().left - glyphButton.getBoundingClientRect().left), 1, "double-width canvas is centered with one-pixel padding");
+    const firstLabel = firstSlot.querySelector("[data-slot-label]"), labelRect = firstLabel.getBoundingClientRect(), glyphRect = glyphButton.getBoundingClientRect();
+    assert.ok(labelRect.right <= glyphRect.left, "F label is beside and before its glyph, not above it");
+    assert.equal(labelRect.top + labelRect.height / 2, glyphRect.top + glyphRect.height / 2, "F label and glyph share a vertical center");
+    assert.equal(getComputedStyle(glyphButton).borderTopWidth, "0px", "native glyph has no button chrome consuming black padding");
+    const bankControls = host.querySelector("[data-bank-previous]").parentElement;
+    const lastGlyph = host.querySelector('[data-bank-slot="11"] [data-empty-slot]');
+    assert.ok(bankControls.getBoundingClientRect().left >= lastGlyph.getBoundingClientRect().right, "bank selector sits to the right of all twelve slots");
+    assert.equal(bankControls.getBoundingClientRect().top + bankControls.getBoundingClientRect().height / 2, glyphRect.top + glyphRect.height / 2, "bank selector shares the glyph row center");
+    const narrow = catalog.all.find(entry => entry.key === "20");
+    assert.ok(narrow, "profile includes the single-width Space identity");
+    host.querySelector('[data-bank-group]').value = "all"; host.querySelector('[data-bank-group]').dispatchEvent(new Event("change", {bubbles: true}));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const narrowButton = host.querySelector(`[data-glyph][data-key="${narrow.key}"]`), narrowCanvas = narrowButton.querySelector("canvas");
+    assert.match(narrowButton.getAttribute("aria-label"), /Space/, "blank Space preview retains an accessible name");
+    assert.equal(narrowButton.title, "Space · 20", "Space retains its exact-byte tooltip without text displacing the native canvas");
+    const narrowStyle = getComputedStyle(narrowCanvas);
+    assert.deepEqual([narrowCanvas.width, narrowCanvas.height, narrowCanvas.getBoundingClientRect().width, narrowCanvas.getBoundingClientRect().height], [10, 20, 10, 20], "single-width canvas retains native 10x20 sizing");
+    assert.equal(narrowStyle.outlineColor, "rgb(176, 232, 255)", "one-cell width marker is pale cyan, distinct from selection cyan");
+    assert.equal(narrowStyle.outlineWidth, "1px", "single-width outline hugs its canvas");
+    assert.equal(narrowCanvas.getBoundingClientRect().left - narrowButton.getBoundingClientRect().left, 6, "single-width glyph is centered within the shared 22px box");
+    assert.ok(bankControls.contains(host.querySelector("[data-bank-page-input]")));
+    for (const width of [480, 1024]) {
+        document.body.style.width = `${width}px`;
+        assert.equal(host.querySelector('[data-bank-slot="0"] [data-glyph]').getBoundingClientRect().width, 22, `glyph boxes do not stretch at ${width}px`);
+        const glyphs = [...host.querySelectorAll("[data-glyph], [data-empty-slot]")].map(node => node.getBoundingClientRect());
+        assert.ok(glyphs.every(rect => rect.top === glyphs[0].top), `all twelve glyphs stay inline at ${width}px`);
+        if (width === 480) assert.ok(panel.scrollWidth > panel.clientWidth, "narrow panel exposes horizontal overflow rather than squeezing glyphs");
+        panel.scrollLeft = panel.scrollWidth;
+        const controlsRect = bankControls.getBoundingClientRect(), panelRect = panel.getBoundingClientRect();
+        assert.ok(controlsRect.left >= panelRect.left && controlsRect.right <= panelRect.right, `scrolling makes the full bank selector reachable at ${width}px`);
+        assert.ok(glyphs.at(-1).width === 22, "last slot retains its full native preview box");
+        panel.scrollLeft = 0;
+    }
+    document.body.style.width = "";
+    host.querySelector('[data-bank-group]').value = "blocks"; host.querySelector('[data-bank-group]').dispatchEvent(new Event("change", {bubbles: true}));
+    // Changing category schedules fresh asynchronous glyph rendering.
+    await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(getComputedStyle(host.querySelector("[data-glyph]")).backgroundColor, "rgb(0, 0, 0)", "glyph surround is black without changing Typing preview attributes");
     assert.deepEqual(buttons("[data-slot-label]").slice(0, 12).map(button => button.textContent), Array.from({length: 12}, (_, i) => `F${i + 1}`));
     assert.equal(host.querySelector("[data-bank-page-label]").textContent, `Bank 1 / ${Math.ceil(catalog.groups.blocks.length / 12)}`);
@@ -29,8 +93,13 @@ async function run({configPath}) {
     const saved = view.snapshot();
     const lines = host.querySelector('[data-bank-group]'); lines.value = "ascii"; lines.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().group, "ascii");
+    assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/8", "ASCII category displays its eight-bank total");
     click("[data-bank-next]");
+    assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "arrow navigation updates current page without losing category total");
+    bankPageInput.value = "1"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry updates current page and keeps total");
     lines.value = "blocks"; lines.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/2", "switching categories restores that category's page and total");
     assert.equal(view.snapshot().pages.blocks, saved.pages.blocks, "category page state remains independent");
     lines.value = "ascii"; lines.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().pages.ascii, 1, "each category retains its own bank page");
@@ -75,6 +144,8 @@ async function run({configPath}) {
 
     const groupSelect = host.querySelector("[data-bank-group]");
     groupSelect.value = "all"; groupSelect.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(bankPageInput.value, String(view.snapshot().pages.all + 1));
+    assert.equal(bankPageTotal.textContent, "/1657", "All characters total is 1657 banks in the explicit full UAO profile");
     const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十").key;
     click("[data-chooser-open]");
     const scriptSelect = host.querySelector("[data-script-filter]");
@@ -177,9 +248,9 @@ async function run({configPath}) {
     const allInput = host.querySelector("[data-bank-page-input]");
     allInput.value = "99999"; allInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(allInput.value, String(view.snapshot().pages.all + 1), "invalid direct bank page is rejected");
     view.update({blockedReasons: ["blocked"]});
-    assert.ok([...host.querySelectorAll(".big5-bank-bar button, .big5-bank-bar input, [data-glyph], [data-slot-label]")].every(button => button.disabled), "blocked/closed status disables all bank controls");
+    assert.ok([...host.querySelectorAll(".big5-bank-bar button, .big5-bank-controls button, .big5-bank-controls input, [data-glyph], [data-slot-label]")].every(button => button.disabled), "blocked/closed status disables all bank controls");
     view.update({blockedReasons: [], closed: true});
-    assert.ok([...host.querySelectorAll(".big5-bank-bar button, .big5-bank-bar input, [data-glyph], [data-slot-label]")].every(button => button.disabled), "closed status disables all bank controls");
+    assert.ok([...host.querySelectorAll(".big5-bank-bar button, .big5-bank-controls button, .big5-bank-controls input, [data-glyph], [data-slot-label]")].every(button => button.disabled), "closed status disables all bank controls");
     view.update({blockedReasons: [], closed: false, selectionMode: "rectangle"});
     assert.ok([...host.querySelectorAll("[data-glyph]")].every(button => button.disabled), "selection mode disables placement glyphs");
     assert.equal(host.querySelector("[data-bank-next]").disabled, false, "selection mode leaves bank navigation available");
