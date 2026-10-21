@@ -98,6 +98,8 @@ async function run({configPath}) {
     assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "arrow navigation updates current page without losing category total");
     bankPageInput.value = "1"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry updates current page and keeps total");
+    bankPageInput.value = "2"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry preserves the remembered ASCII page");
     lines.value = "blocks"; lines.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/2", "switching categories restores that category's page and total");
     assert.equal(view.snapshot().pages.blocks, saved.pages.blocks, "category page state remains independent");
