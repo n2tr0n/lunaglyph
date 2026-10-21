@@ -15,6 +15,11 @@ bounded presentation change in chat on 2026-10-20:
   category/chooser functionality, exact-byte placement, F-key bindings and
   editing behavior unchanged. This approval authorizes no other bank or slice.
 
+During early feedback the user requested a visible current/total indicator, e.g.
+`‹1/4›`, rather than just the current bank number. The editable current number
+now has a read-only `/total` immediately after it, updated for the selected
+fixed category, Favourites or personal bank. Navigation semantics are unchanged.
+
 No new assets, font choices, storage changes or architecture decisions are
 introduced. Existing tracked Moebius arrow assets are reused. The palette and
 fixed-cell artwork rendering are unchanged; only bank controls are restyled.
@@ -65,12 +70,120 @@ Local full logs: `.superpowers/sdd/2026-10-20-p5-1a-bank/` (ignored).
   Log: `banks-matrix.log`.
 - `npm run test:big5` exited 0: 924 pass, one optional configured-resource skip,
   zero failures, 925 total. Log: `public-core.log`.
-- Broader configured regressions and final focused layout checks remain in
-  progress; their final results will be recorded here.
+- `npm run test:big5-all` exited 0 before the visible-total follow-up: configured
+  core 925/925, all nine Electron groups and both workflow groups passed.
+  Log: `final-matrix.log`. This is evidence for the initial compact-row state,
+  not a claim that the entire aggregate was rerun after adding `/total`.
+- Follow-up RED: `total-red.log` fails on the missing visible total. GREEN:
+  `total-green.log` passes the focused view check with Blocks `/2`, ASCII `/8`,
+  All characters `/1657`, editable current number, category/arrow/direct-entry
+  updates, native dimensions, Space accessibility and horizontal reachability.
+- After the visible-total change, reran the same six-stage focused bank matrix;
+  exit 0, log `banks-total-matrix.log`. Also ran
+  `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/personal-bank-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0, log `personal-view.log`. It covers personal slots, exact activation,
+  favourites, assignment/cancel and unavailable identities. Development Electron
+  emits its existing insecure-CSP warning; no test failures were reported.
+- Captured and inspected production Blocks/ASCII strips on blank artwork under
+  isolated Xvfb (`blocks.png`, `ascii.png`, `capture.log`). These are local visual
+  inspection only, not native user acceptance. `git diff --check` passed.
+
+Visible-total state source SHA-256 (before the spacing correction below):
+
+| File | SHA-256 |
+| --- | --- |
+| `app/big5/character-bank-view.js` | `924406c97be906b632f90cd1e7e733981252901981ab05131f268baa8fd379f5` |
+| `app/css/big5.css` | `7f2cebaafef5b5dd35bccbddd6fe99095d37176b60216bf6db5739dd62d38f4c` |
+| `test/electron/character-bank-view-tests.js` | `f2ba0051b8fa060a2084e8ddde475d18431dc488cb135828e8d8dc070940bbb8` |
+
+Log SHA-256: focused final bank matrix
+`42d4f2d04a13c13907b98cf9eef509b4918c3a21cc8a9fe295a0f1fc0af7f8ed`,
+personal view `bf5107e7b5f274acbb6cfd48c03bbe8057c3a4da882ad9807ad41dae10e352aa`,
+initial aggregate `75341a62858e5ab1edebc5c946420d1751e6ed27e12498031e8b23f1dbdf3205`.
+
+### Current/total spacing correction
+
+The user subsequently reported that centering the editable number in its fixed
+four-character field made the ratio look like `1  /6`. Right-aligned the number
+against the adjacent `/total`; field width, editing and navigation are unchanged.
+Only `app/css/big5.css` and its runtime regression assertions changed.
+
+`spacing-red.log` records the expected alignment failure before the fix.
+`spacing-green.log` and the coordinator's independent `spacing-final-view.log`
+both pass the focused full-profile view command:
+
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/character-banks-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`
+
+The check also retains category totals, direct page entry, navigation, geometry,
+focus and chooser checks. The production strip capture was refreshed and
+inspected: the number and slash now read together. Broader matrices above were
+not rerun for this one-property presentation correction; their evidence is for
+the explicitly recorded earlier states. Native visual acceptance is still pending.
+
+Latest CSS SHA-256:
+`016ab3480951e525ae00efd8ee49457d3615b2f0eebc793789e76179fcf91d4e`;
+view-test SHA-256:
+`8bd6730b97cc9cde5ec5c5e4acc8ef7cabb105b376903a0cd88ef77047c43525`;
+coordinator view-log SHA-256:
+`a4ea1e977f388fd19cfadc505a7148b4df58629ae7bb87a7ff86ac19bf94b43c`.
+
+### F-label punctuation and centered line
+
+The user responded “nice job” to the spacing correction, then requested `F1:`
+through `F12:` and centering the whole line. This accepts that spacing refinement,
+not final acceptance of the entire bank or P5.1.A. Added colons to populated and
+empty-slot visible labels without changing accessible names or actions. Centered
+the entire glyph-and-navigation strip within its available main-control area via
+automatic horizontal margins. When it is too wide, the row stays left-reachable
+and horizontally scrollable. The category/chooser bar and upper row are unchanged.
+
+TDD evidence: `labels-center-red.log` fails on actual strip centering before the
+fix; `labels-center-green.log` passes after it. Runtime checks verify centered
+geometry at 1024px and reachable overflow at 480px, in addition to native-size
+glyphs and current/total spacing. The coordinator reran the full six-stage bank
+matrix with the same explicit full-profile command above: exit 0,
+`labels-center-matrix.log`. Production strip captures were refreshed and inspected
+(`labels-center-capture.log`, `blocks.png`, `ascii.png`). Desktop acceptance of
+the newly centered/colon-labelled row is pending. No broader aggregate rerun is
+claimed for these presentation-only follow-ups.
+
+Latest source/log SHA-256:
+
+| File | SHA-256 |
+| --- | --- |
+| `app/big5/character-bank-view.js` | `8e5f9cb03a3e0bea4fd4941f4f29c8b1f84e11aebf48a9ba1a6f3ec6e0d83dd1` |
+| `app/css/big5.css` | `f172c97be00c689a8138362e28520dd60b939cd9ce0750131e7bd8379de53d0c` |
+| `test/electron/character-bank-view-tests.js` | `07e4efcaf8838aa41d7fe52b478a92b25cac3fe0b3a1616fa1cae826dd5f97bf` |
+| `labels-center-matrix.log` | `be36530964672d36dc7d5ad5ef798c78e445b5ae028c6c83a6fbe09b5117cea5` |
 
 ## Desktop feedback and acceptance
 
-**Early desktop feedback: pending. Final user acceptance: pending.** Design
+### Balanced arrow spacing follow-up
+
+The user then reported `<     5/5 >` instead of `<  5/5  >`: the fixed-width
+numerator still reserved invisible space before its right-aligned digits. The
+field now fits the current digit count, including during typing and after valid
+navigation/category changes or invalid-entry restoration. Empty transient input
+retains a one-character caret area. Navigation/validation rules are unchanged.
+
+`arrows-red.log` records the oversized-field failure. Coordinator review caught
+an initial stale-width update preceding the new page value; the added committed
+multidigit test failed in `arrows-multidigit-red.log` and passed in
+`arrows-multidigit-green.log` after sizing was moved after value assignment.
+Coverage includes committed 10/1657, 1657/1657, crossing 9/10 with arrows, category
+switching, typing, empty input and invalid reset. The coordinator reran the same
+six-stage explicit full-profile bank matrix: exit 0, `arrows-final-matrix.log`.
+Production captures were refreshed and visually inspected (`arrows-capture.log`);
+the ratio now has balanced arrow spacing. Native visual acceptance remains pending.
+
+Latest SHA-256 (supersedes prior presentation states above): bank view
+`29408be3d0c99819e8b044408582ca36221e1fb7ee70d3b9c08dfae51ddf4c5d`, CSS
+`4a570c37dd35e7849d02b22c1cfdc8a8367eb581d89f631c38638aeae6884021`, view test
+`5a631caac5613f43c35077588d5c53ce465943fae11d8ae257c46ee84a98fb17`, bank matrix
+`f9f1328aeceea96b2977c2fc2c7da745f987ab849818a9829d403e283e677b20`.
+
+**Early feedback: received** (visible current/total request above; no broader
+visual acceptance inferred). **Final user acceptance: pending.** Design
 approval is not visual acceptance, and automated Xvfb checks do not establish
 native desktop or Windows/macOS readiness.
 
@@ -79,4 +192,7 @@ tight pale outline, F-label/chooser interaction and bank navigation during norma
 desktop launch. Keep this slice open for that feedback. Let the user choose the
 next bank; do not remove the upper row or implement another backlog item.
 
-Git work remains unstaged. No staging, commit, push or publication is authorized.
+The user managed Git during this work: fresh read-only inspection found commits
+`258fc1e` and `a61e299` on `p5.1.a`. The agent did not stage or commit them.
+This evidence update is left unstaged. No agent staging, commit, push or
+publication is authorized.

@@ -20,6 +20,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const bankControls = document.createElement("div"); bankControls.className = "big5-bank-controls";
     const previous = el("button", "‹", bankControls); previous.type = "button"; previous.dataset.bankPrevious = ""; previous.dataset.focusKey = "bank-previous"; previous.setAttribute("aria-label", "Previous bank");
     const bankInput = el("input", undefined, bankControls); bankInput.type = "number"; bankInput.min = "1"; bankInput.step = "1"; bankInput.dataset.bankPageInput = ""; bankInput.dataset.focusKey = "bank-page"; bankInput.setAttribute("aria-label", "Bank number");
+    const updateBankInputWidth = () => { bankInput.style.width = `${Math.max(1, bankInput.value.length)}ch`; };
     const bankPageTotal = el("span", undefined, bankControls); bankPageTotal.dataset.bankPageTotal = ""; bankPageTotal.setAttribute("aria-hidden", "true");
     const next = el("button", "›", bankControls); next.type = "button"; next.dataset.bankNext = ""; next.dataset.focusKey = "bank-next"; next.setAttribute("aria-label", "Next bank");
     const bankLabel = el("span", undefined, bankControls); bankLabel.dataset.bankPageLabel = "";
@@ -142,10 +143,10 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         for (let i = 0; i < 12; i++) {
             const entry = page.entries[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
             if (!entry) {
-                const label = el("button", `F${i + 1}`, item); label.type = "button"; label.disabled = true; label.dataset.slotLabel = ""; label.setAttribute("aria-label", `F${i + 1} empty`);
+                const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.disabled = true; label.dataset.slotLabel = ""; label.setAttribute("aria-label", `F${i + 1} empty`);
                 const empty = el("button", "—", item); empty.disabled = true; empty.setAttribute("aria-label", `F${i + 1} empty`); empty.dataset.emptySlot = ""; continue;
             }
-            const label = el("button", `F${i + 1}`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character for F${i + 1}`); label.onclick = () => { if (label.isConnected) requestOpen(entry.key); };
+            const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character for F${i + 1}`); label.onclick = () => { if (label.isConnected) requestOpen(entry.key); };
             const glyph = el("button", undefined, item); glyph.type = "button"; glyph.dataset.glyph = ""; glyph.classList.add("big5-bank-glyph-surround"); glyph.dataset.key = entry.key; glyph.dataset.focusKey = `glyph-${entry.key}`;
             glyph.setAttribute("aria-label", `F${i + 1} ${entry.unicode === " " ? "Space" : entry.unicode}${entry.available ? "" : " unavailable"}`);
             glyph.title = `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}`;
@@ -153,7 +154,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             glyph.onclick = () => { if (glyph.isConnected && entry.available && !placementBlocked() && !chooserOpen && !renderFailures.has(entry.key)) onActivate?.({bytes: [...entry.bytes], profileHash: catalog.profileHash}); };
             paint(glyph, entry, token);
         }
-        bankInput.value = String(activePage() + 1); bankInput.max = String(Math.max(1, totalBanks()));
+        bankInput.value = String(activePage() + 1); bankInput.max = String(Math.max(1, totalBanks())); updateBankInputWidth();
         bankLabel.textContent = `Bank ${activePage() + 1} / ${totalBanks()}`;
         bankPageTotal.textContent = `/${totalBanks()}`;
         bankInput.title = bankLabel.textContent;
@@ -242,13 +243,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function changePage(input, count, assign) {
         const number = Number(input.value);
         if (isBlocked() || (input === bankInput && chooserOpen) || (input === gridInput && !chooserOpen)) return;
-        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[group]) + 1); return; }
+        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[group]) + 1); if (input === bankInput) updateBankInputWidth(); return; }
         assign(number - 1); render(); if (input === bankInput) publishNavigation();
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
     previous.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), -1, totalBanks())); render(); publishNavigation(); };
     next.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), 1, totalBanks())); render(); publishNavigation(); };
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
+    bankInput.oninput = updateBankInputWidth;
     openChooser.onclick = () => requestOpen(); cancel.onclick = () => close(true);
     const gridPageCount = () => Math.ceil(gridEntries().length / 96);
     gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, gridPageCount()); render(); };

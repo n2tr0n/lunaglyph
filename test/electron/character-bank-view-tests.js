@@ -37,7 +37,20 @@ async function run({configPath}) {
     assert.equal(bankPageTotal.matches("input, button, select"), false, "bank-page total is read-only display text");
     assert.equal(bankPageTotal.getBoundingClientRect().width > 0, true, "bank-page total is visibly rendered");
     assert.equal(bankPageInput.nextElementSibling, bankPageTotal, "read-only total immediately follows the editable number");
+    assert.equal(getComputedStyle(bankPageInput).textAlign, "right", "editable current bank number is right-aligned against its total");
+    assert.equal(getComputedStyle(bankPageInput).paddingRight, "0px", "editable current bank number has no trailing inset");
+    assert.equal(bankPageInput.getBoundingClientRect().right, bankPageTotal.getBoundingClientRect().left, "editable current number touches its total");
     assert.equal(bankPageTotal.nextElementSibling, host.querySelector("[data-bank-next]"), "read-only total precedes the next arrow");
+    const assertBankSpacing = () => {
+        const inputRect = bankPageInput.getBoundingClientRect(), suffixRect = bankPageTotal.getBoundingClientRect();
+        const previousRect = host.querySelector("[data-bank-previous]").getBoundingClientRect(), nextRect = host.querySelector("[data-bank-next]").getBoundingClientRect();
+        const font = getComputedStyle(bankPageInput), canvas = document.createElement("canvas"), context = canvas.getContext("2d");
+        context.font = font.font;
+        assert.ok(Math.abs(inputRect.width - context.measureText(bankPageInput.value || "0").width) <= 1, "current number input fits its visible digits");
+        assert.ok(Math.abs(previousRect.width - nextRect.width) <= 1, "previous and next arrows have equal width");
+        assert.ok(Math.abs((previousRect.right + nextRect.left) / 2 - (inputRect.left + suffixRect.right) / 2) <= 1, "number and total are centered between equally spaced arrows");
+    };
+    assertBankSpacing();
     assert.match(host.querySelector("[data-bank-page-label]").textContent, /Bank 1 \/ 2/, "accessible bank label retains current and total context");
     const slotsRow = host.querySelector(".big5-bank-slots");
     assert.deepEqual([...slotsRow.children].map(slot => [...slot.children].slice(0, 2).map(child => child.matches("[data-slot-label]") ? "label" : child.matches("[data-glyph]") ? "glyph" : "other")),
@@ -72,10 +85,13 @@ async function run({configPath}) {
         assert.equal(host.querySelector('[data-bank-slot="0"] [data-glyph]').getBoundingClientRect().width, 22, `glyph boxes do not stretch at ${width}px`);
         const glyphs = [...host.querySelectorAll("[data-glyph], [data-empty-slot]")].map(node => node.getBoundingClientRect());
         assert.ok(glyphs.every(rect => rect.top === glyphs[0].top), `all twelve glyphs stay inline at ${width}px`);
+        const stripRect = host.querySelector(".big5-bank-strip").getBoundingClientRect(), hostRect = host.getBoundingClientRect();
+        if (width === 1024) assert.equal(stripRect.left + stripRect.width / 2, hostRect.left + hostRect.width / 2, "entire glyph and selector strip is centered in available controls area");
         if (width === 480) assert.ok(panel.scrollWidth > panel.clientWidth, "narrow panel exposes horizontal overflow rather than squeezing glyphs");
         panel.scrollLeft = panel.scrollWidth;
         const controlsRect = bankControls.getBoundingClientRect(), panelRect = panel.getBoundingClientRect();
         assert.ok(controlsRect.left >= panelRect.left && controlsRect.right <= panelRect.right, `scrolling makes the full bank selector reachable at ${width}px`);
+        if (width === 480) assert.ok(stripRect.left >= panelRect.left, "narrow strip keeps its left edge reachable instead of centering into negative overflow");
         assert.ok(glyphs.at(-1).width === 22, "last slot retains its full native preview box");
         panel.scrollLeft = 0;
     }
@@ -84,7 +100,7 @@ async function run({configPath}) {
     // Changing category schedules fresh asynchronous glyph rendering.
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(getComputedStyle(host.querySelector("[data-glyph]")).backgroundColor, "rgb(0, 0, 0)", "glyph surround is black without changing Typing preview attributes");
-    assert.deepEqual(buttons("[data-slot-label]").slice(0, 12).map(button => button.textContent), Array.from({length: 12}, (_, i) => `F${i + 1}`));
+    assert.deepEqual(buttons("[data-slot-label]").slice(0, 12).map(button => button.textContent), Array.from({length: 12}, (_, i) => `F${i + 1}:`));
     assert.equal(host.querySelector("[data-bank-page-label]").textContent, `Bank 1 / ${Math.ceil(catalog.groups.blocks.length / 12)}`);
     assert.ok(buttons("[data-bank-slot]").every(button => button.querySelector("[data-empty-slot]") || button.querySelector("canvas")), "only populated active bank glyphs are painted");
     const slotIdentity = view.getBankSlot(0);
@@ -100,7 +116,14 @@ async function run({configPath}) {
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry updates current page and keeps total");
     bankPageInput.value = "2"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry preserves the remembered ASCII page");
+    lines.value = "all"; lines.dispatchEvent(new Event("change", {bubbles: true}));
+    bankPageInput.value = "10"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
+    bankPageInput.value = "1657"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, "1657"); assertBankSpacing();
+    bankPageInput.value = "9"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
+    click("[data-bank-next]"); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
+    click("[data-bank-previous]"); assert.equal(bankPageInput.value, "9"); assertBankSpacing();
     lines.value = "blocks"; lines.dispatchEvent(new Event("change", {bubbles: true}));
+    assertBankSpacing();
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/2", "switching categories restores that category's page and total");
     assert.equal(view.snapshot().pages.blocks, saved.pages.blocks, "category page state remains independent");
     lines.value = "ascii"; lines.dispatchEvent(new Event("change", {bubbles: true}));
@@ -148,6 +171,13 @@ async function run({configPath}) {
     groupSelect.value = "all"; groupSelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(bankPageInput.value, String(view.snapshot().pages.all + 1));
     assert.equal(bankPageTotal.textContent, "/1657", "All characters total is 1657 banks in the explicit full UAO profile");
+    assertBankSpacing();
+    bankPageInput.value = "1657"; bankPageInput.dispatchEvent(new Event("input", {bubbles: true}));
+    assertBankSpacing();
+    bankPageInput.value = ""; bankPageInput.dispatchEvent(new Event("input", {bubbles: true}));
+    assert.equal(bankPageInput.getBoundingClientRect().width > 0, true, "empty transient input retains caret width");
+    bankPageInput.value = "99999"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
+    assertBankSpacing();
     const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十").key;
     click("[data-chooser-open]");
     const scriptSelect = host.querySelector("[data-script-filter]");
@@ -194,7 +224,7 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-empty-slot]").length, 12 - (catalog.all.length % 12 || 12), "partial last bank has explicit disabled empty slots");
     for (const empty of host.querySelectorAll("[data-empty-slot]")) {
         const slot = empty.closest("[data-bank-slot]"), label = slot.querySelector("[data-slot-label]");
-        assert.ok(label?.disabled, "empty F-key label remains visibly disabled"); assert.equal(label.textContent, `F${Number(slot.dataset.bankSlot) + 1}`);
+        assert.ok(label?.disabled, "empty F-key label remains visibly disabled"); assert.equal(label.textContent, `F${Number(slot.dataset.bankSlot) + 1}:`);
     }
     host.querySelector("[data-bank-page-input]").value = "2";
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));

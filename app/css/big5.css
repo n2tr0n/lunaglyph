@@ -31,7 +31,7 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 .big5-bank-bar, .big5-character-grid-controls { display: flex; align-items: center; gap: 4px; }
 .big5-bank-bar input, .big5-character-grid-controls input { width: 5em; }
 .big5-bank-bar select { max-width: 13em; min-width: 8em; }
-.big5-bank-strip { display: flex; align-items: center; width: max-content; gap: 8px; margin: 5px 0; }
+.big5-bank-strip { display: flex; align-items: center; width: max-content; gap: 8px; margin: 5px auto; }
 .big5-bank-slots { display: flex; align-items: center; gap: 6px; }
 .big5-bank-slots > div { display: flex; align-items: center; gap: 3px; flex: none; }
 #big5-panel .big5-bank-slots button, #big5-panel .big5-bank-controls button { margin: 0; }
@@ -42,7 +42,7 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 .big5-bank-controls button { width: 30px; height: 28px; padding: 0; opacity: .7; background: transparent center / 15px 24px no-repeat; border: 0; cursor: pointer; font-size: 0; }
 .big5-bank-controls [data-bank-previous] { background-image: url("../img/arrow_left.png"); }
 .big5-bank-controls [data-bank-next] { background-image: url("../img/arrow_right.png"); }
-.big5-bank-controls input { box-sizing: border-box; width: 4ch; min-width: 30px; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.3); font-size: 20px; text-align: center; appearance: textfield; }
+.big5-bank-controls input { box-sizing: content-box; width: 1ch; min-width: 1ch; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.3); font-size: 20px; text-align: right; appearance: textfield; }
 .big5-bank-controls [data-bank-page-total] { color: rgba(255,255,255,.3); font-size: 20px; white-space: nowrap; }
 .big5-bank-controls input::-webkit-inner-spin-button, .big5-bank-controls input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .big5-bank-controls [data-bank-page-label] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
