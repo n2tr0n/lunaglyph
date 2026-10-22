@@ -192,6 +192,37 @@ tight pale outline, F-label/chooser interaction and bank navigation during norma
 desktop launch. Keep this slice open for that feedback. Let the user choose the
 next bank; do not remove the upper row or implement another backlog item.
 
+### Windows ratio baseline follow-up — 2026-10-22
+
+The user reported the editable numerator sitting a few pixels above `/total` on
+Windows, but not Linux, and approved a bounded typography/baseline correction.
+The input and span now inherit the same UI font with shared 20px size, regular
+weight/style and explicit 24px line-height. Their flex alignment uses text
+baselines; arrows retain independent vertical centering. No platform-specific
+pixel offsets, new assets or tool/session changes were added.
+
+The RED test exposed different computed font families under a controlled serif
+parent. Tests now check shared typography and matching vertical line boxes under
+serif, sans-serif and normal UI inheritance, also during existing multi-digit and
+navigation checks. This is automated Linux evidence, not confirmation of Windows
+glyph-pixel alignment. Native Windows root cause and final visual acceptance
+remain unconfirmed until the user checks the new state at their usual scale.
+
+Logs: `.superpowers/sdd/2026-10-22-p5-1a-bank-baseline/`. `red.log` records the
+expected font-family failure; `green.log` passes. Coordinator verification:
+
+- `npm run test:big5-banks -- --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0, all six stages passed (`final-bank-matrix.log`), using the same isolated
+  authenticated wrapper and pinned resources documented above.
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/personal-bank-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0 (`personal-view.log`; existing development CSP warning only).
+- Refreshed and inspected Linux production strip captures (`capture.log`);
+  the broad aggregate was not rerun for this CSS-only production change.
+
+Latest CSS SHA-256 `8f31f8259c6644ccbf8ff411082f2daaf17af95cdbb6ec3fcd29ae336a0a0a9d`;
+view test `76de331afa34443a23d4826edab934f282813445845661fe05d73dbd94e0be30`;
+matrix log `94eefda4851c96e089c824ef5f7a71c95d404bf656b121f1c3bfd6fe5705e2c2`.
+
 The user managed Git during this work: fresh read-only inspection found commits
 `258fc1e` and `a61e299` on `p5.1.a`. The agent did not stage or commit them.
 This evidence update is left unstaged. No agent staging, commit, push or

@@ -37,11 +37,33 @@ async function run({configPath}) {
     assert.equal(bankPageTotal.matches("input, button, select"), false, "bank-page total is read-only display text");
     assert.equal(bankPageTotal.getBoundingClientRect().width > 0, true, "bank-page total is visibly rendered");
     assert.equal(bankPageInput.nextElementSibling, bankPageTotal, "read-only total immediately follows the editable number");
+    host.style.fontFamily = "serif";
+    const assertBankTypography = () => {
+        const inputStyle = getComputedStyle(bankPageInput), totalStyle = getComputedStyle(bankPageTotal);
+        for (const property of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight"]) {
+            assert.equal(inputStyle[property], totalStyle[property], `editable number and total share ${property}`);
+        }
+        assert.equal(inputStyle.fontSize, "20px"); assert.equal(inputStyle.lineHeight, "24px", "ratio uses an explicit shared line height");
+        const inputRect = bankPageInput.getBoundingClientRect(), totalRect = bankPageTotal.getBoundingClientRect();
+        assert.equal(inputRect.top, totalRect.top, "number and total line boxes align vertically");
+        assert.equal(inputRect.height, totalRect.height, "number and total line boxes have equal height");
+        const controlsRect = bankControlsRect();
+        for (const selector of ["[data-bank-previous]", "[data-bank-next]"]) {
+            const rect = host.querySelector(selector).getBoundingClientRect();
+            assert.equal(rect.top + rect.height / 2, controlsRect.top + controlsRect.height / 2, `${selector} remains vertically centered`);
+        }
+    };
+    const bankControlsRect = () => host.querySelector("[data-bank-previous]").parentElement.getBoundingClientRect();
+    assertBankTypography();
+    host.style.fontFamily = "sans-serif";
+    assertBankTypography();
+    host.style.fontFamily = "";
     assert.equal(getComputedStyle(bankPageInput).textAlign, "right", "editable current bank number is right-aligned against its total");
     assert.equal(getComputedStyle(bankPageInput).paddingRight, "0px", "editable current bank number has no trailing inset");
     assert.equal(bankPageInput.getBoundingClientRect().right, bankPageTotal.getBoundingClientRect().left, "editable current number touches its total");
     assert.equal(bankPageTotal.nextElementSibling, host.querySelector("[data-bank-next]"), "read-only total precedes the next arrow");
     const assertBankSpacing = () => {
+        assertBankTypography();
         const inputRect = bankPageInput.getBoundingClientRect(), suffixRect = bankPageTotal.getBoundingClientRect();
         const previousRect = host.querySelector("[data-bank-previous]").getBoundingClientRect(), nextRect = host.querySelector("[data-bank-next]").getBoundingClientRect();
         const font = getComputedStyle(bankPageInput), canvas = document.createElement("canvas"), context = canvas.getContext("2d");
