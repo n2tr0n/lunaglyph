@@ -205,8 +205,11 @@ The RED test exposed different computed font families under a controlled serif
 parent. Tests now check shared typography and matching vertical line boxes under
 serif, sans-serif and normal UI inheritance, also during existing multi-digit and
 navigation checks. This is automated Linux evidence, not confirmation of Windows
-glyph-pixel alignment. Native Windows root cause and final visual acceptance
-remain unconfirmed until the user checks the new state at their usual scale.
+glyph-pixel alignment. After the correction, the user reported “looks good, nice
+job,” accepting the scoped Windows ratio-alignment appearance. This is user-reported
+visual acceptance, separate from automation; the exact native root cause was not
+independently measured. It does not establish broader Windows readiness or final
+acceptance of every bank/P5.1.A.
 
 Logs: `.superpowers/sdd/2026-10-22-p5-1a-bank-baseline/`. `red.log` records the
 expected font-family failure; `green.log` passes. Coordinator verification:
