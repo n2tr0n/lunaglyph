@@ -333,7 +333,7 @@ async function interaction({scratch}) {
     await key("Escape");
     await pointer("pointerdown", 8, 2); await pointer("pointermove", 9, 3);
     const selected = snap().rectangle;
-    $("big5-typing-fg").focus(); await pointer("pointermove", 15, 5); assert.deepEqual(snap().rectangle, selected, "Blur releases drag");
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); await pointer("pointermove", 15, 5); assert.deepEqual(snap().rectangle, selected, "Blur releases drag");
     await pointer("pointerdown", 8, 2); await pointer("pointermove", 9, 3); await pointer("pointercancel", 9, 3);
     const canceledDrag = snap().rectangle; await pointer("pointermove", 15, 5); assert.deepEqual(snap().rectangle, canceledDrag, "Pointer cancel releases drag");
     await key("Escape");

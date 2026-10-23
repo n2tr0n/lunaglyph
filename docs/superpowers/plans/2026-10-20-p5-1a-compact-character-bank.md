@@ -421,3 +421,79 @@ Earlier font/outline acceptance remains intact. The user's “perfect” respons
 accepts this scoped alignment refinement as user-reported desktop feedback,
 separate from automation; no individual platform runs or broader platform
 readiness are inferred. Settings remains deferred; no broader milestone completion.
+
+### Left-sidebar typing palette — 2026-10-22
+
+The user approved replacing only the Typing Colours dropdowns with an original-
+Moebius-style 48px left sidebar: overlapping 24px FG/front-upper-left and
+BG/rear-lower-right previews, then sixteen swatches in two columns of eight.
+Left click selects FG; right click or Ctrl+left click selects BG. BG 8–15 is
+refused with an explanation and unchanged BG under the existing working profile.
+The requested 16-colour-background idea is recorded in `docs/final-polish.md`,
+not implemented or treated as an inherent Big5 restriction.
+
+- [x] Recheck branch `p5.1.a`, HEAD `f854970`; preserve backlog changes.
+- [x] Implement isolated palette test-first with Luna/medium; Sol owns integration.
+- [x] Migrate existing UI test consumers with Luna/low; retain real swatch input.
+- [x] Independent Sol/medium review and scoped correction review.
+- [x] Final sequential isolated-headless matrix and production capture inspection.
+- [ ] User desktop appearance/interaction acceptance.
+
+Changes: new `app/big5/typing-palette.js`, integration in `app/big5/panel.js`,
+and scoped styles in `app/css/big5.css`. Legacy sidebar tools stay hidden; other
+tool controls stay in the panel. Palette values come from the existing rendering
+configuration. Real buttons retain keyboard focus/activation and separate FG/BG
+selection markers; previews are display-only. Modal/resource/disposal guards and
+authoritative session updates cover the external sidebar. Pending colour intent
+survives intermediate stroke publications, settling when queued commands finish
+or invalidating across document epochs/closed/blocked states. Existing strokes
+retain their captured colours. Big5-only border-box outer widths prevent float
+rounding from dropping the toolbar below the sidebar at fractional zoom.
+
+Tests: new `typing-palette-{harness,tests,production-tests}.js`; production palette
+stage added to the default editing harness. Existing editing, selection, stamp,
+freehand, colour and shape-tool consumers now use swatches, not hidden dropdowns.
+Production checks include trusted left/right/Ctrl input, keyboard Space, unchanged
+artwork/history/Redo, bright-BG refusal, chooser guards, and artwork coordinates
+at zoom 0.5/1/1.5/2. A two-gated real Freehand regression reproduces the review's
+queued-FG/BG race and verifies captured stroke colours and exact Undo afterward.
+
+Logs/capture/identity manifest remain local and ignored under
+`.superpowers/sdd/2026-10-22-p5-1a-typing-palette/`.
+`integration-red.log` records the hidden-sidebar failure; `layout-red.log` the
+fractional-zoom float failure; `queued-palette-red.log` the lost pending FG;
+`markers-red.log` the unscaled selection marker. Their corrected checks pass.
+The initial component RED was an opaque missing-module renderer error, not
+behavioural product-RED evidence.
+
+Final commands, all exit 0 on the final source/test/CSS state:
+
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/typing-palette-harness.js`
+  (`component-final.log`).
+- `npm run test:big5-all`: configured core **925 passed, zero failed/skipped**,
+  followed by aggregate Electron/authentic workflows (`aggregate-final.log`).
+- `npm run test:big5-banks -- --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  all six sequential stages (`banks-final.log`).
+- Additional headless Electron harnesses use the same `timeout --kill-after=5s
+  120s bash scripts/headless-run.sh node_modules/.bin/electron` prefix and explicit
+  `--config .local-corpus/moebius-experiment/default-uao-v1/config.json` suffix:
+  `personal-bank-harness.js --view`; `{lines,rectangles,ellipses,eyedropper,fill}-harness.js`;
+  `colorize-harness.js` separately with `--interaction` and `--authentic`;
+  `split-drawing-harness.js` without a stage flag and with `--authentic`;
+  `artist-workflow-harness.js` separately with `--new`, `--ordinary`, `--split`,
+  `--comparison`. Logs are the corresponding `*-final.log` files.
+- Production capture uses the same headless prefix with the local `capture.js`;
+  `production.png` inspected; geometry confirms 48px sidebar and overlapping
+  24px previews. This is not desktop compositor evidence.
+
+All Electron checks retain authenticated isolated Xvfb, TCP disabled and pinned
+software runtime. Aggregate uses the unchanged original `profile-v1` config;
+explicit full-UAO checks use the profile/font/10×20 geometry documented above.
+`verification-sha256.txt` records source/test/config/wrapper and final-log hashes;
+manifest SHA-256 `691b0300a8e59f8eda5b8080642e0b6bbb8148100ad258a469208e01771eff7f`.
+Aggregate log SHA-256 `b73dd52aabbc8ccb5c7fdc37b933be326fae797a41d6fdad418b9d1ebaaf58aa`.
+
+Next: normal desktop launch to inspect overlapping previews, palette appearance,
+left/right/Ctrl colour selection and continued artwork editing. No desktop,
+Windows/macOS, BBS compatibility or milestone acceptance is inferred. All changes
+remain unstaged; no agent staging, commits, pushes or publication.

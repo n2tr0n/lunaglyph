@@ -11,12 +11,12 @@ async function panel({scratch}) {
     await ui.idle();
     const $ = id => document.getElementById(id);
     const snap = () => ui.session.snapshot();
-    const settings = () => [$("big5-typing-fg")?.value, $("big5-typing-bg")?.value, $("big5-edit-mode")?.value];
+    const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, $("big5-edit-mode")?.value];
     const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
     const inputWarnings = () => $("big5-input-warnings").textContent;
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
     const text = value => ok({type: "commitText", text: value, documentEpoch: snap().documentEpoch});
-    const choose = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); };
+    const choose = (id, value) => { if (id === "big5-typing-fg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).click(); return; } if (id === "big5-typing-bg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true})); return; } $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); };
     let groups = 0;
     const pass = name => { groups++; console.log(`PASS: panel ${groups} ${name}`); };
 
@@ -52,8 +52,10 @@ async function panel({scratch}) {
     assert.equal(snap().cursor.x, 1, "Glyph click advances one cell exactly once");
     await ok({type: "undo"});
     assert.deepEqual(snap().state, beforeGlyphClick.state, "One Undo restores glyph-click artwork");
-    assert.deepEqual(Array.from($("big5-typing-fg").options, o => Number(o.value)), Array.from({length: 16}, (_, i) => i));
-    assert.deepEqual(Array.from($("big5-typing-bg").options, o => Number(o.value)), Array.from({length: 8}, (_, i) => i));
+    assert.equal($("big5-typing-fg").dataset.colorIndex, "7", "Foreground preview exposes its selected identity");
+    assert.equal($("big5-typing-bg").dataset.colorIndex, "0", "Background preview exposes its selected identity");
+    assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), Array.from({length: 16}, (_, i) => i));
+    choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 0, "Bright background selection remains unavailable");
     assert.deepEqual(Array.from($("big5-edit-mode").options, o => [o.value, o.textContent]), [["overwrite", "Overwrite"], ["insert", "Insert"]]);
     pass("independent defaults and valid options");
 
@@ -114,7 +116,7 @@ async function panel({scratch}) {
     await ok({type: "navigate", dx: 1, dy: 0});
     await ok({type: "saveAs", destination: saved});
     await ok({type: "save"}); await ok({type: "undo"}); await text("B");
-    $("big5-typing-fg").focus(); await ui.idle();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); await ui.idle();
     assert.equal(inputWarnings(), warning);
     assert.deepEqual(sourceWarnings(), sourceText); assert.deepEqual(snap().state.source, source);
     pass("warning provenance survives navigation/save/undo/success/focus");
@@ -206,7 +208,7 @@ async function input({scratch}) {
     pass("owned focus and native ordinary exactly once");
 
     const empty = artwork(); await down("B"); await up("B"); assert.deepEqual(artwork(), empty);
-    $("big5-typing-fg").focus(); click(); await ui.idle();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     await native({text: "十"}); await unchanged(empty, "Unarmed insertText cannot commit");
     await down("A"); await native({text: "一"}); await up("A");
     assert.deepEqual(snap().state.cells[0].bytes, [0xa4, 0x40]); assert.equal(snap().cursor.x, 2);
@@ -250,9 +252,9 @@ async function input({scratch}) {
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
     pass("composition active and trailing quarantine fresh-key release");
 
-    composition("compositionstart"); $("big5-typing-bg").focus(); click(); await ui.idle();
+    composition("compositionstart"); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     key(); pair(); await unchanged(before, "Blur/refocus during active composition does not release it");
-    composition("compositionend", ""); $("big5-typing-bg").focus(); click(); await ui.idle(); pair();
+    composition("compositionend", ""); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle(); pair();
     await unchanged(before, "Canceled empty composition stays quarantined across refocus");
     key(); pair({data: "C"}); await ui.idle(); assert.deepEqual(snap().state.cells[0].bytes, [67]); await ok({type: "undo"});
     pass("composition cancellation and focus quarantine");
@@ -308,7 +310,7 @@ async function input({scratch}) {
     assert.equal(canceled.canceled, true); assert.equal(snap().documentEpoch, epoch);
     event("input", {data: "H"}); await ui.idle(); assert.deepEqual(snap().state.cells[1].bytes, [72]);
     await ok({type: "undo"}); await ok({type: "undo"});
-    key(); event("beforeinput", {data: "G"}); $("big5-typing-fg").focus(); click(); await ui.idle();
+    key(); event("beforeinput", {data: "G"}); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     const loss = artwork(); event("input", {data: "G"}); await unchanged(loss, "Focus loss clears pending data");
     key(); event("beforeinput", {data: "I"}); $("big5-text-input").value = "pending-I";
     const retainedEpoch = snap().documentEpoch;
@@ -330,15 +332,15 @@ async function input({scratch}) {
     pass("failed Open and Save preserve epoch focus loss clears pending");
 
     await ok({type: "commitText", text: "Z", documentEpoch: snap().documentEpoch});
-    const edited = artwork(); $("big5-typing-fg").focus();
-    $("big5-typing-fg").dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
+    const edited = artwork(); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
     await ui.handleCommand({type: "undo"}); await unchanged(edited, "Ordinary form cannot invoke artwork undo");
     document.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
     await unchanged(edited, "Document-delivered fallback must respect actual ordinary form focus");
     await native({events: [{type: "keyDown", keyCode: "Z", modifiers: ["control"]}, {type: "keyUp", keyCode: "Z", modifiers: ["control"]}]});
     await unchanged(edited, "Native ordinary form accelerator cannot undo artwork");
-    $("big5-typing-fg").dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
-    $("big5-typing-fg").dispatchEvent(new InputEvent("input", {data: "A", inputType: "insertText", bubbles: true}));
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new InputEvent("input", {data: "A", inputType: "insertText", bubbles: true}));
     await unchanged(edited, "Ordinary form cannot type artwork");
     click(); await ui.idle(); key("z", {ctrlKey: true}); await ui.idle(); assert.deepEqual(snap().state, initial.state);
     pass("ordinary forms protected owned sink renderer undo fallback");
@@ -389,7 +391,12 @@ async function authentic({id, rawPath, file, expectedProfile}) {
             clientX: rect.left + (x + .5) * rect.width / state.columns, clientY: rect.top + (y + .5) * rect.height / state.rows}));
         await ui.idle();
     };
-    const choose = async (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); await ui.idle(); };
+    const choose = async (id, value) => {
+        if (id === "big5-typing-fg") $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).click();
+        else if (id === "big5-typing-bg") $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true}));
+        else { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); }
+        await ui.idle();
+    };
     const initial = snap().state, raw = await fs.readFile(rawPath), sourceWarnings = warnings();
     assert.equal(snap().sourcePath, rawPath);
     assert.equal(initial.source.bytesBase64, raw.toString("base64"));

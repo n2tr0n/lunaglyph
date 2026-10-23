@@ -5,7 +5,9 @@ async function run() {
     const controller = require("../../app/big5/controller");
     const ui = await controller.ready;
     assert.equal(document.body.dataset.backend, "big5");
-    assert.equal(getComputedStyle(document.getElementById("sidebar")).display, "none");
+    assert.notEqual(getComputedStyle(document.getElementById("sidebar")).display, "none");
+    assert.equal(document.getElementById("sidebar").getBoundingClientRect().width, 48);
+    for (const node of document.querySelectorAll("#sidebar > :not(#big5-typing-palette)")) assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy sidebar controls remain hidden");
     assert.equal(document.querySelectorAll("#big5-picker button").length, 10);
     const before = ui.session.snapshot().state;
     const {ipcRenderer} = require("electron");

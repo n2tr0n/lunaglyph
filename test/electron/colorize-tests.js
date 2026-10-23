@@ -90,7 +90,7 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         for (let x = 25; x <= 29; x++) want.state.cells[row*80+x].fg = 6;
         await event("mouseDown", 25, row, false, false); await gate.entered; await event("mouseMove", 29, row, true, false);
         if (change === "channels") channels(false, true);
-        else if (change === "colours") { const node = document.getElementById("big5-typing-fg"); node.value = "14"; node.dispatchEvent(new Event("change", {bubbles: true})); }
+        else if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
         else if (change === "tool") tool("stamp");
         else document.querySelector("[data-chooser-open]").click();
         await event("mouseMove", 40, row, true, false); gate.release(); await ui.idle();

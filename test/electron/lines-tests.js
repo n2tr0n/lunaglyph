@@ -29,7 +29,7 @@ async function interactions(){
         else if(reason==="blur")window.dispatchEvent(new Event("blur"));
         else if(reason==="leave")await event("mouseMove",80,1,true);
         else if(reason==="tool")tool("select");
-        else if(reason==="colors"){const fg=$("big5-typing-fg");fg.value="14";fg.dispatchEvent(new Event("change",{bubbles:true}));}
+        else if(reason==="colors"){$("big5-typing-palette").querySelector("[data-typing-color=\"14\"]").click();}
         else if(reason==="chooser")document.querySelector("[data-chooser-open]").click();
         else {assert.ok(Number.isInteger(pointerId));console.log(`PASS: Lines simulated ${reason} uses observed trusted pointer ID ${pointerId}`);$("canvas_container").dispatchEvent(new PointerEvent(reason==="pointercancel"?"pointercancel":"lostpointercapture",{pointerId}));}
         await ui.idle();assert.equal(ui.session.snapshot().line,null,reason);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),p);await event("mouseMove",29,1,true);await event("mouseUp",29,1);assert.deepEqual(context(ui.session.snapshot()),b);

@@ -37,6 +37,7 @@ changes or authorization to implement backlog ideas.
 
 ## Ideas
 
+- [ ] **16-colour backgrounds:** investigate and support all 16 background colours for PNG-first drawing, reviewing model/editing, editable save/reopen and rendering constraints. Distinguish this from historical Taiwanese BBS support and iCE/blink interpretation; separate design and approval required before implementation.
 - [ ] **Settings menu:** first item: character-bank outlines, with **Show outlines**, **Outline colour…**, and **Reset colour to pale cyan** controls. Deferred from P5.1.A slice 2; exact UI, defaults, persistence, multi-window behavior and application-preference policy require separate discussion and approval before implementation.
 - [ ] **General UI tuning:** refine UI element placement, spacing, layout and appearance based on use.
 - [ ] **Menus and keyboard shortcuts:** give menu actions and shortcuts a one-to-one correspondence; revise bindings and add specific shortcuts as needs emerge. Add Ctrl+Y for Redo; keep the working Ctrl+Z Undo binding.

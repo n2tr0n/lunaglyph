@@ -3,10 +3,11 @@ const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-ban
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
 const {createPersonalBankManager} = require("./personal-bank-manager");
+const {createTypingPalette} = require("./typing-palette");
 function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
-    let choice = profile.picker()[0], status, banks, bankCatalog;
+    let choice = profile.picker()[0], status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
     for (const entry of profile.picker()) {
         const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
@@ -33,8 +34,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
-    make("span", "big5-typing-label", "Typing colours ", typing);
-    const tf = swatch("big5-typing-fg", 16, 7, typing, "Fg "), tb = swatch("big5-typing-bg", 8, 0, typing, "Bg ");
+    const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
+    const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
+        isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
+        onChange: colors => queueTypingColors(colors),
+        onFeedback: message => showError(message)});
+    const typingColors = () => typingPalette.getColors();
     const modeLabel = make("label", "big5-edit-mode-label", "Mode ", typing);
     const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
@@ -89,6 +94,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
     let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null, manager;
     const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
+    function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen()}); }
+    updatePaletteState();
     const favourite = personalClient ? make("button", "big5-personal-favourite", "Add brush to favourites", typing) : null;
     function updateFavourite() {
         if (!favourite) return;
@@ -99,9 +106,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const drawingTool = () => ["stamp", "freehand"].includes(tool.value);
     function drawingAttrs(entry) {
         return drawingSplit.checked ? captureDrawingAttrs([{fg: Number(dlf.value), bg: Number(dlb.value)}, {fg: Number(drf.value), bg: Number(drb.value)}].slice(0, entry.width), entry.width) :
-            uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
+            uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
     }
-    const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
+    const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
     const brushKey = entry => `${tool.value}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawing.hidden = !drawingTool(); drawingPairs.hidden = !drawingSplit.checked;
@@ -132,9 +139,20 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; mode.appendChild(option);
     }
-    // Capture both DOM choices synchronously, before queued session refreshes.
+    // Typing palette captures the complete colour pair before queuing commands.
     // Sampled split controls remain exclusively for explicit artwork operations.
-    tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
+    function queueTypingColors(colors) {
+        const generation = paletteGeneration, epoch = status.documentEpoch;
+        pendingPalette++;
+        const settled = () => {
+            if (disposed || generation !== paletteGeneration || epoch !== status.documentEpoch) return;
+            if (--pendingPalette === 0) typingPalette.update({colors: status.typingColors});
+        };
+        Promise.resolve(command({type: "setTypingColors", ...colors})).then(settled, error => {
+            if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) showError(error.message);
+            settled();
+        });
+    }
     mode.onchange = () => command({type: "setEditMode", mode: mode.value});
     if (renderer) {
         const host = make("div", "big5-bank-host");
@@ -159,7 +177,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
             onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
-            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); updateFavourite(); onChooserState(open || !!manager?.isOpen()); },
+            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); updateFavourite(); updatePaletteState(); onChooserState(open || !!manager?.isOpen()); },
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
             const manage = make("button", "big5-personal-manage", "Manage banks…");
@@ -172,7 +190,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
                     onCancel: () => { args.onCancel?.(); if (!disposed && manager.isOpen()) managerRoot.focus(); }}),
-                onModalState: open => { sampleGeneration++; updateFavourite(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
+                onModalState: open => { sampleGeneration++; updateFavourite(); updatePaletteState(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
             manage.onclick = async () => {
                 const epoch = status?.documentEpoch;
                 await finishFreehand();
@@ -234,7 +252,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
-        tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
+        if (activated || next.closed || next.blockedReasons.length) { paletteGeneration++; pendingPalette = 0; }
+        if (!pendingPalette) typingPalette.update({colors: next.typingColors}); mode.value = next.editMode;
         if (activated) {
             manager?.close();
             sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
@@ -271,6 +290,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             if (unavailable) for (const control of root.querySelectorAll("#big5-bank-host button, #big5-bank-host select, #big5-bank-host input")) control.disabled = true;
         }
         if (personalClient) root.personalUpdate(personalClient.snapshot());
+        updatePaletteState();
         const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
@@ -290,7 +310,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     captureFill() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
         const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && tool.value === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
-        return allowed() ? {bg: Number(tb.value), profileHash: profile.fingerprint, allowed} : null;
+        return allowed() ? {bg: typingColors().bg, profileHash: profile.fingerprint, allowed} : null;
     },
     captureSample() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
@@ -301,13 +321,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             choice = entry;
             for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
             // The owning session already checked this exact renderer's glyph.
-            tf.value = sample.fg; tb.value = sample.bg; cancelEyedropper(); paintBrush(entry, true); return true;
+            typingPalette.update({colors: {fg: sample.fg, bg: sample.bg}}); cancelEyedropper(); paintBrush(entry, true); return true;
         };
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
-        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
+        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors()} : null,
     getStampChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
-        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
+        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, ...typingColors()} : null,
     getDrawingChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
@@ -317,6 +337,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
      chooserOpen: modalOpen, error: showError, dispose() {
          disposed = true; brushGeneration++;
          root.personalCleanup?.(); manager?.dispose();
+         typingPalette.dispose(); paletteRoot.remove();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

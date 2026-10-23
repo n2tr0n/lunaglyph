@@ -45,7 +45,7 @@ async function interactions() {
     await event("mouseDown", 15); await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.mb5")});
     assert.equal(ui.session.snapshot().freehand, null); assert.equal(ui.session.snapshot().dirty, false);
     await event("mouseUp", 15);
-    await event("mouseDown", 21); document.getElementById("big5-typing-fg").focus(); await ui.idle();
+    await event("mouseDown", 21); document.querySelector("#big5-typing-palette [data-typing-color=\"7\"]").focus(); await ui.idle();
     assert.equal(ui.session.snapshot().freehand, null, "Input blur keeps and finishes drawing");
     await event("mouseUp", 21); await ok({type: "undo"});
     await choose([162,98]);tool();const oddBefore=context(ui.session.snapshot());
@@ -86,7 +86,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         const before = context(ui.session.snapshot()), gate = faults.gateRender();
         const row = change === "colours" ? 8 : change === "tool" ? 9 : 10;
         tool(); await event("mouseDown",25,row,false,false); await gate.entered; await event("mouseMove",29,row,true,false);
-        if (change === "colours") { const fg=document.getElementById("big5-typing-fg");fg.value="14";fg.dispatchEvent(new Event("change",{bubbles:true})); }
+        if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
         else if (change === "tool") { const node=document.getElementById("big5-tool-mode");node.value="stamp";node.dispatchEvent(new Event("change",{bubbles:true})); }
         else {
             document.querySelector("[data-chooser-open]").click();
@@ -100,6 +100,21 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         assert.equal(ui.session.snapshot().freehand,null);await event("mouseUp",40,row);
         await choose([65]);await ok({type:"setTypingColors",fg:6,bg:3});
     }
+    // Intermediate stroke publications must not overwrite a still-pending palette pair.
+    tool(); const paletteBefore = context(ui.session.snapshot()), firstBatch = faults.gateRender();
+    await event("mouseDown", 25, 11, false, false); await firstBatch.entered;
+    await event("mouseMove", 29, 11, true, false);
+    document.querySelector('#big5-typing-palette [data-typing-color="14"]').click();
+    const secondBatch = faults.gateRender(); firstBatch.release(); await secondBatch.entered;
+    document.querySelector('#big5-typing-palette [data-typing-color="5"]').dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true}));
+    secondBatch.release(); await ui.idle(); await event("mouseUp", 29, 11);
+    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 14, bg: 5}, "queued FG survives intermediate stroke publications before BG selection");
+    const paletteWant = structuredClone(paletteBefore);
+    for (let x = 25; x <= 29; x++) paletteWant.state.cells[11 * 80 + x] = {owner: 11 * 80 + x, bytes: [65], fg: 6, bg: 3};
+    assert.deepEqual(context(ui.session.snapshot()), paletteWant, "pending palette changes do not recolour the admitted stroke");
+    await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), paletteBefore);
+    await ok({type: "setTypingColors", fg: 6, bg: 3});
+    console.log("PASS: palette FG/BG intent survives two gated stroke batches without changing captured stroke/history");
     // A failed artwork batch keeps exactly the successful displayed prefix in state and PNG.
     tool(); const before=context(ui.session.snapshot());
     await event("mouseDown",45,1); const prefix=context(ui.session.snapshot()), prefixPixels=pixels();

@@ -89,7 +89,7 @@ async function interactions() {
     sink.focus(); const glyph = document.querySelector('[data-glyph][data-key="41"]'), slot = Number(glyph.closest("[data-bank-slot]").dataset.bankSlot);
     await ipcRenderer.invoke("stamp_test_key", `F${slot + 1}`); await ui.idle();
     assert.deepEqual(ui.session.snapshot().state.cells[31].bytes, [65]); assert.equal(ui.session.snapshot().cursor.x, 32);
-    const form = document.getElementById("big5-typing-fg"); form.focus(); guarded = ui.session.snapshot();
+    const form = document.querySelector("#big5-typing-palette [data-typing-color=\"7\"]"); form.focus(); guarded = ui.session.snapshot();
     await ipcRenderer.invoke("stamp_test_key", `F${slot + 1}`); await ui.idle(); assert.deepEqual(ui.session.snapshot(), guarded);
     sink.focus();
     const ingress = {type: "stampEncoded", bytes: [65], x: 25, y: 0, fg: 6, bg: 3,

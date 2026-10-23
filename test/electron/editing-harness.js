@@ -9,7 +9,7 @@ app.setAppPath(path.resolve(__dirname, "../.."));
 const scratch = fs.mkdtempSync("/tmp/opencode/moeb5-editing-");
 app.setPath("userData", scratch);
 let completed = false;
-const stages = process.argv.filter(arg => ["--panel", "--input", "--authentic"].includes(arg));
+const stages = process.argv.filter(arg => ["--panel", "--input", "--authentic", "--palette"].includes(arg));
 console.log(JSON.stringify({scratch, userData: app.getPath("userData"), stages, config: process.env.MOEB5_LOCAL_CONFIG,
     display: process.env.DISPLAY, xauthority: process.env.XAUTHORITY,
     runtime: require("../../app/big5/runtime").runtimeFingerprint(process.versions, process.platform),
@@ -45,18 +45,18 @@ app.whenReady().then(async () => {
         await event.sender.executeJavaScript("void 0");
     });
     const modulePath = path.resolve(__dirname, "editing-tests.js");
-    const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
+    const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(method === "palette" ? path.resolve(__dirname, "typing-palette-production-tests.js") : modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     const idle = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`);
     // Keep a clean ordinary window alive: Linux production quits when its final
     // window closes. Every authentic document still uses genuine Close below.
     const keeper = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); await idle(keeper);
-    for (const stage of stages.length ? stages.map(s => s.slice(2)) : ["panel", "input", "authentic"]) {
+    for (const stage of stages.length ? stages.map(s => s.slice(2)) : ["palette", "panel", "input", "authentic"]) {
         if (stage !== "authentic") {
             const win = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); owned.add(win);
             const result = await call(win, stage, {scratch});
-            assert.equal(result.marker, stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
-            assert.equal(result.groups, stage === "panel" ? 8 : 10);
+            assert.equal(result.marker, stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
+            assert.equal(result.groups, stage === "palette" ? 4 : stage === "panel" ? 8 : 10);
             console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
             win.destroy(); owned.delete(win); continue;
         }

@@ -1,8 +1,10 @@
-body[data-backend="big5"] { --sidebar-width: 0px; --toolbar-height: 264px; }
-body[data-backend="big5"] #sidebar,
+body[data-backend="big5"] { --sidebar-width: 48px; --toolbar-height: 264px; }
+body[data-backend="big5"] #sidebar > :not(#big5-typing-palette),
 body[data-backend="big5"] #toolbar > .panel,
 body[data-backend="big5"] #left_info,
 body[data-backend="big5"] #insert_mode { display: none !important; }
+body[data-backend="big5"] #preview { box-sizing: border-box; width: var(--preview-width); height: calc(100% - var(--statusbar-height)); }
+body[data-backend="big5"] #viewport { box-sizing: border-box; width: calc(100% - var(--sidebar-width) - var(--preview-width)); height: calc(100% - var(--toolbar-height) - var(--statusbar-height) - var(--chat-height)); }
 #big5-panel { padding: 8px; font-size: 12px; overflow: auto; height: 248px; }
 #big5-panel button, #big5-panel select { margin: 3px; }
 #big5-picker button { font-size: 20px; min-width: 28px; }
@@ -85,3 +87,16 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 #big5-selection-extensions { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 #big5-selection-extensions > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px solid cyan; background: #00ffff20; }
 #big5-selection-extensions[hidden] { display: none; }
+#big5-typing-palette { width: 48px; min-width: 48px; }
+#big5-current-colors { position: relative; width: 48px; height: 48px; }
+#big5-current-colors > span { position: absolute; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid #aaa; }
+#big5-typing-bg { left: 18px; top: 18px; z-index: 1; }
+#big5-typing-fg { left: 4px; top: 4px; z-index: 2; }
+.big5-typing-palette-hint { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.big5-typing-swatches { display: grid; grid-template-columns: repeat(2, 24px); grid-template-rows: repeat(8, 24px); width: 48px; }
+.big5-typing-swatches button { position: relative; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; margin: 0; border: 1px solid #777; border-radius: 0; background-size: 24px 24px; cursor: pointer; }
+.big5-typing-swatches button:focus-visible { z-index: 3; outline: 2px solid #00ffff; outline-offset: 1px; }
+.big5-typing-swatches button.selected_fg { background-image: url("../img/selected_fg.png"); background-position: center; background-repeat: no-repeat; }
+.big5-typing-swatches button.selected_bg { background-image: url("../img/selected_bg.png"); background-position: center; background-repeat: no-repeat; }
+.big5-typing-swatches button.selected_fg.selected_bg { background-image: url("../img/selected_fg.png"), url("../img/selected_bg.png"); }
+.big5-typing-swatches button:disabled { cursor: default; opacity: .55; }
