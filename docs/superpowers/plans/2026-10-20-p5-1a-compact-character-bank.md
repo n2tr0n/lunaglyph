@@ -437,7 +437,7 @@ not implemented or treated as an inherent Big5 restriction.
 - [x] Migrate existing UI test consumers with Luna/low; retain real swatch input.
 - [x] Independent Sol/medium review and scoped correction review.
 - [x] Final sequential isolated-headless matrix and production capture inspection.
-- [ ] User desktop appearance/interaction acceptance.
+- [x] User desktop acceptance: “looks good - feature accepted” on 2026-10-22.
 
 Changes: new `app/big5/typing-palette.js`, integration in `app/big5/panel.js`,
 and scoped styles in `app/css/big5.css`. Legacy sidebar tools stay hidden; other
@@ -497,3 +497,16 @@ Next: normal desktop launch to inspect overlapping previews, palette appearance,
 left/right/Ctrl colour selection and continued artwork editing. No desktop,
 Windows/macOS, BBS compatibility or milestone acceptance is inferred. All changes
 remain unstaged; no agent staging, commits, pushes or publication.
+
+#### User acceptance — 2026-10-22
+
+The user reported “looks good - feature accepted”, explicitly accepting this
+scoped left-sidebar typing palette. This is user-reported desktop acceptance,
+separate from the automated evidence above; individual platform runs and every
+interaction were not separately reported. No broader P5.1.A/P5, Windows/macOS
+readiness or BBS compatibility acceptance is inferred. Sixteen-colour backgrounds
+remain deferred in `docs/final-polish.md`.
+
+Fresh Git inspection found clean `p5.1.a` at user-managed commit `719e54c`
+(`color squares`) before this acceptance note. Only this documentation update is
+left unstaged; the agent performed no staging, commits or pushes.
