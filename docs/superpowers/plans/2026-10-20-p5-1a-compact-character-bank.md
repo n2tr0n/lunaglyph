@@ -244,7 +244,8 @@ state, not this implementation's verification.
 - [x] Confirm short design and receive explicit slice 1 implementation approval.
 - [x] Luna/medium implemented with TDD; coordinator Sol reviewed the scoped diff
   and ran final checks. No Settings implementation or new assets.
-- [ ] Native desktop feedback/acceptance for this outline extension.
+- [x] Native desktop feedback/acceptance for this outline extension: the user
+  explicitly accepted the double-cell box outline on 2026-10-22 (see below).
 
 `app/css/big5.css` now defines pale cyan once in a scoped custom property and
 applies the 1px canvas guide to both 10px and 20px lower-bank previews. Native
@@ -283,3 +284,82 @@ Automation does not establish native desktop appearance or compositor visibility
 Next: ask the user to inspect ordinary two-cell and centered one-cell lower-bank
 outlines, including selected/focused glyphs, during normal desktop launch. No
 approval of all banks, P5.1.A completion or Windows/macOS readiness is inferred.
+
+### Platform-stable bank numerals — 2026-10-22
+
+The user reported different `1` letterforms on Linux and Windows, chose
+consistent lettering with no bottom foot, and approved bundled Roboto Regular
+for the bank-number numerator and `/total` only. The previous shared-inheritance
+fix aligned the two controls within each platform; it did not select the same
+font across platforms. No other UI or artwork font change is approved.
+
+- [x] Inspect font inheritance and existing assets; confirm bounded chat design.
+- [x] Screen exact asset rights and record pinned provenance/license.
+- [x] Luna/medium implemented test-first; coordinator Sol reviewed scoped changes.
+- [x] Complete final coordinator regression matrix.
+- [x] User-reported desktop appearance acceptance on 2026-10-22 (see below);
+  no independently measured per-platform result is inferred.
+
+`app/fonts/roboto/` contains the unmodified normal variable TTF from Google Fonts
+commit `1c627bfa375fc51cf86fabeca4f6e08a95f0aa5c`, its verbatim SIL OFL 1.1
+license/copyright notice, and a provenance README. The font and license were
+independently compared byte-for-byte with the pinned upstream URLs. Font size:
+488,584 bytes; SHA-256
+`d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134`.
+OFL SHA-256 `061402327a96aadb0bfb694a960ed289ecd38d383e396243831ab81feb109c41`.
+No font conversion, subsetting, renaming of internal font names, or new tooling.
+OFL permits bundling with its copyright/license; no Reserved Font Name is
+declared in this file. This early exact-asset screening is not P6 packaged
+distribution approval or a decision about artwork-font portability.
+
+`app/css/big5.css` registers a uniquely named local-file font face without
+`local()` or network fallbacks, scoped to the numerator and total at regular
+weight 400. The 20px size, 24px line height, shared baseline, digit-fitting input,
+arrow assets and interactions are retained. Tests await actual font loading and
+check registered/loaded face, bundled-file source, shared typography despite
+serif/sans host changes, unaffected F labels and existing geometry/navigation.
+OS font smoothing can still differ; equal letterforms do not promise identical
+cross-platform raster pixels.
+
+Logs: `.superpowers/sdd/2026-10-22-p5-1a-selector-font/` (ignored).
+`red.log` records the expected missing registered-face failure before production
+changes; `green.log` passes the established full-profile focused view invocation:
+
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/character-banks-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`
+
+Final coordinator verification (same pinned full-UAO profile/font/geometry and
+isolated authenticated Xvfb/software configuration documented above):
+
+- `npm run test:big5-banks -- --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0, all six sequential stages passed, including six authentic original/UAO
+  history/split/save/reopen/PNG workflows and actual process restart
+  (`final-bank-matrix.log`). Each stage uses the established 120s headless wrapper.
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/personal-bank-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0 (`personal-view.log`); existing development CSP warning only.
+- `npm run test:big5`: exit 0, 924 passed, one optional configured-resource skip,
+  zero failures, 925 total (`public-core.log`). No broader aggregate rerun claimed.
+- `git diff --check`: passed. No staging, commits, pushes or publication.
+
+Source SHA-256: CSS `7bf6028144b285d126dcd9e753f39fdf6c45a5631e9c9461ce0aa2807317c82c`;
+view test `6797394d9d8927208e7ee86bc5d5cde5f62a719fcac116f6c4f72df9f070459d`.
+Log SHA-256: final bank matrix
+`28f19277af7a8a9d4339311c7569f9ba4cd3bf1f8c519c03ea65b094047de279`;
+personal view `dfb34042d3be20639eba45111962bca77e0d50abc49a6ff7eca223e048adbb97`;
+public core `726c453eafd41a0fe5f23f1f05d7535c6982f2e3b77ce445627a1e8e7b82f9d0`.
+
+Next: normal desktop launch on Windows and Linux to inspect the footless `1`,
+numerator/total baseline and navigation/digit fitting. Native acceptance remains
+pending; Linux automation is not Windows/macOS validation. Settings remains
+deferred, and no whole-bank or milestone completion is inferred.
+
+### User acceptance of both features — 2026-10-22
+
+After being asked to inspect the Roboto selector and earlier two-cell outlines,
+the user reported: “looks great. i accept both features; this and the previous
+double box outline”. This explicitly accepts the scoped bundled-Roboto bank
+selector and lower-bank two-cell guide extension. It is user-reported desktop
+acceptance, separate from the automated evidence above; the response does not
+identify individual platform runs or establish broader Windows/macOS readiness.
+It supersedes the pending desktop-acceptance notes for these two features only.
+Settings remains deferred in `docs/final-polish.md`; neither the whole character
+bank nor P5.1.A/P5 is declared complete.

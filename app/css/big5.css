@@ -43,7 +43,14 @@ body[data-backend="big5"] #insert_mode { display: none !important; }
 .big5-bank-controls [data-bank-previous], .big5-bank-controls [data-bank-next] { align-self: center; }
 .big5-bank-controls [data-bank-previous] { background-image: url("../img/arrow_left.png"); }
 .big5-bank-controls [data-bank-next] { background-image: url("../img/arrow_right.png"); }
-.big5-bank-controls input, .big5-bank-controls [data-bank-page-total] { font-family: inherit; font-size: 20px; font-weight: 400; font-style: normal; line-height: 24px; }
+@font-face {
+    font-family: "MoeB5ius Bank Numerals";
+    src: url("../fonts/roboto/Roboto-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 100 900;
+    font-stretch: 75% 100%;
+}
+.big5-bank-controls input, .big5-bank-controls [data-bank-page-total] { font-family: "MoeB5ius Bank Numerals"; font-size: 20px; font-weight: 400; font-style: normal; line-height: 24px; }
 .big5-bank-controls input { box-sizing: content-box; width: 1ch; min-width: 1ch; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.3); text-align: right; appearance: textfield; }
 .big5-bank-controls [data-bank-page-total] { color: rgba(255,255,255,.3); white-space: nowrap; }
 .big5-bank-controls input::-webkit-inner-spin-button, .big5-bank-controls input::-webkit-outer-spin-button { appearance: none; margin: 0; }

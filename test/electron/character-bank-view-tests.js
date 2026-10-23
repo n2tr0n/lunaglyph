@@ -37,6 +37,18 @@ async function run({configPath}) {
     assert.equal(bankPageTotal.matches("input, button, select"), false, "bank-page total is read-only display text");
     assert.equal(bankPageTotal.getBoundingClientRect().width > 0, true, "bank-page total is visibly rendered");
     assert.equal(bankPageInput.nextElementSibling, bankPageTotal, "read-only total immediately follows the editable number");
+    await document.fonts.ready;
+    const bankFontFace = [...document.fonts].find(face => face.family === "MoeB5ius Bank Numerals");
+    assert.ok(bankFontFace, "bundled bank numeral font face is registered");
+    assert.equal(bankFontFace.status, "loaded", "bundled bank numeral font is actually loaded, not merely satisfied by fallback");
+    const bankFontRule = [...document.styleSheets].flatMap(sheet => {
+        try { return [...sheet.cssRules]; } catch { return []; }
+    }).find(rule => rule.type === CSSRule.FONT_FACE_RULE && rule.style.fontFamily.includes("MoeB5ius Bank Numerals"));
+    assert.ok(bankFontRule, "bank numeral face has a local @font-face rule");
+    const bankFontSource = bankFontRule.style.src.match(/url\(["']?([^"')]+)["']?\)/i)?.[1];
+    assert.ok(bankFontSource, "bank numeral face declares a font URL");
+    assert.equal(new URL(bankFontSource, bankFontRule.parentStyleSheet.href).protocol, "file:", "bank numeral face loads from a bundled file URL");
+    assert.doesNotMatch(bankFontRule.style.src, /local\s*\(|https?:/i, "bank numeral face does not use host fonts or network sources");
     host.style.fontFamily = "serif";
     const assertBankTypography = () => {
         const inputStyle = getComputedStyle(bankPageInput), totalStyle = getComputedStyle(bankPageTotal);
@@ -44,6 +56,7 @@ async function run({configPath}) {
             assert.equal(inputStyle[property], totalStyle[property], `editable number and total share ${property}`);
         }
         assert.equal(inputStyle.fontSize, "20px"); assert.equal(inputStyle.lineHeight, "24px", "ratio uses an explicit shared line height");
+        assert.equal(inputStyle.fontFamily, '"MoeB5ius Bank Numerals"', "bank number and total use the bundled platform-stable face");
         const inputRect = bankPageInput.getBoundingClientRect(), totalRect = bankPageTotal.getBoundingClientRect();
         assert.equal(inputRect.top, totalRect.top, "number and total line boxes align vertically");
         assert.equal(inputRect.height, totalRect.height, "number and total line boxes have equal height");
@@ -78,6 +91,10 @@ async function run({configPath}) {
     assert.deepEqual([...slotsRow.children].map(slot => [...slot.children].slice(0, 2).map(child => child.matches("[data-slot-label]") ? "label" : child.matches("[data-glyph]") ? "glyph" : "other")),
         Array.from({length: 12}, (_, i) => i < 10 ? ["label", "glyph"] : ["label", "other"]), "each subdued chooser label precedes its glyph in F1–F12 order");
     const firstSlot = host.querySelector('[data-bank-slot="0"]'), glyphButton = firstSlot.querySelector("[data-glyph]"), doubleCanvas = glyphButton.querySelector("canvas");
+    host.style.fontFamily = "serif";
+    assert.notEqual(getComputedStyle(firstSlot.querySelector("[data-slot-label]")).fontFamily, '"MoeB5ius Bank Numerals"',
+        "F labels retain their UI typography rather than adopting the bank numeral face");
+    host.style.fontFamily = "";
     assert.deepEqual([glyphButton.getBoundingClientRect().width, glyphButton.getBoundingClientRect().height], [22, 22], "glyph boxes remain 22x22");
     assert.deepEqual([doubleCanvas.width, doubleCanvas.height, doubleCanvas.getBoundingClientRect().width, doubleCanvas.getBoundingClientRect().height], [20, 20, 20, 20], "double-width canvas retains native 20x20 sizing");
     assert.equal(Math.round(doubleCanvas.getBoundingClientRect().left - glyphButton.getBoundingClientRect().left), 1, "double-width canvas is centered with one-pixel padding");
