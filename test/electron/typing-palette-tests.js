@@ -17,6 +17,13 @@ async function run() {
     assert.ok(swatches[8].getBoundingClientRect().left > swatches[0].getBoundingClientRect().left, "right column is beside the first");
     assert.equal(swatches[8].getBoundingClientRect().top, swatches[0].getBoundingClientRect().top, "both columns start on the same row");
     assert.ok(swatches[1].getBoundingClientRect().top > swatches[0].getBoundingClientRect().top, "indices advance down each column");
+    assert.deepEqual(swatches.map(button => getComputedStyle(button).borderWidth), Array(16).fill("0px"), "palette swatches have no distracting borders");
+    for (const [left, right] of [[0, 8], [1, 9], [2, 10], [3, 11], [4, 12], [5, 13], [6, 14], [7, 15]]) {
+        assert.equal(swatches[left].getBoundingClientRect().right, swatches[right].getBoundingClientRect().left, "adjacent columns have no horizontal gap");
+    }
+    for (const [upper, lower] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15]]) {
+        assert.equal(swatches[upper].getBoundingClientRect().bottom, swatches[lower].getBoundingClientRect().top, "adjacent rows have no vertical gap");
+    }
     assert.equal(getComputedStyle(swatches[13]).backgroundColor, "rgb(255, 85, 255)", "swatch color matches the configured palette value");
     const fg = root.querySelector("#big5-typing-fg"), bg = root.querySelector("#big5-typing-bg");
     assert.equal(fg.dataset.colorIndex, "7"); assert.equal(bg.dataset.colorIndex, "0");
@@ -26,6 +33,8 @@ async function run() {
     assert.equal(getComputedStyle(fg).backgroundColor, "rgb(170, 170, 170)");
     assert.ok(fg.getBoundingClientRect().left < bg.getBoundingClientRect().left, "foreground preview overlaps in front of background preview");
     assert.ok(fg.getBoundingClientRect().top < bg.getBoundingClientRect().top, "foreground preview is upper-left of background preview");
+    assert.equal(getComputedStyle(fg).borderWidth, "1px", "foreground preview border remains unchanged");
+    assert.equal(getComputedStyle(bg).borderWidth, "1px", "background preview border remains unchanged");
     swatches[3].dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));
     assert.deepEqual(events.at(-1), {fg: 3, bg: 0});
     swatches[2].dispatchEvent(new MouseEvent("mousedown", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}));

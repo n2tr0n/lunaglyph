@@ -94,7 +94,7 @@ body[data-backend="big5"] #viewport { box-sizing: border-box; width: calc(100% -
 #big5-typing-fg { left: 4px; top: 4px; z-index: 2; }
 .big5-typing-palette-hint { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .big5-typing-swatches { display: grid; grid-template-columns: repeat(2, 24px); grid-template-rows: repeat(8, 24px); width: 48px; }
-.big5-typing-swatches button { position: relative; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; margin: 0; border: 1px solid #777; border-radius: 0; background-size: 24px 24px; cursor: pointer; }
+.big5-typing-swatches button { position: relative; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; margin: 0; border: 0; border-radius: 0; background-size: 24px 24px; cursor: pointer; }
 .big5-typing-swatches button:focus-visible { z-index: 3; outline: 2px solid #00ffff; outline-offset: 1px; }
 .big5-typing-swatches button.selected_fg { background-image: url("../img/selected_fg.png"); background-position: center; background-repeat: no-repeat; }
 .big5-typing-swatches button.selected_bg { background-image: url("../img/selected_bg.png"); background-position: center; background-repeat: no-repeat; }

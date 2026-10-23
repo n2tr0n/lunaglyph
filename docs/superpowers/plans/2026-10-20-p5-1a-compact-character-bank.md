@@ -510,3 +510,34 @@ remain deferred in `docs/final-polish.md`.
 Fresh Git inspection found clean `p5.1.a` at user-managed commit `719e54c`
 (`color squares`) before this acceptance note. Only this documentation update is
 left unstaged; the agent performed no staging, commits or pushes.
+
+#### Borderless palette refinement — 2026-10-23
+
+The user approved removing the distracting grey borders between the sixteen
+swatches, retaining 24×24 sizing, selection markers, keyboard-focus outline,
+controls and overlapping FG/BG preview borders. Initial Git state was clean at
+`01800d1` (`feature approval`). Luna/low implemented test-first; Sol reviewed the
+two-file diff and independently verified it. Only the swatch border changes to
+zero in `app/css/big5.css`; `test/electron/typing-palette-tests.js` checks all
+sixteen computed borders, touching horizontal/vertical edges and intact preview
+borders alongside existing geometry/interaction assertions.
+
+Local logs: `.superpowers/sdd/2026-10-23-palette-borderless/` (ignored).
+`red.log` fails specifically on nonzero swatch borders; `green.log` passes.
+Final coordinator checks, all exit 0:
+
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/typing-palette-harness.js`
+  (`component-final.log`): layout, colours, accessibility, guards and disposal.
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/editing-harness.js --palette`
+  (`production-final.log`): four groups, including trusted colour input and
+  shifted artwork coordinates at zoom 0.5/1/1.5/2.
+- `npm run test:big5` (`core-final.log`): 924 passed, one optional configured-
+  resource skip, zero failures, 925 total. No broader aggregate rerun claimed.
+- `git diff --check`: passed.
+
+Electron checks use the established authenticated isolated Xvfb wrapper and
+pinned software runtime with unchanged original `profile-v1` configuration.
+CSS SHA-256 `9631ec62b78158b239b1a49594564589947d0e729dc29971ddc2125b58f0edc3`;
+test SHA-256 `d833891efa400e1d2e3b4473d45746ffd7ad89a90ee91c21a7ce740d5f62696a`.
+Desktop appearance acceptance for this refinement remains pending; earlier
+palette acceptance stands. Changes remain unstaged; no agent Git mutations.
