@@ -363,3 +363,58 @@ identify individual platform runs or establish broader Windows/macOS readiness.
 It supersedes the pending desktop-acceptance notes for these two features only.
 Settings remains deferred in `docs/final-polish.md`; neither the whole character
 bank nor P5.1.A/P5 is declared complete.
+
+### Selector vertical centering refinement — 2026-10-22
+
+After accepting the font and outlines, the user requested centering the arrows
+on the numerals and the selector on the glyph bar. The user approved the short
+chat design: align visible numeral/arrow ink with the glyph-box centerline,
+retaining right-hand placement, font/size, horizontal spacing and editing.
+
+- [x] Recheck Git: clean `p5.1.a`, HEAD `c622ff0` (user-managed commit).
+- [x] Diagnose actual ink alignment under isolated headless rendering.
+- [x] Luna/medium implemented the settled fix test-first; Sol reviewed it.
+- [x] Final coordinator regression checks and before/after capture inspection.
+- [ ] User desktop acceptance of this alignment refinement.
+
+Root cause: `.big5-bank-controls` baseline alignment placed the 24px numeral
+line boxes at y=40 while the 28px arrow buttons also began at y=40. The capture
+showed numerator and total ink centered at y=52, arrows and glyph boxes at y=54.
+Both original 30×96 arrow images have symmetric alpha bounds y=28…67, so their
+centered CSS backgrounds were not the cause. Changing only `align-items` to
+`center` moves the numeral boxes down 2px; the after-capture measures all four
+visible control ink bounds and glyph boxes centered at y=54. No transforms,
+platform offsets, arrow/font asset changes or runtime JavaScript changes.
+
+Changed `app/css/big5.css` and `test/electron/character-bank-view-tests.js`;
+the shared typography helper now asserts numerator/total centers against a
+glyph box, including existing host-font and multidigit/navigation cases.
+`red.log` fails on the numeral-center assertion; `green.log` passes the focused
+full-profile view command recorded above. Logs/captures and the diagnostic-only
+probe are ignored under `.superpowers/sdd/2026-10-22-p5-1a-selector-centering/`.
+Probe commands before/after used
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron .superpowers/sdd/2026-10-22-p5-1a-selector-centering/probe.js`
+(after launch additionally sets `PROBE_LABEL=after`). The probe uses production
+CSS/view and a controlled dark background, not native desktop compositor evidence.
+
+Final checks, all exit 0, using the unchanged full-UAO config and pinned
+software runtime, sequential isolated authenticated Xvfb 1280×1024×24, TCP off:
+
+- `npm run test:big5-banks -- --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  all six stages, including six authentic original/UAO history/split/save/reopen/
+  PNG workflows and process restart (`final-bank-matrix.log`). Each stage uses
+  the established 120s headless wrapper.
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/personal-bank-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  passed (`personal-view.log`); existing development CSP warning only.
+- `npm run test:big5`: 924 passed, one optional configured-resource skip, zero
+  failures, 925 total (`public-core.log`). No broader aggregate rerun claimed.
+- `git diff --check`: passed. Changes remain unstaged; no commits or pushes.
+
+Source SHA-256: CSS `dde0745d37cdd0459edad009f353f01c024d197c6d3c8aae4bf2e660445a93d7`;
+view test `1c9dd2f3d8c78c53cbe972a50982f3104f799363aca52d7a47f573596c86031c`.
+Log SHA-256: matrix `b0acdfa27526a2bb5d02627186edc300ead3bb392add78808bc36fc70b5aabcb`;
+personal view `bad0cb6ffb27f800342ac1b34afa629d5ef4abb84cffc4088fd9fb954301b5ff`;
+core `d77484b23bcb7dfecc0478dbd7fe51f73a1cef88f5487b32785b9f6d19d534fb`.
+
+Earlier font/outline acceptance remains intact; this refinement still needs
+desktop feedback. Settings remains deferred; no broader milestone completion.

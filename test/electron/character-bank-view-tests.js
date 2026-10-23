@@ -61,6 +61,10 @@ async function run({configPath}) {
         assert.equal(inputRect.top, totalRect.top, "number and total line boxes align vertically");
         assert.equal(inputRect.height, totalRect.height, "number and total line boxes have equal height");
         const controlsRect = bankControlsRect();
+        const glyphRect = host.querySelector("[data-glyph]").getBoundingClientRect();
+        const glyphCenter = glyphRect.top + glyphRect.height / 2;
+        assert.equal(inputRect.top + inputRect.height / 2, glyphCenter, "editable number line box shares the glyph-box vertical centerline");
+        assert.equal(totalRect.top + totalRect.height / 2, glyphCenter, "page total line box shares the glyph-box vertical centerline");
         for (const selector of ["[data-bank-previous]", "[data-bank-next]"]) {
             const rect = host.querySelector(selector).getBoundingClientRect();
             assert.equal(rect.top + rect.height / 2, controlsRect.top + controlsRect.height / 2, `${selector} remains vertically centered`);
