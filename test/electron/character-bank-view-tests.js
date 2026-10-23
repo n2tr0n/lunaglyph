@@ -81,6 +81,20 @@ async function run({configPath}) {
     assert.deepEqual([glyphButton.getBoundingClientRect().width, glyphButton.getBoundingClientRect().height], [22, 22], "glyph boxes remain 22x22");
     assert.deepEqual([doubleCanvas.width, doubleCanvas.height, doubleCanvas.getBoundingClientRect().width, doubleCanvas.getBoundingClientRect().height], [20, 20, 20, 20], "double-width canvas retains native 20x20 sizing");
     assert.equal(Math.round(doubleCanvas.getBoundingClientRect().left - glyphButton.getBoundingClientRect().left), 1, "double-width canvas is centered with one-pixel padding");
+    const doubleStyle = getComputedStyle(doubleCanvas), doubleButtonRect = glyphButton.getBoundingClientRect(), doubleRect = doubleCanvas.getBoundingClientRect();
+    assert.equal(doubleStyle.outlineWidth, "1px", "two-cell guide hugs the native 20x20 canvas");
+    assert.equal(doubleStyle.outlineColor, "rgb(176, 232, 255)", "two-cell guide matches the single-cell guide colour");
+    assert.ok(doubleRect.left - 1 >= doubleButtonRect.left && doubleRect.right + 1 <= doubleButtonRect.right && doubleRect.top - 1 >= doubleButtonRect.top && doubleRect.bottom + 1 <= doubleButtonRect.bottom,
+        "two-cell guide stays within the 22x22 button without clipping");
+    const doubleContext = doubleCanvas.getContext("2d"), pixelsBeforeGuideToggle = [...doubleContext.getImageData(0, 0, 20, 20).data];
+    doubleCanvas.style.outline = "none";
+    assert.deepEqual([...doubleContext.getImageData(0, 0, 20, 20).data], pixelsBeforeGuideToggle, "guide visibility does not alter native glyph pixels");
+    doubleCanvas.style.removeProperty("outline");
+    assert.equal(getComputedStyle(doubleCanvas).outlineWidth, "1px", "restoring guide style leaves the native glyph unchanged");
+    glyphButton.classList.add("chosen"); glyphButton.focus();
+    assert.equal(getComputedStyle(glyphButton).outlineColor, "rgb(0, 255, 255)", "selection/focus indicator remains independent from the glyph guide");
+    assert.equal(getComputedStyle(doubleCanvas).outlineColor, "rgb(176, 232, 255)", "selection/focus does not replace the glyph guide");
+    glyphButton.classList.remove("chosen"); glyphButton.blur();
     const firstLabel = firstSlot.querySelector("[data-slot-label]"), labelRect = firstLabel.getBoundingClientRect(), glyphRect = glyphButton.getBoundingClientRect();
     assert.ok(labelRect.right <= glyphRect.left, "F label is beside and before its glyph, not above it");
     assert.equal(labelRect.top + labelRect.height / 2, glyphRect.top + glyphRect.height / 2, "F label and glyph share a vertical center");

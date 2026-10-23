@@ -230,3 +230,56 @@ The user managed Git during this work: fresh read-only inspection found commits
 `258fc1e` and `a61e299` on `p5.1.a`. The agent did not stage or commit them.
 This evidence update is left unstaged. No agent staging, commit, push or
 publication is authorized.
+
+### Lower-row two-cell outlines — 2026-10-22
+
+The user approved slice 1's bounded chat design and requested implementation.
+Slice 2 (outline Settings controls) was deferred to the **Settings menu** backlog
+in `docs/final-polish.md`, as that menu's first item. Its UI and preference policy
+remain unapproved. The earlier outlines/settings handoff describes the starting
+state, not this implementation's verification.
+
+- [x] Read required context and recheck Git: branch `p5.1.a`, HEAD `b7eb1d6`;
+  preserved the untracked handoff and existing backlog edit.
+- [x] Confirm short design and receive explicit slice 1 implementation approval.
+- [x] Luna/medium implemented with TDD; coordinator Sol reviewed the scoped diff
+  and ran final checks. No Settings implementation or new assets.
+- [ ] Native desktop feedback/acceptance for this outline extension.
+
+`app/css/big5.css` now defines pale cyan once in a scoped custom property and
+applies the 1px canvas guide to both 10px and 20px lower-bank previews. Native
+10×20/20×20 glyphs, 22×22 boxes, centering, spacing, separate focus/selection
+indicators and interactions remain unchanged. Chooser/manager previews, upper
+row and artwork are outside the selector. Tests in
+`test/electron/character-bank-view-tests.js` cover the two-cell guide, bounds
+within its box, unchanged canvas pixels when the CSS guide is toggled, and
+independent selected-button colour, alongside existing one-cell geometry checks.
+
+Logs: `.superpowers/sdd/2026-10-22-p5-1a-outlines/` (ignored).
+`red.log` fails on the missing two-cell guide; `green.log` passes the focused
+full-profile view command documented above. Final coordinator verification:
+
+- `npm run test:big5-banks -- --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0, all six sequential stages including six authentic original/UAO
+  history/split/save/reopen/PNG workflows and process restart passed
+  (`final-bank-matrix.log`). Each stage uses the established 120s isolated
+  headless wrapper invocation, authenticated Xvfb 1280×1024×24, TCP disabled,
+  pinned software runtime. Explicit UAO resources are unchanged from above;
+  wrapper `MOEB5_LOCAL_CONFIG` still supplies original `profile-v1`.
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/personal-bank-harness.js --view --config .local-corpus/moebius-experiment/default-uao-v1/config.json`:
+  exit 0 (`personal-view.log`); existing development CSP warning only.
+- `npm run test:big5`: exit 0, 924 passed, one configured-resource skip, zero
+  failures, 925 total (`public-core.log`). The broader aggregate was not rerun.
+- `git diff --check`: passed. No staging, commits, pushes or publication.
+
+Source SHA-256: CSS `287bb6ba2453a1c7a08c6d53d6c28e9e31825e80cf1152aa8a6a227c1ab271dc`;
+view test `7db09861a10dc792bf80b2c80e95d7c40ccdb5d03207acaafc9e2bbf094d0d10`.
+Log SHA-256: final bank matrix
+`d5eeb6e13cc697d8b338c59e94dd7da1063ca351bfd1cfd19e13e31f92c17dde`;
+personal view `4d46c0b5600f5bce3a6651f9114e4a80dbb4b7db2108bc20fb66ef3e834c4b81`;
+public core `414e59db5ceff51108c3047810f9d21572c740c0044bae486d94cf5c00235159`.
+
+Automation does not establish native desktop appearance or compositor visibility.
+Next: ask the user to inspect ordinary two-cell and centered one-cell lower-bank
+outlines, including selected/focused glyphs, during normal desktop launch. No
+approval of all banks, P5.1.A completion or Windows/macOS readiness is inferred.
