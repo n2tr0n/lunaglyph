@@ -375,7 +375,8 @@ retaining right-hand placement, font/size, horizontal spacing and editing.
 - [x] Diagnose actual ink alignment under isolated headless rendering.
 - [x] Luna/medium implemented the settled fix test-first; Sol reviewed it.
 - [x] Final coordinator regression checks and before/after capture inspection.
-- [ ] User desktop acceptance of this alignment refinement.
+- [x] User desktop acceptance of this alignment refinement: the user responded
+  “perfect” on 2026-10-22 after being asked to check the alignment on desktop.
 
 Root cause: `.big5-bank-controls` baseline alignment placed the 24px numeral
 line boxes at y=40 while the 28px arrow buttons also began at y=40. The capture
@@ -416,5 +417,7 @@ Log SHA-256: matrix `b0acdfa27526a2bb5d02627186edc300ead3bb392add78808bc36fc70b5
 personal view `bad0cb6ffb27f800342ac1b34afa629d5ef4abb84cffc4088fd9fb954301b5ff`;
 core `d77484b23bcb7dfecc0478dbd7fe51f73a1cef88f5487b32785b9f6d19d534fb`.
 
-Earlier font/outline acceptance remains intact; this refinement still needs
-desktop feedback. Settings remains deferred; no broader milestone completion.
+Earlier font/outline acceptance remains intact. The user's “perfect” response
+accepts this scoped alignment refinement as user-reported desktop feedback,
+separate from automation; no individual platform runs or broader platform
+readiness are inferred. Settings remains deferred; no broader milestone completion.
