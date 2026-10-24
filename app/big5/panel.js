@@ -206,8 +206,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         }
     }
     const blockControls = make("div", "big5-block-controls"), blockButtons = {};
-    for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
-        ["select-all", "Select All", "selectAll"], ["clear", "Clear selection", "clearSelection"], ["copy-block", "Copy block", "beginCopyBlock"],
+    for (const [id, label, type] of [["copy-block", "Copy block", "beginCopyBlock"],
         ["move-block", "Move block", "beginMoveBlock"], ["place-preview", "Place (Enter)", "placePreview"], ["cancel-preview", "Cancel (Escape)", "cancelPreview"]]) {
         const button = make("button", `big5-${id}`, label, blockControls);
         button.onclick = async () => { const result = await command({type}); if (result.ok) focusArtwork(); }; blockButtons[id] = button;
