@@ -7,24 +7,26 @@ async function run() {
     const events = [], feedback = []; let allowed = true;
     const view = createTypingPalette({root, palette, isAllowed: () => allowed,
         onChange: colors => events.push({...colors}), onFeedback: message => feedback.push(message)});
-    const swatches = [...root.querySelectorAll("[data-typing-color]")];
+    const visualSwatches = [...root.querySelectorAll("[data-typing-color]")];
+    const swatches = Array(16);
+    for (const button of visualSwatches) swatches[Number(button.dataset.typingColor)] = button;
+    const visualOrder = [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15];
     assert.equal(swatches.length, 16);
-    assert.deepEqual(swatches.slice(0, 8).map(button => button.dataset.typingColor), ["0","1","2","3","4","5","6","7"]);
-    assert.deepEqual(swatches.slice(8).map(button => button.dataset.typingColor), ["8","9","10","11","12","13","14","15"]);
+    assert.deepEqual(visualSwatches.map(button => Number(button.dataset.typingColor)), visualOrder, "DOM/tab order follows the original Moebius visual palette order");
+    for (let position = 0; position < visualOrder.length; position++) {
+        const button = visualSwatches[position], index = visualOrder[position];
+        assert.equal(button.value, String(index));
+        assert.equal(button.getAttribute("aria-label"), `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (background unavailable)" : ""}.`);
+        assert.equal(getComputedStyle(button).backgroundColor, `rgb(${parseInt(palette[index].slice(0, 2), 16)}, ${parseInt(palette[index].slice(2, 4), 16)}, ${parseInt(palette[index].slice(4, 6), 16)})`);
+        const rect = button.getBoundingClientRect();
+        assert.equal(rect.left, visualSwatches[position < 8 ? 0 : 8].getBoundingClientRect().left, "visual positions retain two columns");
+        assert.equal(rect.top, visualSwatches[position % 8].getBoundingClientRect().top, "visual positions advance down each column");
+    }
+    assert.deepEqual(visualSwatches.map(button => getComputedStyle(button).borderWidth), Array(16).fill("0px"), "palette swatches have no distracting borders");
+    for (let row = 0; row < 8; row++) assert.equal(visualSwatches[row].getBoundingClientRect().right, visualSwatches[row + 8].getBoundingClientRect().left, "adjacent columns have no horizontal gap");
+    for (const start of [0, 8]) for (let row = 0; row < 7; row++) assert.equal(visualSwatches[start + row].getBoundingClientRect().bottom, visualSwatches[start + row + 1].getBoundingClientRect().top, "adjacent rows have no vertical gap");
     assert.deepEqual([swatches[0].getBoundingClientRect().width, swatches[0].getBoundingClientRect().height], [24, 24]);
-    assert.equal(swatches[0].getBoundingClientRect().left, swatches[7].getBoundingClientRect().left, "indices 0–7 occupy the left column");
-    assert.equal(swatches[8].getBoundingClientRect().left, swatches[15].getBoundingClientRect().left, "indices 8–15 occupy the right column");
-    assert.ok(swatches[8].getBoundingClientRect().left > swatches[0].getBoundingClientRect().left, "right column is beside the first");
-    assert.equal(swatches[8].getBoundingClientRect().top, swatches[0].getBoundingClientRect().top, "both columns start on the same row");
-    assert.ok(swatches[1].getBoundingClientRect().top > swatches[0].getBoundingClientRect().top, "indices advance down each column");
-    assert.deepEqual(swatches.map(button => getComputedStyle(button).borderWidth), Array(16).fill("0px"), "palette swatches have no distracting borders");
-    for (const [left, right] of [[0, 8], [1, 9], [2, 10], [3, 11], [4, 12], [5, 13], [6, 14], [7, 15]]) {
-        assert.equal(swatches[left].getBoundingClientRect().right, swatches[right].getBoundingClientRect().left, "adjacent columns have no horizontal gap");
-    }
-    for (const [upper, lower] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15]]) {
-        assert.equal(swatches[upper].getBoundingClientRect().bottom, swatches[lower].getBoundingClientRect().top, "adjacent rows have no vertical gap");
-    }
-    assert.equal(getComputedStyle(swatches[13]).backgroundColor, "rgb(255, 85, 255)", "swatch color matches the configured palette value");
+    assert.equal(getComputedStyle(swatches[13]).backgroundColor, "rgb(255, 85, 255)", "canonical swatch color matches the configured palette value");
     const fg = root.querySelector("#big5-typing-fg"), bg = root.querySelector("#big5-typing-bg");
     assert.equal(fg.dataset.colorIndex, "7"); assert.equal(bg.dataset.colorIndex, "0");
     assert.equal(fg.getAttribute("role"), "img"); assert.match(fg.getAttribute("aria-label"), /Foreground color 7/);
@@ -35,6 +37,13 @@ async function run() {
     assert.ok(fg.getBoundingClientRect().top < bg.getBoundingClientRect().top, "foreground preview is upper-left of background preview");
     assert.equal(getComputedStyle(fg).borderWidth, "1px", "foreground preview border remains unchanged");
     assert.equal(getComputedStyle(bg).borderWidth, "1px", "background preview border remains unchanged");
+    swatches[4].dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));
+    assert.deepEqual(events.at(-1), {fg: 4, bg: 0}, "blue visual swatch selects canonical foreground index 4");
+    swatches[1].dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true, cancelable: true}));
+    assert.deepEqual(events.at(-1), {fg: 4, bg: 1}, "right-click red selects canonical background index 1");
+    swatches[4].dispatchEvent(new MouseEvent("mousedown", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}));
+    assert.deepEqual(events.at(-1), {fg: 4, bg: 4}, "Ctrl-click blue selects canonical background index 4");
+    view.update({colors: {fg: 7, bg: 0}});
     swatches[3].dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));
     assert.deepEqual(events.at(-1), {fg: 3, bg: 0});
     swatches[2].dispatchEvent(new MouseEvent("mousedown", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}));
@@ -45,7 +54,8 @@ async function run() {
     swatches[4].dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));
     swatches[6].dispatchEvent(new MouseEvent("mousedown", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}));
     assert.deepEqual(events.slice(-2), [{fg: 4, bg: 2}, {fg: 4, bg: 6}], "rapid changes capture each complete local color pair");
-    view.update({colors: {fg: 12, bg: 3}}); assert.equal(events.length, 4); assert.deepEqual(view.getColors(), {fg: 12, bg: 3});
+    const beforeUpdate = events.length;
+    view.update({colors: {fg: 12, bg: 3}}); assert.equal(events.length, beforeUpdate); assert.deepEqual(view.getColors(), {fg: 12, bg: 3});
     assert.equal(swatches[12].classList.contains("selected_fg"), true); assert.equal(swatches[3].classList.contains("selected_bg"), true);
     assert.equal(getComputedStyle(swatches[12]).backgroundSize, "24px 24px", "48px selection artwork is scaled to fit the 24px foreground swatch");
     assert.equal(getComputedStyle(swatches[3]).backgroundSize, "24px 24px", "background selection artwork fits its swatch too");

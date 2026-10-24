@@ -54,7 +54,7 @@ async function panel({scratch}) {
     assert.deepEqual(snap().state, beforeGlyphClick.state, "One Undo restores glyph-click artwork");
     assert.equal($("big5-typing-fg").dataset.colorIndex, "7", "Foreground preview exposes its selected identity");
     assert.equal($("big5-typing-bg").dataset.colorIndex, "0", "Background preview exposes its selected identity");
-    assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), Array.from({length: 16}, (_, i) => i));
+    assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15], "Moebius display order retains all canonical colour identities");
     choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 0, "Bright background selection remains unavailable");
     assert.deepEqual(Array.from($("big5-edit-mode").options, o => [o.value, o.textContent]), [["overwrite", "Overwrite"], ["insert", "Insert"]]);
     pass("independent defaults and valid options");

@@ -36,11 +36,14 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
         }
         colors = {...colors, [kind]: index}; paint(); onChange({...colors});
     };
-    for (let index = 0; index < 16; index++) {
+    // Moebius/EGA display order; values remain our canonical ANSI colour indices.
+    const visualOrder = [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15];
+    for (let position = 0; position < visualOrder.length; position++) {
+        const index = visualOrder[position];
         const button = document.createElement("button"); button.type = "button";
         button.dataset.typingColor = String(index); button.value = String(index);
-        button.style.gridColumn = index < 8 ? "1" : "2";
-        button.style.gridRow = String(index % 8 + 1);
+        button.style.gridColumn = position < 8 ? "1" : "2";
+        button.style.gridRow = String(position % 8 + 1);
         button.title = `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (background unavailable)" : ""}.`;
         button.setAttribute("aria-label", button.title); button.setAttribute("aria-describedby", hint.id);
         button.style.backgroundColor = `#${palette[index]}`;

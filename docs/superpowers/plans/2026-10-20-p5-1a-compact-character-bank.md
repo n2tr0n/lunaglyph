@@ -541,3 +541,69 @@ CSS SHA-256 `9631ec62b78158b239b1a49594564589947d0e729dc29971ddc2125b58f0edc3`;
 test SHA-256 `d833891efa400e1d2e3b4473d45746ffd7ad89a90ee91c21a7ce740d5f62696a`.
 Desktop appearance acceptance for this refinement remains pending; earlier
 palette acceptance stands. Changes remain unstaged; no agent Git mutations.
+
+#### Moebius visual swatch order — 2026-10-23
+
+The user identified the remaining apparent edge effect as chromostereopsis and
+requested Moebius's colour arrangement. They approved matching display order
+without changing canonical colour identities or selection behaviour. This is a
+user-reported perceptual explanation, not an independently established diagnosis
+or evidence about the upstream author's intent.
+
+Investigation of the local lossless Windows crop
+`.local-corpus/intake/other/colorgrid_v1.png` found all fourteen unselected
+24×24 swatches contain exactly 576 identical RGB pixels each; only the two
+selection markers introduce blended pixels. A Linux probe likewise found solid
+pixels with both native button appearance and `appearance: none`. Therefore no
+speculative button-appearance, anti-aliasing, filtering or RGB changes were made.
+The crop remains local; it is not bundled or committed.
+
+Read-only upstream inspection confirmed EGA colour-name order in
+`/home/me/repo/moebius/app/libtextmode/palette.js`, appended in that order by
+`app/document/palette.js`, with two eight-row columns in `app/css/document.css`.
+Our working profile uses ANSI indices instead. `app/big5/typing-palette.js` now
+maps visual/DOM/tab positions to canonical indices
+`[0,4,2,6,1,5,3,7,8,12,10,14,9,13,11,15]`.
+Left column: black, blue, green, cyan, red, magenta, yellow/brown, light grey;
+right column: bright counterparts. Exact RGB values remain the active profile's,
+not Moebius's EGA RGB values. Borderless geometry, previews, markers, focus,
+guards, bright-background policy and artwork/storage/rendering remain unchanged.
+
+Initial Git state: clean `p5.1.a`, HEAD `ef6220d` (`shading boxes v1`).
+Luna/medium implemented the settled slice test-first; coordinator Sol performed
+the scoped spec/quality diff review and final verification. Component assertions
+cover explicit DOM order, actual column/row edges and all sixteen unchanged
+RGB/index/value/accessibility identities. Blue/red pointer selections verify
+canonical FG/BG indices, with existing interaction guards retained. Production
+assertions cover the real sidebar order and existing trusted interactions.
+
+Logs: `.superpowers/sdd/2026-10-23-palette-order/` (ignored). `red.log` fails on
+the original DOM order; `green.log` passes. The first aggregate run exposed an
+obsolete numeric-order expectation in `editing-tests.js:57`
+(`aggregate-old-order-failure.log`); it was updated to the approved explicit
+Moebius order, not removed. Final coordinator commands, both exit 0:
+
+- `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/typing-palette-harness.js`
+  (`component-final.log`): layout, selection, accessibility, guards and disposal.
+- `npm run test:big5-all` (`aggregate-final.log`): configured core 925 passed,
+  zero failures/skips, then aggregate Electron and authentic workflows passed;
+  includes four production-palette, eight panel and ten input assertion groups.
+
+Electron checks use the established authenticated isolated Xvfb wrapper, TCP
+disabled, pinned software runtime and unchanged original `profile-v1` config.
+`git diff --check` passed. Source SHA-256
+`11b658adc75a078e7ed0884bf0c016b3b9a6e0e41f818e57a2379d81d51dacad`;
+component test `a5490d245711ca0b65f0aa741932254af71657c166a8be81dc5478ba2b83fde7`;
+aggregate log `0a95662cbf3b67d790ab552378301a7d7a294956137a978250da3ab7aac4b100`.
+
+Next: user Windows feedback on comfort with the reordered colours. Automated
+checks do not establish perceptual relief, desktop acceptance or broader platform
+readiness. Previous palette acceptance stands; acceptance of this refinement is
+pending. All changes remain unstaged; no agent staging, commits or pushes.
+
+User feedback on 2026-10-23: “looks good”, accepting the scoped Moebius swatch-
+order appearance refinement and superseding its pending appearance note above.
+This is user-reported visual acceptance, not a separately reported measure of
+chromostereopsis relief or broader platform/milestone acceptance. Automated
+evidence is unchanged. The agent left the changes unstaged and performed no
+staging, commits or pushes.

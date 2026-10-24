@@ -25,6 +25,7 @@ async function palette() {
     assert.equal($("sidebar").getBoundingClientRect().width, 48);
     assert.equal($("sidebar").contains($("big5-typing-palette")), true);
     assert.equal(document.querySelectorAll("#big5-typing-palette [data-typing-color]").length, 16);
+    assert.deepEqual([...document.querySelectorAll("#big5-typing-palette [data-typing-color]")].map(node => Number(node.dataset.typingColor)), [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15], "real sidebar DOM/tab order follows the original Moebius palette order");
     assert.equal(document.querySelector("#big5-typing-controls select#big5-typing-fg"), null, "typing dropdowns are replaced rather than hidden");
     for (const node of $("sidebar").children) if (node.id !== "big5-typing-palette") assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy controls remain hidden");
     const fg = $("big5-typing-fg").getBoundingClientRect(), bg = $("big5-typing-bg").getBoundingClientRect();
