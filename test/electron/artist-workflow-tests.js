@@ -64,7 +64,7 @@ async function createDrawing({file, calibration}) {
     unchanged = context(ui.session.snapshot()); await tool("eyedropper"); await drag([5, 3]);
     assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-tool-mode").value, "colorize");
     assert.deepEqual(ui.session.snapshot().typingColors, {fg: 9, bg: 6});
-    assert.match($("#big5-stamp-character").textContent, /A262/);
+    assert.equal($("#big5-stamp-character"), null, "Artist workflow does not depend on a separate brush status display");
     assert.equal($("#big5-drawing-right-bg").value, "6");
     await tool("stamp"); await change("#big5-drawing-split", false);
     pair(12, 3, [{fg: 9, bg: 6}, {fg: 9, bg: 6}]); await transact("new sampled ordinary Stamp", () => drag([12, 3]));

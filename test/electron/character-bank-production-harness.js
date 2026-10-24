@@ -57,6 +57,55 @@ async function run({stage, configPath}) {
                 console.log("PASS: character-bank persistence second-window reconstruction");
                 // Production input with exact selected aliases, not Unicode conversion.
                 await select("all", 1);
+                await js(`${controller}.then(async ui=>{
+                    const assert=require('node:assert/strict');
+                    await ui.command({type:'setEditMode',mode:'insert'});
+                    await ui.command({type:'setTypingColors',fg:12,bg:3});
+                    const before=ui.session.snapshot();
+                    const glyph=document.querySelector('[data-glyph][data-key="21"]');
+                    glyph.click(); await ui.idle();
+                    assert.ok(document.querySelector('[data-glyph][data-key="21"]').classList.contains('chosen'));
+                    assert.deepEqual(ui.session.snapshot().state.cells[0],{owner:0,bytes:[33],fg:12,bg:3});
+                    assert.equal(ui.session.snapshot().cursor.x,1);
+                    assert.equal(ui.session.snapshot().editMode,'insert');
+                    assert.equal(document.activeElement.id,'big5-text-input');
+                    const after=ui.session.snapshot();
+                    await ui.command({type:'undo'}); assert.deepEqual(ui.session.snapshot().state,before.state);
+                    assert.deepEqual(ui.session.snapshot().cursor,before.cursor);
+                    await ui.command({type:'redo'}); assert.deepEqual(ui.session.snapshot().state,after.state);
+                    await ui.command({type:'undo'});
+                    await ui.command({type:'setEditMode',mode:'overwrite'});
+                    return true;
+                })`);
+                await select("blocks", 1);
+                await js(`${controller}.then(async ui=>{
+                    const assert=require('node:assert/strict');
+                    const before=ui.session.snapshot();
+                    document.querySelector('[data-bank-slot="0"] [data-glyph]').click(); await ui.idle();
+                    assert.deepEqual(ui.session.snapshot().state.cells.slice(0,2).map(c=>[c.bytes,c.fg,c.bg]),[[[162,98],12,3],[null,12,3]]);
+                    assert.equal(ui.session.snapshot().cursor.x,2);
+                    await ui.command({type:'undo'}); assert.deepEqual(ui.session.snapshot().state,before.state);
+                    assert.deepEqual(ui.session.snapshot().cursor,before.cursor);
+                    return true;
+                })`);
+                const stampPoint = await js(`${controller}.then(async ui=>{
+                    const tool=document.getElementById('big5-tool-mode');tool.value='stamp';tool.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();
+                    const r=document.getElementById('canvas_container').getBoundingClientRect(),s=ui.session.snapshot().state;
+                    return {x:Math.round(r.left+10.5*r.width/s.columns),y:Math.round(r.top+.5*r.height/s.rows)};
+                })`);
+                for (const type of ["mouseDown", "mouseUp"]) {
+                    win.webContents.sendInputEvent({type, ...stampPoint, button: "left", clickCount: 1});
+                    await js("void 0"); await idle();
+                }
+                await js(`${controller}.then(async ui=>{
+                    const assert=require('node:assert/strict');
+                    assert.deepEqual(ui.session.snapshot().state.cells.slice(10,12).map(c=>[c.bytes,c.fg,c.bg]),[[[162,98],12,3],[null,12,3]],'Bank click also updates the retained drawing brush');
+                    await ui.command({type:'undo'});
+                    const tool=document.getElementById('big5-tool-mode');tool.value='select';tool.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();
+                    return true;
+                })`);
+                await select("all", 1);
+                console.log("PASS: character-bank production ASCII/Big5 clicks select/highlight, type colours, advance by width, restore focus and Undo/Redo");
                 await js(`${controller}.then(ui=>{document.getElementById('big5-text-input').focus()})`);
                 for (let i = 1; i <= 12; i++) {
                     win.webContents.sendInputEvent({type: "keyDown", keyCode: `F${i}`});

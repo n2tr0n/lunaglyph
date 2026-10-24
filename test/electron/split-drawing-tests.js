@@ -29,11 +29,7 @@ async function environment() {
         await change("big5-drawing-split", true);
         for (const [side, a] of [["left", attrs[0]], ["right", attrs[1]]]) for (const channel of ["fg", "bg"]) await change(`big5-drawing-${side}-${channel}`, a[channel]);
     };
-    const preview = () => { const c = $("big5-stamp-character").querySelector("canvas"); assert.ok(c, "Preview has rendered"); return [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data]; };
-    const checkPreview = async (bytes, attrs) => {
-        const resources = ui.session.activeResources(), result = await resources.renderer.renderGlyph({bytes, attrs, rendering: resources.rendering}), c = result.canvas || result;
-        assert.deepEqual(preview(), [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data], "Preview equals effective brush pixels");
-    };
+    const checkPreview = async () => assert.equal($("big5-stamp-character"), null, "Drawing choice has no separate character preview/status display");
     return {ui, $, ok, event, change, tool, choose, controls, colours, checkPreview};
 }
 
@@ -100,26 +96,20 @@ async function controlChanges({ui, $, ok, event, change, tool, choose, colours})
 
 async function stalePreviews(ui) {
     const {createPanel} = require("../../app/big5/panel"), {profile, rendering} = require("../big5/helpers");
-    const p = profile(), previews = [];
-    const panel = createPanel({profile: p, rendering: rendering(), command: () => Promise.resolve({ok: true}), renderer: {glyphStatus: () => ({available: true, reason: null}), renderGlyph: payload => new Promise((resolve, reject) => previews.push({...payload, resolve, reject}))}});
+    const p = profile(); let renders = 0;
+    const panel = createPanel({profile: p, rendering: rendering(), command: () => Promise.resolve({ok: true}), renderer: {glyphStatus: () => ({available: true, reason: null}), renderGlyph: () => { renders++; throw Error("UI preview must not render"); }}});
     const root = [...document.querySelectorAll("#big5-panel")].at(-1), $ = id => root.querySelector("#" + id);
     const status = {...ui.session.snapshot(), state: require("../../app/big5/model").createBlank({columns: 80, rows: 23, profile: p, rendering: rendering()}), selection: {x: 0, y: 0, half: 0}};
     const change = (id, value) => { const n = $(id); if (n.type === "checkbox") n.checked = value; else n.value = String(value); n.dispatchEvent(new Event("change")); };
     try {
-        panel.update(status); change("big5-tool-mode", "stamp"); change("big5-drawing-split", true); change("big5-drawing-left-fg", 12); await Promise.resolve();
-        const old = previews.at(-1); assert.deepEqual(old.attrs, [{fg: 12, bg: 0}]);
-        change("big5-drawing-left-bg", 6); await Promise.resolve(); const latest = previews.at(-1); assert.deepEqual(latest.attrs, [{fg: 12, bg: 6}]);
-        const canvas = document.createElement("canvas"); canvas.dataset.latest = "yes"; latest.resolve(canvas); await Promise.resolve(); await Promise.resolve();
-        old.reject(Error("stale preview failure")); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-        assert.equal($("big5-stamp-character").querySelector("canvas").dataset.latest, "yes"); assert.deepEqual(panel.getDrawingChoice().attrs, [{fg: 12, bg: 6}]);
-        change("big5-drawing-left-fg", 14); await Promise.resolve(); const obsolete = previews.at(-1);
-        panel.update({...status, documentEpoch: status.documentEpoch + 1}); await Promise.resolve(); const reset = previews.at(-1); reset.resolve(document.createElement("canvas")); await Promise.resolve(); await Promise.resolve();
-        const stale = document.createElement("canvas"); stale.dataset.obsolete = "yes"; obsolete.resolve(stale); await Promise.resolve(); await Promise.resolve();
-        assert.equal(root.querySelector("[data-obsolete]"), null); assert.deepEqual(panel.getDrawingChoice().attrs, [{fg: 9, bg: 4}]);
+        panel.update(status); change("big5-tool-mode", "stamp"); change("big5-drawing-split", true); change("big5-drawing-left-fg", 12); change("big5-drawing-left-bg", 6);
+        assert.deepEqual(panel.getDrawingChoice().attrs, [{fg: 12, bg: 6}]);
+        assert.equal($("big5-stamp-character"), null); assert.equal(renders, 0);
+        panel.update({...status, documentEpoch: status.documentEpoch + 1});
+        assert.deepEqual(panel.getDrawingChoice().attrs, [{fg: 9, bg: 4}]);
         panel.update({...status, documentEpoch: status.documentEpoch + 1, blockedReasons: ["PROFILE_MISMATCH"]}); assert.equal($("big5-drawing-split").disabled, true);
-        panel.dispose(); for (const pending of previews) pending.resolve(document.createElement("canvas")); await Promise.resolve();
     } finally { panel.dispose(); }
-    console.log("PASS: Split delayed preview capture/latest ownership/stale failure/activation/disposal/resource-block guards");
+    console.log("PASS: drawing choice preserves split attributes without rendering a separate preview; activation/resource-block guards");
 }
 
 // Catches caller data retained by ui.command while it drains an active input stroke.

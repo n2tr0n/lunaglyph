@@ -255,7 +255,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             let planned;
             if (command.type === "typeEncoded") {
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Encoded input belongs to different document resources");
-                planned = {type: "type", bytes: command.bytes, mode: editMode, ...typingColors};
+                planned = {type: "type", bytes: command.bytes, mode: command.mode || editMode, ...typingColors};
             } else if (command.type === "commitText") {
                 if (!Number.isInteger(command.documentEpoch) || command.documentEpoch !== documentEpoch) fail("STALE_INPUT", "Input belongs to a different document activation");
                 const prepared = prepareTextInput(command.text, profile);

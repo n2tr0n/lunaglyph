@@ -9,6 +9,7 @@ async function run() {
     assert.equal(document.getElementById("sidebar").getBoundingClientRect().width, 48);
     for (const node of document.querySelectorAll("#sidebar > :not(#big5-typing-palette)")) assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy sidebar controls remain hidden");
     assert.equal(document.querySelectorAll("#big5-picker button").length, 10);
+    for (const id of ["big5-stamp", "big5-replace", "big5-stamp-character"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     const before = ui.session.snapshot().state;
     const {ipcRenderer} = require("electron");
     for (const channel of ["mirror", "change_font", "get_save_data", "copy", "paste", "insert_row", "new_document", "set_custom_block", "save", "backup"]) {
@@ -21,7 +22,7 @@ async function run() {
     document.getElementById("big5-left-fg").value = "9";
     document.getElementById("big5-left-fg").dispatchEvent(new Event("change", {bubbles: true}));
     assert.deepEqual(ui.session.snapshot().state, before, "Controls alone must not edit");
-    document.getElementById("big5-stamp").click();
+    await ui.command({type: "place", x: 0, y: 0, bytes: [0xa2, 0x62], attrs: [{fg: 9, bg: 0}, {fg: 9, bg: 0}]});
     await ui.idle();
     assert.equal(ui.session.snapshot().dirty, true);
     assert.deepEqual(ui.session.snapshot().state.cells[0].bytes, [0xa2, 0x62]);

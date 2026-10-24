@@ -195,7 +195,7 @@ async function interaction({scratch}) {
     await pointer("pointermove", 2, 0); await pointer("pointerup", 2, 0);
     assert.deepEqual(snap().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 1}, "Raw endpoints shrink requested geometry");
     assert.equal($("big5-selection").style.width, "10px");
-    assert.equal($("big5-apply").disabled, true); assert.equal($("big5-stamp").disabled, true);
+    assert.equal($("big5-apply").disabled, true); assert.equal(document.querySelector("[data-glyph]").disabled, true);
     const state = snap().state; await key("Q");
     $("big5-text-input").dispatchEvent(new InputEvent("beforeinput", {inputType: "insertText", data: "Q", bubbles: true, cancelable: true}));
     $("big5-text-input").dispatchEvent(new InputEvent("input", {inputType: "insertText", data: "Q", bubbles: true})); await ui.idle();

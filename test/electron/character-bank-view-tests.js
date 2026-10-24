@@ -18,10 +18,10 @@ async function run({configPath}) {
     document.body.dataset.backend = "big5";
     const panel = document.createElement("div"); panel.id = "big5-panel"; document.body.appendChild(panel);
     const host = document.createElement("div"); panel.appendChild(host);
-    const activations = [], chooserStates = [], focuses = [], requestedAttrs = [], navigationChanges = [];
+    const activations = [], selections = [], chooserStates = [], focuses = [], requestedAttrs = [], navigationChanges = [];
     let typingColors = {fg: 7, bg: 0};
     const view = createCharacterBankView({root: host, catalog, renderGlyph: request => { requestedAttrs.push(request.attrs); return renderer.renderGlyph(request); }, rendering,
-        getTypingColors: () => typingColors, onActivate: value => activations.push(value), onNavigation: value => navigationChanges.push(value),
+        getTypingColors: () => typingColors, onActivate: value => activations.push(value), onSelect: value => selections.push(value), onNavigation: value => navigationChanges.push(value),
         onChooserState: value => chooserStates.push(value), focusArtwork: () => focuses.push(true)});
     const buttons = selector => [...host.querySelectorAll(selector)];
     const click = selector => { const button = host.querySelector(selector); assert.ok(button, `missing ${selector}`); button.click(); };
@@ -116,6 +116,10 @@ async function run({configPath}) {
     assert.equal(getComputedStyle(glyphButton).outlineColor, "rgb(0, 255, 255)", "selection/focus indicator remains independent from the glyph guide");
     assert.equal(getComputedStyle(doubleCanvas).outlineColor, "rgb(176, 232, 255)", "selection/focus does not replace the glyph guide");
     glyphButton.classList.remove("chosen"); glyphButton.blur();
+    glyphButton.click();
+    assert.ok(host.querySelector(`[data-glyph][data-key="${glyphButton.dataset.key}"]`).classList.contains("chosen"), "Clicking a bank glyph persistently highlights it");
+    assert.deepEqual(selections.at(-1), activations.at(-1), "A glyph click selects the same exact brush bytes it types");
+    selections.length = activations.length = 0;
     const firstLabel = firstSlot.querySelector("[data-slot-label]"), labelRect = firstLabel.getBoundingClientRect(), glyphRect = glyphButton.getBoundingClientRect();
     assert.ok(labelRect.right <= glyphRect.left, "F label is beside and before its glyph, not above it");
     assert.equal(labelRect.top + labelRect.height / 2, glyphRect.top + glyphRect.height / 2, "F label and glyph share a vertical center");

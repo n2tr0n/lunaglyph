@@ -151,7 +151,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             glyph.setAttribute("aria-label", `F${i + 1} ${entry.unicode === " " ? "Space" : entry.unicode}${entry.available ? "" : " unavailable"}`);
             glyph.title = `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}`;
             if (entry.key === selectedKey) glyph.classList.add("chosen");
-            glyph.onclick = () => { if (glyph.isConnected && entry.available && !placementBlocked() && !chooserOpen && !renderFailures.has(entry.key)) onActivate?.({bytes: [...entry.bytes], profileHash: catalog.profileHash}); };
+            glyph.onclick = () => {
+                if (!glyph.isConnected || !entry.available || placementBlocked() || chooserOpen || renderFailures.has(entry.key)) return;
+                selectedKey = entry.key;
+                slots.querySelectorAll("[data-glyph]").forEach(button => button.classList.toggle("chosen", button.dataset.key === selectedKey));
+                const choice = {bytes: [...entry.bytes], profileHash: catalog.profileHash};
+                onSelect?.(choice);
+                onActivate?.(choice);
+            };
             paint(glyph, entry, token);
         }
         bankInput.value = String(activePage() + 1); bankInput.max = String(Math.max(1, totalBanks())); updateBankInputWidth();

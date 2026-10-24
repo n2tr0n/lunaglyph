@@ -21,7 +21,7 @@ async function run({win, scratch}) {
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:${JSON.stringify(projectPath)},kind:'project',confirm:async()=> 'discard'})).then(r=>r.ok)`);
     assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('#preview canvas').length"), 0, "Blocked project clears preview");
     assert.equal(await win.webContents.executeJavaScript("!!document.getElementById('big5-source-warnings')"), true, "Persistent warnings have their own panel");
-    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-replace').disabled"), true);
+    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-tool-mode').disabled"), true, "Blocked project disables the remaining drawing controls");
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===null)`), true);
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'exportPng'})).then(r=>r.error.code)`), "SESSION_BLOCKED");
     const previous = dialog.showOpenDialog;
@@ -38,7 +38,7 @@ async function run({win, scratch}) {
         assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot().dirty)`), false, "Recovery does not dirty saved source");
         const first = candidateProfile.picker()[0];
         assert.equal(await win.webContents.executeJavaScript("document.querySelector('#big5-picker button').id"), "big5-glyph-" + Buffer.from(first.bytes).toString("hex"), "Restored picker must use the restored exact profile");
-        await win.webContents.executeJavaScript("document.querySelector('#big5-picker button').click();document.getElementById('big5-replace').click();true");
+        await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{document.querySelector('#big5-picker button').click();return ui.command({type:'replace',x:0,y:0,bytes:${JSON.stringify(first.bytes)}})}).then(r=>r.ok)`);
         const bytes = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui=>{await ui.idle();return ui.session.snapshot().state.cells[0].bytes})`);
         assert.deepEqual(bytes, first.bytes);
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'undo'})).then(()=>true)`);
@@ -55,7 +55,7 @@ async function run({win, scratch}) {
             assert.equal(await win.webContents.executeJavaScript("document.querySelector('#big5-picker button').id"), "big5-glyph-" + Buffer.from(expected.bytes).toString("hex"));
             assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources().profile.fingerprint)`), candidateActive ? candidateProfile.fingerprint : config.profileHash);
             assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources().renderer===window.${candidateActive ? "__task4NewRenderer" : "__task4OldRenderer"})`), true, "Active renderer switches with exact picker resources");
-            await win.webContents.executeJavaScript("document.querySelector('#big5-picker button').click();document.getElementById('big5-replace').click();true");
+            await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{document.querySelector('#big5-picker button').click();return ui.command({type:'replace',x:0,y:0,bytes:${JSON.stringify(expected.bytes)}})}).then(r=>r.ok)`);
             const replaced = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui=>{await ui.idle();return ui.session.snapshot().state.cells[0].bytes})`);
             assert.deepEqual(replaced, expected.bytes);
             await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'undo'})).then(()=>true)`);

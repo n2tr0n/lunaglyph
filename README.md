@@ -37,9 +37,12 @@ Startup and New open a Big5 workspace. Ordinary **File → Open…** supports `.
 import and `.mb5` editable-project reopen. **Open in Current Window…** uses the
 dirty-work confirmation; other formats fail explicitly. Saved projects select
 their exact resources independently of the default for new documents/imports.
-Click a unit, choose a picker glyph, then **Stamp into spaces** or **Replace unit**.
-Colour controls change artwork only on **Apply colours**; enable **Split colours**
-for independent halves. Undo/redo, editable save/reopen and artwork-only PNG work
+Left-click a lower F1–F12 glyph to select it and overwrite at the blue cursor with
+Typing colours. The cursor advances by character width without wrapping; a
+two-cell character that cannot fit is not placed. **Choose character…** browses
+without placing; the selected character also supplies the drawing tools.
+Colour controls change artwork only on **Apply colours**; enable
+**Split colours** for independent halves. Undo/redo, editable save/reopen and artwork-only PNG work
 in this narrow Linux workflow. It is not full drawing tools, Chinese IME, clipboard,
 collaboration/network services, or BBS ANSI export. ANSI import is read-only source
 input; the supported editable save is `.mb5`, and PNG export is artwork-only.

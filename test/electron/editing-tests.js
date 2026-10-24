@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const {ipcRenderer} = require("electron");
 
 // These assertions catch sampled colours leaking into typing, settings edits
 // mutating history, feedback disappearing on refresh, and unsafe HTML rendering.
@@ -15,6 +16,12 @@ async function panel({scratch}) {
     const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
     const inputWarnings = () => $("big5-input-warnings").textContent;
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
+    const selectTool = async value => { const node = $("big5-tool-mode"); node.value = value; node.dispatchEvent(new Event("change", {bubbles: true})); await ui.idle(); };
+    const stampAt = async (x, y) => {
+        const state = snap().state, rect = $("canvas_container").getBoundingClientRect();
+        const input = {button: "left", type: "mouseDown", x: Math.round(rect.left + (x + .5) * rect.width / state.columns), y: Math.round(rect.top + (y + .5) * rect.height / state.rows)};
+        await ipcRenderer.invoke("p2b-test-native", {events: [input, {...input, type: "mouseUp"}]}); await ui.idle();
+    };
     const text = value => ok({type: "commitText", text: value, documentEpoch: snap().documentEpoch});
     const choose = (id, value) => { if (id === "big5-typing-fg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).click(); return; } if (id === "big5-typing-bg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true})); return; } $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); };
     let groups = 0;
@@ -29,8 +36,8 @@ async function panel({scratch}) {
     const gridPageInput = bankHost.querySelector("[data-grid-page-input]");
     gridPageInput.value = "2"; gridPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     bankHost.querySelector("[data-chooser-cancel]").click();
-    $("big5-stamp").click(); await ui.idle();
-    assert.deepEqual(snap().state.cells[0].bytes, [162, 98], "Chooser browsing and Cancel retain the original Stamp choice");
+    await selectTool("stamp"); await stampAt(0, 0);
+    assert.deepEqual(snap().state.cells[0].bytes, [35], "Chooser browsing and Cancel retain the default # drawing brush");
     await ok({type: "undo"});
     const beforeBanks = snap();
     bankHost.querySelector("[data-slot-label]").click();
@@ -43,7 +50,7 @@ async function panel({scratch}) {
     await ui.idle();
     assert.deepEqual(snap(), beforeBanks, "Grid navigation/selection must not mutate artwork, context or history");
     assert.equal(bankHost.querySelector('[data-glyph][data-key="41"]').classList.contains("chosen"), true);
-    $("big5-stamp").click(); await ui.idle();
+    await selectTool("stamp"); await stampAt(0, 0);
     assert.deepEqual(snap().state.cells[0].bytes, [65], "Existing Stamp uses exact selected ASCII with one cell of attributes");
     await ok({type: "undo"});
     const beforeGlyphClick = snap();

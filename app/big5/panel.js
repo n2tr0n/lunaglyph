@@ -29,9 +29,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     right.hidden = true; split.onchange = () => { right.hidden = !split.checked; };
     const attrs = () => [{fg: Number(lf.value), bg: Number(lb.value)}, {fg: Number(split.checked ? rf.value : lf.value), bg: Number(split.checked ? rb.value : lb.value)}];
     const selected = () => ({x: status.selection.x, y: status.selection.y});
-    const stamp = make("button", "big5-stamp", "Stamp into spaces"), replace = make("button", "big5-replace", "Replace unit"), apply = make("button", "big5-apply", "Apply colours");
-    stamp.onclick = () => command({type: "place", ...selected(), bytes: choice.bytes, attrs: attrs().slice(0, choice.width)});
-    replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
+    const apply = make("button", "big5-apply", "Apply colours");
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
@@ -91,8 +89,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const dlf = swatch("big5-drawing-left-fg", 16, 7, drawingPairs, "Left FG "), dlb = swatch("big5-drawing-left-bg", 8, 0, drawingPairs, "Left BG ");
     const drf = swatch("big5-drawing-right-fg", 16, 7, drawingPairs, "Right FG "), drb = swatch("big5-drawing-right-bg", 8, 0, drawingPairs, "Right BG ");
     const rightUnused = make("span", "big5-drawing-right-unused", "Right unused for a one-cell character", drawingPairs); rightUnused.hidden = true;
-    const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
-    let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null, manager;
+    let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
     function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen()}); }
     updatePaletteState();
@@ -119,21 +116,11 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     drawingSplit.onchange = dlf.onchange = dlb.onchange = drf.onchange = drb.onchange = () => { finishControlChange(); updateToolControls(); };
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
-        stampChoice = entry; const generation = ++brushGeneration;
+        stampChoice = entry;
         updateFavourite();
-        brush.replaceChildren();
-        make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
         brushColors = entry ? brushKey(entry) : null;
         updateDrawingControls();
         if (!available) { stampChoice = null; updateFavourite(); return; }
-        const payload = {bytes: [...entry.bytes], rendering, attrs: previewAttrs(entry)};
-        Promise.resolve().then(() => renderer.renderGlyph(payload)).then(result => {
-            if (disposed || generation !== brushGeneration) return;
-            const canvas = result.canvas || result; canvas.setAttribute("aria-hidden", "true"); brush.prepend(canvas);
-        }).catch(() => {
-            if (disposed || generation !== brushGeneration) return;
-            stampChoice = null; updateFavourite(); brush.textContent = "Stamp character preview unavailable — choose another character";
-        });
     }
     paintBrush(defaultStamp());
     for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
@@ -292,7 +279,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         if (personalClient) root.personalUpdate(personalClient.snapshot());
         updatePaletteState();
         const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
-        for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
+        for (const control of [apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
         updateDrawingControls();
         for (const [id, button] of Object.entries(blockButtons)) {
@@ -335,7 +322,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
     bankFeedback: message => banks?.update({feedback: message}),
      chooserOpen: modalOpen, error: showError, dispose() {
-         disposed = true; brushGeneration++;
+          disposed = true;
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
         banks?.dispose();

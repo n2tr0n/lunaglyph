@@ -59,8 +59,12 @@ test("encoded payload validation rejects extra fields, accessors, sparse/named a
     const accessor = [65]; Object.defineProperty(accessor, "0", {get() { throw Error("getter must not run"); }, enumerable: true});
     const hidden = encoded([65]); Object.defineProperty(hidden, "extra", {value: true});
     const getter = encoded([65]); Object.defineProperty(getter, "bytes", {get() { throw Error("getter must not run"); }, enumerable: true});
+    const modeGetter = encoded([65]); Object.defineProperty(modeGetter, "mode", {get() { throw Error("getter must not run"); }, enumerable: true});
+    const hiddenMode = encoded([65]); Object.defineProperty(hiddenMode, "mode", {value: "overwrite"});
     for (const cmd of [encoded([]), encoded([0]), encoded([256]), encoded([164, 32]), encoded([129, 64]), encoded(sparse), encoded(named), encoded(accessor),
-        {...encoded([65]), extra: 1}, hidden, getter, {...encoded([65]), profileHash: "0".repeat(64)}, {...encoded([65]), documentEpoch: -1}]) {
+        {...encoded([65]), extra: 1}, hidden, getter, modeGetter, hiddenMode,
+        ...[undefined, null, "insert", false, {}].map(mode => ({...encoded([65]), mode})),
+        {...encoded([65]), profileHash: "0".repeat(64)}, {...encoded([65]), documentEpoch: -1}]) {
         const before = s.snapshot(), result = await s.dispatch(cmd);
         assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), before);
         assert.notEqual(result.error.message, "getter must not run");

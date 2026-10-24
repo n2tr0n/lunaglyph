@@ -183,7 +183,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     const epoch = session.snapshot().documentEpoch;
-                    input?.activateBank(choice).then(result => {
+                    input?.activateBank(choice, true).then(result => {
                         if (result?.ok && alive() && epoch === session.snapshot().documentEpoch && !panel?.chooserOpen()) input.focus();
                     });
                 },

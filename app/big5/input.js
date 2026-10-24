@@ -189,10 +189,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const focused = () => ownsFocus(document.activeElement);
     const clear = () => { arm = null; pending = null; sink.value = ""; };
     const report = code => command({type: "reportInputFeedback", code});
-    const activateBank = choice => {
+    const activateBank = (choice, overwrite = false) => {
         const status = snapshot();
         if (disposed || artworkInputBlocked() || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || !choice) return Promise.resolve(false);
-        const payload = {type: "typeEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash, documentEpoch: status.documentEpoch};
+        const payload = {type: "typeEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash, documentEpoch: status.documentEpoch,
+            ...(overwrite ? {mode: "overwrite"} : {})};
         return run(() => command(payload));
     };
     const reject = event => { if (event.cancelable) event.preventDefault(); clear(); };

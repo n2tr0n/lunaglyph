@@ -40,6 +40,37 @@ const point = (s, x, y = 0) => s.dispatch({type: "moveCursor", action: {type: "p
 const text = (s, value, epoch = s.snapshot().documentEpoch) => s.dispatch({type: "commitText", text: value, documentEpoch: epoch});
 const cells = s => s.snapshot().state.cells.map(c => [c.bytes, c.fg, c.bg]);
 
+test("bank click overwrite preserves typing mode, advances by width and stops at row edge with undo/redo", async t => {
+    const {s} = await setup(t);
+    await s.dispatch({type: "setEditMode", mode: "insert"});
+    await s.dispatch({type: "setTypingColors", fg: 12, bg: 3});
+    const click = bytes => s.dispatch({type: "typeEncoded", bytes, mode: "overwrite", profileHash: s.snapshot().state.profileHash, documentEpoch: s.snapshot().documentEpoch});
+    const before = context(s);
+    assert.equal((await click([65])).ok, true);
+    assert.deepEqual(s.snapshot().state.cells[0].bytes, [65]);
+    assert.deepEqual(s.snapshot().state.cells[1].bytes, [164, 64], "Overwrite does not shift the following character");
+    assert.equal(s.snapshot().cursor.x, 1);
+    assert.equal(s.snapshot().editMode, "insert");
+    assert.equal((await click([164, 64])).ok, true);
+    assert.equal(s.snapshot().cursor.x, 3);
+    assert.deepEqual(s.snapshot().state.cells.slice(1, 3).map(c => [c.fg, c.bg]), [[12, 3], [12, 3]]);
+    await s.dispatch({type: "undo"}); await s.dispatch({type: "undo"});
+    assert.deepEqual(context(s), before);
+    await s.dispatch({type: "redo"}); await s.dispatch({type: "redo"});
+    assert.equal(s.snapshot().cursor.x, 3);
+    await point(s, 4, 1);
+    assert.equal((await click([164, 64])).ok, true);
+    assert.deepEqual(s.snapshot().cursor, {x: 4, y: 1, preferredX: 4});
+    await point(s, 3, 1); await click([65]); await click([65]); await click([65]);
+    assert.equal(s.snapshot().cursor.x, 5);
+    const edge = context(s);
+    assert.equal((await click([164, 64])).ok, true);
+    assert.deepEqual(context(s), edge, "Two-cell glyph cannot fit at the last cell");
+    await click([66]);
+    assert.equal(s.snapshot().cursor.x, 5);
+    assert.equal(s.snapshot().cursor.y, 1);
+});
+
 test("ordinary point snaps continuation with half zero; preferred column survives vertical movement", async t => {
     const {s} = await setup(t);
     assert.deepEqual(s.snapshot().typingColors, {fg: 7, bg: 0});

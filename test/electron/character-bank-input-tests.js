@@ -50,6 +50,12 @@ async function run() {
         await input.idle();
         assert.equal(session.snapshot().cursor.x, repeatStart + 2, "Held F-key repeat follows ordinary keydown typing, not keyup");
         assert.deepEqual(session.snapshot().state.cells.slice(repeatStart, repeatStart + 2).map(c => c.bytes), [[66], [66]]);
+        await session.dispatch({type: "setEditMode", mode: "insert"});
+        await session.dispatch({type: "moveCursor", action: {type: "point", x: 0, y: 0}});
+        await input.activateBank({bytes: [90], profileHash: p.fingerprint}, true);
+        assert.deepEqual(session.snapshot().state.cells.slice(0, 3).map(c => c.bytes), [[90], [66], [67]], "Mouse-bank route overwrites rather than shifting in Insert mode");
+        assert.equal(session.snapshot().cursor.x, 1);
+        assert.equal(session.snapshot().editMode, "insert", "Bank click does not change keyboard typing mode");
         return "PASS: character-bank input trusted F1–F12, repeat, modifiers, chooser, composition, rectangle and form guards";
     } finally { input.dispose(); element.remove(); }
 }

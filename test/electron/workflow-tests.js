@@ -2,6 +2,25 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPNG = require("upng-js");
+async function drawA269At(ui, x, y) {
+    const key = "a269", entries = ui.session.activeResources().profile.entries();
+    const index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
+    assert.ok(index >= 0, "a269 is present in the active profile");
+    await ui.command({type: "select", x, y});
+    await ui.idle();
+    const group = document.querySelector("[data-bank-group]");
+    group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
+    const page = document.querySelector("[data-bank-page-input]");
+    page.value = String(Math.floor(index / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
+    await ui.idle();
+    const glyph = document.querySelector(`[data-bank-slot] [data-glyph][data-key="${key}"]`);
+    assert.ok(glyph, "a269 is available in the lower character bank");
+    glyph.click(); await ui.idle();
+    const after = ui.session.snapshot();
+    assert.deepEqual(after.state.cells[y * 80 + x].bytes, [0xa2, 0x69]);
+    assert.deepEqual(after.state.cells[y * 80 + x + 1].bytes, null);
+    assert.deepEqual(after.cursor, {x: x + 2, y, preferredX: x + 2});
+}
 async function run({id, rawPath, scratch}) {
     const ui = await require("../../app/big5/controller").ready;
     const raw = await fs.readFile(rawPath);
@@ -15,8 +34,9 @@ async function run({id, rawPath, scratch}) {
     await ui.idle(); assert.deepEqual(ui.session.snapshot().selection, {x, y, half: 0});
     assert.deepEqual(ui.session.snapshot().cursor, {x, y, preferredX: x + 1});
     assert.equal(document.activeElement.id, "big5-text-input");
-    document.getElementById("big5-glyph-a269").click(); document.getElementById("big5-replace").click(); await ui.idle();
+    await drawA269At(ui, x, y);
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
+    await ui.command({type: "select", x, y}); await ui.idle();
     const replaced = ui.session.snapshot().state;
     document.getElementById("big5-split").click();
     for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
@@ -125,10 +145,9 @@ async function editAndSave({file}) {
     const index = before.cells.findIndex(c => c.bytes?.length === 2);
     assert.ok(index >= 0);
     const x = index % 80, y = Math.floor(index / 80);
-    await ui.command({type: "select", x, y});
-    document.getElementById("big5-glyph-a269").click();
-    document.getElementById("big5-replace").click(); await ui.idle();
+    await drawA269At(ui, x, y);
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
+    await ui.command({type: "select", x, y}); await ui.idle();
     document.getElementById("big5-split").click();
     for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
     document.getElementById("big5-apply").click(); await ui.idle();
