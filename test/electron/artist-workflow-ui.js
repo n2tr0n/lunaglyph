@@ -38,6 +38,6 @@ async function environment() {
         for (const type of ["keyDown", "keyUp"]) await ipcRenderer.invoke("artist_workflow_input", {type, keyCode});
         await idle();
     };
-    return {ui, $, ok, change, click, choose, tool: value => change("#big5-tool-mode", value), pointer, key, idle};
+    return {ui, $, ok, change, click, choose, tool: require("./tool-controls").selectTool, pointer, key, idle};
 }
 module.exports = {environment};

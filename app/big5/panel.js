@@ -4,8 +4,11 @@ const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
-function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
+const {createToolState} = require("./tool-state");
+const {createToolboxView} = require("./toolbox-view");
+function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
+    const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
@@ -33,16 +36,26 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
+    const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
+    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"), onDraw: () => requestTool(toolState.snapshot().drawMode), onTool: requestTool});
     const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
         isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
         onChange: colors => queueTypingColors(colors),
         onFeedback: message => showError(message)});
     const typingColors = () => typingPalette.getColors();
-    const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
+    const toolLabel = make("label", "big5-tool-label", "Other tools ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["fill", "Fill — colour bucket"], ["eyedropper", "Eyedropper (sample once)"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"], ["rectangle-character", "Rectangle — Character"], ["rectangle-colorize", "Rectangle — Colorize"], ["ellipse-character", "Ellipse — Character"], ["ellipse-colorize", "Ellipse — Colorize"]]) {
+    for (const [value, label] of [["", "Other tools…"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"], ["rectangle-character", "Rectangle — Character"], ["rectangle-colorize", "Rectangle — Colorize"], ["ellipse-character", "Ellipse — Character"], ["ellipse-colorize", "Ellipse — Colorize"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
+        option.disabled = value === "";
     }
+    const drawControls = make("div", "big5-draw-controls", null, typing);
+    const drawLabel = make("label", "big5-draw-mode-label", "Draw mode ", drawControls);
+    const drawMode = make("select", "big5-draw-mode", null, drawLabel);
+    for (const [value, label] of [["freehand", "Freehand"], ["stamp", "Stamp"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; drawMode.appendChild(option);
+    }
+    drawMode.onchange = () => requestTool(drawMode.value);
     const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
     const fgLabel = make("label", "big5-colorize-fg-label", "Paint FG ", channels), bgLabel = make("label", "big5-colorize-bg-label", "Paint BG ", channels);
     const paintFg = make("input", "big5-colorize-fg", null, fgLabel), paintBg = make("input", "big5-colorize-bg", null, bgLabel);
@@ -60,27 +73,62 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     }
     ellipseFillLabel.hidden = true;
     function updateToolControls() {
-        channels.hidden = !["colorize", "line-colorize", "rectangle-colorize", "ellipse-colorize"].includes(tool.value);
-        fillLabel.hidden = !["rectangle-character", "rectangle-colorize"].includes(tool.value);
-        ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(tool.value);
+        tool.value = ["select", "stamp", "freehand", "colorize", "fill", "eyedropper"].includes(getTool()) ? "" : getTool();
+        root.dataset.activeTool = getTool();
+        drawMode.value = toolState.snapshot().drawMode;
+        drawControls.hidden = !drawingTool();
+        const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
+        controls.hidden = apply.hidden = drawingTool() || sampledColorTool;
+        if (status) {
+            blockControls.hidden = drawingTool() && status.selectionMode === "unit";
+            const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
+            toolbox.update({tool: getTool(), disabled, drawDisabled, busy: transitionWork.size > 0});
+            tool.disabled = disabled; drawMode.disabled = disabled || drawDisabled;
+        }
+        channels.hidden = !["colorize", "line-colorize", "rectangle-colorize", "ellipse-colorize"].includes(getTool());
+        fillLabel.hidden = !["rectangle-character", "rectangle-colorize"].includes(getTool());
+        ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(getTool());
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         if (status) updateGuidance();
     }
     function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
-    let previousTool = "select", lastTool = "select", sampleGeneration = 0;
-    tool.onchange = () => {
+    let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
+    const transitionWork = new Set();
+    const toolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
+    const invalidateTools = () => { transitionGeneration++; };
+    window.addEventListener("blur", invalidateTools);
+    function requestTool(next) {
+        try { createToolState().selectTool(next); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
+        // Even a no-op invalidates a competing in-flight intent.
+        const generation = ++transitionGeneration, epoch = status?.documentEpoch;
+        const allowed = () => toolAllowed() && (!["stamp", "freehand"].includes(next) || status.selectionMode === "unit");
+        if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
+        if (getTool() === next) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
-        if (tool.value === "eyedropper" && lastTool !== "eyedropper") previousTool = lastTool;
-        lastTool = tool.value; updateToolControls(); finishControlChange();
-    };
+        let drain;
+        try { drain = finishFreehand(); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
+        const work = Promise.resolve(drain).then(result => {
+            if (disposed || generation !== transitionGeneration || epoch !== status?.documentEpoch || !allowed()) return false;
+            if (result === false || result?.ok === false) {
+                showError(result?.error?.message || "Drawing could not finish; tool unchanged."); return false;
+            }
+            if (next === "eyedropper") previousTool = getTool();
+            toolState.selectTool(next); updateToolControls(); focusArtwork(); return true;
+        }).catch(error => {
+            if (!disposed && generation === transitionGeneration && epoch === status?.documentEpoch) showError(error.message);
+            return false;
+        }).finally(() => { transitionWork.delete(work); if (!disposed) updateToolControls(); });
+        transitionWork.add(work); updateToolControls(); return work;
+    }
+    tool.onchange = () => requestTool(tool.value);
     function cancelEyedropper() {
-        if (tool.value !== "eyedropper") return false;
-        sampleGeneration++; tool.value = lastTool = previousTool;
+        if (getTool() !== "eyedropper") return false;
+        sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
         updateToolControls(); return true;
     }
     paintFg.onchange = paintBg.onchange = fill.onchange = ellipseFill.onchange = finishControlChange;
-    const drawing = make("div", "big5-drawing-controls", null, typing); drawing.hidden = true;
+    const drawing = make("div", "big5-drawing-controls", null, drawControls); drawing.hidden = true;
     const drawingLabel = make("label", "big5-drawing-split-label", "Split drawing ", drawing);
     const drawingSplit = make("input", "big5-drawing-split", null, drawingLabel); drawingSplit.type = "checkbox";
     const drawingPairs = make("div", "big5-drawing-pairs", null, drawing); drawingPairs.hidden = true;
@@ -98,13 +146,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         favourite.textContent = state.effective.favourites.includes(key) ? "Remove brush from favourites" : "Add brush to favourites";
         favourite.disabled = !key || state.phase !== "ready" || modalOpen() || !!status?.closed || !!status?.blockedReasons.length;
     }
-    const drawingTool = () => ["stamp", "freehand"].includes(tool.value);
+    const drawingTool = () => ["stamp", "freehand"].includes(getTool());
     function drawingAttrs(entry) {
         return drawingSplit.checked ? captureDrawingAttrs([{fg: Number(dlf.value), bg: Number(dlb.value)}, {fg: Number(drf.value), bg: Number(drb.value)}].slice(0, entry.width), entry.width) :
             uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
     }
     const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
-    const brushKey = entry => `${tool.value}:${JSON.stringify(previewAttrs(entry))}`;
+    const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawing.hidden = !drawingTool(); drawingPairs.hidden = !drawingSplit.checked;
         const unused = stampChoice?.width === 1;
@@ -158,7 +206,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
             onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
-            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); updateFavourite(); updatePaletteState(); onChooserState(open || !!manager?.isOpen()); },
+            onNavigation, onChooserState: open => { sampleGeneration++; transitionGeneration++; if (open) finishFreehand(); updateFavourite(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || !!manager?.isOpen()); },
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
             const manage = make("button", "big5-personal-manage", "Manage banks…");
@@ -171,7 +219,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
                     onCancel: () => { args.onCancel?.(); if (!disposed && manager.isOpen()) managerRoot.focus(); }}),
-                onModalState: open => { sampleGeneration++; updateFavourite(); updatePaletteState(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
+                onModalState: open => { sampleGeneration++; transitionGeneration++; updateFavourite(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
             manage.onclick = async () => {
                 const epoch = status?.documentEpoch;
                 await finishFreehand();
@@ -209,7 +257,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     function updateGuidance() {
         const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : tool.value === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const showError = message => {
@@ -236,7 +284,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         if (!pendingPalette) typingPalette.update({colors: next.typingColors});
         if (activated) {
             manager?.close();
-            sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
+             sampleGeneration++; transitionGeneration++; toolState.reset(); previousTool = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
             drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
         }
         updateToolControls();
@@ -275,6 +323,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         for (const control of [apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
         updateDrawingControls();
+        if (!toolAllowed()) transitionGeneration++;
+        updateToolControls();
         for (const [id, button] of Object.entries(blockButtons)) {
             const placement = ["place-preview", "cancel-preview"].includes(id);
             button.hidden = placement !== previewing;
@@ -283,20 +333,23 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         }
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
-    getTool: () => tool.value,
+    getTool,
+    refreshToolControls: () => { if (!disposed) updateToolControls(); },
+    toolChangeBusy: () => transitionWork.size > 0,
+    idle: async () => { while (transitionWork.size) await Promise.all([...transitionWork]); },
     getRectangleFill: () => fill.value,
     getEllipseFill: () => ellipseFill.value,
     cancelEyedropper,
     captureFill() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && tool.value === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
+        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && getTool() === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
         return allowed() ? {bg: typingColors().bg, profileHash: profile.fingerprint, allowed} : null;
     },
     captureSample() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        if (disposed || tool.value !== "eyedropper" || modalOpen() || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
+        if (disposed || getTool() !== "eyedropper" || modalOpen() || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
         return sample => {
-            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || tool.value !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
+            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || getTool() !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
             const entry = profile.lookup(sample.bytes); if (!entry) return false;
             choice = entry;
             for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
@@ -316,6 +369,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     bankFeedback: message => banks?.update({feedback: message}),
      chooserOpen: modalOpen, error: showError, dispose() {
           disposed = true;
+         transitionGeneration++; window.removeEventListener("blur", invalidateTools); toolbox.dispose();
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
         banks?.dispose();

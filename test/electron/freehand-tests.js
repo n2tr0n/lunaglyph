@@ -10,7 +10,7 @@ async function environment() {
             y: Math.round(rect.top + (y + .5) * rect.height / s.state.rows), button: "left", clickCount: 1, ...(held ? {modifiers: ["leftButtonDown"]} : {})});
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (idle) await ui.idle();
     };
-    const tool = () => { const node = document.getElementById("big5-tool-mode"); assert.ok([...node.options].some(o => o.value === "freehand"), "Freehand is offered in the production toolbar"); node.value = "freehand"; node.dispatchEvent(new Event("change", {bubbles: true})); };
+    const tool = () => require("./tool-controls").selectTool("freehand");
     const choose = async bytes => {
         const entries = ui.session.activeResources().profile.entries(), key = Buffer.from(bytes).toString("hex");
         const index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
@@ -24,8 +24,8 @@ async function environment() {
 }
 async function interactions() {
     const {ui, ok, event, tool, choose, pixels} = await environment();
-    assert.equal(document.getElementById("big5-tool-mode").value, "select");
-    await choose([162, 98]); tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
+    assert.equal(require("./tool-controls").activeTool(), "select");
+    await choose([162, 98]); await tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "place", x: 2, y: 0, bytes: [164, 64], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     const before = context(ui.session.snapshot()), beforePixels = pixels(), want = structuredClone(before);
     want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4};
@@ -48,7 +48,7 @@ async function interactions() {
     await event("mouseDown", 21); document.querySelector("#big5-typing-palette [data-typing-color=\"7\"]").focus(); await ui.idle();
     assert.equal(ui.session.snapshot().freehand, null, "Input blur keeps and finishes drawing");
     await event("mouseUp", 21); await ok({type: "undo"});
-    await choose([162,98]);tool();const oddBefore=context(ui.session.snapshot());
+    await choose([162,98]);await tool();const oddBefore=context(ui.session.snapshot());
     await event("mouseDown",1,1);await event("mouseMove",0,1,true);await event("mouseUp",0,1);
     assert.deepEqual(ui.session.snapshot().state.cells[80],oddBefore.state.cells[80],"Odd-origin left no-fit slot is not clamped");
     assert.deepEqual(ui.session.snapshot().state.cells[81].bytes,[162,98]);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),oddBefore);
@@ -62,7 +62,7 @@ async function interactions() {
 async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     const faults = require("./freehand-faults"), fs = require("node:fs"), path = require("node:path");
     const file = path.join(require("@electron/remote").app.getPath("userData"), "queued.mb5");
-    await choose([65]); tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
+    await choose([65]); await tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "saveAs", destination: file});
     for (const type of ["save", "undo", "open"]) {
         const before = context(ui.session.snapshot()), epoch = ui.session.snapshot().documentEpoch, want = structuredClone(before), gate = faults.gateRender(); faults.takeCommands();
@@ -85,9 +85,9 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     for (const change of ["colours","tool","chooser"]) {
         const before = context(ui.session.snapshot()), gate = faults.gateRender();
         const row = change === "colours" ? 8 : change === "tool" ? 9 : 10;
-        tool(); await event("mouseDown",25,row,false,false); await gate.entered; await event("mouseMove",29,row,true,false);
+        await tool(); await event("mouseDown",25,row,false,false); await gate.entered; await event("mouseMove",29,row,true,false);
         if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
-        else if (change === "tool") { const node=document.getElementById("big5-tool-mode");node.value="stamp";node.dispatchEvent(new Event("change",{bubbles:true})); }
+        else if (change === "tool") { void require("./tool-controls").selectTool("stamp", {requestOnly: true}); }
         else {
             document.querySelector("[data-chooser-open]").click();
             const p=ui.session.activeResources().profile,index=p.entries().findIndex(e=>e.bytes.length===1&&e.bytes[0]===66);
@@ -101,7 +101,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         await choose([65]);await ok({type:"setTypingColors",fg:6,bg:3});
     }
     // Intermediate stroke publications must not overwrite a still-pending palette pair.
-    tool(); const paletteBefore = context(ui.session.snapshot()), firstBatch = faults.gateRender();
+    await tool(); const paletteBefore = context(ui.session.snapshot()), firstBatch = faults.gateRender();
     await event("mouseDown", 25, 11, false, false); await firstBatch.entered;
     await event("mouseMove", 29, 11, true, false);
     document.querySelector('#big5-typing-palette [data-typing-color="14"]').click();
@@ -116,7 +116,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     await ok({type: "setTypingColors", fg: 6, bg: 3});
     console.log("PASS: palette FG/BG intent survives two gated stroke batches without changing captured stroke/history");
     // A failed artwork batch keeps exactly the successful displayed prefix in state and PNG.
-    tool(); const before=context(ui.session.snapshot());
+    await tool(); const before=context(ui.session.snapshot());
     await event("mouseDown",45,1); const prefix=context(ui.session.snapshot()), prefixPixels=pixels();
     faults.failNextRender(); const failureGate = faults.gateRender();
     await event("mouseMove",49,1,true,false); await failureGate.entered;
@@ -145,7 +145,7 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
         (!expectSplit || c.fg !== base.cells[i + 1].fg || c.bg !== base.cells[i + 1].bg));
     assert.ok(i >= 0, "Authentic visible two-cell content");
     if (expectSplit) assert.ok(base.cells[i].fg !== base.cells[i + 1].fg || base.cells[i].bg !== base.cells[i + 1].bg, "Authentic split workflow must overwrite a genuinely split-colour pair");
-    await choose([65]); tool(); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
+    await choose([65]); await tool(); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before), attrs = base.cells[i];
     want.state.cells[i] = {owner: i, bytes: [32], fg: attrs.fg, bg: attrs.bg};
     for (let k = i + 1; k <= i + 3; k++) {

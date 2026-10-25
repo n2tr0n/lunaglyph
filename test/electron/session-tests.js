@@ -7,7 +7,8 @@ async function run() {
     assert.equal(document.body.dataset.backend, "big5");
     assert.notEqual(getComputedStyle(document.getElementById("sidebar")).display, "none");
     assert.equal(document.getElementById("sidebar").getBoundingClientRect().width, 48);
-    for (const node of document.querySelectorAll("#sidebar > :not(#big5-typing-palette)")) assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy sidebar controls remain hidden");
+    for (const node of document.querySelectorAll("#sidebar > :not(#big5-typing-palette):not(#big5-toolbox)")) assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy sidebar controls remain hidden");
+    assert.notEqual(getComputedStyle(document.getElementById("big5-toolbox")).display, "none", "Reviewed Big5 toolbox is available");
     assert.equal(document.querySelectorAll("#big5-picker button").length, 10);
     for (const id of ["big5-stamp", "big5-replace", "big5-stamp-character"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     for (const id of ["big5-copy", "big5-cut", "big5-paste", "big5-select-all", "big5-clear"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);

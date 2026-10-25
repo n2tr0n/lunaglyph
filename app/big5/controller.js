@@ -54,7 +54,7 @@ function receive(cmd) {
         {documentEpoch: 0, authorized: !formFocused(document.activeElement)}) : null;
     if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
     const changesDocument = documentChanges.has(cmd.type);
-    if (changesDocument) pendingDocumentChanges++;
+    if (changesDocument) { pendingDocumentChanges++; ui?.refreshToolControls(); }
     ui?.finishFreehand(); // Stop held input at native receipt, not delayed delivery.
     queued.push({cmd, receipt, changesDocument});
     if (ui) drain();
@@ -70,7 +70,7 @@ function drain() {
     }).catch(error => {
         if (alive() && $("big5-error")) $("big5-error").textContent = error.message;
     }).finally(() => {
-        if (changesDocument) pendingDocumentChanges--;
+        if (changesDocument) { pendingDocumentChanges--; ui?.refreshToolControls(); }
         // A queued setup request is not complete until its actual session dispatch
         // settles (activation, rejection or cancellation), including error display.
         if (alive() && cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
@@ -143,6 +143,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!panel?.chooserOpen() || (formFocused(target) && !input?.ownsFocus(target));
+    function refreshToolControls() { if (alive()) panel?.refreshToolControls(); }
     function refreshPanel(status) {
         const active = session.activeResources();
         const sameResources = active === panelResources || (active && panelResources &&
@@ -180,6 +181,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                 personalClient: panelClient, strokeBusy: () => !!input?.freehandBusy(),
+                isToolChangeAllowed: () => alive() && panel === ownedPanel && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     const epoch = session.snapshot().documentEpoch;
@@ -241,10 +243,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             const ownedLifecycle = personalLifecycle, epoch = session.snapshot().documentEpoch;
             const captured = {...cmd};
             leavePending++;
+            refreshToolControls();
             const task = (async () => {
                 if (!await ownedLifecycle.beforeLeave() || ownedLifecycle !== personalLifecycle || epoch !== session.snapshot().documentEpoch) return {ok: true, canceled: true, closed: false};
                 return artworkCommand(captured, fillOwned);
-            })().finally(() => { leavePending--; });
+            })().finally(() => { leavePending--; refreshToolControls(); });
             pending = Promise.all([pending, task]).then(() => undefined);
             return task;
         }
@@ -383,7 +386,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return (cell, admitted) => command({type: "fillColor", ...cell, bg: choice.bg, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
+            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
                 eligible: event => {
@@ -399,9 +402,9 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         window.addEventListener("unload", () => {
             trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, finishFreehand: () => input.finishFreehand(),
+        return {session, command, controls, view, handleCommand, refreshToolControls, finishFreehand: () => input.finishFreehand(),
             nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
-             idle: async () => { await delivery; await input.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {

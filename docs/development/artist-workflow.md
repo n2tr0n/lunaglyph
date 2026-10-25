@@ -14,6 +14,34 @@ and [project specification](../architecture/project-spec.md).
 
 ## Drawing workflow
 
+### Contextual toolbox (P5.1 first slice)
+
+The left sidebar now has **Select/Text** and **Draw** below the colour swatches.
+New documents start in Select/Text. Draw initially uses **Freehand**; choose
+**Stamp** in the top bar for the existing spaces-only click operation. Switching
+to Select/Text and back remembers the Draw mode, chosen brush and split-drawing
+settings within the current document. Successful document activation resets the
+transient tool settings; they are not saved preferences.
+
+The top bar shows Draw mode and Split drawing only in Draw. Select/Text restores
+the existing-character colour controls and selection actions. Character banks
+remain shared. **Colorize**, **Fill**, and **Eyedropper** are also sidebar tools:
+Colorize shows Paint FG/BG controls, Fill shows its colour-bucket guidance, and
+Eyedropper samples once then returns to the previous tool (Escape cancels).
+Shapes remain in **Other tools** until their separate migration. Warnings remain
+available across contexts, and switching tools keeps the toolbar height stable.
+
+Finish or cancel a floating block, or deselect a rectangle, before entering Draw.
+Active strokes finish through the existing history path before a tool change;
+tool-only changes do not edit artwork or add Undo steps. The Insert key, Edit
+menu toggle and far-right `Ins` indicator remain independent of the drawing tool.
+
+This slice has automated headless checks and user-reported scoped approval
+(“looks good”), not per-case native-platform evidence. See the
+[execution record](../superpowers/plans/2026-10-25-contextual-toolbox-execution.md).
+The [utility-tool follow-up](../superpowers/plans/2026-10-25-toolbox-utilities-execution.md)
+has separate verification and still awaits user-reported desktop acceptance.
+
 Create or open artwork, choose a character from the banks/chooser, choose a tool,
 and draw on the fixed cell grid. Stamp places a character in eligible spaces;
 Freehand overwrites along a stroke. Fill colours eligible spaces/invisible regions

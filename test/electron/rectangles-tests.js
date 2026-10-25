@@ -4,7 +4,7 @@ async function environment(){
     const ui=await require("../../app/big5/controller").ready;await ui.idle();const $=id=>document.getElementById(id);
     const ok=async cmd=>{const r=await ui.command(cmd);assert.equal(r.ok,true,JSON.stringify(r));return r;};
     const event=async(type,x,y=0,held=false,idle=true,extra={})=>{const s=ui.session.snapshot(),r=$("canvas_container").getBoundingClientRect();await ipcRenderer.invoke("rectangles_test_pointer",{type,x:Math.round(r.left+(x+.5)*r.width/s.state.columns),y:Math.round(r.top+(y+.5)*r.height/s.state.rows),button:"left",clickCount:1,...(held?{modifiers:["leftButtonDown"]}:{}),...extra});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(idle)await ui.idle();};
-    const tool=value=>{assert.ok([...$("big5-tool-mode").options].some(o=>o.value===value),"Rectangle modes offered in production dropdown");$("big5-tool-mode").value=value;$("big5-tool-mode").dispatchEvent(new Event("change",{bubbles:true}));};
+    const tool = value => require("./tool-controls").selectTool(value, {requestOnly: true});
     const fill=value=>{assert.ok($("big5-rectangle-fill"));$("big5-rectangle-fill").value=value;$("big5-rectangle-fill").dispatchEvent(new Event("change",{bubbles:true}));};
     const choose=async bytes=>{const key=Buffer.from(bytes).toString("hex"),entries=ui.session.activeResources().profile.entries(),index=entries.findIndex(e=>Buffer.from(e.bytes).toString("hex")===key);assert.ok(index>=0);const group=document.querySelector("[data-bank-group]");group.value="all";group.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector("[data-chooser-open]").click();const page=document.querySelector("[data-grid-page-input]");page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));const entry=document.querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(entry&&!entry.disabled);entry.click();await ui.idle();};
     const pixels=()=>[...document.querySelectorAll("#ice_color_container canvas")].flatMap(c=>[...c.getContext("2d").getImageData(0,0,c.width,c.height).data]);
@@ -12,7 +12,7 @@ async function environment(){
 }
 async function interactions(){
     const env=await environment(),{ui,$,ok,event,tool,fill,choose,pixels}=env;
-    tool("rectangle-character");assert.equal($("big5-rectangle-fill").value,"outline");assert.equal($("big5-rectangle-fill-label").hidden,false);tool("line-character");assert.equal($("big5-rectangle-fill-label").hidden,true);tool("rectangle-colorize");assert.equal($("big5-colorize-channels").hidden,false);
+    await tool("rectangle-character");await ui.idle();assert.equal($("big5-rectangle-fill").value,"outline");assert.equal($("big5-rectangle-fill-label").hidden,false);await tool("line-character");await ui.idle();assert.equal($("big5-rectangle-fill-label").hidden,true);await tool("rectangle-colorize");await ui.idle();assert.equal($("big5-colorize-channels").hidden,false);
     const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];await choose(bytes);await ok({type:"setTypingColors",fg:6,bg:3});
     await ok({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     for(const style of ["outline","filled"]){tool("rectangle-character");fill(style);await ui.idle();const before=context(ui.session.snapshot()),p=pixels(),want=structuredClone(before);want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4};

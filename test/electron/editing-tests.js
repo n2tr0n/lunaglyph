@@ -16,7 +16,7 @@ async function panel({scratch}) {
     const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
     const inputWarnings = () => $("big5-input-warnings").textContent;
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
-    const selectTool = async value => { const node = $("big5-tool-mode"); node.value = value; node.dispatchEvent(new Event("change", {bubbles: true})); await ui.idle(); };
+    const {selectTool} = require("./tool-controls");
     const stampAt = async (x, y) => {
         const state = snap().state, rect = $("canvas_container").getBoundingClientRect();
         const input = {button: "left", type: "mouseDown", x: Math.round(rect.left + (x + .5) * rect.width / state.columns), y: Math.round(rect.top + (y + .5) * rect.height / state.rows)};

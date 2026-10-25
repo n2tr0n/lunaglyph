@@ -89,7 +89,7 @@ async function run({stage, configPath}) {
                     return true;
                 })`);
                 const stampPoint = await js(`${controller}.then(async ui=>{
-                    const tool=document.getElementById('big5-tool-mode');tool.value='stamp';tool.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();
+                    await require(${JSON.stringify(path.resolve(__dirname, "tool-controls.js"))}).selectTool("stamp");
                     const r=document.getElementById('canvas_container').getBoundingClientRect(),s=ui.session.snapshot().state;
                     return {x:Math.round(r.left+10.5*r.width/s.columns),y:Math.round(r.top+.5*r.height/s.rows)};
                 })`);
@@ -101,7 +101,7 @@ async function run({stage, configPath}) {
                     const assert=require('node:assert/strict');
                     assert.deepEqual(ui.session.snapshot().state.cells.slice(10,12).map(c=>[c.bytes,c.fg,c.bg]),[[[162,98],12,3],[null,12,3]],'Bank click also updates the retained drawing brush');
                     await ui.command({type:'undo'});
-                    const tool=document.getElementById('big5-tool-mode');tool.value='select';tool.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();
+                    await require(${JSON.stringify(path.resolve(__dirname, "tool-controls.js"))}).selectTool("select");
                     return true;
                 })`);
                 await select("all", 1);

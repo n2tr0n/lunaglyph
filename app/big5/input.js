@@ -136,20 +136,22 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         })();
         stroke.pump = work;
         freehandWork++;
-        freehandPending = work.then(() => undefined);
+        freehandPending = work;
         work.finally(() => { freehandWork--; if (stroke.pump === work) stroke.pump = null; });
         return work;
     }
     function finishFreehand() {
         cancelLine();
         const stroke = freehand;
-        if (!stroke) return freehandPending;
+        // Only current drain work owns its outcome; an old failed stroke must
+        // not poison later idle tool changes.
+        if (!stroke) return freehandWork > 0 ? freehandPending : Promise.resolve();
         if (stroke.finishing) return stroke.finishing;
         stroke.path.finish(); releaseFreehand(stroke);
-        const work = pumpFreehand(stroke).then(ok => ok ? freehandCommand(stroke, `end${stroke.family}`) : undefined);
+        const work = pumpFreehand(stroke).then(ok => ok ? freehandCommand(stroke, `end${stroke.family}`) : false);
         freehandWork++;
         work.finally(() => { freehandWork--; });
-        stroke.finishing = work; freehandPending = work.then(() => undefined);
+        stroke.finishing = work; freehandPending = work;
         return work;
     }
     function beginFreehand(event, origin, status) {

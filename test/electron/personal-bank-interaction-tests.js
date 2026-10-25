@@ -9,9 +9,16 @@ async function run({configPath}) {
         await app.whenReady();
         const main = require("../../app/moebius");
         const ownedWindows = new Set();
+        async function sendInput(sender, input) {
+            const type = {keyDown: "keydown", keyUp: "keyup"}[input.type];
+            if (type) await sender.executeJavaScript(`globalThis.personalNativeReceipt = new Promise(resolve => window.addEventListener(${JSON.stringify(type)}, event => resolve(event.isTrusted), {once: true, capture: true})); void 0`);
+            sender.sendInputEvent(input);
+            if (type) assert.equal(await sender.executeJavaScript("personalNativeReceipt"), true, "Trusted key delivery precedes production idle");
+            else await sender.executeJavaScript("void 0");
+        }
         ipcMain.handle('personal_bank_input', async (event, input) => {
             assert.ok(ownedWindows.has(BrowserWindow.fromWebContents(event.sender))); assert.equal(event.senderFrame, event.sender.mainFrame);
-            event.sender.sendInputEvent(input); await event.sender.executeJavaScript('void 0');
+            await sendInput(event.sender, input);
         });
         const controller = `require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready`;
         const create = async (selectedConfig = configPath) => {
@@ -54,7 +61,7 @@ async function run({configPath}) {
         win.focus();
         await js("document.getElementById('big5-text-input').focus();void 0");
         for (const key of ['F1', 'F2', 'F3']) {
-            win.webContents.sendInputEvent({type: 'keyDown', keyCode: key}); win.webContents.sendInputEvent({type: 'keyUp', keyCode: key});
+            await sendInput(win.webContents, {type: 'keyDown', keyCode: key}); await sendInput(win.webContents, {type: 'keyUp', keyCode: key});
             await js('void 0'); await idle();
         }
         const placed = await context();

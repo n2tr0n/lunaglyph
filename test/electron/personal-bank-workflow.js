@@ -39,6 +39,13 @@ async function exactInput({bankId}) {
     assert.deepEqual(ui.session.snapshot().state.cells.slice(160, 172).map(c => ({bytes: c.bytes, fg: c.fg, bg: c.bg})), Array.from({length: 12}, (_, i) => ({bytes: [65 + i], fg: 6, bg: 3})));
     await ok({type: "moveCursor", action: {type: "point", x: 1, y: 2}}); await ok({type: "setEditMode", mode: "insert"});
     click('[data-bank-slot="0"] [data-glyph]'); await idle();
+    // HEAD 37c691f deliberately made glyph clicks overwrite, independently of
+    // Insert mode. F-key placement still follows the document's editing mode.
+    assert.deepEqual(ui.session.snapshot().state.cells.slice(160, 164).map(c => c.bytes), [[65], [65], [67], [68]]);
+    assert.equal(ui.session.snapshot().editMode, "insert");
+    await ok({type: "undo"}); $("#big5-text-input").focus();
+    await ipcRenderer.invoke("personal_bank_input", {type: "keyDown", keyCode: "F1"});
+    await ipcRenderer.invoke("personal_bank_input", {type: "keyUp", keyCode: "F1"}); await idle();
     assert.deepEqual(ui.session.snapshot().state.cells.slice(160, 164).map(c => c.bytes), [[65], [65], [66], [67]]);
     await ok({type: "undo"}); await ok({type: "setEditMode", mode: "overwrite"});
     const entries = ui.session.activeResources().profile.entries(), aliases = entries.filter(e => e.bytes.length === 2 && e.unicode === "╭" && ui.session.activeResources().renderer.glyphStatus(e.bytes).available);
@@ -51,7 +58,7 @@ async function exactInput({bankId}) {
     assert.deepEqual(ui.session.snapshot().state.cells.slice(240, 244).map(c => c.bytes), [[...Buffer.from(keys[0], 'hex')], null, [...Buffer.from(keys[1], 'hex')], null]);
     // Ordinary browsing of a personal slot selects the brush; assignment remains unchanged.
     click('[data-bank-slot="0"] [data-slot-label]'); await choose(keys[0]);
-    change('#big5-tool-mode', 'stamp'); change('#big5-drawing-split', true);
+    await require("./tool-controls").selectTool("stamp"); change('#big5-drawing-split', true);
     for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) change('#big5-drawing-' + suffix, value);
     await idle(); const before = context(ui.session.snapshot());
     click('#big5-personal-favourite'); await idle(); assert.deepEqual(context(ui.session.snapshot()), before);
@@ -59,7 +66,7 @@ async function exactInput({bankId}) {
     const attrs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
     assert.deepEqual(ui.session.snapshot().state.cells.slice(330, 332), [{owner: 330, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 330, bytes: null, ...attrs[1]}]);
     await ok({type: 'undo'}); assert.deepEqual(ui.session.snapshot().state, before.state); await ok({type: 'redo'});
-    change('#big5-tool-mode', 'freehand'); await idle(); const freeBefore = context(ui.session.snapshot());
+    await require("./tool-controls").selectTool("freehand"); await idle(); const freeBefore = context(ui.session.snapshot());
     await event('mouseDown', 10, 5); await event('mouseMove', 14, 5, true); await event('mouseUp', 14, 5);
     for (const x of [10, 12, 14]) assert.deepEqual(ui.session.snapshot().state.cells.slice(400 + x, 402 + x), [{owner: 400 + x, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 400 + x, bytes: null, ...attrs[1]}]);
     await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), {...freeBefore, canRedo: true}); await ok({type: 'redo'});

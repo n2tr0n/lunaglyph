@@ -1,10 +1,18 @@
 body[data-backend="big5"] { --sidebar-width: 48px; --toolbar-height: 264px; }
-body[data-backend="big5"] #sidebar > :not(#big5-typing-palette),
+body[data-backend="big5"] #sidebar > :not(#big5-typing-palette):not(#big5-toolbox),
 body[data-backend="big5"] #toolbar > .panel,
 body[data-backend="big5"] #left_info { display: none !important; }
 body[data-backend="big5"] #preview { box-sizing: border-box; width: var(--preview-width); height: calc(100% - var(--statusbar-height)); }
 body[data-backend="big5"] #viewport { box-sizing: border-box; width: calc(100% - var(--sidebar-width) - var(--preview-width)); height: calc(100% - var(--toolbar-height) - var(--statusbar-height) - var(--chat-height)); }
 #big5-panel { padding: 8px; font-size: 12px; overflow: auto; height: 248px; }
+body[data-backend="big5"] #sidebar { overflow-y: auto; overflow-x: hidden; }
+body[data-backend="big5"] #sidebar { scrollbar-width: none; }
+body[data-backend="big5"] #sidebar::-webkit-scrollbar { display: none; }
+#big5-panel [hidden] { display: none !important; }
+#big5-toolbox { width: 48px; }
+#big5-toolbox button { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; padding: 2px; margin: 0; border: 1px solid #666; border-radius: 0; white-space: normal; font-size: 11px; }
+#big5-toolbox button[aria-pressed="true"] { background: #345064; color: white; }
+#big5-toolbox button:focus-visible { outline: 2px solid cyan; outline-offset: -3px; }
 #big5-panel button, #big5-panel select { margin: 3px; }
 #big5-picker button { font-size: 20px; min-width: 28px; }
 #big5-picker .chosen { outline: 2px solid #00ffff; }

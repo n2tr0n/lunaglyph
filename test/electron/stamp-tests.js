@@ -11,7 +11,7 @@ async function environment() {
         await ui.idle();
     };
     const click = async (x, y) => { await cellEvent("mouseDown", x, y); await cellEvent("mouseUp", x, y); };
-    const tool = value => { const node = document.getElementById("big5-tool-mode"); assert.ok(node, "Opt-in Stamp tool must be available"); node.value = value; node.dispatchEvent(new Event("change", {bubbles: true})); };
+    const {selectTool: tool} = require("./tool-controls");
     const choose = async bytes => {
         const p = ui.session.activeResources().profile, key = Buffer.from(bytes).toString("hex");
         const index = p.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
@@ -31,13 +31,13 @@ async function environment() {
 // repeating drags, and stealing chooser/composition/selection input.
 async function interactions() {
     const {ui, ok, click, cellEvent, tool, choose} = await environment();
-    assert.equal(document.getElementById("big5-tool-mode")?.value, "select", "Select/Text remains default");
+    assert.equal(require("./tool-controls").activeTool(), "select", "Select/Text remains default");
     const blank = ui.session.snapshot().state;
     await click(8, 0); assert.equal(ui.session.snapshot().cursor.x, 8); assert.deepEqual(ui.session.snapshot().state, blank);
     await cellEvent("mouseDown", 8, 0); await cellEvent("mouseMove", 12, 1, true); await cellEvent("mouseUp", 12, 1);
     assert.equal(ui.session.snapshot().selectionMode, "rectangle", "Default live mouse selection remains functional");
     await ok({type: "deselect"});
-    await choose([162, 98]); tool("stamp");
+    await choose([162, 98]); await tool("stamp");
     await ok({type: "setTypingColors", fg: 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before);
     want.state.cells[2] = {owner: 2, bytes: [162, 98], fg: 6, bg: 3};
@@ -111,12 +111,12 @@ async function interactions() {
 async function authentic({rawPath, file, expected, continued = false}) {
     const {ui, ok, click, tool, choose} = await environment();
     await ok({type: "open", kind: expected ? "project" : "ansi", path: expected ? file : rawPath});
-    assert.equal(document.getElementById("big5-tool-mode").value, "select", "Document activation resets ephemeral tool");
+    assert.equal(require("./tool-controls").activeTool(), "select", "Document activation resets ephemeral tool");
     if (expected) assert.deepEqual(ui.session.snapshot().state, expected);
     const base = ui.session.snapshot().state;
     const index = base.cells.findIndex((c, i) => Math.floor(i / 80) < 4 && i % 80 < 70 && c.bytes?.[0] === 32 && c.bytes.length === 1 && base.cells[i + 1]?.bytes?.[0] === 32);
     assert.ok(index >= 0, "Authentic fixture has consecutive spaces in visible rows");
-    await choose([162, 98]); tool("stamp"); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
+    await choose([162, 98]); await tool("stamp"); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before);
     want.state.cells[index] = {owner: index, bytes: [162, 98], fg: continued ? 14 : 6, bg: 3};
     want.state.cells[index + 1] = {owner: index, bytes: null, fg: continued ? 14 : 6, bg: 3};

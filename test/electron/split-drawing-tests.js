@@ -23,7 +23,7 @@ async function environment() {
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
     };
-    const tool = value => change("big5-tool-mode", value);
+    const {selectTool: tool} = require("./tool-controls");
     const controls = () => [$("big5-drawing-split").checked, ...["left-fg", "left-bg", "right-fg", "right-bg"].map(k => $("big5-drawing-" + k).value)];
     const colours = async (attrs = pairs) => {
         await change("big5-drawing-split", true);
@@ -45,7 +45,7 @@ async function interactions() {
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
     await tool("select"); await ok({type: "select", x: 11, y: 0}); assert.deepEqual(controls(), settings);
     await tool("stamp"); await tool("eyedropper"); await event("mouseDown", 11); await event("mouseUp", 11);
-    assert.equal($("big5-tool-mode").value, "stamp"); assert.deepEqual(controls(), settings); await checkPreview([162, 98], pairs);
+    assert.equal(require("./tool-controls").activeTool(), "stamp"); assert.deepEqual(controls(), settings); await checkPreview([162, 98], pairs);
     await tool("freehand"); const freeBefore = context(ui.session.snapshot());
     await event("mouseDown", 3, 1); await event("mouseMove", 7, 1, true); await event("mouseUp", 7, 1);
     for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(80 + x, 82 + x), [{owner: 80 + x, bytes: [162, 98], fg: 12, bg: 1}, {owner: 80 + x, bytes: null, fg: 3, bg: 6}]);
@@ -102,7 +102,11 @@ async function stalePreviews(ui) {
     const status = {...ui.session.snapshot(), state: require("../../app/big5/model").createBlank({columns: 80, rows: 23, profile: p, rendering: rendering()}), selection: {x: 0, y: 0, half: 0}};
     const change = (id, value) => { const n = $(id); if (n.type === "checkbox") n.checked = value; else n.value = String(value); n.dispatchEvent(new Event("change")); };
     try {
-        panel.update(status); change("big5-tool-mode", "stamp"); change("big5-drawing-split", true); change("big5-drawing-left-fg", 12); change("big5-drawing-left-bg", 6);
+        panel.update(status);
+        await require("./tool-controls").selectTool("stamp", {root, toolboxRoot: [...document.querySelectorAll("#big5-toolbox")].at(-1), idle: () => panel.idle()});
+        // The shared bank legitimately rendered during the asynchronous switch.
+        renders = 0;
+        change("big5-drawing-split", true); change("big5-drawing-left-fg", 12); change("big5-drawing-left-bg", 6);
         assert.deepEqual(panel.getDrawingChoice().attrs, [{fg: 12, bg: 6}]);
         assert.equal($("big5-stamp-character"), null); assert.equal(renders, 0);
         panel.update({...status, documentEpoch: status.documentEpoch + 1});
@@ -148,6 +152,10 @@ async function authentic({rawPath, file, id, expected, continued = false}) {
     stamped.state.cells[blank] = {owner: blank, bytes: [162, 98], ...a[0]}; stamped.state.cells[blank + 1] = {owner: blank, bytes: null, ...a[1]};
     assert.deepEqual(context(ui.session.snapshot()), stamped, "Authentic exact split Stamp oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), beforeStamp); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), stamped);
+    const drawingSettings = controls();
+    await tool("select"); $("big5-tool-draw").click(); await ui.idle();
+    assert.equal(require("./tool-controls").activeTool(), "stamp", "Authentic Select/Draw round trip remembers Stamp");
+    assert.deepEqual(controls(), drawingSettings); assert.deepEqual(context(ui.session.snapshot()), stamped);
     const owner = base.cells.findIndex((c, i) => c.bytes?.length === 2 && Math.floor(i / base.columns) < 4 && i % base.columns < 63 && Math.abs(i - blank) > 5 &&
         (id !== "B5-0012" || c.fg !== base.cells[i + 1].fg || c.bg !== base.cells[i + 1].bg));
     assert.ok(owner >= 0, "Authentic ordinary/split owner exists for overwrite");

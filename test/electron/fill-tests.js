@@ -5,7 +5,7 @@ async function environment(){
     const ui=await require("../../app/big5/controller").ready;await ui.idle();const $=id=>document.getElementById(id);
     const ok=async cmd=>{const r=await ui.command(cmd);assert.equal(r.ok,true,JSON.stringify(r));return r;};
     const event=async(type,x,y=0,held=false,idle=true,extra={})=>{const s=ui.session.snapshot(),r=$("canvas_container").getBoundingClientRect();await ipcRenderer.invoke("fill_test_pointer",{type,x:Math.round(r.left+(x+.5)*r.width/s.state.columns),y:Math.round(r.top+(y+.5)*r.height/s.state.rows),button:"left",clickCount:1,...(held?{modifiers:["leftButtonDown"]}:{}),...extra});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(idle)await ui.idle();};
-    const tool=value=>{assert.ok([...$("big5-tool-mode").options].some(o=>o.value===value),"First colour Fill offered in production dropdown");$("big5-tool-mode").value=value;$("big5-tool-mode").dispatchEvent(new Event("change",{bubbles:true}));};
+    const tool = value => require("./tool-controls").selectTool(value, {requestOnly: true});
     const pixels=()=>[...document.querySelectorAll("#ice_color_container canvas")].flatMap(c=>[...c.getContext("2d").getImageData(0,0,c.width,c.height).data]);
     const renderedPixels=async state=>(await ui.session.activeResources().renderer.render(state)).canvases.flatMap(c=>[...c.getContext("2d").getImageData(0,0,c.width,c.height).data]);
     return {ui,$,ok,event,tool,pixels,renderedPixels};
