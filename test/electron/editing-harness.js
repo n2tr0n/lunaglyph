@@ -37,12 +37,22 @@ app.whenReady().then(async () => {
     assert.ok(process.env.MOEB5_LOCAL_CONFIG, "Mandatory headless resource configuration");
     assert.ok(stages.length <= 1, "Select one stage or use default combined run");
     const main = require("../../app/moebius");
+    const menu = require("../../app/menu"), documentMenus = new Map(), originalDocumentMenu = menu.document_menu;
+    menu.document_menu = function (win, ...args) {
+        const realMenu = originalDocumentMenu.call(this, win, ...args); documentMenus.set(win.id, realMenu); return realMenu;
+    };
     const owned = new Set();
     ipcMain.handle("p2b-test-native", async (event, action) => {
         const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win));
         if (action.text !== undefined) await event.sender.insertText(action.text);
         else for (const input of action.events) event.sender.sendInputEvent(input);
         await event.sender.executeJavaScript("void 0");
+    });
+    ipcMain.handle("p2b-test-toggle-insert-menu", (event, click = true) => {
+        const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win));
+        const item = documentMenus.get(win.id)?.getMenuItemById("toggle_insert_mode"); assert.ok(item);
+        if (click) { assert.equal(item.enabled, true, "Only enabled native menu items may be clicked"); item.click(); }
+        return {enabled: item.enabled, checked: item.checked};
     });
     const modulePath = path.resolve(__dirname, "editing-tests.js");
     const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(method === "palette" ? path.resolve(__dirname, "typing-palette-production-tests.js") : modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);

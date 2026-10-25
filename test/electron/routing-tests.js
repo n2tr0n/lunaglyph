@@ -87,7 +87,8 @@ async function run({win, scratch}) {
         await main.open(blank, true); await idle(blank);
         assert.equal((await snapshot(blank)).sourcePath, second, 'Current-window requests remain ordered');
         const base = {id: win.id, path: null, sourcePath: null, dirty: false, saving: false, canUndo: false, canRedo: false, blocked: false,
-            selectionMode: 'unit', hasRectangle: false, previewValid: false};
+            selectionMode: 'unit', hasRectangle: false, previewValid: false, editMode: 'overwrite'};
+        const insertToggle = supported.getMenuItemById('toggle_insert_mode');
         const title = win.getTitle();
         const channels = ['big5_shell_ready', 'big5_ready', 'big5_close_ready', 'big5_form_focus', 'big5_session_status', 'big5_open_complete', 'open', 'new_document'];
         const payloadFor = (channel, id) => channel === 'big5_session_status' ? {...base, id, dirty: true} : channel === 'big5_form_focus' ? {id, focused: true} : channel === 'big5_open_complete' ? {id, requestId: 1} : {id};
@@ -107,20 +108,35 @@ async function run({win, scratch}) {
         }
         assert.equal(win.getTitle(), title);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, blocked: true});
+        assert.equal(insertToggle.enabled, false, 'Blocked sessions cannot toggle insert mode');
         assert.equal(supported.getMenuItemById('export_png').enabled, false);
         assert.equal(supported.getMenuItemById('save').enabled, false, 'Blocked sessions cannot serialize without exact resources');
         assert.equal(supported.getMenuItemById('save_as').enabled, false);
         assert.equal(supported.getMenuItemById('resolve_big5').enabled, true);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, saving: true});
+        assert.equal(insertToggle.enabled, false, 'Saving disables the insert-mode action');
         assert.equal(supported.getMenuItemById('save').enabled, false);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, base);
+        ipcMain.emit('big5_form_focus', {sender: win.webContents}, {id: win.id, focused: false});
+        assert.equal(insertToggle.enabled, true);
+        ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, editMode: 'insert'});
+        assert.equal(insertToggle.checked, true);
+        const withoutEditMode = {...base}; delete withoutEditMode.editMode;
+        for (const malformed of [withoutEditMode, {...base, editMode: 'bad'}]) {
+            ipcMain.emit('big5_session_status', {sender: win.webContents}, malformed);
+        }
+        assert.equal(insertToggle.checked, true, 'Missing or malformed edit mode is rejected without changing menu state');
+        ipcMain.emit('big5_session_status', {sender: win.webContents}, base);
+        assert.equal(insertToggle.checked, false);
         assert.equal(supported.getMenuItemById('save').enabled, true);
         assert.equal(supported.getMenuItemById('resolve_big5').enabled, false);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, canUndo: true});
         assert.equal(supported.getMenuItemById('undo').enabled, true);
         ipcMain.emit('big5_form_focus', {sender: win.webContents}, {id: win.id, focused: true});
+        assert.equal(insertToggle.enabled, false, 'Ordinary form focus disables the menu action');
         assert.equal(supported.getMenuItemById('undo').enabled, false);
         ipcMain.emit('big5_form_focus', {sender: win.webContents}, {id: win.id, focused: false});
+        assert.equal(insertToggle.enabled, true);
         assert.equal(supported.getMenuItemById('undo').enabled, true);
         const staticWin = await require('../../app/window').static('app/html/acknowledgements.html', {width: 640, height: 688});
         const staticTitle = win.getTitle();

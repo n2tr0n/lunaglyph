@@ -1,8 +1,7 @@
 body[data-backend="big5"] { --sidebar-width: 48px; --toolbar-height: 264px; }
 body[data-backend="big5"] #sidebar > :not(#big5-typing-palette),
 body[data-backend="big5"] #toolbar > .panel,
-body[data-backend="big5"] #left_info,
-body[data-backend="big5"] #insert_mode { display: none !important; }
+body[data-backend="big5"] #left_info { display: none !important; }
 body[data-backend="big5"] #preview { box-sizing: border-box; width: var(--preview-width); height: calc(100% - var(--statusbar-height)); }
 body[data-backend="big5"] #viewport { box-sizing: border-box; width: calc(100% - var(--sidebar-width) - var(--preview-width)); height: calc(100% - var(--toolbar-height) - var(--statusbar-height) - var(--chat-height)); }
 #big5-panel { padding: 8px; font-size: 12px; overflow: auto; height: 248px; }

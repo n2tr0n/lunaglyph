@@ -339,7 +339,7 @@ async function interaction({scratch}) {
     await key("Escape");
     const s = snap();
     console.log(await ipcRenderer.invoke("p2c-status-tests", {path: s.projectPath, sourcePath: s.sourcePath, dirty: s.dirty, saving: s.saving,
-        canUndo: s.canUndo, canRedo: s.canRedo, blocked: false, selectionMode: s.selectionMode, hasRectangle: !!s.rectangle, previewValid: !!s.preview?.valid}));
+        canUndo: s.canUndo, canRedo: s.canRedo, blocked: false, selectionMode: s.selectionMode, hasRectangle: !!s.rectangle, previewValid: !!s.preview?.valid, editMode: s.editMode}));
     // Synthetic tall UI fixture only; authentic P2c workflows belong to Task 6.
     const fs = require("node:fs/promises"), path = require("node:path"), fixture = path.join(scratch, "selection-tall.mb5");
     await ok({type: "saveAs", destination: fixture});

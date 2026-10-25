@@ -222,10 +222,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         trace?.publication(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
+        $("insert_mode").textContent = status.editMode === "insert" ? "Ins" : "";
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
         send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0,
-            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid});
+            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid, editMode: status.editMode});
     }});
     async function chooseDestination() {
         const result = await remote.dialog.showSaveDialog(win, {defaultPath: session.snapshot().projectPath || "Untitled.mb5", filters: [{name: "Big5 editable project", extensions: ["mb5"]}]});

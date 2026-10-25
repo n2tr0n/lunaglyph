@@ -31,7 +31,7 @@ async function run({win, scratch}) {
     const oldTitle = win.getTitle();
     await barrier(win, `require('electron').ipcRenderer.send('set_file', {id:${win.id}, file:'forbidden.ans'})`);
     assert.equal(win.getTitle(), oldTitle, "Legacy set_file must not clear Big5 dirty/title");
-    await barrier(foreign, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false,blocked:false,selectionMode:'unit',hasRectangle:false,previewValid:false})`);
+    await barrier(foreign, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false,blocked:false,selectionMode:'unit',hasRectangle:false,previewValid:false,editMode:'overwrite'})`);
     assert.equal(win.getTitle(), oldTitle, "A foreign sender cannot update Big5 state");
     const file = path.join(scratch, "edited.mb5");
     const redo = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'redo'})).then(result=>({ok:result.ok, canvas:result.render?.canvases[0] instanceof HTMLCanvasElement}))`);

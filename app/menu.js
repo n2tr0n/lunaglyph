@@ -47,10 +47,12 @@ class MenuEvent extends events.EventEmitter {
             cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
-            open_in_current_window: !doc.saving};
+            open_in_current_window: !doc.saving, toggle_insert_mode: editable && !doc.formFocused};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
+        const insert = doc.menu.getMenuItemById("toggle_insert_mode");
+        if (insert) insert.checked = doc.editMode === "insert";
     }
     document_menu(win, debug) {
         const command = type => () => win.send("big5_command", {type});
@@ -75,6 +77,9 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Cut", id: "cut_selection", accelerator: "CmdorCtrl+X", enabled: false, click: command("cutSelection")},
                 {label: "Paste block", id: "paste_block", accelerator: "CmdorCtrl+V", enabled: false, click: command("beginPaste")},
                 {label: "Select All", id: "select_all", accelerator: "CmdorCtrl+A", enabled: false, click: command("selectAll")},
+                {type: "separator"},
+                {label: "Toggle Insert Mode", id: "toggle_insert_mode", type: "checkbox", enabled: false,
+                    click(menuItem) { win.send("big5_command", {type: "setEditMode", mode: menuItem.checked ? "insert" : "overwrite"}); }},
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},

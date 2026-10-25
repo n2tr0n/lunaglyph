@@ -109,11 +109,11 @@ registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
-    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid"]) ||
+    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode"]) ||
         !["dirty", "saving", "canUndo", "canRedo", "blocked", "hasRectangle", "previewValid"].every(key => typeof status[key] === "boolean") ||
         !["unit", "rectangle", "preview"].includes(status.selectionMode) ||
         (status.selectionMode === "rectangle" && !status.hasRectangle) || (status.selectionMode === "unit" && status.hasRectangle) ||
-        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo))) return;
+        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo)) || !["overwrite", "insert"].includes(status.editMode)) return;
     try {
         if (status.path !== null && classifyFile(status.path).kind !== "project") return;
         if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
@@ -121,6 +121,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     const doc = big5Window(event, status.id); if (!doc) return;
     for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
+    doc.editMode = status.editMode;
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
         hasRectangle: status.hasRectangle, previewValid: status.previewValid});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);

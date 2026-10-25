@@ -12,7 +12,7 @@ async function panel({scratch}) {
     await ui.idle();
     const $ = id => document.getElementById(id);
     const snap = () => ui.session.snapshot();
-    const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, $("big5-edit-mode")?.value];
+    const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, snap().editMode];
     const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
     const inputWarnings = () => $("big5-input-warnings").textContent;
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
@@ -28,6 +28,11 @@ async function panel({scratch}) {
     const pass = name => { groups++; console.log(`PASS: panel ${groups} ${name}`); };
 
     assert.deepEqual(settings(), ["7", "0", "overwrite"], "Production panel must expose independent default typing controls");
+    assert.equal($("big5-edit-mode"), null, "Edit mode is controlled by Insert/menu, not a panel dropdown");
+    assert.equal($("insert_mode").textContent, "", "Overwrite mode leaves the status slot blank");
+    assert.equal($("right_info").contains($("insert_mode")), true, "Insert indicator remains in the far-right status slot");
+    assert.notEqual(getComputedStyle($("insert_mode")).display, "none", "Big5 styling leaves the status slot visible");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: false}, "Menu starts enabled and reflects overwrite mode");
     assert.ok($("big5-bank-host")?.querySelector("button"), "Production panel mounts the reviewed fixed-bank prototype");
     const bankHost = $("big5-bank-host");
     const bankGroup = bankHost.querySelector("[data-bank-group]");
@@ -63,7 +68,6 @@ async function panel({scratch}) {
     assert.equal($("big5-typing-bg").dataset.colorIndex, "0", "Background preview exposes its selected identity");
     assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15], "Moebius display order retains all canonical colour identities");
     choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 0, "Bright background selection remains unavailable");
-    assert.deepEqual(Array.from($("big5-edit-mode").options, o => [o.value, o.textContent]), [["overwrite", "Overwrite"], ["insert", "Insert"]]);
     pass("independent defaults and valid options");
 
     // A scratch-only editable fixture gives source diagnostics a distinct,
@@ -94,7 +98,7 @@ async function panel({scratch}) {
     const before = snap();
     // Queue all three DOM commands without waiting: fg/bg must retain both
     // choices, rather than deriving the second command from stale session data.
-    choose("big5-typing-fg", 6); choose("big5-typing-bg", 2); choose("big5-edit-mode", "insert");
+    choose("big5-typing-fg", 6); choose("big5-typing-bg", 2); assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu"), {enabled: true, checked: true}); await ui.idle();
     await ui.idle();
     assert.deepEqual(snap().typingColors, {fg: 6, bg: 2}); assert.equal(snap().editMode, "insert");
     assert.deepEqual(snap().state, before.state); assert.equal(snap().canRedo, true);
@@ -103,7 +107,9 @@ async function panel({scratch}) {
     assert.deepEqual(snap().state.cells[0].bytes, [65]);
     assert.deepEqual([snap().state.cells[0].fg, snap().state.cells[0].bg], [6, 2], "Typing uses chosen settings, not sampled split colours");
     await ok({type: "undo"}); await ok({type: "redo"});
-    assert.deepEqual(settings(), ["6", "2", "insert"]);
+    assert.deepEqual(settings(), ["6", "2", "insert"]); assert.equal($("insert_mode").textContent, "Ins");
+    await ipcRenderer.invoke("p2b-test-toggle-insert-menu"); await ui.idle(); assert.equal($("insert_mode").textContent, "");
+    await ipcRenderer.invoke("p2b-test-toggle-insert-menu"); await ui.idle(); assert.equal($("insert_mode").textContent, "Ins");
     pass("ordered settings preserve artwork and redo, survive text/history");
 
     await ok({type: "moveCursor", action: {type: "point", x: 2, y: 0}});
@@ -148,6 +154,9 @@ async function panel({scratch}) {
     assert.deepEqual(settings(), ["6", "2", "insert"]);
     await ok({type: "open", path: fixture, kind: "project", confirm: async () => "discard"});
     assert.equal(inputWarnings(), ""); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
+    assert.equal($("insert_mode").textContent, "", "Successful activation clears the Insert status indicator");
+    const resetMenu = await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false);
+    assert.equal(resetMenu.checked, false, "Successful activation clears the menu check state");
     assert.deepEqual(sourceWarnings(), sourceText);
     pass("only successful activation clears feedback and resets mode");
 
@@ -356,8 +365,10 @@ async function input({scratch}) {
     click(1); await ui.idle(); assert.deepEqual(snap().selection, {x: 0, y: 0, half: 0}); assert.equal(snap().cursor.preferredX, 1);
     key("ArrowRight", {shiftKey: true}); await ui.idle(); assert.equal(snap().rectangle.focus.x, 2);
     key("Home"); await ui.idle(); assert.equal(snap().cursor.x, 0);
-    key("Insert", {shiftKey: true}); await ui.idle(); assert.equal(snap().editMode, "overwrite");
-    key("Insert"); await ui.idle(); assert.equal(snap().editMode, "insert");
+    key("Insert", {shiftKey: true}); await ui.idle(); assert.equal(snap().editMode, "overwrite"); assert.equal($("insert_mode").textContent, "");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: false}, "Keyboard overwrite updates menu check state");
+    key("Insert"); await ui.idle(); assert.equal(snap().editMode, "insert"); assert.equal($("insert_mode").textContent, "Ins");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: true}, "Keyboard Insert updates menu check state");
     const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}); $("big5-text-input").dispatchEvent(tab); assert.equal(tab.defaultPrevented, false);
     const outline = $("big5-selection"); await ok({type: "select", x: 1, y: 0}); assert.equal(outline.style.left, "0px"); assert.equal(outline.style.width, "20px");
     assert.deepEqual(snap().selection, {x: 0, y: 0, half: 1}, "Explicit split-half selection remains available");

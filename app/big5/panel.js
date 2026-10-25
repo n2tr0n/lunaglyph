@@ -38,8 +38,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         onChange: colors => queueTypingColors(colors),
         onFeedback: message => showError(message)});
     const typingColors = () => typingPalette.getColors();
-    const modeLabel = make("label", "big5-edit-mode-label", "Mode ", typing);
-    const mode = make("select", "big5-edit-mode", null, modeLabel);
     const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
     const tool = make("select", "big5-tool-mode", null, toolLabel);
     for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["fill", "Fill — colour bucket"], ["eyedropper", "Eyedropper (sample once)"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"], ["rectangle-character", "Rectangle — Character"], ["rectangle-colorize", "Rectangle — Colorize"], ["ellipse-character", "Ellipse — Character"], ["ellipse-colorize", "Ellipse — Colorize"]]) {
@@ -123,9 +121,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         if (!available) { stampChoice = null; updateFavourite(); return; }
     }
     paintBrush(defaultStamp());
-    for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; mode.appendChild(option);
-    }
     // Typing palette captures the complete colour pair before queuing commands.
     // Sampled split controls remain exclusively for explicit artwork operations.
     function queueTypingColors(colors) {
@@ -140,7 +135,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             settled();
         });
     }
-    mode.onchange = () => command({type: "setEditMode", mode: mode.value});
     if (renderer) {
         const host = make("div", "big5-bank-host");
         const selectChoice = bytes => {
@@ -239,7 +233,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             const item = document.createElement("li"); item.textContent = message; return item;
         }));
         if (activated || next.closed || next.blockedReasons.length) { paletteGeneration++; pendingPalette = 0; }
-        if (!pendingPalette) typingPalette.update({colors: next.typingColors}); mode.value = next.editMode;
+        if (!pendingPalette) typingPalette.update({colors: next.typingColors});
         if (activated) {
             manager?.close();
             sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
