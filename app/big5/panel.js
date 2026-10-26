@@ -14,14 +14,37 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
     const hoverFields = make("div", "big5-fill-hover"); hoverFields.hidden = true;
     const hoverValues = ["Code", "Foreground", "Background"].map(name => {
-        const label = make("label", `big5-fill-hover-${name.toLowerCase()}-label`, `${name} `, hoverFields);
+        const label = make("label", `big5-fill-hover-${name.toLowerCase()}-label`, null, hoverFields);
+        make("span", `big5-fill-hover-${name.toLowerCase()}-caption`, `${name} `, label);
+        const preview = make("span", `big5-fill-hover-${name.toLowerCase()}-preview`, null, label);
+        preview.className = "big5-fill-preview"; preview.setAttribute("aria-hidden", "true");
         return make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);
     });
+    const hoverPreviews = hoverValues.map(value => value.previousSibling), hoverWork = new Set();
+    let hoverGeneration = 0, hoverKey = null;
     function updateHover(sample) {
         if (disposed) return;
         if (getTool() !== "fill" || !toolAllowed() || transitionWork.size) sample = null;
         const values = sample ? [`0x${Buffer.from(sample.bytes).toString("hex").toUpperCase()}`, String(sample.fg), String(sample.bg)] : ["—", "—", "—"];
         hoverValues.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
+        for (const [i, channel] of [[1, "fg"], [2, "bg"]]) hoverPreviews[i].style.backgroundColor = sample ? `#${rendering.palette[sample[channel]]}` : "";
+        // Resource identity is scoped to this panel. Copy the narrow request now,
+        // never read a later document or physical half after the async boundary.
+        const request = sample && {bytes: [...sample.bytes], attrs: sample.attrs.map(({fg, bg}) => ({fg, bg})), rendering};
+        const key = request && JSON.stringify([request.bytes, request.attrs]);
+        if (key === hoverKey) return;
+        hoverKey = key;
+        const generation = ++hoverGeneration;
+        hoverPreviews[0].replaceChildren();
+        if (!request || !renderer) return;
+        const work = Promise.resolve().then(() => renderer.renderGlyph(request)).then(result => {
+            if (!disposed && generation === hoverGeneration) hoverPreviews[0].replaceChildren(result.canvas);
+        }).catch(() => {
+            if (!disposed && generation === hoverGeneration) {
+                hoverPreviews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.");
+            }
+        }).finally(() => hoverWork.delete(work));
+        hoverWork.add(work);
     }
     for (const entry of profile.picker()) {
         const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
@@ -109,7 +132,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
     const transitionWork = new Set();
     const toolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
-    const invalidateTools = () => { transitionGeneration++; };
+    const invalidateTools = () => { transitionGeneration++; updateHover(null); onHoverInvalidated(); };
     window.addEventListener("blur", invalidateTools);
     function requestTool(next) {
         try { createToolState().selectTool(next); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
@@ -351,7 +374,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
-    idle: async () => { while (transitionWork.size) await Promise.all([...transitionWork]); },
+    idle: async () => { while (transitionWork.size || hoverWork.size) await Promise.all([...transitionWork, ...hoverWork]); },
     getRectangleFill: () => fill.value,
     getEllipseFill: () => ellipseFill.value,
     cancelEyedropper,
@@ -383,7 +406,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
     bankFeedback: message => banks?.update({feedback: message}),
      chooserOpen: modalOpen, error: showError, dispose() {
-          disposed = true;
+           updateHover(null); disposed = true; hoverGeneration++;
          transitionGeneration++; window.removeEventListener("blur", invalidateTools); toolbox.dispose();
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();

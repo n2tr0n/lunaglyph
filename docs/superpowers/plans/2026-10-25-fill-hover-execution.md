@@ -2,7 +2,7 @@
 
 Date: 2026-10-25
 
-Status: **Implemented, automated matrix and independent review complete; desktop acceptance pending.**
+Status: **Implemented, automated matrix and independent review complete; user-reported scoped approval received.**
 
 ## Scope and authorization
 
@@ -126,7 +126,10 @@ source-inspection evidence, not a claim that the missing test ran. Local report:
 all 329 source/test identities, both resources and all 46 retained log hashes.
 Native IME recovery/support is not claimed.
 
-User-reported desktop acceptance remains pending. Try normal `npm start`:
+After the handoff, the user said “that's brilliant” and requested the centered,
+compact preview refinement next. Record this as user-reported scoped approval of
+the readout slice, not individual pass evidence for every requested manual check.
+The following is the historical requested desktop checklist:
 
 1. Choose Fill and confirm only Code / Foreground / Background are ordinary
    top-bar fields; normal controls return when leaving Fill.
@@ -140,3 +143,5 @@ These are requested checks, not individual manual pass evidence. Headless result
 do not establish Windows/macOS readiness or BBS fidelity. All changes remain
 unstaged; no Git write action. Shape-tool migration and the later Fill algorithm
 fix remain separate unimplemented items.
+
+The user subsequently authorized the [compact Fill preview polish](2026-10-25-fill-polish-execution.md).

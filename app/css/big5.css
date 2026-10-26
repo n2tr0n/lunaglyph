@@ -9,13 +9,32 @@ body[data-backend="big5"] #sidebar { overflow-y: auto; overflow-x: hidden; }
 body[data-backend="big5"] #sidebar { scrollbar-width: none; }
 body[data-backend="big5"] #sidebar::-webkit-scrollbar { display: none; }
 #big5-panel [hidden] { display: none !important; }
-#big5-fill-hover { display: flex; gap: 24px; padding: 12px 4px; }
-#big5-fill-hover label { display: flex; flex-direction: column; gap: 6px; }
-#big5-fill-hover output { font-family: monospace; font-size: 16px; }
+body[data-backend="big5"] {
+    --big5-tool-value-font: "MoeB5ius Bank Numerals";
+    --big5-tool-value-size: 20px;
+    --big5-tool-label-size: 10px;
+    --big5-tool-label-color: rgba(255,255,255,.3);
+    --big5-tool-guide-color: #b0e8ff;
+    --big5-tool-preview-size: 22px;
+    --big5-tool-compact-height: 48px;
+    --big5-tool-group-gap: 24px;
+    --big5-tool-value-gap: 6px;
+}
+body[data-backend="big5"]:has(#big5-panel[data-active-tool="fill"]) { --toolbar-height: var(--big5-tool-compact-height); }
+#big5-panel[data-active-tool="fill"] { box-sizing: border-box; height: var(--big5-tool-compact-height); padding: 0; }
+#big5-fill-hover { display: flex; align-items: center; width: max-content; min-height: var(--big5-tool-compact-height); gap: var(--big5-tool-group-gap); margin: 0 auto; }
+#big5-fill-hover label { display: grid; grid-template-columns: var(--big5-tool-preview-size) auto; grid-template-rows: 14px 24px; column-gap: var(--big5-tool-value-gap); align-items: center; font-size: var(--big5-tool-label-size); color: var(--big5-tool-label-color); }
+#big5-fill-hover label > span:first-child { grid-column: 2; }
+#big5-fill-hover output { grid-column: 2; grid-row: 2; font-family: var(--big5-tool-value-font); font-size: var(--big5-tool-value-size); font-weight: 400; font-style: normal; line-height: 24px; color: #eee; min-width: 2ch; }
+#big5-fill-hover-code { min-width: 7ch !important; }
+.big5-fill-preview { grid-column: 1; grid-row: 2; box-sizing: border-box; width: var(--big5-tool-preview-size); height: var(--big5-tool-preview-size); background: #000; display: flex; align-items: center; justify-content: center; flex: none; }
+.big5-fill-preview:not(#big5-fill-hover-code-preview) { border: 1px solid var(--big5-tool-guide-color); }
+.big5-fill-preview canvas { display: block; flex: none; width: auto; height: 20px; image-rendering: pixelated; outline: 1px solid var(--big5-tool-guide-color); }
 #big5-panel[data-active-tool="fill"] > :is(#big5-picker, #big5-colors, #big5-apply, #big5-typing-controls, #big5-personal-manage, #big5-block-controls),
 #big5-panel[data-active-tool="fill"] > #big5-info:not([data-critical="true"]) { display: none !important; }
 #big5-panel[data-active-tool="fill"] #big5-bank-host .big5-bank-view > :not([data-chooser]) { display: none !important; }
 #big5-panel[data-active-tool="fill"] #big5-bank-host:has([data-chooser][hidden]) { display: none !important; }
+#big5-panel[data-active-tool="fill"] .big5-bank-view [data-chooser] { position: fixed; inset: 24px; }
 #big5-source-warnings:empty, #big5-error:empty, #big5-personal-status:empty { display: none; }
 #big5-toolbox { width: 48px; }
 #big5-toolbox button { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; padding: 2px; margin: 0; border: 1px solid #666; border-radius: 0; white-space: normal; font-size: 11px; }

@@ -44,12 +44,15 @@ has separate verification and still awaits user-reported desktop acceptance.
 
 ### Fill hover readout
 
-While Fill is active, its ordinary top-bar content is only **Code**,
-**Foreground**, and **Background**. Move over artwork to inspect it without
+While Fill is active, its compact **48px** toolbar centers only **Code**,
+**Foreground**, and **Background**, using the glyph-bank typography and preview
+style. Other tools retain their existing toolbar height for now. Move over artwork to inspect it without
 clicking. Code shows original encoded bytes in hexadecimal, such as `0x41` or
 `0xA262`. Colours are numeric palette indices with swatches for the physical
-cell under the pointer. Both halves of a Big5 character share the byte ID but
-may show different colours. Byte aliases retain their own IDs.
+cell under the pointer. The character preview shows the full glyph with both
+halves' actual colours, using the editor renderer rather than browser text.
+Both halves share the byte ID but may show different numeric colours and swatches.
+Byte aliases retain their own IDs.
 
 Hovering does not select, sample into the palette/brush, move the cursor or add
 history. Leaving artwork or changing context clears the readout; same-document
@@ -59,6 +62,8 @@ is unchanged: the current spaces/invisible-region colour bucket and its existing
 colour source remain. Broader Fill fixes are separate later work. See the
 [execution record](../superpowers/plans/2026-10-25-fill-hover-execution.md) for
 automated evidence and pending desktop acceptance.
+The [UI style conventions](ui-style.md) document reusable roles for future
+tool-context refinement, not a global restyle or height change for other tools.
 
 Create or open artwork, choose a character from the banks/chooser, choose a tool,
 and draw on the fixed cell grid. Stamp places a character in eligible spaces;

@@ -1,6 +1,7 @@
 "use strict";
 // Test-only boundary instrumentation; successful rendering, I/O and history stay real.
 let installed = false, renderGate = null, failure = false, commands = [];
+let glyphGate = null, glyphFailure = false;
 function install() {
     if (installed) return;
     installed = true;
@@ -9,7 +10,11 @@ function install() {
         if (!bundle) return bundle;
         if (!bundles.has(bundle)) {
             const original = bundle.renderer;
-            const renderer = Object.freeze({...original, async render(state) {
+            const renderer = Object.freeze({...original, async renderGlyph(request) {
+                if (glyphGate) { const gate = glyphGate; glyphGate = null; gate.enter(); await gate.wait; }
+                if (glyphFailure) { glyphFailure = false; throw Error("Injected glyph preview failure"); }
+                return original.renderGlyph(request);
+            }, async render(state) {
                 if (renderGate) { const gate = renderGate; renderGate = null; gate.enter(); await gate.wait; }
                 if (failure) { failure = false; throw Object.assign(Error("Injected freehand render failure"), {code: "INJECTED_FREEHAND_RENDER"}); }
                 return original.render(state);
@@ -29,4 +34,10 @@ function gateRender() {
     const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
     renderGate = {enter, wait}; return {entered, release};
 }
-module.exports = {install, gateRender, failNextRender() { failure = true; }, takeCommands() { const result = commands; commands = []; return result; }};
+function gateGlyph() {
+    if (glyphGate) throw Error("Glyph gate already armed");
+    let enter, release;
+    const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
+    glyphGate = {enter, wait}; return {entered, release};
+}
+module.exports = {install, gateRender, gateGlyph, failNextGlyph() { glyphFailure = true; }, failNextRender() { failure = true; }, takeCommands() { const result = commands; commands = []; return result; }};

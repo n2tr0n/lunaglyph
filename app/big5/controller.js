@@ -371,7 +371,9 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }
                 const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
-                panel?.updateHover({bytes: unit.bytes, fg: attrs.fg, bg: attrs.bg});
+                const owner = unit.y * status.state.columns + unit.x;
+                panel?.updateHover({bytes: [...unit.bytes], fg: attrs.fg, bg: attrs.bg,
+                    attrs: Array.from({length: unit.width}, (_, i) => { const {fg, bg} = status.state.cells[owner + i]; return {fg, bg}; })});
             },
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
