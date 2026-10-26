@@ -46,7 +46,11 @@ has separate verification and still awaits user-reported desktop acceptance.
 
 While Fill is active, its compact **48px** toolbar centers only **Code**,
 **Foreground**, and **Background**, using the glyph-bank typography and preview
-style. Other tools retain their existing toolbar height for now. Move over artwork to inspect it without
+style. Each field is inline (caption with colon, value, preview), with 12px labels
+and 14px Roboto values aligned on a shared text baseline, with centered previews.
+The Code/value/glyph group has extra separation from the
+two colour groups; the full visible row remains centered. Other tools retain their existing
+toolbar height for now. Move over artwork to inspect it without
 clicking. Code shows original encoded bytes in hexadecimal, such as `0x41` or
 `0xA262`. Colours are numeric palette indices with swatches for the physical
 cell under the pointer. The character preview shows the full glyph with both

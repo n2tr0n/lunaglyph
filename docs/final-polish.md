@@ -58,6 +58,7 @@ changes or authorization to implement backlog ideas.
 - [ ] **Original Moebius control/workflow comparison:** assess which useful original controls or capabilities are missing and needed in MoeB5ius, including canvas resizing. Review findings with the user before selecting additions.
 - [ ] **Final project name:** apply the user-chosen final project name consistently across the application, documentation and release metadata, preserving required upstream attribution. Confirm the name before implementation.
 - [ ] **Top-bar sameness across all tool tabs:** once the remaining controls are reorganized, enforce a shared compact toolbar height and consistent typography, centering, spacing, glyph previews and colour-swatch styling across every tool tab. Establish the conventions with Fill first; do not prematurely shrink or restyle tabs whose controls have not yet been migrated.
+- [ ] **Error-message placement:** move errors, including UI input errors, from the top bar to the bottom of the window, just above the status bar.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research
 and P4 repertoire/rendering limits own that issue. Licensing screening starts early

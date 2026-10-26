@@ -10,13 +10,22 @@ restyle every existing UI layer or apply one font size indiscriminately.
 ## Values and labels
 
 - Prominent tool readout values use the existing bundled **Roboto Regular** face,
-  regular weight, **20px** size, matching the character-bank number controls.
-- Supporting labels use the existing subdued **10px** glyph-bar treatment.
+  regular weight, **14px** size, only slightly larger than the 12px captions.
+  Original bank-number controls remain 20px.
+- Supporting labels use subdued **12px Roboto Regular**, enlarged from the
+  original 10px treatment after user feedback.
 - Align related values, labels and previews consistently; center the complete
   tool-context group within the toolbar area above artwork, excluding sidebar
   and right preview column.
 - Keep read-only values visually distinct from editable controls. A preview must
   not imply a button or steal keyboard focus.
+- In the compact inspector, each field is one inline group: **caption, value,
+  preview**. Align captions and values on a shared text baseline, with previews
+  vertically centered beside the text. Keep the complete row vertically centered
+  and center its visible extent without asymmetric trailing spacing.
+- Captions end in a colon. Fill's complete Code/value/glyph group has **48px**
+  separation before Foreground; the two colour groups retain a **24px** gap.
+  The glyph stays after the code value, not before the caption.
 
 The existing `MoeB5ius Bank Numerals` CSS font face refers to the screened local
 Roboto asset; reuse it without downloading, renaming or substituting a new face.
@@ -55,13 +64,14 @@ style Fill only; declarations are not permission for blanket adoption elsewhere.
 | Property | Initial value / role |
 | --- | --- |
 | `--big5-tool-value-font` | Existing `MoeB5ius Bank Numerals` Roboto face |
-| `--big5-tool-value-size` | 20px |
-| `--big5-tool-label-size` | 10px |
+| `--big5-tool-value-size` | 14px |
+| `--big5-tool-label-size` | 12px |
 | `--big5-tool-label-color` | Subdued white at 30% opacity |
 | `--big5-tool-guide-color` | Pale cyan `#b0e8ff` |
 | `--big5-tool-preview-size` | 22px |
 | `--big5-tool-compact-height` | 48px |
 | `--big5-tool-group-gap` | 24px |
+| `--big5-tool-code-group-gap` | 48px |
 | `--big5-tool-value-gap` | 6px |
 
 Cross-tab top-bar sameness is explicitly tracked in [P5 final polish](../final-polish.md).

@@ -15,7 +15,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const hoverFields = make("div", "big5-fill-hover"); hoverFields.hidden = true;
     const hoverValues = ["Code", "Foreground", "Background"].map(name => {
         const label = make("label", `big5-fill-hover-${name.toLowerCase()}-label`, null, hoverFields);
-        make("span", `big5-fill-hover-${name.toLowerCase()}-caption`, `${name} `, label);
+        make("span", `big5-fill-hover-${name.toLowerCase()}-caption`, `${name}: `, label);
         const preview = make("span", `big5-fill-hover-${name.toLowerCase()}-preview`, null, label);
         preview.className = "big5-fill-preview"; preview.setAttribute("aria-hidden", "true");
         return make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);

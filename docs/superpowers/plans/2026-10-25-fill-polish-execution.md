@@ -2,7 +2,7 @@
 
 Date: 2026-10-25
 
-Status: **Implementation, automated verification and independent review complete; desktop acceptance pending.**
+Status: **Latest 14px typography refinement implemented, verified and independently reviewed. Desktop acceptance pending.**
 
 ## User direction and approved slice
 
@@ -140,3 +140,169 @@ change in `docs/platform-readiness.md` was not made by this task and is preserve
 untouched. All task changes remain unstaged; no Git write action. Cross-tab
 sameness remains in final polish, not implemented globally. Headless results do
 not establish Windows/macOS readiness or BBS fidelity.
+
+## Approved inline-balance refinement
+
+After testing the compact preview version, the user reported the Code /
+Foreground / Background presentation still felt unbalanced and the font small.
+Read-only comparison confirmed original Moebius uses an inline, vertically
+centered sample row rather than our stacked captions. The user approved:
+
+`Code: 0xA262 [glyph]   Foreground: 7 [swatch]   Background: 0 [swatch]`
+
+- Center the whole row horizontally/vertically in the artwork toolbar area.
+- Keep each caption, value and preview on one centered horizontal line.
+- Labels increase from 10px to **12px**; values from 20px to **22px**, retaining
+  Roboto Regular. Native glyph/swatch previews and 48px Fill height stay unchanged.
+- Other tool heights, original bank typography, geometry, bytes, preview lifetime
+  guards, history, rendering/export and filling behavior remain unchanged.
+
+Status: **implemented and independently reviewed; earlier inline-state aggregate
+passed**, separate from the original compact-polish matrix above. The additional
+user-requested separation refinement below is now in progress.
+Starting clean HEAD `7396cbf` (`fill tuning 1`), committed by the user. Settled
+CSS/test refinement assigned to resolved `openai/gpt-6-luna#medium`; Sol owns
+independent scoped review and documentation. No worker helpers or Git writes.
+Exact baseline/delta and TDD/final evidence will be under
+`/tmp/opencode/fill-inline/`. No new desktop acceptance is inferred.
+
+Implementation changes only `app/css/big5.css` and
+`test/electron/fill-tests.js`. The first typography RED failed the old 20px value
+against 22px. Coordinator review then caught `display: contents` flattening the
+three fields: global child ordering could group captions before all values and
+previews. A second genuine RED pins inter-group order, exact 24px gaps and visible
+first-caption-to-last-preview centering. The fix keeps real flex field wrappers,
+6px intra-field gaps and no asymmetric trailing margin.
+
+Corrected configured and explicit full-UAO Fill harnesses both pass, retaining
+the original native pixel/split/lifetime/target-cell/authentic/history/save/reopen/
+PNG oracles (`review-green-default.log`, `review-green-uao.log`). Public Node
+verification reports 932 passed, no failures, one labelled optional local-fixture
+skip. The initial aggregate's outer tool invocation timed out at 240 seconds;
+captured pass messages alone are not treated as a clean aggregate result.
+Coordinator is rerunning `npm run test:big5-all` with an outer tool allowance
+covering the script's existing three separate 240s stage limits; no product test
+timeout or assertion is increased or relaxed. Final log:
+`/tmp/opencode/fill-inline/coordinator-aggregate.log`.
+
+Corrected source identities: CSS
+`c7cf40e1a88ee33f5ce3aaac1df908642d128121c65fb79dff026a19b911eee2`;
+Fill test `f3300f5f2f7734c96fbb0af72accb77dcc631cfe74741a8f8108f4a5aa265c45`.
+The style guide now records 12px/22px inline roles; original bank font sizes,
+native preview sizes, 48px Fill height and non-Fill toolbar heights are unchanged.
+
+Independent scoped Sol review: Spec PASS / Quality PASS, no actionable findings
+(`/tmp/opencode/fill-inline/review-report.md`). Coordinator aggregate completed
+with exit 0: 933 configured tests passed, no failures/skips, and Electron/workflow
+stages completed (`coordinator-aggregate.log`). Those results cover the corrected
+12px/22px inline state, not subsequent source changes.
+
+### User-requested Code separation and punctuation
+
+The user asked for colons on the labels, then paused further edits to provide
+additional feedback. No edits were made during that pause. After clarification,
+the user approved keeping **Code: → value → glyph** together, shifting that whole
+group left with more separation before Foreground, and keeping the two colour
+groups closer together. Values reduce from 22px to **21px**; labels stay **12px**.
+The user explicitly said “proceed” after this summary.
+
+Implementation target: 48px Code-to-Foreground gap and existing 24px
+Foreground-to-Background gap, complete visible row still centered with no trailing
+offset. Native previews, compact height, typography family and editing behavior
+stay unchanged. Only CSS, caption punctuation in `panel.js`, and focused Fill
+layout/copy assertions change. Status: **implemented, verified and independently
+reviewed; desktop acceptance pending**.
+
+Pre-refinement current-state baseline is
+`/tmp/opencode/fill-separation-baseline.json`; prior inline work is still unstaged
+and must be preserved. Luna/medium implements; Sol owns review/documentation.
+New expected RED/GREEN, final source identities, correctly bounded aggregate and
+public verification will be recorded under `/tmp/opencode/fill-separation/`.
+No Git write action or new desktop acceptance is authorized/inferred.
+
+Expected new RED: old 22px values against approved 21px. Corrected configured and
+full-UAO Fill harnesses pass (`green-configured.log`, `green-uao.log`), including
+native previews, authentic history/save/reopen/PNG. New assertions pin visible
+colon text, caption/value/glyph associations, 48px/24px gaps and visible-row
+centering. All pre-existing geometry/pixel/lifecycle/history oracles remain.
+
+Final `npm run test:big5-all` **exited 0**, configured 933 passed/no failures/no
+skips plus Electron/workflow completion (`/tmp/opencode/fill-separation/big5-all.log`).
+The script's existing three 240s stage limits were unchanged; its outer tool
+allowance covered their combined runtime. Public check
+`env -u MOEB5_LOCAL_CONFIG npm run test:big5`: 932 passed, no failures, one labelled
+optional local-fixture skip (`big5-public.log`). `git diff --check` passes.
+Exact commands/exits and scoped source hashes:
+`/tmp/opencode/fill-separation/implementation-report.md`.
+
+Final identities: CSS
+`0f5df3cf5553dfb326ed76058901b598c05e73e4f5869ce737843525ec882958`;
+panel `feab9fe015eaf0379c8702ed154267b76b7a920f4409f443ec7e03d78bc8fd5d`;
+Fill test `b63cb4409dfb7070180543b5e0203402fb8f4765582c7f09f48a318bcfbfd24f`.
+Current style documentation now records the 12px/21px typography and extra Code
+separation. Earlier 22px evidence remains historical, not final-state evidence.
+
+Independent scoped Sol review reports **Spec PASS / Quality PASS**, no actionable
+findings (`/tmp/opencode/fill-separation/review-report.md`). It checked current
+hashes, actual field ordering/colons/visible centering, exact inter-group gaps and
+preserved preview/history/lifecycle oracles, plus successful final aggregate
+completion. All changes remain unstaged. Native visual acceptance is still
+requested for the final Code-group separation and smaller values.
+
+### Approved subtle typography and shared baseline
+
+The user found 21px values still too large and requested values only slightly
+larger than the captions, with aesthetic alignment. The user approved **14px
+values / 12px captions**, both Roboto Regular, captions and values on a shared
+text baseline, and previews vertically centered beside them. Colons, group order,
+48px/24px separation, native previews, 48px toolbar and filling behavior stay
+unchanged. This supersedes the earlier 21px typography, not its spacing choices.
+
+Checklist:
+- [x] Short in-chat design approved (“proceed”).
+- [x] Regression RED for actual baseline and preview alignment; font-size assertions updated.
+- [x] Minimal CSS adjustment and configured/full-UAO Fill GREEN.
+- [x] Relevant aggregate/public verification and scoped Sol review.
+- [x] Final evidence recorded; changes left unstaged for visual feedback.
+
+Resolved implementer: `openai/gpt-6-luna#medium`; no helpers or Git writes.
+Sol owns documentation and independent review. Preserve pre-existing unstaged
+changes at HEAD `7396cbf`. Logs, baseline and exact evidence belong under
+`/tmp/opencode/fill-typography/`. Current style/artist guides describe the approved
+14px target; implementation and verification remain pending until recorded below.
+
+Luna escalated after demonstrating the actual-baseline RED and changing the CSS:
+the shared baseline passed, but preview/text-pair centering failed. No final GREEN
+or aggregate evidence was claimed. Coordinator inspection identified the flex
+baseline layout can leave the 18px text pair at the top of a 22px preview-height
+group. Sol/medium now owns focused geometry diagnosis and completion within the
+same approved design. A test demanding preview/value centers differ by more than
+1px was not part of that design; actual baseline equality and preview/text-pair
+centering remain the required independent assertions.
+
+Final implementation uses three-column CSS grid: a baseline-aligned middle text
+row and equal outer rows center the text pair against the spanning native preview.
+No product DOM/JS changes, transforms or guessed positional offsets were needed.
+Persisted preview RED measured text center22 versus preview24; independent
+test-only center-alignment mutation RED measured caption baseline28 versus value29.
+Both focused GREEN runs measure baseline29 for captions/values and center24 for
+text pairs/previews, centered in the 48px toolbar. Earlier Luna RED logs were not
+persisted; they are not claimed as recovered font-size execution evidence.
+
+Final commands and resource identities are recorded in
+`/tmp/opencode/fill-typography/implementation-report.md`:
+- Configured and local full-UAO Fill harnesses: exit0, including native pixels,
+  split attributes, history, authentic editable reopen and PNG checks.
+- `npm run test:big5-all`: exit0; 933 core passed, zero failures/skips,
+  90 line-leading Electron PASS records. Existing per-stage limits unchanged.
+- `env -u MOEB5_LOCAL_CONFIG npm run test:big5`: exit0; 932 passed,
+  one labelled optional local-resource skip, zero failures.
+- `git diff --check`: clean.
+
+Independent Sol/low review: **Spec PASS / Quality PASS**, no findings
+(`/tmp/opencode/fill-typography/review-report.md`). Exact tested CSS SHA256
+`8ff20468606dce114e191f9b129c2360c3af52f17d815591377854df1d139e12`;
+Fill tests `bd13e896192e069e89db3781c2da8abd7bc354a1daca98eef78e71eded76ecbe`.
+Style and artist guides now describe 14px/12px shared-baseline typography.
+Spacing, colons, order, preview geometry and filling behavior remain unchanged.
+All changes remain unstaged; automated geometry is not native visual acceptance.

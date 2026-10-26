@@ -99,13 +99,40 @@ async function hover(){
     const toolbar=$("toolbar").getBoundingClientRect(),fields=$("big5-fill-hover").getBoundingClientRect();
     assert.ok(Math.abs((fields.left+fields.right)/2-(toolbar.left+toolbar.right)/2)<1,"readout unit is centered within artwork toolbar");
     assert.ok(Math.abs((fields.top+fields.bottom)/2-(toolbar.top+toolbar.bottom)/2)<1,"readout vertically centered");
-    await document.fonts.load('20px "MoeB5ius Bank Numerals"');
-    assert.ok(document.fonts.check('20px "MoeB5ius Bank Numerals"'));
-    for(const name of ["code","foreground","background"]){const style=getComputedStyle($("big5-fill-hover-"+name));assert.equal(style.fontFamily,'"MoeB5ius Bank Numerals"');assert.equal(style.fontSize,"20px");assert.equal(getComputedStyle($("big5-fill-hover-"+name+"-label")).fontSize,"10px");}
+    await document.fonts.load('14px "MoeB5ius Bank Numerals"');
+    assert.ok(document.fonts.check('14px "MoeB5ius Bank Numerals"'));
+    const baselineY=element=>{
+        const probe=document.createElement("span");
+        probe.style.cssText="display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline";
+        element.appendChild(probe);
+        try{return probe.getBoundingClientRect().top;}finally{probe.remove();}
+    };
+    const layout=[];
+    for(const name of ["code","foreground","background"]){
+        const caption=$("big5-fill-hover-"+name+"-caption"),value=$("big5-fill-hover-"+name),preview=$("big5-fill-hover-"+name+"-preview");
+        const cr=caption.getBoundingClientRect(),vr=value.getBoundingClientRect(),pr=preview.getBoundingClientRect();
+        const captionBaseline=baselineY(caption),valueBaseline=baselineY(value);
+        const textTop=Math.min(cr.top,vr.top),textBottom=Math.max(cr.bottom,vr.bottom),previewCenter=(pr.top+pr.bottom)/2;
+        const geometry=JSON.stringify({name,caption:cr.toJSON(),value:vr.toJSON(),preview:pr.toJSON(),captionBaseline,valueBaseline,textCenter:(textTop+textBottom)/2,previewCenter});
+        assert.ok(Math.abs(captionBaseline-valueBaseline)<1,name+" caption/value share text baseline: "+geometry);
+        assert.equal(getComputedStyle(value).fontFamily,'"MoeB5ius Bank Numerals"');
+        assert.equal(getComputedStyle(value).fontSize,"14px");
+        assert.equal(getComputedStyle(caption).fontFamily,'"MoeB5ius Bank Numerals"');
+        assert.equal(getComputedStyle(caption).fontSize,"12px");
+        // Center the preview beside the whole text pair; the value box may
+        // contain the smaller caption box, so their centers need not differ.
+        assert.ok(Math.abs(previewCenter-(textTop+textBottom)/2)<1,name+" preview centered beside text pair: "+geometry);
+        assert.ok(Math.abs(previewCenter-(toolbar.top+toolbar.bottom)/2)<1,name+" visible field vertically centered in toolbar");
+        assert.ok(cr.right<=vr.left&&vr.left<=pr.left,name+" caption-value-preview order");
+        assert.ok(Math.abs(vr.left-cr.right-6)<1&&Math.abs(pr.left-vr.right-6)<1,name+" retains 6px internal gaps");
+        layout.push({caption:cr,preview:pr});
+        console.log("PASS: Fill typography geometry "+geometry);
+    }
+    for(let i=1;i<layout.length;i++){const expectedGap=i===1?48:24;assert.ok(layout[i-1].preview.right<layout[i].caption.left&&Math.abs(layout[i].caption.left-layout[i-1].preview.right-expectedGap)<1,expectedGap+"px gap between adjacent field groups");}assert.ok(Math.abs((layout[0].caption.left+layout[2].preview.right)/2-(toolbar.left+toolbar.right)/2)<1,"visible inline fields are horizontally centered in toolbar");
     assert.equal(visible($("big5-bank-host")),false,"Fill hides shared bank without unmounting it");
     assert.equal(visible($("big5-fill-hover")),true,"Fill exposes read-only readout");
     assert.equal($("big5-fill-hover").children.length,3);
-    assert.deepEqual([...$("big5-fill-hover").querySelectorAll("label")].map(e=>e.firstChild.textContent),["Code ","Foreground ","Background "]);
+    assert.deepEqual([...$("big5-fill-hover").querySelectorAll("label")].map(e=>e.firstChild.textContent),["Code: ","Foreground: ","Background: "]);
     assert.equal($("big5-fill-hover").querySelectorAll("input,select,button").length,0);
     for(const id of ["big5-typing-controls","big5-colors","big5-apply","big5-personal-manage","big5-block-controls","big5-info","big5-picker"])assert.equal(visible($(id)),false,id);
     const before=structuredClone(ui.session.snapshot()),focus=document.activeElement,canvases=[...document.querySelectorAll("#ice_color_container canvas")];
