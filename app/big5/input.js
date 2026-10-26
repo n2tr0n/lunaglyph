@@ -8,7 +8,7 @@ function cellFromPointer(event, element, state, outside = false) {
 }
 function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
-}, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+}, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -21,6 +21,20 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
     let sampleGeneration = 0, sampleGesture = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
+    let hover = null;
+    function clearHover() { hover = null; if (!disposed) hoverArtwork(null); }
+    function refreshHover() {
+        if (disposed) return;
+        const status = snapshot();
+        if (!hover || artworkInputBlocked() || compositionActive || quarantined || getTool() !== "fill" || status.closed || status.blockedReasons.length || hover.epoch !== status.documentEpoch) { clearHover(); return; }
+        hoverArtwork(hover.cell, status);
+    }
+    function moveHover(event) {
+        if (getTool() !== "fill") return;
+        const status = snapshot(), cell = cellFromPointer(event, element, status.state);
+        hover = cell ? {cell, epoch: status.documentEpoch} : null;
+        refreshHover();
+    }
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
     // All three settled shapes share endpoint-candidate ownership and release safety.
     const lineTool = () => ["line-character", "line-colorize", "rectangle-character", "rectangle-colorize", "ellipse-character", "ellipse-colorize"].includes(getTool());
@@ -293,6 +307,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         run(() => command({type: "selectRectangle", anchor, focus}));
     };
     const pointerMove = event => {
+        moveHover(event);
+        if (getTool() === "fill") return;
         if (line && event.pointerId === line.id) { moveLine(event); return; }
         if (sampleGesture !== null || getTool() === "eyedropper") return;
         if (freehand && event.pointerId === freehand.id) { moveFreehand(event); return; }
@@ -308,6 +324,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         moveDragTo(cellFromPointer(event, element, status.state, true), status);
     };
     const mouseMove = event => {
+        moveHover(event);
+        if (getTool() === "fill") return;
         if (line?.pointerType === "mouse") { moveLine(event); return; }
         if (freehand?.pointerType === "mouse") { moveFreehand(event); return; }
         if (disposed || artworkInputBlocked() || compositionActive || !drag || drag.pointerType !== "mouse" || !(event.buttons & 1)) return;
@@ -331,7 +349,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const windowPointerMove = event => { if (line && event.pointerId === line.id) moveLine(event); if (freehand && event.pointerId === freehand.id) moveFreehand(event); };
     const windowMouseMove = event => { if (line?.pointerType === "mouse") moveLine(event); if (freehand?.pointerType === "mouse") moveFreehand(event); };
     const windowPointerUp = event => { if (fillGesture === event.pointerId) fillGesture = null; if (line && event.pointerId === line.id) commitLine(event); if (sampleGesture === event.pointerId) sampleGesture = null; if (freehand && event.pointerId === freehand.id) finishFreehand(); };
-    const leaveArtwork = () => { cancelLine(); if (freehand) finishFreehand(); };
+    const leaveArtwork = () => { clearHover(); cancelLine(); if (freehand) finishFreehand(); };
     const shiftMove = async action => {
         const status = snapshot();
         const {moveCursor} = require("./edit-cursor"), {unitAt} = require("./model");
@@ -412,27 +430,28 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         clear();
         if (authorized && submitted.text) command({type: "commitText", text: submitted.text, documentEpoch: submitted.documentEpoch});
     };
-    const start = () => { cancelLine(); release(); clear(); compositionActive = true; quarantined = true; report("IME_NOT_ENABLED"); };
-    const update = () => { clear(); quarantined = true; };
-    const end = () => { clear(); compositionActive = false; quarantined = true; };
+    const start = () => { clearHover(); cancelLine(); release(); clear(); compositionActive = true; quarantined = true; report("IME_NOT_ENABLED"); };
+    const update = () => { clearHover(); clear(); quarantined = true; };
+    const end = () => { clearHover(); clear(); compositionActive = false; quarantined = true; };
     const disabled = event => { reject(event); report("INPUT_ROUTE_DISABLED"); };
     const paste = event => {
         reject(event);
         if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
     };
-    const blur = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
+    const resetInput = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
+    const blur = () => { clearHover(); resetInput(); };
     const listeners = [[element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", cancelPointer], [element, "lostpointercapture", cancelPointer],
-        [element, "pointerleave", leaveArtwork], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],
+        [element, "pointerleave", leaveArtwork], [element, "mouseleave", clearHover], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],
         [document, "keydown", key], [sink, "beforeinput", before], [sink, "input", input],
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
         [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
-    return {ownsFocus, activateBank, finishFreehand, cancelLine,
+    return {ownsFocus, activateBank, finishFreehand, cancelLine, clearHover, refreshHover,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
         freehandBusy: () => !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,
         idle: async () => { await interactions; await freehandPending; await linePending; },
-        resetForDocument() { blur(); }, resetForShortcut() { blur(); }, dispose() {
+        resetForDocument() { blur(); }, resetForShortcut() { resetInput(); }, dispose() {
         if (disposed) return;
         blur(); disposed = true;
         for (const [target, type, listener] of listeners) target.removeEventListener(type, listener);

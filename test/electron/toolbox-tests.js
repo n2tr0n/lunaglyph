@@ -50,7 +50,7 @@ async function toolbox() {
         assert.equal($("big5-colors").hidden, true); assert.equal($("big5-apply").hidden, true);
         assert.equal($("big5-draw-controls").hidden, true);
         assert.equal($("big5-colorize-channels").hidden, tool !== "colorize");
-        assert.equal($("big5-bank-host").hidden, false);
+        assert.equal(!!$("big5-bank-host").getClientRects().length, tool !== "fill");
         if (tool === "fill") assert.match($("big5-mode-guidance").textContent, /Fill: spaces\/invisible characters only · Typing BG/);
         assert.equal(document.activeElement, $("big5-text-input"));
         for (const id of ["select", "draw", "colorize", "fill", "eyedropper"]) assert.equal($(`big5-tool-${id}`).getAttribute("aria-pressed"), String(id === tool));

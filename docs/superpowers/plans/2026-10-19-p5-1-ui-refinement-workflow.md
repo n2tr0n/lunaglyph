@@ -37,6 +37,46 @@ is ready; agreement on one does not approve the next bank.
 Existing upper-bank/F# label and stamp-bar Apply Colours/Typing Colours requests
 are candidates and useful context, not approval to implement either whole bank.
 
+### Inserted next P5.1.A item — Fill hover readout (2026-10-25)
+
+The user requested this next, **before the proposed Line/Rectangle/Ellipse
+sidebar migration**. It is an inserted active-track item, not merely a
+final-polish backlog idea. After confirming that filling behavior must remain
+unchanged, the user authorized this readout-only implementation (“ok let's go”).
+
+- When Fill is active, the top bar should contain only three fields:
+  **Code**, **Foreground**, and **Background**.
+- These display the artwork under the pointer, updating on hover like original
+  Moebius, rather than presenting the general character-bank/tool controls there.
+- Code identifies the hovered character by its original encoded Big5-family
+  bytes (one byte for ASCII, two for Big5/UAO), not Unicode or a picker ordinal.
+  Display hexadecimal representation such as `0x41` / `0xA4A4`.
+- For split-colour characters, show the same owner byte identity over
+  either half and the foreground/background of the physical half under the
+  pointer. This is our Big5 UI adaptation, not an assumed upstream rule.
+- Preserve tool-independent error/recovery access: relevant diagnostics remain
+  accessible without adding ordinary controls to the three-field context. Keep artwork geometry,
+  bytes, aliases, history, and existing sampling/fill safeguards unchanged.
+
+Read-only source check: original
+`/home/me/repo/moebius/app/document/tools/fill.js` activates `toolbar.show_sample()`
+and updates `toolbar.set_sample(x, y)` on mouse movement; the original
+`app/document/ui/ui.js` readout displays code, foreground/background indices and
+previews. Its fill algorithm separately operates on CP437 half-block geometry,
+with left/right palette choice and Shift-to-black. Our current
+`app/big5/fill-edit.js` is the accepted spaces/invisible-flat-colour bucket.
+Toolbar resemblance does not establish equivalent filling behavior.
+
+**Confirmed scope:** the user explicitly said to keep how our Fill works for now;
+the Fill fix is scheduled separately for later. This inserted item changes only
+the toolbar/hover readout, not fill eligibility, traversal, colour source, click
+behavior, or history. The existing
+[Fill-tool colour-problems backlog item](../../final-polish.md) remains separate
+and is not advanced or implemented by this slice. Do not port the CP437
+half-block algorithm. Pin hover/half/edge/lifecycle and no-mutation tests during
+the approved implementation. Verification and user-reported desktop acceptance
+are recorded in the [Fill readout execution record](2026-10-25-fill-hover-execution.md).
+
 ## P5.1.B — original Moebius menus and shortcuts
 
 Read the original source read-only at `/home/me/repo/moebius`. Compare actual

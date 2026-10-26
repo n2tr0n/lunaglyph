@@ -6,12 +6,23 @@ const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
-function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
+    const hoverFields = make("div", "big5-fill-hover"); hoverFields.hidden = true;
+    const hoverValues = ["Code", "Foreground", "Background"].map(name => {
+        const label = make("label", `big5-fill-hover-${name.toLowerCase()}-label`, `${name} `, hoverFields);
+        return make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);
+    });
+    function updateHover(sample) {
+        if (disposed) return;
+        if (getTool() !== "fill" || !toolAllowed() || transitionWork.size) sample = null;
+        const values = sample ? [`0x${Buffer.from(sample.bytes).toString("hex").toUpperCase()}`, String(sample.fg), String(sample.bg)] : ["—", "—", "—"];
+        hoverValues.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
+    }
     for (const entry of profile.picker()) {
         const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
         b.title = `${entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()}`;
@@ -73,8 +84,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     }
     ellipseFillLabel.hidden = true;
     function updateToolControls() {
+        if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
         tool.value = ["select", "stamp", "freehand", "colorize", "fill", "eyedropper"].includes(getTool()) ? "" : getTool();
         root.dataset.activeTool = getTool();
+        hoverFields.hidden = getTool() !== "fill";
         drawMode.value = toolState.snapshot().drawMode;
         drawControls.hidden = !drawingTool();
         const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
@@ -311,6 +324,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             selectedOwner = owner; selectedState = next.state;
         }
         info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
+        info.dataset.critical = String(!!next.blockedReasons.length);
         for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
         const unavailable = !!next.blockedReasons.length || next.closed;
         if (banks) {
@@ -334,6 +348,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
+    updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
     idle: async () => { while (transitionWork.size) await Promise.all([...transitionWork]); },

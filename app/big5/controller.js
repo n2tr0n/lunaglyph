@@ -143,12 +143,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!panel?.chooserOpen() || (formFocused(target) && !input?.ownsFocus(target));
-    function refreshToolControls() { if (alive()) panel?.refreshToolControls(); }
+    function refreshToolControls() { if (alive()) { panel?.refreshToolControls(); input?.refreshHover(); } }
     function refreshPanel(status) {
         const active = session.activeResources();
         const sameResources = active === panelResources || (active && panelResources &&
             active.profile === panelResources.profile && active.rendering === panelResources.rendering && active.renderer === panelResources.renderer);
         if (!panel || !sameResources) {
+            input?.clearHover();
             if (personalClient) retiredBankWrites = Promise.all([retiredBankWrites, personalClient.idle()]).then(() => undefined);
             personalLifecycle?.retire();
             if (bankNavigation) retiredBankWrites = Promise.all([retiredBankWrites, bankNavigation.writesIdle()]).then(() => undefined);
@@ -189,7 +190,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                         if (result?.ok && alive() && epoch === session.snapshot().documentEpoch && !panel?.chooserOpen()) input.focus();
                     });
                 },
-                onNavigation: value => bankNavigation?.changed(value),
+                onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement)})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
@@ -207,6 +208,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 restore: value => ownedPanel.restoreBankNavigation(value), feedback: message => ownedPanel.bankFeedback(message)});
         }
         panel.update(status);
+        input?.refreshHover();
     }
     function showArtwork(render) {
         if (!render) {
@@ -366,6 +368,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
+            hoverArtwork: (cell, status) => {
+                if (!cell) { panel?.updateHover(null); return; }
+                const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
+                panel?.updateHover({bytes: unit.bytes, fg: attrs.fg, bg: attrs.bg});
+            },
             getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
             getEllipseFill: () => panel?.getEllipseFill() || "outline",

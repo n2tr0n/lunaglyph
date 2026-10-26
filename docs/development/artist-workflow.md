@@ -26,7 +26,7 @@ transient tool settings; they are not saved preferences.
 The top bar shows Draw mode and Split drawing only in Draw. Select/Text restores
 the existing-character colour controls and selection actions. Character banks
 remain shared. **Colorize**, **Fill**, and **Eyedropper** are also sidebar tools:
-Colorize shows Paint FG/BG controls, Fill shows its colour-bucket guidance, and
+Colorize shows Paint FG/BG controls, Fill shows its hover readout, and
 Eyedropper samples once then returns to the previous tool (Escape cancels).
 Shapes remain in **Other tools** until their separate migration. Warnings remain
 available across contexts, and switching tools keeps the toolbar height stable.
@@ -41,6 +41,24 @@ This slice has automated headless checks and user-reported scoped approval
 [execution record](../superpowers/plans/2026-10-25-contextual-toolbox-execution.md).
 The [utility-tool follow-up](../superpowers/plans/2026-10-25-toolbox-utilities-execution.md)
 has separate verification and still awaits user-reported desktop acceptance.
+
+### Fill hover readout
+
+While Fill is active, its ordinary top-bar content is only **Code**,
+**Foreground**, and **Background**. Move over artwork to inspect it without
+clicking. Code shows original encoded bytes in hexadecimal, such as `0x41` or
+`0xA262`. Colours are numeric palette indices with swatches for the physical
+cell under the pointer. Both halves of a Big5 character share the byte ID but
+may show different colours. Byte aliases retain their own IDs.
+
+Hovering does not select, sample into the palette/brush, move the cursor or add
+history. Leaving artwork or changing context clears the readout; same-document
+edits/Undo/Redo update a still-valid stationary hover. Normal controls return
+when leaving Fill; important diagnostics remain accessible. Filling behaviour
+is unchanged: the current spaces/invisible-region colour bucket and its existing
+colour source remain. Broader Fill fixes are separate later work. See the
+[execution record](../superpowers/plans/2026-10-25-fill-hover-execution.md) for
+automated evidence and pending desktop acceptance.
 
 Create or open artwork, choose a character from the banks/chooser, choose a tool,
 and draw on the fixed cell grid. Stamp places a character in eligible spaces;
