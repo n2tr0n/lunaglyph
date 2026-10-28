@@ -1,6 +1,17 @@
 # Glyph-border settings execution
 
-Status: **Settings-panel A implemented and verified; scoped review finding corrected. Linux desktop acceptance pending. Explicit extra-bank matrix exceptions retained below.**
+Status: **Settings-panel A implemented and verified; Linux user acceptance recorded 2026-10-28. Explicit extra-bank matrix exceptions retained below.**
+
+## Latest user acceptance — 2026-10-28
+
+After the default-off adjustment and removal of cyan decorative frames from Fill's
+foreground/background swatches, the user stated: “looks good, accepted for the
+picker feature”. This records scoped Linux user acceptance of the picker feature,
+including the current visual refinement; it does not assert that every earlier
+suggested manual scenario was individually performed. Automated verification is
+recorded separately below. Earlier pending-acceptance notes are historical and
+superseded by this acceptance. Windows/macOS, whole-P5 and release approval remain
+outside this acceptance. The P5 backlog item is now checked.
 
 Authority: [approved design](2026-10-25-glyph-border-settings-design.md) and
 [approved plan](2026-10-25-glyph-border-settings-implementation.md). The user selected

@@ -30,7 +30,7 @@ body[data-backend="big5"]:has(#big5-panel[data-active-tool="fill"]) { --toolbar-
 #big5-fill-hover output { grid-area: 2 / 2; font-family: var(--big5-tool-value-font); font-size: var(--big5-tool-value-size); font-weight: 400; font-style: normal; line-height: 18px; color: #eee; min-width: 2ch; }
 #big5-fill-hover-code { min-width: 7ch !important; }
 .big5-fill-preview { grid-area: 1 / 3 / -1; align-self: center; box-sizing: border-box; width: var(--big5-tool-preview-size); height: var(--big5-tool-preview-size); background: #000; display: flex; align-items: center; justify-content: center; flex: none; }
-.big5-fill-preview:not(#big5-fill-hover-code-preview) { border: 1px solid var(--big5-tool-guide-color); }
+.big5-fill-preview:not(#big5-fill-hover-code-preview) { border: 1px solid transparent; }
 .big5-fill-preview canvas { display: block; flex: none; width: auto; height: 20px; image-rendering: pixelated; outline: var(--big5-glyph-guide-width, 0px) solid var(--big5-glyph-guide-color, #b0e8ff); }
 #big5-panel[data-active-tool="fill"] > :is(#big5-picker, #big5-colors, #big5-apply, #big5-typing-controls, #big5-personal-manage, #big5-block-controls),
 #big5-panel[data-active-tool="fill"] > #big5-info:not([data-critical="true"]) { display: none !important; }
