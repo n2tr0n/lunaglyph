@@ -17,7 +17,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     for (const attribute of ["autocorrect", "autocomplete", "autocapitalize"]) sink.setAttribute(attribute, "off");
     document.body.appendChild(sink);
     let arm = null, pending = null, compositionActive = false, quarantined = false, disposed = false;
-    let drag = null, interactions = Promise.resolve(), shiftContext = null;
+    let drag = null, interactions = Promise.resolve(), interactionWork = 0, shiftContext = null;
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
     let sampleGeneration = 0, sampleGesture = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
@@ -194,7 +194,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     }
     const run = task => {
         const epoch = snapshot().documentEpoch;
-        interactions = interactions.then(() => !disposed && !artworkInputBlocked() && epoch === snapshot().documentEpoch && task()).catch(() => report("INPUT_ROUTE_DISABLED"));
+        interactionWork++;
+        interactions = interactions.then(() => !disposed && !artworkInputBlocked() && epoch === snapshot().documentEpoch && task()).catch(() => report("INPUT_ROUTE_DISABLED")).finally(() => { interactionWork--; });
         return interactions;
     };
     const release = () => {
@@ -448,6 +449,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
     return {ownsFocus, activateBank, finishFreehand, cancelLine, clearHover, refreshHover,
+        interactionBusy: () => !!(drag || freehand || freehandWork || line || lineWork || interactionWork || sampleGesture !== null || fillGesture !== null || fillBusy || compositionActive || quarantined || pending),
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
         freehandBusy: () => !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,
         idle: async () => { await interactions; await freehandPending; await linePending; },

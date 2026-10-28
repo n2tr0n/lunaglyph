@@ -84,4 +84,6 @@ module.exports = {set, get, get_all, send, peek: big5PreferenceStore.peek,
     readBankNavigation: big5PreferenceStore.readBankNavigation,
     rememberBankNavigation: big5PreferenceStore.rememberBankNavigation,
     readPersonalBanks: big5PreferenceStore.readPersonalBanks,
-    mutatePersonalBanks: big5PreferenceStore.mutatePersonalBanks};
+    mutatePersonalBanks: big5PreferenceStore.mutatePersonalBanks,
+    readGlyphBorderSettings: big5PreferenceStore.readGlyphBorderSettings,
+    rememberGlyphBorderSettings: big5PreferenceStore.rememberGlyphBorderSettings};

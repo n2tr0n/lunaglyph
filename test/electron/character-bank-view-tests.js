@@ -95,6 +95,9 @@ async function run({configPath}) {
     assert.deepEqual([...slotsRow.children].map(slot => [...slot.children].slice(0, 2).map(child => child.matches("[data-slot-label]") ? "label" : child.matches("[data-glyph]") ? "glyph" : "other")),
         Array.from({length: 12}, (_, i) => i < 10 ? ["label", "glyph"] : ["label", "other"]), "each subdued chooser label precedes its glyph in F1–F12 order");
     const firstSlot = host.querySelector('[data-bank-slot="0"]'), glyphButton = firstSlot.querySelector("[data-glyph]"), doubleCanvas = glyphButton.querySelector("canvas");
+    assert.equal(getComputedStyle(doubleCanvas).outlineWidth, "0px", "glyph guides start hidden without a saved preference");
+    // The geometry checks below deliberately exercise the enabled-guide state.
+    document.documentElement.style.setProperty("--big5-glyph-guide-width", "1px");
     host.style.fontFamily = "serif";
     assert.notEqual(getComputedStyle(firstSlot.querySelector("[data-slot-label]")).fontFamily, '"MoeB5ius Bank Numerals"',
         "F labels retain their UI typography rather than adopting the bank numeral face");

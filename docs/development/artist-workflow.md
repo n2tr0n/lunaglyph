@@ -93,6 +93,27 @@ not artwork. Changing them does not edit the canvas or add artwork history, and 
 are not saved in `.mb5`. Artwork state and rendering identity are saved separately.
 Undo history and transient brush/Split selections are not promised to survive reopen.
 
+### Glyph preview borders
+
+Open **Edit → Settings…**. In the Settings panel, check or uncheck **Show glyph
+preview borders** to immediately show or hide
+the thin borders around glyphs in the shared character-bank strip and Fill's Code
+preview. This app-wide preference is saved automatically; it does not affect colour
+swatches, chosen/focused entries, artwork, selection outlines or PNG output.
+Borders default to off when no preference is saved; an existing saved choice is
+preserved.
+
+The indented **Border color** row shows the current colour. Click **Choose border
+color…** to open the colour picker. Pick hue and saturation in the rectangular field and brightness
+(HSL lightness) on the black-to-selected-to-white slider. Hue, Saturation and
+Brightness controls are keyboard equivalents; the hex field accepts six digits,
+with or without `#`. **Reset to default** restores `#b0e8ff` without changing
+whether borders are shown. **Apply** saves; **Cancel** or Escape discards colour
+edits. Both return to Settings. **Close** or Escape on Settings returns to artwork.
+If another window changed settings while you were editing a draft, reload current
+settings before applying. If glyph resources are unavailable, controls still work;
+the preview may be unavailable rather than using a fallback font.
+
 ## Save, reopen and PNG
 
 Save editable work as `.mb5`. The scoped Linux format is version-1 JSON containing

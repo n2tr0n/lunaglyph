@@ -7,6 +7,40 @@ const {wait} = require('./setup-tests');
 async function idle(win) { await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`); }
 async function snapshot(win) { return win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot())`); }
 function labels(menu) { return menu.items.flatMap(item => [item.label || '', ...(item.submenu ? labels(item.submenu) : [])]); }
+async function menuCompatibility() {
+    const menu = require('../../app/menu');
+    const receiver = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false}});
+    const failures = [];
+    try {
+        await receiver.loadURL('data:text/html,<title>Menu compatibility receiver</title>');
+        await receiver.webContents.executeJavaScript("window.commands=[];require('electron').ipcRenderer.on('big5_command',(event,command)=>window.commands.push(command));void 0");
+        const visible = {revision: 0, settings: {version: 1, visible: true, color: '#b0e8ff'}};
+        const hidden = {revision: 1, settings: {version: 1, visible: false, color: '#13579b'}};
+        for (const [name, snapshot, reader] of [
+            ['undefined', undefined], ['big5', 'big5'], ['legacy', 'legacy'],
+            ['visible snapshot', visible], ['hidden snapshot', hidden],
+            ['obsolete reader', visible, () => 'legacy'], ['absent reader result', visible, () => undefined],
+            ['live hidden reader', visible, () => hidden],
+        ]) {
+            try {
+                const candidate = menu.document_menu(receiver, false, snapshot, reader);
+                assert.doesNotMatch(labels(candidate).join('\n'), /Network|Server|Preferences|Font|Experiment|CP437|UTF-8|Sauce|Numpad/i, name);
+                assert.equal(candidate.getMenuItemById('paste'), null, 'obsolete backend arguments cannot revive legacy clipboard routes');
+                assert.equal(candidate.getMenuItemById('change_font'), null);
+                const item = candidate.getMenuItemById('settings');
+                assert.ok(item); assert.equal(item.label, 'Settings…'); assert.equal(!!item.submenu, false, `${name}: action, not obsolete cascade`);
+                assert.equal(candidate.getMenuItemById('glyph_border_visibility'), null);
+                assert.equal(candidate.getMenuItemById('glyph_border_color'), null);
+                const count = await receiver.webContents.executeJavaScript('window.commands.length');
+                item.click(item);
+                await wait(receiver, `window.commands.length===${count + 1}`);
+                assert.deepEqual(await receiver.webContents.executeJavaScript('window.commands.at(-1)'), {type: 'showSettings'}, `${name}: native Settings action reaches renderer`);
+                console.log(`PASS: menu compatibility ${name}: Settings action/no cascade, actual renderer command, no legacy routes`);
+            } catch (error) { console.error(`FAIL: menu compatibility ${name}`, error); failures.push(error); }
+        }
+        if (failures.length) throw new AggregateError(failures, 'Menu obsolete-argument construction/click compatibility');
+    } finally { receiver.destroy(); }
+}
 async function run({win, scratch}) {
     const main = require('../../app/moebius'), menu = require('../../app/menu');
     let supported;
@@ -196,4 +230,4 @@ async function run({win, scratch}) {
         return 'PASS: sole Big5 New/query/menu, external/current ownership and canonical duplicates, status/security/sync rejection, simulated Linux OS callback (not macOS validation)';
     } finally { dialog.showOpenDialogSync = originalOpen; dialog.showErrorBox = originalError; dialog.showMessageBox = originalMessage; }
 }
-module.exports = {run};
+module.exports = {run, menuCompatibility};

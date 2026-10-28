@@ -7,9 +7,15 @@ const scratch = fs.mkdtempSync("/tmp/opencode/moeb5-ui-");
 app.setPath("userData", scratch);
 const timeout = setTimeout(() => { console.error("UI test timeout"); app.exit(1); }, 120000);
 app.whenReady().then(async () => {
+    if (process.argv.includes('--menu-compatibility')) {
+        await require('./routing-tests').menuCompatibility(); clearTimeout(timeout); app.quit(); return;
+    }
     const main = require("../../app/moebius");
     const menu = require("../../app/menu");
     const win = await main.new_document_window({backend: "big5", configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+    // Keep the real document alive while the isolated menu receiver closes;
+    // otherwise its final-window event can quit the app before the UI suite.
+    await require('./routing-tests').menuCompatibility();
     const restricted = menu.document_menu(win, false, "big5");
     const assert = require("node:assert/strict");
     assert.equal(restricted.getMenuItemById("paste"), null, "Big5 menus must not contain legacy clipboard routes");

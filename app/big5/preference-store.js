@@ -4,6 +4,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const JSON5 = require("json5");
 const {validateProfileHash, validateBankNavigation, validateBankPreferences} = require("./bank-preferences");
+const {dataRecord} = require("./bank-preferences");
+const {captureGlyphBorders, readGlyphBorders} = require("./glyph-border-settings");
 const {emptyPersonalProfile, capturePersonalOperation, capturePersonalRecord, validatePersonalProfileHash,
     validatePersonalPreferences, reducePersonalBanks} = require("./personal-banks");
 
@@ -22,6 +24,39 @@ function createBig5PreferenceStore({file, preferences, io = {
 }}) {
     const current = preferences;
     let pending = Promise.resolve();
+    let glyphRevision = 0;
+    function readGlyphBorderSettings() {
+        return {revision: glyphRevision, settings: readGlyphBorders(current.big5_glyph_borders)};
+    }
+    function rememberGlyphBorderSettings(value, authorize = () => true) {
+        let request, settings;
+        try {
+            request = dataRecord(value, ["expectedRevision", "settings"]);
+            if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0) throw Error("Invalid expected revision");
+            settings = captureGlyphBorders(request.settings);
+        } catch (cause) {
+            return Promise.reject(Object.assign(Error("Invalid glyph border request", {cause}), {code: "GLYPH_BORDER_INVALID"}));
+        }
+        const result = pending.then(async () => {
+            try {
+                if (!authorize()) throw Object.assign(Error("Settings write is no longer authorized"), {code: "UNAUTHORIZED"});
+                if (request.expectedRevision !== glyphRevision) throw Object.assign(Error("Glyph borders changed in another window; review before retrying"), {code: "GLYPH_BORDER_CONFLICT"});
+                const before = readGlyphBorderSettings().settings;
+                if (before.visible === settings.visible && before.color === settings.color) return readGlyphBorderSettings();
+                await transaction(() => ({big5_glyph_borders: {...settings}}), authorize);
+                glyphRevision++;
+                return readGlyphBorderSettings();
+            } catch (cause) {
+                const error = ["UNAUTHORIZED", "GLYPH_BORDER_CONFLICT", "GLYPH_BORDER_INVALID"].includes(cause.code) ? cause :
+                    Object.assign(Error(`Glyph borders were not saved: ${cause.message}`, {cause}), {code: "GLYPH_BORDER_SAVE_FAILED"});
+                if (cause.cleanupError) error.cleanupError = cause.cleanupError;
+                error.snapshot = readGlyphBorderSettings();
+                throw error;
+            }
+        });
+        pending = result.catch(() => {});
+        return result;
+    }
     function peek(key) { return current[key]; }
     async function transaction(changes, authorize = () => true) {
         const check = () => { if (!authorize()) throw Object.assign(new Error("Preference write is no longer authorized"), {code: "UNAUTHORIZED"}); };
@@ -123,7 +158,8 @@ function createBig5PreferenceStore({file, preferences, io = {
         pending = result.catch(() => {});
         return result;
     }
-    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation, readPersonalBanks, mutatePersonalBanks});
+    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation, readPersonalBanks, mutatePersonalBanks,
+        readGlyphBorderSettings, rememberGlyphBorderSettings});
 }
 
 module.exports = {createBig5PreferenceStore};

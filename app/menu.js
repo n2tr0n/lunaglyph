@@ -39,7 +39,8 @@ class MenuEvent extends events.EventEmitter {
     get modal_menu() { return electron.Menu.buildFromTemplate([...(darwin ? [supported_app] : []), {label: "File", submenu: [{role: "close"}]}, ...(darwin ? [window_menu_items] : []), supported_help]); }
     get application_menu() { return application; }
     update_state(doc) {
-        const ready = !!doc.ready, idle = ready && !doc.saving, editable = idle && !doc.blocked;
+        const locked = doc.settingsOpen || doc.settingsSaving;
+        const ready = !!doc.ready, idle = ready && !doc.saving && !locked, editable = idle && !doc.blocked;
         const values = {save: editable, save_as: editable, revert_to_last_save: idle && !!doc.file,
             export_png: editable, resolve_big5: idle && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
@@ -47,18 +48,19 @@ class MenuEvent extends events.EventEmitter {
             cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
-            open_in_current_window: !doc.saving, toggle_insert_mode: editable && !doc.formFocused};
+            new_document: !locked, open: !locked, open_in_current_window: !doc.saving && !locked, toggle_insert_mode: editable && !doc.formFocused,
+            settings: !doc.settingsSaving && !doc.nativeActionPending};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
         const insert = doc.menu.getMenuItemById("toggle_insert_mode");
         if (insert) insert.checked = doc.editMode === "insert";
     }
-    document_menu(win, debug) {
+    document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
         const command = type => () => win.send("big5_command", {type});
         const template = [
             {label: "&File", submenu: [
-                {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document");}},
+                {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document", win);}},
                 {label: "Open…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open", win);}},
                 {label: "Open in Current Window…", id: "open_in_current_window", accelerator: "CmdorCtrl+Shift+O", click() {event.emit("open_in_current_window", win);}},
                 ...(darwin ? [{role: "recentDocuments", submenu: [{role: "clearRecentDocuments"}]}] : []),
@@ -80,6 +82,7 @@ class MenuEvent extends events.EventEmitter {
                 {type: "separator"},
                 {label: "Toggle Insert Mode", id: "toggle_insert_mode", type: "checkbox", enabled: false,
                     click(menuItem) { win.send("big5_command", {type: "setEditMode", mode: menuItem.checked ? "insert" : "overwrite"}); }},
+                {label: 'Settings…', id: 'settings', click: command('showSettings')},
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},

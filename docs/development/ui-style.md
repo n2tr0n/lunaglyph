@@ -36,8 +36,10 @@ This changes UI text only, not the artwork rendering font or mapping profile.
 - Use native fixed-grid renderer output for glyphs: **10×20** for one-cell ASCII,
   **20×20** for two-cell Big5-family units. Never substitute browser text layout.
 - Center previews inside **22×22** black surrounds, matching the bank style.
-- Reuse the **1px pale-cyan glyph guide**; it is a geometry guide, not a selected
-  or keyboard-focus indicator. Interactive states remain separately recognizable.
+- Reuse the **1px glyph guide**, pale cyan by default and configurable through
+  **Edit → Settings…**, using its checkbox and indented colour-button row. It is a geometry guide, not a selected or keyboard-focus
+  indicator; these interactive states and colour-swatch borders remain separate.
+  Glyph guides are hidden by default; valid saved visibility choices take precedence.
 - Character previews reflect actual document attributes, including both halves
   of split-colour units. Foreground/background swatches reflect the physical half
   being inspected. Black swatches still need a visible boundary.
@@ -68,6 +70,8 @@ style Fill only; declarations are not permission for blanket adoption elsewhere.
 | `--big5-tool-label-size` | 12px |
 | `--big5-tool-label-color` | Subdued white at 30% opacity |
 | `--big5-tool-guide-color` | Pale cyan `#b0e8ff` |
+| `--big5-glyph-guide-color` | App-wide glyph-preview border colour; defaults to `#b0e8ff` |
+| `--big5-glyph-guide-width` | Glyph-preview border width; defaults to `0px` (hidden), `1px` when enabled |
 | `--big5-tool-preview-size` | 22px |
 | `--big5-tool-compact-height` | 48px |
 | `--big5-tool-group-gap` | 24px |
