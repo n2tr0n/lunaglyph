@@ -13,6 +13,9 @@ hybrid character mode, or ANSI serialization need separate design and are not
 automatic prerequisites for each UI or workflow fix. Checks affected by later P7/P8
 changes must be revalidated.
 
+For later font/rendering or exact-file rights and attribution work, follow the
+task-scoped reading route in [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md).
+
 When the user asks to add an idea to final polish, append a short, faithful
 description below without extra approval, brainstorming, or planning just to
 record it. Recording is not authorization to implement or a change to release
@@ -59,6 +62,8 @@ changes or authorization to implement backlog ideas.
 - [ ] **Final project name:** apply the user-chosen final project name consistently across the application, documentation and release metadata, preserving required upstream attribution. Confirm the name before implementation.
 - [ ] **Top-bar sameness across all tool tabs:** once the remaining controls are reorganized, enforce a shared compact toolbar height and consistent typography, centering, spacing, glyph previews and colour-swatch styling across every tool tab. Establish the conventions with Fill first; do not prematurely shrink or restyle tabs whose controls have not yet been migrated.
 - [ ] **Error-message placement:** move errors, including UI input errors, from the top bar to the bottom of the window, just above the status bar.
+- [ ] **Fill Escape colour/attribute chooser:** add Moebius-style Escape access to the colour/attribute chooser while Fill is active. Track this separately from matching Fill's bucket behaviour.
+- [ ] **Fill Alt colour sampling:** deferred from the visible-colour Fill implementation. Consider Alt+left to sample foreground and Alt+right to sample background while staying in Fill, without changing artwork; design separately before implementation.
 
 Missing-character/font coverage is not duplicated here; existing F5 font research
 and P4 repertoire/rendering limits own that issue. Licensing screening starts early

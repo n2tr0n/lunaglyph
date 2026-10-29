@@ -153,6 +153,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 - [AAC data research](aac-data-research.md) records symbol/byte declarations,
   mapping conflicts, palettes and font/rights evidence; consult for profile,
   repertoire and rendering experiments, not an approved AAC-derived profile.
+- [AAC and ansi.azure supplied handoff references](aac-azure-handoff-references.md)
+  routes later task-scoped reading of a distinct, user-supplied local bundle;
+  it is preliminary registration, not completed intake or approved design.
 - [FileFormat.Info research](fileformat-big5-research.md) records Java-labelled
   list/grid comparisons, variant identity differences and byte aliases; consult
   for codec/preservation experiments, not universal Big5 authority.
@@ -252,6 +255,11 @@ Retention of character bytes alone is not treated as preservation of the complet
 ANSI stream; control history and source retention requirements are explicitly assessed.
 
 ### F5. Working rendering and font baseline
+
+Before font selection, font-face or geometric-rendering changes, consult the
+task-scoped [AAC and ansi.azure handoff references](aac-azure-handoff-references.md)
+and read the full relevant local documents. This routing note does not establish
+font evidence, licensing, or a rendering choice.
 
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |

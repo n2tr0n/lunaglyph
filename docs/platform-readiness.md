@@ -7,6 +7,13 @@ constraints early; revalidate relevant checks for changes made in P7 or P8.
 
 ## Readiness checklist
 
+For exact-file font/mapping redistribution, notices, and acknowledgements,
+consult the task-scoped [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md)
+and read the full relevant available local documents before the review. Their
+claims require independent verification; missing dependencies need explicit
+evidence/acquisition follow-up. This is not licensing clearance or permission
+to reuse local assets.
+
 - [ ] Validate packaging, rendering/fonts, and artist workflows on Linux, Windows,
   and macOS. Publish accurate supported-profile limits without implying BBS
   compatibility; OS-level IME remains optional future work.
