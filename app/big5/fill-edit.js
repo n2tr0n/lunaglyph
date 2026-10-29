@@ -47,9 +47,15 @@ function planFill(before, request, profile) {
     const remaining = {...region, writes: region.writes.filter(({index}) => !partialOwners.has(state.cells[index].owner))};
     const conversion = click.color > 7 ? planSpaceFillConversions(state, remaining, click.color, profile, partialOwners) : {pairs: [], refused: null};
     if (conversion.refused) return unchanged(conversion.refused);
+    const skipped = new Set(conversion.skipped || []);
+    const diagnostics = skipped.size ? [{code:"FILL_SKIPPED",x:click.x,y:click.y,count:skipped.size}] : [];
+    const changed = conversion.pairs.length || (click.color < 8 && partialOwners.size) ||
+        region.writes.some(({index,channels}) => !skipped.has(index) && channels.some(channel =>
+            (click.color < 8 || channel === "fg") && state.cells[index][channel] !== click.color));
+    if (!changed) return freeze({...unchanged(),diagnostics});
     const after = structuredClone(before);
     for (const {index, channels} of region.writes) for (const channel of channels) {
-        if (click.color < 8 || channel === "fg") after.state.cells[index][channel] = click.color;
+        if (!skipped.has(index) && (click.color < 8 || channel === "fg")) after.state.cells[index][channel] = click.color;
     }
     for (const {owner, bytes, attrs} of conversion.pairs) {
         after.state.cells[owner] = {owner, bytes: [...bytes], ...attrs[0]};
@@ -70,6 +76,6 @@ function planFill(before, request, profile) {
         after.selection.x = unit.x; after.selection.half = physicalX - unit.x;
     }
     validateEditorSnapshot(after, profile);
-    return freeze({snapshot: after, transaction: {before: structuredClone(before), after}, diagnostics: [], refused: false});
+    return freeze({snapshot: after, transaction: {before: structuredClone(before), after}, diagnostics, refused: false});
 }
 module.exports = {captureFillInput, planFill};

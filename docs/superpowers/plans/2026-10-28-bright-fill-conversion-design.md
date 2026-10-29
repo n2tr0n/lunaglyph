@@ -1,5 +1,13 @@
 # Bright Fill without iCE — representation amendment
 
+**Latest user-approved supersession (2026-10-29):** unmatched bright spaces or
+hidden-nonspace BG no longer cancel representable work. Fill maximum safe selected
+cells, leave impossible cells' writes unchanged, and report their count. Both
+selected partial cells stay mandatory. Maximize coverage before minimum helpers
+and lexicographic pair starts. All prior protections remain; only representability
+refusal is relaxed, not atomic render/history publication or resource failures.
+The [current design](2026-10-28-visible-colour-fill-design.md) takes precedence.
+
 **Approved boundary extension (2026-10-29):** bright matching runs now admit both
 cells of whole partials already selected for replacement, alongside ASCII spaces.
 Both cells are mandatory, permitting cross-owner re-pairing without stranding old

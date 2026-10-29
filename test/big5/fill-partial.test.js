@@ -54,11 +54,12 @@ test("partial conversion preflights full-block availability even for normal colo
     assert.deepEqual(r.diagnostics,[{code:"FILL_BLOCK_UNAVAILABLE",x:0,y:0}]);
 });
 
-test("an isolated bright space refuses atomically, including a connected partial replacement", () => {
+test("an isolated bright space stays unchanged while a connected partial is wholly replaced", () => {
     const s = glyph(blank(4),0,0x65); s.cells[0].bg=s.cells[1].bg=s.cells[2].bg=0;
     s.cells[3]={owner:3,bytes:[65],fg:7,bg:0};
-    const r = fill(s); assert.equal(r.refused,true); assert.equal(r.transaction,null); assert.deepEqual(r.snapshot.state,s);
-    assert.deepEqual(r.diagnostics,[{code:"FILL_NOT_REPRESENTABLE",x:0,y:0}]);
+    const expected=structuredClone(s);expected.cells[0].bytes=[0xa2,0x69];expected.cells[0].fg=expected.cells[1].fg=10;
+    const r = fill(s); assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);assert.deepEqual(r.transaction.before.state,s);
+    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);
 });
 
 test("partial conversion Undo Redo restores encoded identity, split attributes and selected-half context exactly", async () => {
@@ -106,11 +107,14 @@ test("cross-boundary matching never consumes ordinary text, unselected partials 
         const s=glyph(blank(3+bytes.length),1,0x65);s.cells[0].bg=0;
         for(let half=0;half<bytes.length;half++)s.cells[3+half]={owner:3,bytes:half?null:bytes,fg:4,bg:0};
         s.cells[2].bg=0;
-        const r=fill(s);assert.equal(r.refused,true);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,s);
+        const expected=structuredClone(s);expected.cells[1].bytes=[0xa2,0x69];expected.cells[1].fg=expected.cells[2].fg=10;
+        const r=fill(s);assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);
+        assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);
     }
     // A blue partial outside the original green component may not be a helper.
     const s=glyph(blank(3),1,0x65);s.cells[0].bg=2;s.cells[1].fg=s.cells[2].fg=4;s.cells[1].bg=s.cells[2].bg=0;
-    const r=fill(s);assert.equal(r.refused,true);assert.deepEqual(r.snapshot.state,s);
+    const r=fill(s);assert.equal(r.refused,false);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,s);
+    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);
 });
 
 test("cross-boundary conversion keeps original connectivity rather than filling across the flattened partial", () => {

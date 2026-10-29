@@ -70,14 +70,14 @@ test("row matching minimizes helpers before lexicographic tie breaks and conside
 
 test("matching never overlaps, crosses row boundaries or consumes existing non-space units", () => {
     const overlap = blank(3); overlap.cells[0].bg = overlap.cells[2].bg = 2;
-    assert.deepEqual(conversions(overlap, [0,2]), {pairs: [], refused: "FILL_NOT_REPRESENTABLE"});
+    assert.deepEqual(conversions(overlap, [0,2]), {pairs: [{owner:0,bytes:[0xa2,0x69],attrs:[{fg:10,bg:2},{fg:0,bg:0}]}], refused:null, skipped:[2]});
     const rows = blank(3,2); for (const i of [2,3]) rows.cells[i].bg = 2;
     text(rows,1);text(rows,4);
-    assert.deepEqual(conversions(rows,[2,3]), {pairs: [], refused: "FILL_NOT_REPRESENTABLE"}, "row-adjacent flat indices are not partners");
+    assert.deepEqual(conversions(rows,[2,3]), {pairs: [], refused:null, skipped:[2,3]}, "row-adjacent flat indices are not partners");
     for (const bytes of [[65],[0xa2,0x69],[0xa4,0x40]]) {
         const s = blank(bytes.length + 1); s.cells[0].bg = 2;
         for (let half = 0; half < bytes.length; half++) s.cells[1 + half] = {owner: 1, bytes: half ? null : bytes, fg: 0, bg: 0};
-        assert.deepEqual(conversions(s,[0]), {pairs: [], refused: "FILL_NOT_REPRESENTABLE"});
+        assert.deepEqual(conversions(s,[0]), {pairs: [], refused:null, skipped:[0]});
     }
 });
 
@@ -99,7 +99,7 @@ test("context inside either converted cell or helper snaps owner and preserves p
     }
 });
 
-test("late hidden-nonspace BG refuses every planned space and foreground edit", () => {
+test("late hidden-nonspace BG stays unchanged while safe spaces and foregrounds fill", () => {
     for (const bytes of [[0xa4,0x40]]) {
         const s=blank(5);s.cells[0].bg=s.cells[1].bg=2;
         s.cells[2]={owner:2,bytes:[0xa2,0x69],fg:2,bg:0};s.cells[3]={owner:2,bytes:null,fg:2,bg:0};
@@ -107,8 +107,9 @@ test("late hidden-nonspace BG refuses every planned space and foreground edit", 
         const tall=blank(5,2);tall.cells.splice(0,5,...s.cells);
         tall.cells[5]={owner:5,bytes,fg:2,bg:2};tall.cells[6]={owner:5,bytes:null,fg:2,bg:2};
         const b=structuredClone(tall),r=fill(tall);
-        assert.equal(r.refused,true);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,b);
-        assert.deepEqual(r.diagnostics,[{code:"FILL_NOT_REPRESENTABLE",x:0,y:0}]);assert.deepEqual(tall,b);
+        const expected=structuredClone(b);expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:2};expected.cells[1]={owner:0,bytes:null,fg:10,bg:2};expected.cells[2].fg=expected.cells[3].fg=10;
+        assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);assert.deepEqual(r.transaction.before.state,b);
+        assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:2}]);assert.deepEqual(tall,b);
     }
 });
 

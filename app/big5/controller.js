@@ -352,6 +352,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
             if (["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
             else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
+            else if (fill && result.diagnostics?.some(d => d.code === "FILL_SKIPPED")) {
+                const count = result.diagnostics.find(d => d.code === "FILL_SKIPPED").count;
+                panel.error(result.changed ? `Fill applied. ${count} cell(s) could not be represented safely and were left unchanged.` :
+                    `Fill: ${count} cell(s) could not be represented safely. Nothing was changed.`);
+            }
             else if (fill && result.refused) {
                 const code = result.diagnostics?.[0]?.code;
                 panel.error(code === "FILL_NOT_REPRESENTABLE" ?

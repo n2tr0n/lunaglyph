@@ -22,6 +22,25 @@ Sol-led/current-checkout method. No other task is reopened.
 
 ## Approved bounded revision — 2026-10-29 (takes precedence below)
 
+**Latest approved representability policy:** colour every safely representable
+part and leave impossible cells unchanged, with a skipped-cell notice. This
+supersedes all-or-nothing refusal for unmatched spaces/hidden-nonspace bright BG
+below. DP priority: maximum selected-cell coverage, minimum blank helpers,
+lexicographically earliest pair starts. Both cells of selected partials remain
+mandatory. Skip all channels on an unrepresentable hidden nonspace physical cell.
+No-change/skipped-only result has no transaction or refusal; retain history/Redo/
+checkpoint. Changed result still uses atomic render/guard/history commit. Publish
+local Fill feedback only after that succeeds, keeping text-history diagnostic
+admission unchanged. Missing full-block resource errors remain explicit refusals.
+
+- [x] New RED tests6/6 fail old policy; GREEN local safe-skip and exact userfile.
+- [x] Deliberate old refusal-oracle migration with protected-cell assertions.
+- [x] Focused59/59; public1013 passed/one optional skip; configured exact-userfile
+  pointer proof, protected text/skipped spaces, grey blocks, notice, Undo/Redo,
+  genuine save/reopen/PNG and continued edit; original file hash unchanged.
+- [x] Independent scoped Sol/medium review: no findings, own focused59/59.
+- [ ] User desktop feedback on same `visible-fill-demo2.mb5` after restart.
+
 **Subsequent approved boundary fix:** after reproducing grey half-block Fill
 refusal at odd columns, the user explicitly approved re-pairing across selected
 spaces and the partial blocks already scheduled for whole-glyph replacement.

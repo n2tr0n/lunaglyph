@@ -40,7 +40,7 @@ app.whenReady().then(async()=>{
     });
     if(process.env.MOEB5_FILL_PROOF==="1"){
         const artifacts=path.resolve(process.env.MOEB5_FILL_ARTIFACTS||".superpowers/sdd/2026-10-28-visible-colour-fill/proof");fs.mkdirSync(artifacts,{recursive:true});
-        const result=await invoke(keeper,"visibleProof",{artifacts});
+        const result=await invoke(keeper,"visibleProof",{artifacts,userDemo:process.env.MOEB5_FILL_USER_DEMO||null});
         fs.writeFileSync(path.join(artifacts,"visible-fill-demo.png"),(await keeper.webContents.capturePage()).toPNG());
         console.log(`PASS: visible Fill proof complete ${JSON.stringify({file:result.file,profileHash:result.state.profileHash})}`);
         keeper.destroy();clearTimeout(watchdog);app.quit();return;

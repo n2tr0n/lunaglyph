@@ -1,5 +1,19 @@
 # Visible-colour Fill — proposed Big5 design
 
+**Latest approved policy (2026-10-29, takes precedence over refusal clauses):**
+after reproducing refusal in the user's exact `visible-fill-demo2.mb5`, the user
+approved filling every safely representable part and leaving impossible cells
+unchanged. For bright destinations, maximize selected-cell coverage, then minimize
+blank helper cells and lexicographically tie-break pair starts. Selected whole
+partials still require both physical cells; original connectivity and protected
+glyph rules remain. Skip a hidden nonspace cell's entire write rather than reveal
+its glyph by changing FG without its impossible bright BG. Report `FILL_SKIPPED`
+with skipped physical-cell count; do not label a successful partial fill a refusal.
+If nothing changes, retain history/Redo/checkpoint and report the unchanged result.
+The final changed candidate still renders and commits atomically, with no feedback
+publication on render/stale-input failure. Missing required resources still fail
+closed. This does not add bright backgrounds, iCE, or arbitrary glyph replacement.
+
 **Approved follow-up (2026-10-29):** bright conversion may re-pair selected spaces
 and both cells of partial blocks already selected for whole-glyph replacement,
 across their old character boundaries. This fixes odd-column placement refusal.

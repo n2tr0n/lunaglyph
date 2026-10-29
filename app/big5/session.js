@@ -383,11 +383,17 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 feedback(result.diagnostics); publish();
                 return {ok: true, changed: false, refused: true, diagnostics: result.diagnostics};
             }
-            if (!result.transaction) return {ok: true, changed: false};
+            if (!result.transaction) {
+                if (result.diagnostics.length) { feedback(result.diagnostics); publish(); }
+                return {ok: true, changed: false, ...(result.diagnostics.length ? {diagnostics:result.diagnostics} : {})};
+            }
             const painted = await ownedResources.renderer.render(result.snapshot.state);
             guard();
-            history.commit(result); publish();
-            return {ok: true, changed: true, render: painted};
+            // Fill notices are local operation feedback, not text-input history
+            // diagnostics. Keep the history admission contract unchanged.
+            history.commit({...result, diagnostics: []});
+            feedback(result.diagnostics); publish();
+            return {ok: true, changed: true, render: painted, ...(result.diagnostics.length ? {diagnostics:result.diagnostics} : {})};
         });
         edits = pending.catch(() => undefined);
         return pending.catch(resultError).finally(() => { if (pendingFill === receipt) pendingFill = null; });

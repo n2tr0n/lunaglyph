@@ -64,14 +64,18 @@ test("Fill refuses live Freehand and every accepted shape owner without finalizi
     }
 });
 
-test("bright mixed-region isolated spaces report refusal and preserve Redo checkpoint context and display", async () => {
+test("bright mixed-region skips isolated spaces, publishes once and restores the saved checkpoint on Undo", async () => {
     const {s,request,renders}=setup();
     await s.dispatch({type:"place",x:2,y:0,bytes:[65]});
     await s.dispatch({type:"place",x:10,y:0,bytes:[162,101],attrs:[{fg:4,bg:0},{fg:4,bg:0}]});
     await s.dispatch({type:"save",destination:"/work.mb5"});
     await s.dispatch({type:"place",x:4,y:0,bytes:[66]}); await s.dispatch({type:"undo"});
     const b=context(s), count=renders.length, r=await s.fillArtwork(request(0,0,10),()=>true);
-    assert.deepEqual(r,{ok:true,changed:false,refused:true,diagnostics:[{code:"FILL_NOT_REPRESENTABLE",x:0,y:0}]});
+    assert.equal(r.ok,true);assert.equal(r.changed,true);assert.equal(r.refused,undefined);
+    assert.ok(r.diagnostics[0].count>0);assert.equal(r.diagnostics[0].code,"FILL_SKIPPED");
     assert.deepEqual(s.snapshot().inputFeedback.at(-1).diagnostics,r.diagnostics);
-    assert.deepEqual(context(s),b); assert.equal(renders.length,count); assert.equal(s.snapshot().canRedo,true); assert.equal(s.snapshot().dirty,false);
+    assert.equal(renders.length,count+1);assert.equal(s.snapshot().canRedo,false);assert.equal(s.snapshot().dirty,true);
+    const after=context(s);assert.deepEqual(after.state.cells[2],b.state.cells[2]);
+    await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);assert.equal(s.snapshot().dirty,false);
+    await s.dispatch({type:"redo"});assert.deepEqual(context(s),after);
 });

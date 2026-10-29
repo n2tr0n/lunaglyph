@@ -4,6 +4,31 @@ Date: 2026-10-28. **Prototype interaction feedback pending, not feature completi
 
 ## Current checkpoint — approved 14-partial replacement (2026-10-29)
 
+**Latest checkpoint: safely fill and skip impossible cells.** The user approved
+this after the real demo2 still refused due to original labels and protected
+blocks, not the added grey strip. Restart and retry **the same user file**:
+
+```text
+/home/me/repo/moeB5ius/.superpowers/sdd/2026-10-28-visible-colour-fill/proof-green/visible-fill-demo2.mb5
+```
+
+Click the black background with Fill/bright-green foreground. Safe parts and all
+five added grey blocks should fill; label letters, isolated label spaces and
+protected existing blocks remain unchanged. A notice says how many cells were
+left unchanged. Undo/Redo applies to the whole changed result as one operation.
+No-change/skipped-only clicks preserve history and report that nothing changed.
+This is deliberately not a uniform pixel flood fill: impossible black gaps remain.
+
+Configured actual-pointer proof exercised that exact file at SHA256
+`3c21a754c27fac47205917d3a512bcb8ee751bf278befb0a70c54cea3f454b27`, verified
+the five grey blocks, protected labels/spaces, warning, full-context Undo/Redo,
+genuine save/reopen, exported PNG and continued editing. Original bytes unchanged.
+Filled copy/PNG are under `skip-proof/user-demo2-filled.{mb5,png}` in the evidence
+root; no user file was overwritten. Focused59/59; public1013 passed/one optional
+skip/zero failures. Scoped independent review found no issues. Desktop feedback
+and the remaining controls/full authentic matrix/final feature acceptance are
+still pending. All earlier refusal descriptions/counts below are historical.
+
 **Odd-column fix:** the user reproduced refusal after drawing grey half-blocks.
 The previous demo's even-column alignment missed it. Approved matching now crosses
 spaces and already-selected partials' old boundaries, covering both partial cells
