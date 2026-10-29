@@ -85,6 +85,104 @@ async function authentic({rawPath,file,id,expected,continued=false}){
     console.log(`PASS: Fill authentic ${id} ${continued?"continued":"initial"} literal region/exact ordinary+split barriers/source/resources/full-context Undo+Redo/genuine save/artwork-only PNG canvas equality`);return w.state;
 }
 async function reopen({file,expected}){const {ui,ok}=await environment();await ok({type:"open",kind:"project",path:file});assert.deepEqual(ui.session.snapshot().state,expected);}
+async function visibleProof({artifacts}) {
+    const {ui,$,ok,tool,pixels,renderedPixels}=await environment();
+    const state=structuredClone(ui.session.snapshot().state);
+    for(let i=0;i<state.cells.length;i++)state.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+    state.source=null;
+    function text(x,y,value){for(const ch of value){const i=y*80+x++;state.cells[i]={owner:i,bytes:[ch.charCodeAt(0)],fg:7,bg:0};}}
+    function block(x,y,bytes,left={fg:2,bg:0},right=left){const i=y*80+x;state.cells[i]={owner:i,bytes, ...left};state.cells[i+1]={owner:i,bytes:null,...right};}
+    text(4,1,"A: green space + solid block");state.cells[2*80+4].bg=2;block(5,2,[0xa2,0x69]);
+    text(4,5,"B: green left, blue right");state.cells[6*80+4].bg=2;block(5,6,[0xa2,0x69],{fg:2,bg:0},{fg:4,bg:0});
+    text(4,9,"C/D: partial block; right green is separate");state.cells[10*80+4].bg=2;block(5,10,[0xa2,0x6d]);state.cells[10*80+7].bg=2;
+    text(4,13,"E: lower green, upper blue");block(5,14,[0xa2,0x65],{fg:2,bg:4});
+    const file=path.join(artifacts,"visible-fill-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));
+    await ok({type:"open",path:file,kind:"project"});await ok({type:"setTypingColors",fg:1,bg:5});tool("fill");await ui.idle();
+    const before=context(ui.session),click=async(x,y,pixelX=5,pixelY=5)=>{
+        const r=$("canvas_container").getBoundingClientRect(),s=ui.session.snapshot().state;
+        const coords={x:Math.round(r.left+(x+(pixelX+.5)/10)*r.width/s.columns),y:Math.round(r.top+(y+(pixelY+.5)/20)*r.height/s.rows)};
+        for(const type of ["mouseDown","mouseUp"])await ipcRenderer.invoke("fill_test_pointer",{type,...coords,button:"left",clickCount:1});
+        await ui.idle();
+    };
+    for(const x of [4,5,6]){
+        const w=structuredClone(before);w.state.cells[164].bg=1;w.state.cells[165].fg=w.state.cells[166].fg=1;
+        await click(x,2);assert.deepEqual(context(ui.session),w,"connected space and full block use left FG, not selected BG");assert.deepEqual(pixels(),await renderedPixels(w.state));
+        await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),w);await ok({type:"undo"});
+    }
+    console.log("PASS: visible Fill proof A actual left click from space/both Big5 halves; literal state/native pixels and exact Undo/Redo");
+    for(const [label,x,y,px,py,changes] of [
+        ["B split",4,6,5,5,[[484,"bg"],[485,"fg"]]],
+        ["C vertical FG",5,10,7,5,[[804,"bg"],[805,"fg"],[806,"fg"]]],
+        ["D separate right",7,10,5,5,[[807,"bg"]]],
+        ["E lower FG",5,14,5,15,[[1125,"fg"],[1126,"fg"]]]
+    ]){
+        const w=structuredClone(before);for(const [index,channel]of changes)w.state.cells[index][channel]=1;
+        if(label.startsWith("C"))w.state.cells[805].bytes=[0xa2,0x69];
+        if(label.startsWith("E"))w.state.cells[1125].bytes=[0xa2,0x69];
+        await click(x,y,px,py);assert.deepEqual(context(ui.session),w,label);assert.deepEqual(pixels(),await renderedPixels(w.state),label);
+        await ok({type:"undo"});assert.deepEqual(context(ui.session),before,label);
+        console.log(`PASS: visible Fill proof ${label}; literal attributes, approved partial replacement and native pixels`);
+    }
+    await ok({type:"setTypingColors",fg:10,bg:5});const oldPixels=pixels(),bright=structuredClone(before);
+    bright.state.cells[163]={owner:163,bytes:[0xa2,0x69],fg:0,bg:0};
+    bright.state.cells[164]={owner:163,bytes:null,fg:10,bg:2};bright.state.cells[165].fg=bright.state.cells[166].fg=10;
+    await click(4,2);assert.deepEqual(context(ui.session),bright,"bright Fill converts a left helper/space pair and retains existing block identity");
+    const brightPixels=pixels();assert.deepEqual(brightPixels,await renderedPixels(bright.state));
+    fs.writeFileSync(path.join(artifacts,"visible-fill-bright.png"),Buffer.from(document.querySelector("#ice_color_container canvas").toDataURL("image/png").split(",")[1],"base64"));
+    for(let y=40;y<60;y++){const start=(y*800+30)*4;assert.deepEqual(brightPixels.slice(start,start+40),oldPixels.slice(start,start+40),"black helper pixels remain identical");}
+    await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),bright);await ok({type:"undo"});
+    console.log("PASS: visible Fill bright proof converts ASCII-space pair with exact helper pixels and one full-context Undo/Redo; existing block bytes/BG retained");
+    const redo=ui.session.snapshot().canRedo;
+    const partial=structuredClone(before);partial.state.cells[1125].bytes=[0xa2,0x69];partial.state.cells[1125].fg=partial.state.cells[1126].fg=10;
+    await click(5,14,5,5);assert.deepEqual(context(ui.session),partial);assert.deepEqual(pixels(),await renderedPixels(partial.state));
+    fs.writeFileSync(path.join(artifacts,"visible-fill-partial.png"),Buffer.from(document.querySelector("#ice_color_container canvas").toDataURL("image/png").split(",")[1],"base64"));
+    await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),partial);await ok({type:"undo"});
+    console.log("PASS: visible Fill partial background becomes whole bright full block with exact Undo/Redo");
+    await click(0,0);assert.deepEqual(context(ui.session),before);assert.deepEqual(pixels(),oldPixels);assert.equal(ui.session.snapshot().canRedo,redo);
+    assert.match($("big5-error").textContent,/cannot be represented.*Nothing was changed/);
+    console.log("PASS: visible Fill isolated-space black-background refusal is atomic without altering state/display/Redo");
+    // Genuine editable I/O and PNG use the same production partial conversion.
+    await click(5,14,5,5);assert.deepEqual(context(ui.session),partial);
+    const saved=path.join(artifacts,"partial-filled.mb5");await ok({type:"saveAs",destination:saved});
+    assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,partial.state);
+    await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});
+    assert.deepEqual(ui.session.snapshot().state,partial.state);
+    const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));
+    assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])],pixels());
+    fs.writeFileSync(path.join(artifacts,"partial-export.png"),png.bytes);
+    console.log("PASS: partial Fill genuine save/reopen and exported PNG pixel equality");
+    // A label-free demo isolates the approved black-background workflow from
+    // unrelated unpairable one-cell spaces embedded in the explanatory labels.
+    const blockDemo=structuredClone(state);
+    for(let i=0;i<blockDemo.cells.length;i++)blockDemo.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+    const trails=[0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x6a,0x6b,0x6c,0x6d,0x6e,0x6f,0x70];
+    trails.forEach((trail,n)=>{const owner=2*80+5+4*n+(n%2);blockDemo.cells[owner]={owner,bytes:[0xa2,trail],fg:7,bg:0};blockDemo.cells[owner+1]={owner,bytes:null,fg:8,bg:0};});
+    const blockFile=path.join(artifacts,"block-fill-demo.mb5");fs.writeFileSync(blockFile,JSON.stringify({format:"moeB5ius-experiment",version:1,state:blockDemo}));
+    await ok({type:"open",kind:"project",path:blockFile});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
+    await ok({type:"moveCursor",action:{type:"point",x:6,y:2}});await ok({type:"select",x:6,y:2});
+    const blockBefore=context(ui.session),blockWant=structuredClone(blockBefore);
+    for(let owner=0;owner<blockWant.state.cells.length;owner+=2){blockWant.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:0};blockWant.state.cells[owner+1]={owner,bytes:null,fg:10,bg:0};}
+    blockWant.cursor.x=4;blockWant.selection={x:6,y:2,half:0};
+    await click(0,0);assert.deepEqual(context(ui.session),blockWant);assert.deepEqual(pixels(),await renderedPixels(blockWant.state));
+    await ok({type:"undo"});assert.deepEqual(context(ui.session),blockBefore);await ok({type:"redo"});assert.deepEqual(context(ui.session),blockWant);await ok({type:"undo"});
+    console.log("PASS: label-free black-background fill re-pairs all14 odd/even grey partials with literal full-state, cursor/selected-half and Undo/Redo equality");
+    await click(0,0);assert.deepEqual(context(ui.session),blockWant);
+    const pairedFile=path.join(artifacts,"repaired-fill.mb5");await ok({type:"saveAs",destination:pairedFile});
+    assert.deepEqual(JSON.parse(fs.readFileSync(pairedFile)).state,blockWant.state);
+    await ok({type:"open",kind:"project",path:blockFile});await ok({type:"open",kind:"project",path:pairedFile});
+    assert.deepEqual(ui.session.snapshot().state,blockWant.state);assert.deepEqual(pixels(),await renderedPixels(blockWant.state));
+    const pairedPng=await ok({type:"exportPng"}),pairedImage=UPNG.decode(pairedPng.bytes.buffer.slice(pairedPng.bytes.byteOffset,pairedPng.bytes.byteOffset+pairedPng.bytes.byteLength));
+    assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(pairedImage)[0])],pixels());fs.writeFileSync(path.join(artifacts,"repaired-fill.png"),pairedPng.bytes);
+    await ok({type:"setTypingColors",fg:14,bg:5});tool("fill");await ui.idle();
+    const continued=context(ui.session),continuedWant=structuredClone(continued);for(const cell of continuedWant.state.cells)cell.fg=14;
+    await click(0,0);assert.deepEqual(context(ui.session),continuedWant);assert.deepEqual(pixels(),await renderedPixels(continuedWant.state));
+    await ok({type:"undo"});assert.deepEqual(context(ui.session),continued);await ok({type:"redo"});assert.deepEqual(context(ui.session),continuedWant);
+    console.log("PASS: re-paired odd-column Fill genuine save/reopen, exported PNG and continued editing Undo/Redo");
+    await ok({type:"undo"}); // Return to the saved checkpoint before opening the original demo.
+    await ok({type:"open",kind:"project",path:file});
+    await ok({type:"setTypingColors",fg:1,bg:5});await document.fonts.ready;await ui.idle();
+    return {file,state:before.state};
+}
 async function hover(){
     // Catches missing Fill-only presentation, Unicode/ordinal substitution,
     // owner-half colour confusion, hover mutation, and stale lifecycle readouts.
@@ -187,4 +285,4 @@ async function hover(){
     document.removeEventListener("pointermove",traceMotion);
     console.log("PASS: Fill trusted CDP hover three read-only fields/exact bytes/split physical attrs/no session or focus or canvas mutation/stationary edit Undo Redo/outside/tool/modal/departure reset/zoom");
 }
-module.exports={interactions,authentic,reopen,hover};
+module.exports={interactions,authentic,reopen,hover,visibleProof};

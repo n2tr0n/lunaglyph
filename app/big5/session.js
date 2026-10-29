@@ -380,8 +380,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             guard();
             const {refused, ...result} = planFill(before, command, profile);
             if (refused) {
-                feedback([{code: "FILL_BARRIER", x: command.x, y: command.y}]); publish();
-                return {ok: true, changed: false, refused: true};
+                feedback(result.diagnostics); publish();
+                return {ok: true, changed: false, refused: true, diagnostics: result.diagnostics};
             }
             if (!result.transaction) return {ok: true, changed: false};
             const painted = await ownedResources.renderer.render(result.snapshot.state);

@@ -33,7 +33,7 @@ function fixture() {
         captureFill() {
             const status = session.snapshot(), capturedBg = bg;
             return (cell, admitted) => session.fillArtwork({type: "fillColor", ...cell,
-                bg: capturedBg, documentEpoch: status.documentEpoch, profileHash: p.fingerprint}, admitted);
+                pixelX: 5, pixelY: 5, color: capturedBg, documentEpoch: status.documentEpoch, profileHash: p.fingerprint}, admitted);
         }});
     function event(target, type, pointerId = 17, x = 0) {
         const e = new Event(type, {cancelable: true});

@@ -6,6 +6,14 @@ function cellFromPointer(event, element, state, outside = false) {
     const y = Math.floor((event.clientY - rect.top) * state.rows / rect.height);
     return outside || (x >= 0 && y >= 0 && x < state.columns && y < state.rows) ? {x, y} : null;
 }
+function fillPointFromPointer(event, element, state) {
+    const rect = element.getBoundingClientRect();
+    if (![rect.left, rect.top, rect.width, rect.height, event.clientX, event.clientY].every(Number.isFinite) || rect.width <= 0 || rect.height <= 0) return null;
+    const nativeX = Math.floor((event.clientX - rect.left) * (state.columns * 10) / rect.width);
+    const nativeY = Math.floor((event.clientY - rect.top) * (state.rows * 20) / rect.height);
+    if (nativeX < 0 || nativeX >= state.columns * 10 || nativeY < 0 || nativeY >= state.rows * 20) return null;
+    return {x: Math.floor(nativeX / 10), y: Math.floor(nativeY / 20), pixelX: nativeX % 10, pixelY: nativeY % 20};
+}
 function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
 }, getColorizeChoice = () => null, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
@@ -244,11 +252,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const fillAt = (event, cell, status) => {
         event.preventDefault();
         if (event.shiftKey || fillBusy || fillGesture !== null || freehand || freehandWork || line || lineWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const fill = captureFill(); if (!fill) return;
+        const point = fillPointFromPointer(event, element, status.state); if (!point) return;
+        const fill = captureFill({button: event.button, ctrlKey: !!event.ctrlKey, shiftKey: !!event.shiftKey}); if (!fill) return;
         fillBusy = true; fillGesture = event.pointerId; suppressFillMouse = true;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         const admitted = () => !disposed && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "fill" && snapshot().documentEpoch === status.documentEpoch && snapshot().state === status.state;
-        run(() => fill(cell, admitted)).finally(() => { fillBusy = false; });
+        run(() => fill(point, admitted)).finally(() => { fillBusy = false; });
     };
     const point = async cell => {
         const epoch = snapshot().documentEpoch;
@@ -460,4 +469,4 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         sink.remove();
     }};
 }
-module.exports = {bindInput, cellFromPointer, formFocused};
+module.exports = {bindInput, cellFromPointer, fillPointFromPointer, formFocused};

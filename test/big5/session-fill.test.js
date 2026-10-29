@@ -2,7 +2,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {createSession}=require("../../app/big5/session"),{profile,rendering}=require("./helpers");
 const context=s=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};};
 function setup(){const p=profile(),options={},renders=[],published=[];const s=createSession({profile:p,rendering:rendering(),notify:n=>published.push(n),io:{async open(){return {state:options.openState,blockedReasons:options.blockedReasons||[]};},async save({state,destination}){return {savedState:state,path:destination};}},renderer:{glyphStatus:()=>({available:!!options.available}),async render(state){renders.push(state);if(options.gate){options.started();await options.gate;}if(options.fail)throw Error("injected render failure");return {state};}}});
-    const request=(x=0,y=0,bg=3)=>({type:"fillColor",x,y,bg,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint});
+    const request=(x=0,y=0,bg=3)=>({type:"fillColor",x,y,pixelX:5,pixelY:5,color:bg,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint});
     return {s,p,options,renders,published,request};}
 // Break caught: unavailable local API, repeated history entries or loss of selected-half context.
 test("local Fill click commits whole region once and full context Undo Redo without glyph replacement",async()=>{
@@ -19,7 +19,7 @@ test("hidden Big5 continuation click retains exact alias and selected half throu
 });
 test("strict immutable capture refuses getters proxies extras and malformed click data without traps",async()=>{
     const {s,request}=setup();let reads=0;const b=context(s);
-    for(const cmd of [{...request(),extra:1},{...request(),x:80},{...request(),y:-1},{...request(),bg:8},{...request(),bg:NaN},{...request(),documentEpoch:9},{...request(),profileHash:"0".repeat(64)},Object.create(request()),Object.defineProperty(request(),"bg",{enumerable:true,get(){reads++;return 3;}}),new Proxy(request(),{getPrototypeOf(){reads++;throw Error("trap");},getOwnPropertyDescriptor(){reads++;throw Error("trap");}})]){
+    for(const cmd of [{...request(),extra:1},{...request(),x:80},{...request(),y:-1},{...request(),color:16},{...request(),color:NaN},{...request(),documentEpoch:9},{...request(),profileHash:"0".repeat(64)},Object.create(request()),Object.defineProperty(request(),"color",{enumerable:true,get(){reads++;return 3;}}),new Proxy(request(),{getPrototypeOf(){reads++;throw Error("trap");},getOwnPropertyDescriptor(){reads++;throw Error("trap");}})]){
         assert.equal((await s.fillArtwork(cmd,()=>true)).ok,false);assert.deepEqual(context(s),b);
     }
     assert.equal(reads,0);assert.equal((await s.dispatch(request())).ok,false,"Fill is not a generic/native session command");
@@ -32,7 +32,7 @@ test("barrier noop and render failure retain exact state dirty checkpoint Redo a
 test("gated captured destination ignores later colours; duplicate click refused and one transaction",async t=>{
     const {s,request,options}=setup(),b=context(s),w=structuredClone(b);for(const c of w.state.cells)c.bg=3;
     let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r),cmd=request(),f=s.fillArtwork(cmd,()=>true);await reached;
-    cmd.bg=5;cmd.x=70;assert.equal((await s.fillArtwork(request(20,0,4),()=>true)).ok,false);const colors=s.dispatch({type:"setTypingColors",fg:14,bg:6});options.gate=null;release();assert.equal((await f).changed,true);await colors;assert.deepEqual(context(s),w);assert.deepEqual(s.snapshot().typingColors,{fg:14,bg:6});await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
+    cmd.color=5;cmd.x=70;assert.equal((await s.fillArtwork(request(20,0,4),()=>true)).ok,false);const colors=s.dispatch({type:"setTypingColors",fg:14,bg:6});options.gate=null;release();assert.equal((await f).changed,true);await colors;assert.deepEqual(context(s),w);assert.deepEqual(s.snapshot().typingColors,{fg:14,bg:6});await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
 });
 test("gated postrender revoked ownership lifecycle preparation and competing artwork cancel without stale publication",async t=>{
     for(const reason of ["ownership","prepare","activate","open","close","selectAll","place","exportPng"]){
@@ -62,4 +62,16 @@ test("Fill refuses live Freehand and every accepted shape owner without finalizi
         // shapes to exercise existing ownership without character availability.
         assert.equal((await s.dispatch(cmd)).ok,true);const b=context(s),held=s.snapshot().line||s.snapshot().freehand;assert.equal((await s.fillArtwork(request(),()=>true)).ok,false);assert.deepEqual(context(s),b);assert.deepEqual(s.snapshot().line||s.snapshot().freehand,held);
     }
+});
+
+test("bright mixed-region isolated spaces report refusal and preserve Redo checkpoint context and display", async () => {
+    const {s,request,renders}=setup();
+    await s.dispatch({type:"place",x:2,y:0,bytes:[65]});
+    await s.dispatch({type:"place",x:10,y:0,bytes:[162,101],attrs:[{fg:4,bg:0},{fg:4,bg:0}]});
+    await s.dispatch({type:"save",destination:"/work.mb5"});
+    await s.dispatch({type:"place",x:4,y:0,bytes:[66]}); await s.dispatch({type:"undo"});
+    const b=context(s), count=renders.length, r=await s.fillArtwork(request(0,0,10),()=>true);
+    assert.deepEqual(r,{ok:true,changed:false,refused:true,diagnostics:[{code:"FILL_NOT_REPRESENTABLE",x:0,y:0}]});
+    assert.deepEqual(s.snapshot().inputFeedback.at(-1).diagnostics,r.diagnostics);
+    assert.deepEqual(context(s),b); assert.equal(renders.length,count); assert.equal(s.snapshot().canRedo,true); assert.equal(s.snapshot().dirty,false);
 });

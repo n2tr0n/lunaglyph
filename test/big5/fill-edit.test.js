@@ -16,7 +16,7 @@ function before(rows) {
 function fill(snapshot, x, y, bg = 3) {
     const api = require("node:fs").existsSync(require("node:path").resolve("app/big5/fill-edit.js")) ? require("../../app/big5/fill-edit") : {};
     assert.equal(typeof api.planFill, "function", "Pure first colour Fill planner exists");
-    return api.planFill(snapshot, {type: "fillColor", x, y, bg, documentEpoch: 0, profileHash: p.fingerprint}, p);
+    return api.planFill(snapshot, {type: "fillColor", x, y, pixelX: 5, pixelY: 5, color: bg, documentEpoch: 0, profileHash: p.fingerprint}, p);
 }
 // Break caught: diagonal/wrapped traversal, matching changed state, or filling through visible/different colour cells.
 test("literal four-way region retains holes, barriers, diagonal islands and different colours", () => {
@@ -40,7 +40,9 @@ test("hidden alias Big5 connects through either footprint half and preserves exa
     const w = structuredClone(b);
     for (const i of [1,5,6,10]) { w.state.cells[i].bg=3; if ([5,6].includes(i)) w.state.cells[i].fg=3; }
     for (const x of [1,2]) assert.deepEqual(fill(b,x,1).snapshot,w);
-    for (const attrs of [[0,0,2,2],[0,0,7,0],[7,0,0,0],[7,0,7,0]]) {
+    // Hidden differently-coloured halves now have independent visible surfaces;
+    // their new behavior is pinned in fill-surface.test.js. Visible units remain barriers.
+    for (const attrs of [[0,0,7,0],[7,0,0,0],[7,0,7,0]]) {
         const barrier = structuredClone(b); [barrier.state.cells[5].fg,barrier.state.cells[5].bg,barrier.state.cells[6].fg,barrier.state.cells[6].bg]=attrs;
         for (const x of [1,2]) { const r=fill(barrier,x,1); assert.equal(r.transaction,null); assert.equal(r.refused,true); assert.deepEqual(r.snapshot,barrier); }
         const ew=structuredClone(barrier);ew.state.cells[1].bg=3; assert.deepEqual(fill(barrier,1,0).snapshot,ew);
@@ -58,9 +60,9 @@ test("nonzero flat seed colour and hidden ASCII identities match BG, not foregro
     const pair=structuredClone(before(["  "]));pair.state.cells[0]={owner:0,bytes:[162,204],fg:7,bg:0};pair.state.cells[1]={owner:0,bytes:null,fg:7,bg:0};assert.equal(fill(pair,0,0).refused,true);assert.equal(fill(pair,1,0).refused,true,"A2CC is not a Unicode/fullwidth-space exception");
 });
 test("pure planner rejects invalid model/context, selection and strict malformed request",()=>{
-    const b=before(["  "]),api=require("../../app/big5/fill-edit"),request={type:"fillColor",x:0,y:0,bg:3,documentEpoch:0,profileHash:p.fingerprint};
+    const b=before(["  "]),api=require("../../app/big5/fill-edit"),request={type:"fillColor",x:0,y:0,pixelX:5,pixelY:5,color:3,documentEpoch:0,profileHash:p.fingerprint};
     const bad=structuredClone(b);bad.state.cells[1].owner=0;assert.throws(()=>api.planFill(bad,request,p),e=>e.code==="INVALID_STATE");
     assert.throws(()=>api.planFill(b,{...request,x:2},p),e=>e.code==="OUT_OF_BOUNDS");
     assert.throws(()=>api.planFill(b,{...request,extra:[]},p),e=>e.code==="INVALID_COMMAND");
-    const captured=api.captureFillInput(request);request.bg=7;assert.equal(captured.bg,3);assert.ok(Object.isFrozen(captured));
+    const captured=api.captureFillInput(request);request.color=7;assert.equal(captured.color,3);assert.ok(Object.isFrozen(captured));
 });

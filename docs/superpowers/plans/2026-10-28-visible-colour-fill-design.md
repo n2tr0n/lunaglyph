@@ -1,6 +1,38 @@
 # Visible-colour Fill — proposed Big5 design
 
-Status: **Design approved by the user on 2026-10-28 (“your plan is approved, proceed”); subsequently narrowed by explicitly deferring Alt colour sampling. Separate implementation plan and execution method still require review. No product implementation started.**
+**Approved follow-up (2026-10-29):** bright conversion may re-pair selected spaces
+and both cells of partial blocks already selected for whole-glyph replacement,
+across their old character boundaries. This fixes odd-column placement refusal.
+No row crossing or newly discovered connectivity; both old partial cells must be
+covered. Preserve each physical cell's unused BG and unselected blank helper's
+visible colour, and normalize cursor/selection owners. Exact Undo restores the
+pre-conversion document and context. Text, unselected/unsupported glyphs and
+existing full-block aliases remain protected from re-pairing. Normal-colour
+conversion retains its existing ownership. This overrides earlier same-owner
+partial replacement and ASCII-space-only matching restrictions below.
+
+**Superseding user-approved rule (2026-10-29):** a changed Fill touching any
+original visible fragment of `▁ ▂ ▃ ▄ ▅ ▆ ▇ ▏ ▎ ▍ ▌ ▋ ▊ ▉` replaces
+the entire two-cell character with exact-profile `█`, both foregrounds set to
+the destination, retaining hidden backgrounds. Its other colour is intentionally
+overwritten. This is a simpler, more destructive Big5 adaptation, not exact
+Moebius half-block behavior. Same-source-colour clicks remain no-ops. Connectivity
+uses original artwork only. `▔ ▕`, visible ordinary text/lines/frames/triangles
+remain barriers; existing hidden-nonblock behavior is unchanged. See the
+[implementation revision](2026-10-28-visible-colour-fill-implementation.md).
+This overrides older partial-preservation/refusal clauses here and in the
+bright-space amendment. Isolated bright spaces still need legal blank partners.
+
+Status: **Design approved by the user on 2026-10-28 (“your plan is approved, proceed”); subsequently narrowed by explicitly deferring Alt colour sampling. User then approved Sol-led plan execution on the current branch. Core and narrow production proof implemented; early artist checkpoint pending before completing controls/integration. No full-feature acceptance claimed.**
+
+**Bright-colour amendment/Task2a approved and implemented to proof checkpoint:** the user challenged blanket refusal
+for bright fills, noting Moebius works without iCE. They approved developing the
+replacement-aware direction. See the [written conversion amendment](2026-10-28-bright-fill-conversion-design.md),
+which narrowly relaxes byte/ownership preservation for exact ASCII-space
+to Big5 full-block conversion. The original rules below describe the implemented
+prototype, not the final resolution of that feedback. The user approved the written
+amendment and Task2a; conversion code/proof are now verified, with updated early
+artist feedback pending before remaining controls and final integration.
 
 Date: 2026-10-28. Current inspected branch `p5.1.a`, HEAD `984beda`.
 The existing uncommitted Escape-chooser backlog entry is preserved.
@@ -272,8 +304,8 @@ editable portability constraints remain; this design does not grant redistributi
 
 The design is approved, including the whitelist, vertical-region propagation,
 mouse controls and bright-destination policy, with Alt sampling subsequently
-deferred by the user. Before implementation, review a
-separate implementation plan and select execution method. Leave
+deferred by the user. The separate implementation plan and Sol-led execution are
+now approved; its mandatory early artist checkpoint precedes remaining integration. Leave
 all changes unstaged; no commits, staging, reset or publication is authorized.
 
 ### Design checklist

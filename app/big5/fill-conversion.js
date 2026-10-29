@@ -1,0 +1,53 @@
+"use strict";
+const {freeze} = require("./util");
+
+// Internal planner: state/region are already validated by the Fill planner.
+// Match original spaces plus whole partials already selected for replacement.
+// Never use newly written colours to discover partners or expand connectivity.
+function planSpaceFillConversions(state, region, color, profile, partialOwners = new Set()) {
+    const {cells, columns, rows} = state, selected = new Set(), pairs = [];
+    const space = index => cells[index].owner === index && cells[index].bytes?.length === 1 && cells[index].bytes[0] === 32;
+    const eligible = index => space(index) || partialOwners.has(cells[index].owner);
+    const refused = code => freeze({pairs: [], refused: code});
+    for (const {index, channels} of region.writes) {
+        if (!channels.includes("bg")) continue;
+        if (!space(index)) return refused("FILL_NOT_REPRESENTABLE");
+        selected.add(index);
+    }
+    // Both halves are mandatory, even when only one original fragment was hit.
+    // This permits boundary shifts but never strands an old continuation cell.
+    for (const owner of partialOwners) { selected.add(owner); selected.add(owner + 1); }
+    if (!selected.size) return freeze({pairs, refused: null});
+    const bytes = profile.encodeExact("█"), entry = bytes && profile.lookup(bytes);
+    if (!entry || entry.width !== 2 || entry.unicode !== "█") return refused("FILL_BLOCK_UNAVAILABLE");
+    function better(a, b) {
+        if (!a) return b; if (!b) return a;
+        if (a.helpers !== b.helpers) return a.helpers < b.helpers ? a : b;
+        for (let i = 0; i < Math.min(a.starts.length, b.starts.length); i++) {
+            if (a.starts[i] !== b.starts[i]) return a.starts[i] < b.starts[i] ? a : b;
+        }
+        return a.starts.length <= b.starts.length ? a : b;
+    }
+    for (let y = 0; y < rows; y++) for (let x = 0; x < columns;) {
+        const start = y * columns + x;
+        if (!eligible(start)) { x++; continue; }
+        let length = 0, needed = false;
+        while (x + length < columns && eligible(start + length)) { if (selected.has(start + length)) needed = true; length++; }
+        x += length; if (!needed) continue;
+        const dp = Array(length + 1).fill(null); dp[length] = {helpers: 0, starts: []};
+        for (let offset = length - 1; offset >= 0; offset--) {
+            const index = start + offset;
+            let best = selected.has(index) ? null : dp[offset + 1];
+            if (offset + 1 < length && dp[offset + 2] && (selected.has(index) || selected.has(index + 1))) {
+                const tail = dp[offset + 2];
+                best = better(best, {helpers: tail.helpers + Number(!selected.has(index)) + Number(!selected.has(index + 1)), starts: [index, ...tail.starts]});
+            }
+            dp[offset] = best;
+        }
+        if (!dp[0]) return refused("FILL_NOT_REPRESENTABLE");
+        for (const owner of dp[0].starts) pairs.push({owner, bytes: [...bytes],
+            attrs: [owner, owner + 1].map(index => ({fg: selected.has(index) ? color : cells[index].bg, bg: cells[index].bg}))});
+    }
+    return freeze({pairs, refused: null});
+}
+module.exports = {planSpaceFillConversions};

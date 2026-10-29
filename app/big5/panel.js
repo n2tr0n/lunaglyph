@@ -293,7 +293,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     function updateGuidance() {
         const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill prototype: left click uses Typing FG on connected visible-colour regions in spaces and supported blocks. Ordinary visible text and unsupported shapes are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const showError = message => {
@@ -378,10 +378,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     getRectangleFill: () => fill.value,
     getEllipseFill: () => ellipseFill.value,
     cancelEyedropper,
-    captureFill() {
+    captureFill(intent) {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
         const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && getTool() === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
-        return allowed() ? {bg: typingColors().bg, profileHash: profile.fingerprint, allowed} : null;
+        return allowed() && intent?.button === 0 ? {color: typingColors().fg, profileHash: profile.fingerprint, allowed} : null;
     },
     captureSample() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;

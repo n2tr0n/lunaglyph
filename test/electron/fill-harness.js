@@ -38,6 +38,13 @@ app.whenReady().then(async()=>{
         if(composition!==undefined)await contents.debugger.sendCommand("Input.imeSetComposition",{text:composition,selectionStart:0,selectionEnd:composition.length});
         else await contents.debugger.sendCommand("Input.dispatchMouseEvent",{type:"mouseMoved",x,y});
     });
+    if(process.env.MOEB5_FILL_PROOF==="1"){
+        const artifacts=path.resolve(process.env.MOEB5_FILL_ARTIFACTS||".superpowers/sdd/2026-10-28-visible-colour-fill/proof");fs.mkdirSync(artifacts,{recursive:true});
+        const result=await invoke(keeper,"visibleProof",{artifacts});
+        fs.writeFileSync(path.join(artifacts,"visible-fill-demo.png"),(await keeper.webContents.capturePage()).toPNG());
+        console.log(`PASS: visible Fill proof complete ${JSON.stringify({file:result.file,profileHash:result.state.profileHash})}`);
+        keeper.destroy();clearTimeout(watchdog);app.quit();return;
+    }
     const hoverWindow=await create();await invoke(hoverWindow,"hover");hoverWindow.destroy();owned.delete(hoverWindow);keeper.focus();
     await invoke(keeper,"interactions");
     const manifest=JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json")),hash=file=>crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");

@@ -2,23 +2,78 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans for the recommended Sol-led execution, or superpowers:subagent-driven-development if the user selects that method. Steps use checkbox (`- [ ]`) syntax for tracking. Project Git and task-efficiency rules override generic commit/per-task-agent defaults.
 
-**Goal:** Fill connected visible colours across spaces and supported Big5 block fragments without changing encoded identities or unrelated artwork.
+**Goal:** Fill connected visible colours across spaces and supported Big5 block fragments, preserving encoded identities except for necessary exact ASCII-space/full-block conversions and never changing unrelated artwork pixels.
 
-**Architecture:** A pure attribute-region graph uses existing binary block geometry and physical-cell colours. The planner preflights the whole connected component, then existing render-before-commit session/history handling applies attribute-only changes. Fill-specific native-pixel input and left/right/Ctrl/Shift controls reuse existing panel/lifecycle boundaries. Alt colour sampling is explicitly deferred.
+**Architecture:** A pure attribute-region graph uses existing binary block geometry and physical-cell colours. The planner preflights the whole connected component, preferring attribute-only changes; approved bright-space conversions use deterministic same-row space pairing and a full-block representation. Existing render-before-commit session/history and Fill-specific point/control boundaries remain. Alt colour sampling is explicitly deferred.
 
 **Tech Stack:** Existing JavaScript/CommonJS, Node test runner, Electron 28/Chrome 120 software rendering and authenticated Xvfb wrapper; no dependencies or third-party assets added.
 
-**Spec:** [Approved visible-colour Fill design](2026-10-28-visible-colour-fill-design.md), especially §§4–7 and cases A–I.
+**Spec:** [Approved visible-colour Fill design](2026-10-28-visible-colour-fill-design.md), especially §§4–7 and cases A–I, as superseded for bright conversion by the [approved representation amendment](2026-10-28-bright-fill-conversion-design.md). The amendment takes precedence over the old no-byte-change/blanket bright-refusal clauses.
 
-**Status:** Prepared after design approval on 2026-10-28. **Implementation-plan review and execution-method selection pending.** No product edits authorized by this document alone.
+**Status:** User approved reduced-plan execution (“proceed with the plan”). Sol-led inline execution in existing `p5.1.a`, starting clean user-created HEAD `28b5afd`. Task1 complete; Task2 automated production proof verified, **awaiting mandatory early artist feedback** before Tasks3/4. See the [checkpoint](2026-10-28-visible-colour-fill-checkpoint.md). Changes stay unstaged; full-feature verification/review/acceptance remain pending.
+
+**Checkpoint feedback:** the user needs bright Fill without iCE, as in Moebius.
+The user approved the written [space/full-block conversion amendment](2026-10-28-bright-fill-conversion-design.md).
+It deliberately changes the old byte-preservation/blanket bright-refusal contract;
+do not continue with that outdated acceptance target or silently edit the model
+to accept bright BG. The user approved inserted Task2a and its automated proof is
+now verified; **updated early artist feedback remains pending**. Keep the selected
+Sol-led/current-checkout method. No other task is reopened.
+
+## Approved bounded revision — 2026-10-29 (takes precedence below)
+
+**Subsequent approved boundary fix:** after reproducing grey half-block Fill
+refusal at odd columns, the user explicitly approved re-pairing across selected
+spaces and the partial blocks already scheduled for whole-glyph replacement.
+For bright destinations, both physical cells of every such partial are mandatory
+in the same-row matching run, even if only one original fragment was touched.
+New pairs may cross their original character boundaries; they may not move pixels,
+leave an old continuation stranded, consume unselected glyphs or change unrelated
+helper pixels. Normal-colour partial replacement stays at original ownership.
+Original-state connectivity and atomic preflight remain unchanged. Existing full
+blocks/aliases, hidden-nonspace units and unselected partials are not new helpers.
+Cursor owners and physical selected halves normalize to the new pairs; Undo
+restores original bytes, split attributes, ownership and full editor context.
+
+- [x] RED→GREEN odd/even placements for all14, row edges, adjacent partials,
+  necessary helper pixels, protected glyphs, disconnected islands and context/history.
+- [x] Focused52/52; public1006 passed/one optional skip; actual-pointer configured
+  odd/even grey-block proof with save/reopen, PNG and continued editing.
+- [x] Independent scoped Sol/medium review: no findings, own focused52/52.
+- [ ] Desktop feedback on the boundary fix.
+
+The user approved whole-glyph replacement for these 14 two-cell partial blocks:
+`▁ ▂ ▃ ▄ ▅ ▆ ▇` and `▏ ▎ ▍ ▌ ▋ ▊ ▉`. A changed Fill touching any
+original visible fragment replaces the entire glyph with exact-profile `█`, both
+foregrounds set to the destination. Retain now-hidden original backgrounds.
+This intentionally overwrites its other visible colour, for normal and bright
+destinations alike. Same-source-colour clicks remain no-ops. Original-state
+connectivity stays authoritative; do not traverse replacements into new islands.
+
+This supersedes earlier partial-colour/byte preservation and partial-BG refusal.
+Solid blocks still use per-fragment edits and retain their bytes. Thin edges
+`▔ ▕`, visible text, lines, frames and triangles remain barriers. Existing
+hidden-nonblock behavior is unchanged. Preflight full-block availability and
+bright-space pairing before any edits; isolated spaces lacking a legal blank
+partner still refuse atomically. No geometry/font/model/storage/IME/iCE changes.
+
+- [x] RED→GREEN all14/split attributes/both cells and FG/BG seeds, ordinary/bright,
+  original connectivity, exclusions, missing block and exact session Undo/Redo.
+- [x] Update superseded partial-preservation/refusal expectations deliberately.
+- [x] Final focused/public/configured production proof for this revised state.
+- [x] Scoped independent review and revised partial demo prepared for artist feedback.
+- [ ] User feedback on revised whole-partial/black-background interaction.
+
+Remaining controls and full authentic matrix are not completed by this revision.
+Earlier Task2a verification is historical for changed code.
 
 ## Global Constraints
 
-- Preserve all encoded bytes/aliases, owner relationships, layout, source retention, rendering metadata, cursor/selection and unrelated attributes.
+- Preserve encoded bytes/aliases, owner relationships, layout, source retention, rendering metadata and unrelated attributes, except for approved Task2a space-pair conversions and their required cursor/selected-half normalization. Never change unselected artwork pixels.
 - Initial supported geometric blocks: U+2581..U+258F, when present as exact byte identities in the active profile and using the existing geometric rendering path.
 - Native cells remain 10×20; Big5 spans 20×20. `▌` covers x=0..7; `▄` covers y=10..19. Do not change `geometry.js`, renderer geometry, fonts, mappings or the model/project schema.
-- Use four-way adjacency; no diagonal connection, row wrapping, tolerance, font-outline fill, shape synthesis or character replacement.
-- Destinations 8–15 work only if the entire selected region can be recoloured through foreground attributes without any BG write. Otherwise refuse the whole click, preserving Redo/checkpoint/display.
+- Use four-way adjacency; no diagonal connection, row wrapping, tolerance, font-outline fill or arbitrary shape synthesis/replacement. Only Task2a may replace exact ASCII-space pairs with a supported full block.
+- Destinations8–15 may use existing FG writes or Task2a exact space conversions. Otherwise refuse the whole click, preserving Redo/checkpoint/display. All stored BG values remain0–7.
 - Alt colour sampling, Escape chooser, triangles/frames/shading support, iCE/blink interpretation, 16-background-colour implementation and ANSI export remain outside scope.
 - Existing selection/clipboard, busy/input/modal, render-failure, lifecycle and ownership guards remain; one changed click is one Undo/Redo step.
 - Electron checks use isolated Xvfb through `scripts/headless-run.sh`, pinned software resources, unchanged bounds; no user-desktop launch by the agent.
@@ -28,7 +83,7 @@
 ## Review Focus
 
 1. Same-colour FG/BG fragments must connect across byte owners, but hidden/unused attributes must never bridge a visible gap (Task 1).
-2. A mixed FG/BG component must not partially recolour when a bright destination cannot fit, including the last-discovered BG fragment (Tasks 1/3).
+2. A mixed component must not partially recolour when its final fragment or space matching is unrepresentable; helper pixels and converted cursor ownership must be exact (Tasks2a/3).
 3. Pointer flooring at partial-block edges must match displayed native geometry under noninteger zoom, scrolling and continuation-half clicks (Tasks 2/3).
 4. Deferred Alt sampling must not accidentally become an ordinary Fill: Alt+left/right/Ctrl/Shift combinations leave artwork, Typing colours, brush and history untouched (Task 3).
 5. Updated authentic expectations must account for now-fillable blocks without silently replacing literal oracles with planner output, especially unused BG on `█` (Task 4).
@@ -50,10 +105,12 @@ preserve outstanding handoff-reference, Escape-backlog and design documentation.
 | File | Responsibility |
 | --- | --- |
 | Create `app/big5/fill-surface.js` | Pure surface classification and visible component traversal. No DOM/history/renderer instance. |
+| Create `app/big5/fill-conversion.js` | Task2a pure minimum-helper space pairing and exact-profile full-block placements; no region discovery, renderer or generic optimizer. |
 | Modify `app/big5/fill-edit.js` | Strict local request capture, attribute-write preflight and candidate transaction. |
 | Modify `app/big5/session.js` | Existing guarded Fill transaction and refusal diagnostics; no sampling API. |
 | Modify `app/big5/{input,controller,panel}.js` | Fill-only native seed/mouse conventions, captured colour and accurate feedback/guidance. |
 | Create `test/big5/fill-surface.test.js` and `test/big5/fill-pointer.test.js` | Literal topology and pointer/modifier tests. |
+| Create `test/big5/fill-conversion.test.js` | Task2a matching, helper-pixel preservation, owner/context normalization and conversion refusal literals. |
 | Modify `test/big5/{fill-edit,session-fill,fill-input}.test.js` | New request shape, bright rejection, lifetime and history regressions. |
 | Modify `test/electron/{fill-tests,fill-harness}.js` | Trusted native interactions, early proof, preserved authentic workflow and completion markers. |
 | Modify docs only at closeout | Current artist guide, this execution checklist, design status and scoped Fill backlog outcome. Historical P4c evidence stays historical. |
@@ -65,6 +122,10 @@ No new generic tool framework, project version, native IPC command or renderer A
 **Files:** `app/big5/fill-surface.js`, `app/big5/fill-edit.js`, new surface tests;
 existing Fill planner/session/input fixture request builders only as needed to keep
 the strict new request coherent. No production UI wiring yet.
+
+**Historical checkpoint:** completed Task1 steps below describe the first prototype.
+Task2a deliberately replaces its space-related bright-refusal expectation; keep
+old RED/GREEN evidence historical and add new conversion regressions.
 
 **Interfaces:**
 
@@ -82,37 +143,37 @@ the strict new request coherent. No production UI wiring yet.
   diagnostics use `FILL_BARRIER`; impossible bright BG uses
   `FILL_BRIGHT_BACKGROUND`, each with clicked x/y. Changed/no-op diagnostics empty.
 
-- [ ] Add literal tests for cases A–I. A minimal A fixture is one space followed by
+- [x] Add literal tests for cases A–I. A minimal A fixture is one space followed by
   Big5 `A2 69`, green source index2 and destination1: space `{fg:7,bg:2}` becomes
   `{fg:7,bg:1}`; each block half `{fg:2,bg:0}` becomes `{fg:1,bg:0}`. From all three
   cell seeds assert the same complete snapshot and byte/owner/context preservation.
-- [ ] Add independently pinned vertical fixture using a local synthetic profile
+- [x] Add independently pinned vertical fixture using a local synthetic profile
   extended with `a26d:'▌'` (do not expand shared test helpers or production profiles).
   Assert local x7 selects green FG, x8 selects BG, and right physical half has no
   FG coverage. Green spaces touching only its right edge cannot join its left FG.
-- [ ] Pin every allowed rectangular mask with literal dimensions/edge ranges, not
+- [x] Pin every allowed rectangular mask with literal dimensions/edge ranges, not
   `geometricMask()` as the expected oracle. Test disconnected islands, no-wrap,
   FG=BG cross-channel joins, different-colour split halves, hidden non-block halves,
   ordinary text/triangle/unsupported Blocks-bank barriers and unused attributes.
-- [ ] Run `node --test test/big5/fill-surface.test.js test/big5/fill-edit.test.js`;
+- [x] Run `node --test test/big5/fill-surface.test.js test/big5/fill-edit.test.js`;
   retain expected RED before product edits. New API absence/old eligibility failure
   must be the reason; prerequisite/fixture errors do not count as RED.
-- [ ] Implement the surface and revised planner. Classify exact profile identities;
+- [x] Implement the surface and revised planner. Classify exact profile identities;
   consume unchanged masks. Within each cell each nonempty FG/BG rectangle is one
   node; expose internal and neighbour edges from exact shared pixel contact.
   Wholly hidden non-block units use one flat node per physical cell writing both
   channels. Unsupported visible units expose no nodes. ASCII space writes BG only.
   Traverse iteratively from the seed using original colours and bounded visited
   nodes (≤48,000); never allocate a document-sized RGBA buffer or recurse per pixel.
-- [ ] Preflight all writes before mutating a candidate. A destination≥8 with any
+- [x] Preflight all writes before mutating a candidate. A destination≥8 with any
   required BG write returns a refused unchanged snapshot/transaction null. Pin the
   regression where a large FG region reaches one BG fragment at its far edge.
   Validate/freeze captures without invoking accessors or proxy traps; reject sparse,
   extra/symbol/named, inherited and out-of-range primitive fields as applicable.
-- [ ] Adapt existing Node request builders to explicit pixel seeds and `color`;
+- [x] Adapt existing Node request builders to explicit pixel seeds and `color`;
   keep prior ownership/history assertions. Tests that BG8 was invalid must now
   separately test invalid color16 and valid-but-unrepresentable bright Fill.
-- [ ] Run `node --test test/big5/fill*.test.js test/big5/session-fill.test.js`;
+- [x] Run `node --test test/big5/fill*.test.js test/big5/session-fill.test.js`;
   require no failed/cancelled tests. Save full logs and exact source identities.
 
 ## Task 2: Narrow production proof and early artist feedback
@@ -135,19 +196,19 @@ at this checkpoint; this is an intermediate state, not the shipped feature.
   signature/guarded transaction. For refusal return `{ok:true,changed:false,
   refused:true,diagnostics}` and publish those diagnostics as benign feedback.
 
-- [ ] Add RED pointer literals for nonzero container offsets, scroll-origin bounds,
+- [x] Add RED pointer literals for nonzero container offsets, scroll-origin bounds,
   scale0.75/1/1.5, fractional CSS bounds, split cells, native x7/x8 and row y9/y10.
   Assert NaN/Infinity/zero-size/outside coordinates return null. Existing
   `cellFromPointer` behavior for other tools must be unchanged.
-- [ ] Add a focused trusted Electron method `visibleProof()` to `fill-tests.js`
+- [x] Add a focused trusted Electron method `visibleProof()` to `fill-tests.js`
   using literal A/B/C/D fixtures and exact expected attribute changes/rendered
   pixels. The `MOEB5_FILL_PROOF=1` test-harness mode runs only that method and emits
   an explicit completion marker. This flag is test-only; add no product debug API.
-- [ ] Run the proof through the configured headless command in §Verification;
+- [x] Run the proof through the configured headless command in §Verification;
   retain missing-feature RED, then wire native seed/left FG and Task1's planner.
   Adapt session feedback without replacing any guard. Keep current pointerup,
   blur/reset and exactly-once legacy suppression behavior.
-- [ ] GREEN the proof and focused Node/session tests; capture proof screenshot(s)
+- [x] GREEN the proof and focused Node/session tests; capture proof screenshot(s)
   from test-owned headless windows after fonts settle. Verify runtime/config/fixture
   identities and preserve the literal fixture under ignored evidence.
 - [ ] **Artist checkpoint:** provide a short normal-launch/manual fixture procedure
@@ -156,6 +217,89 @@ at this checkpoint; this is an intermediate state, not the shipped feature.
   feedback before full control/geometry integration. Record observations as early
   prototype feedback, not final acceptance. A disagreement reopens only the
   relevant design decision; no speculative geometry changes or scope expansion.
+
+## Task 2a: Bright space conversion without iCE
+
+**Status:** Task2a implementation steps approved by the user (“proceed”); pure
+conversion and production proof verified. Awaiting updated early artist feedback.
+Insert this task before resuming the artist checkpoint and Tasks3/4. Do not rebuild
+the region graph or re-execute completed Tasks1/2 from scratch.
+
+**Files:** create `app/big5/fill-conversion.js` and
+`test/big5/fill-conversion.test.js`; modify `fill-edit.js`, current refusal mapping
+in `controller.js`, Fill Node/session tests and `test/electron/fill-tests.js`.
+Reuse the current proof harness/mode, exact renderer and evidence root. No renderer,
+model, storage, palette or unrelated tool changes.
+
+**Interfaces:**
+
+- `planSpaceFillConversions(state, region, color, profile)` consumes the original
+  validated state, Task1's `{color,writes}` region and captured destination.
+  Returns frozen `{pairs, refused}`. Each pair is
+  `{owner, bytes, attrs:[{fg,bg},{fg,bg}]}`; `owner` is the left flat index.
+  `refused` is null, `FILL_NOT_REPRESENTABLE`, or `FILL_BLOCK_UNAVAILABLE`;
+  any refusal has `pairs:[]`. This internal helper does not mutate/freeze inputs.
+- Preserve `planFill`/request/result shapes. Convert a helper refusal into its
+  current-operation x/y diagnostic. Add no native route, callback or schema.
+- Existing `FILL_BRIGHT_BACKGROUND` prototype refusal is superseded. Refusals now
+  distinguish unsupported representation from missing exact-profile full block.
+
+- [x] **RED literals:** two adjacent green spaces to destination10 become one
+  full-block pair with FG10/10 and original BG2/2; no bright BG or lost source.
+  A selected space next to unselected blue space uses FG10/4 and original BG2/4.
+  On normal destination1, the same space inputs retain byte32 and their old FGs.
+  An already matching destination produces no transaction or normalization.
+- [x] **RED matching:** only-left helper, only-right helper, col0/79, final row,
+  three selected spaces with one helper, two selected adjacent spaces choosing no
+  helpers over two separate helpers, and equal-cost alternatives choosing the
+  lexicographically smallest sorted starting columns. A three-space run with
+  targets at both ends and no outside helpers must refuse rather than overlap.
+  Pin existing Big5 continuations, hidden nonspace and visible letters as forbidden
+  partners; no wrap/shift, existing-unit split or seed-order dependence.
+- [x] **RED context/atomicity:** cursor and physical selected half in either
+  converted cell/helper normalize to valid owners; preserve row/preferredX.
+  Exact before/after context Undo/Redo restores old bytes, unused FGs and owners.
+  A late partial-block BG or hidden-nonspace BG requirement rejects all proposed
+  space pairs/FG changes. No partial publication, dirty/Redo/checkpoint change.
+  A profile without `█` returns `FILL_BLOCK_UNAVAILABLE`; existing `█` aliases
+  on attribute-only edits retain their exact bytes.
+- [x] Run `node --test test/big5/fill-conversion.test.js`; observe expected new
+  conversion/matching/context failures against the prototype before product edits.
+  Missing fixtures, syntax errors or illegal byte pairs are not feature RED.
+- [x] Implement `planSpaceFillConversions`: preflight all bright-BG requirements
+  as original independent ASCII spaces, resolve/check `encodeExact('█')`, then
+  solve each maximal original-space run with bounded row DP. Skip only untargeted
+  cells or take a legal adjacent pair; minimize helper count then sorted pair
+  starts lexicographically. Cover every target once, never return partial pairs.
+  New FG is destination for a target or original BG for a helper; keep both old BGs.
+- [x] Integrate `planFill`: keep normal-colour/FG-only/no-op paths unchanged. Plan
+  all conversions before cloning/writing. Apply ordinary FG writes, skip the
+  bright-space BG writes, place returned pairs, normalize owner-sensitive cursor
+  and selection exactly as amendment§5 specifies, then validate/freeze/return one
+  transaction. Never rediscover regions from the new full blocks.
+- [x] Map `FILL_NOT_REPRESENTABLE` to “This fill cannot be represented with supported
+  Big5 blocks without changing other artwork. Nothing was changed.” Map
+  `FILL_BLOCK_UNAVAILABLE` to “The active profile has no supported two-cell full
+  block for this fill. Nothing was changed.” Do not tell the user iCE is required.
+- [x] GREEN the conversion tests and
+  `node --test test/big5/fill*.test.js test/big5/session-fill.test.js`. Deliberately
+  revise old space-bright-refusal fixtures to conversion successes; retain the
+  far-edge whole-click refusal regression using truly unrepresentable partial/
+  hidden-nonspace BG content, not an ordinary ASCII space.
+- [x] Extend `visibleProof()` with actual bright-left Fill on demo A, exact helper
+  pixels, original existing-block bytes/BGs, normalized context and Undo/Redo.
+  Keep its normal A–E cases. Replace its old A-bright-refusal assertion with
+  literal conversion state; add an explicit unrepresentable partial-BG example
+  with no candidate publication. Require the existing proof completion marker.
+- [x] Run the §Verification proof command with a fresh
+  `MOEB5_FILL_ARTIFACTS` directory, then `env -u MOEB5_LOCAL_CONFIG npm run test:big5`.
+  Record full commands/exits/counts/source/config/resource identities and screenshot.
+  No full final-matrix claim yet. Return the updated demo for the same early artist
+  feedback checkpoint, rather than adding a second unrelated prototype track.
+- [ ] After checkpoint feedback, proceed with Tasks3/4 including genuine
+  converted-owner save/Close/reopen/continued edit and PNG checks, render failure
+  and queued-colour/document ownership tests. One independent final Sol review
+  must cover both base graph and conversion delta. No extra per-task agent waves.
 
 ## Task 3: Complete mouse controls and trust-boundary integration
 
@@ -181,9 +325,9 @@ Electron tests. Start only after the early artist checkpoint supports the contra
   composition quarantine, replaced panel/resources/document, blur/dispose, changed
   artwork before delivery and pending palette updates. Admit no stale callbacks.
   Existing Fill Save/PNG cancellation/ordering and render-failure guards remain.
-- [ ] Give `FILL_BRIGHT_BACKGROUND` the design's exact message: “This region needs
-  a bright background colour, which is not supported yet. Nothing was changed.”
-  Barrier feedback must describe supported visible regions, not old invisible-only
+- [ ] Retain Task2a's exact representation/missing-block refusal messages rather
+  than the superseded `FILL_BRIGHT_BACKGROUND` message. Barrier feedback must
+  describe supported visible regions, not old invisible-only
   rules. Display the current operation's diagnostic, not an unrelated old entry.
 - [ ] Run focused Node tests and both complete headless Fill configurations. Require
   literal state/history and actual pixels, not changed-count-only assertions.
@@ -206,6 +350,9 @@ relevant Fill backlog entry. No historical ledger rewrites or unrelated polish.
   genuine two Close/reopen cycles, source-file hashes, exact editable state and
   native artwork-only PNG equality. Add real supported visible-block evidence
   from the existing fixtures where available; synthetic coverage stays labelled.
+- [ ] Add converted-space owner persistence to the genuine save/Close/reopen/
+  continued-edit workflow. Verify exact new byte pairs/attributes, helper pixels,
+  normalized context and native PNG, while raw source bytes remain unchanged.
 - [ ] Add a final `PASS: complete visible-colour Fill integration and authentic
   checks` marker only after every mandatory Fill phase completes. Every harness
   exception/nonzero child/timeout must fail; keep a window alive until completion
@@ -289,6 +436,8 @@ Expected resource identities (recheck rather than assume):
   late bright-BG refusal, ignored Alt combinations and authentic unused attributes are explicit.
 - [x] No production dependencies, global colour expansion, automatic Git actions
   or task-by-task approval loops. The early artist checkpoint is deliberate.
-- [ ] User reviews implementation plan, chooses execution method and workspace.
+- [x] User reviews implementation plan, chooses execution method and workspace.
+- [x] User reviews inserted Task2a after approving the written conversion amendment;
+  preserve existing Sol-led/current-checkout selection, no re-selection loop.
 - [ ] Execute approved tasks to the early artist checkpoint, then continue after
   its feedback or stop at a genuine blocker/new semantic decision.

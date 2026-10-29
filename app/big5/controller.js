@@ -352,7 +352,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
             if (["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
             else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
-            else if (fill && result.refused) panel.error("Fill: click a space or invisible character with one flat colour; visible/split units are barriers. Artwork unchanged.");
+            else if (fill && result.refused) {
+                const code = result.diagnostics?.[0]?.code;
+                panel.error(code === "FILL_NOT_REPRESENTABLE" ?
+                    "This fill cannot be represented with supported Big5 blocks without changing other artwork. Nothing was changed." :
+                    code === "FILL_BLOCK_UNAVAILABLE" ? "The active profile has no supported two-cell full block for this fill. Nothing was changed." :
+                    "Fill: ordinary visible text and unsupported shapes are barriers. Click a supported visible-colour region. Artwork unchanged.");
+            }
             else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
@@ -435,10 +441,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return (cell, admitted) => session.sampleArtwork({...cell, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash}, sample =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && admitted() && accept(sample));
             },
-            captureFill: () => {
-                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), choice = ownedPanel?.captureFill();
+            captureFill: intent => {
+                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), choice = ownedPanel?.captureFill(intent);
                 if (!choice) return null;
-                return (cell, admitted) => command({type: "fillColor", ...cell, bg: choice.bg, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
+                return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
             getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || settingsShell.isOpen() || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
