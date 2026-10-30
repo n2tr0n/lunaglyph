@@ -21,21 +21,20 @@ test("an entirely unrepresentable fill is an unchanged non-refusal with skipped 
     assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);
 });
 
-test("bright fill skips hidden nonspace attributes rather than revealing its glyph while editing joined full-block FG",()=>{
+test("bright fill protects hidden nonspace as a barrier without counting it as skipped work",()=>{
     const s=blank(4);
     s.cells=[{owner:0,bytes:[0xa2,0x69],fg:2,bg:0},{owner:0,bytes:null,fg:2,bg:0},
         {owner:2,bytes:[0xa4,0x40],fg:2,bg:2},{owner:2,bytes:null,fg:2,bg:2}];
     const expected=structuredClone(s);expected.cells[0].fg=expected.cells[1].fg=10;
     const r=fill(s);assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);
-    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:2}]);
+    assert.deepEqual(r.diagnostics,[]);
 });
 
-test("skipping unmatched spaces never strands a converted partial continuation or consumes text",()=>{
+test("skipping an unrepresentable partial and unmatched space preserves ownership and text",()=>{
     const s=blank(4);s.cells=[{owner:0,bytes:[0xa2,0x65],fg:7,bg:0},{owner:0,bytes:null,fg:8,bg:0},
         {owner:2,bytes:[32],fg:7,bg:0},{owner:3,bytes:[65],fg:7,bg:0}];
-    const expected=structuredClone(s);expected.cells[0].bytes=[0xa2,0x69];expected.cells[0].fg=expected.cells[1].fg=10;
-    const r=fill(s);assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);
-    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);
+    const r=fill(s);assert.equal(r.refused,false);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,s);
+    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:3}]);
 });
 
 test("skipped-only Fill preserves Redo and saved checkpoint",async()=>{
@@ -66,14 +65,14 @@ test("partial-fill warning and artwork publish only after successful rendering a
 
 // Local user material is not redistributed or silently required by public tests.
 const demo=".superpowers/sdd/2026-10-28-visible-colour-fill/proof-green/visible-fill-demo2.mb5";
-test("actual user demo2 fills safe background and grey blocks while retaining isolated label spaces and text",{skip:!fs.existsSync(demo)},()=>{
+test("actual user demo2 fills safe background while preserving grey partials, label spaces and text",{skip:!fs.existsSync(demo)},()=>{
     const {createProfile}=require("../../app/big5/profile"),active=createProfile(JSON.parse(fs.readFileSync("app/big5/data/ruby-uao-v1.json")));
     const s=JSON.parse(fs.readFileSync(demo)).state,before=createEditorSnapshot(s,{},active),r=planFill(before,request(s),active);
     assert.equal(r.refused,false);assert.ok(r.transaction);assert.equal(r.diagnostics[0].code,"FILL_SKIPPED");
     assert.deepEqual(r.snapshot.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
     for(const owner of [1564,1566,1568,1570,1572]){
-        assert.deepEqual(r.snapshot.state.cells[owner],{owner,bytes:[0xa2,0x69],fg:10,bg:0});
-        assert.deepEqual(r.snapshot.state.cells[owner+1],{owner,bytes:null,fg:10,bg:0});
+        assert.deepEqual(r.snapshot.state.cells[owner],s.cells[owner]);
+        assert.deepEqual(r.snapshot.state.cells[owner+1],s.cells[owner+1]);
     }
     for(const i of [85,86,87,165,166,1125,1126])assert.deepEqual(r.snapshot.state.cells[i],s.cells[i],`protected cell${i}`);
     assert.deepEqual(r.transaction.before,before);

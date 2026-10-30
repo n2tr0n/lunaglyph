@@ -45,8 +45,7 @@ test("split solid block edits only connected green half and preserves unused bac
 
 test("vertical partial coverage joins on its left but a black gap separates right green spaces", () => {
     const s = glyph(blank(4), 1, [0xa2, 0x6d]); s.cells[0].bg = s.cells[3].bg = 2;
-    const expected = structuredClone(s); expected.cells[0].bg = expected.cells[1].fg = expected.cells[2].fg = 1;
-    expected.cells[1].bytes = [0xa2,0x69];
+    const expected = structuredClone(s); expected.cells[0].bg = expected.cells[1].fg = 1;
     assert.deepEqual(fill(s, point(1, 0, 7)).snapshot.state, expected);
     assert.deepEqual(region(s, point(1, 0, 8)), {color: 0, writes: [{index: 1, channels: ["bg"]}, {index: 2, channels: ["bg"]}]});
     assert.deepEqual(region(s, point(3)), {color: 2, writes: [{index: 3, channels: ["bg"]}]});
@@ -78,22 +77,19 @@ test("all fifteen rectangular masks use literal edges and never recolour unused 
 
 test("partial-block background joins neighbouring full-block foreground across channel types", () => {
     const s = glyph(glyph(blank(4), 0, [0xa2, 0x65], [{fg: 4, bg: 2}, {fg: 4, bg: 2}]), 2, [0xa2, 0x69]);
-    const expected = structuredClone(s); expected.cells[0].fg = expected.cells[1].fg = expected.cells[2].fg = expected.cells[3].fg = 1;
-    expected.cells[0].bytes = [0xa2,0x69];
+    const expected = structuredClone(s); expected.cells[0].bg = expected.cells[1].bg = expected.cells[2].fg = expected.cells[3].fg = 1;
     assert.deepEqual(fill(s, point(0, 0, 5, 9)).snapshot.state, expected);
 });
 
-test("same-colour FG and BG join internally and touched partial replaces unrelated split colours", () => {
+test("same-colour FG and BG join internally without overwriting the other split colour", () => {
     const s = glyph(blank(2), 0, [0xa2, 0x65], [{fg: 2, bg: 2}, {fg: 4, bg: 2}]);
-    const expected = structuredClone(s); expected.cells[0].fg = expected.cells[1].fg = 1;
-    expected.cells[0].bytes = [0xa2,0x69];
+    const expected = structuredClone(s); expected.cells[0].fg = expected.cells[0].bg = expected.cells[1].bg = 1;
     assert.deepEqual(fill(s, point(0, 0, 5, 15)).snapshot.state, expected);
 });
 
-test("hidden non-block halves are independent flat surfaces; visible unsupported units are whole barriers", () => {
+test("hidden non-block halves and visible unsupported units are whole barriers", () => {
     const s = glyph(blank(2), 0, [0xa4, 0x40], [{fg: 2, bg: 2}, {fg: 4, bg: 4}]);
-    const expected = structuredClone(s); expected.cells[0].fg = expected.cells[0].bg = 1;
-    assert.deepEqual(fill(s, point()).snapshot.state, expected);
+    for(const x of [0,1]){const r=fill(s,point(x));assert.equal(r.refused,true);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,s);}
     for (const bytes of [[65], [0xa4,0x40], [0xa2,0xab], [0xa1,0xa1], [0xa1,0xa2], [0xa1,0xa3], [0xa1,0xa4]]) {
         const b = glyph(blank(bytes.length), 0, bytes);
         for (let x = 0; x < bytes.length; x++) assert.equal(region(b, point(x)), null);
@@ -109,7 +105,7 @@ test("diagonal islands, holes and physical row edges never become connecting edg
     assert.deepEqual(region(s, point(0, 1)), {color: 2, writes: [{index: 3, channels: ["bg"]}, {index: 4, channels: ["bg"]}]});
 });
 
-test("bright foreground-only fill and connected partial BG at far edge both succeed", () => {
+test("bright foreground-only fill succeeds while unrepresentable partial BG at the far edge stays exact", () => {
     const s = glyph(blank(3), 0, [0xa2, 0x69]); s.cells[2] = {owner: 2, bytes: [35], fg: 7, bg: 0};
     const expected = structuredClone(s); expected.cells[0].fg = expected.cells[1].fg = 10;
     assert.deepEqual(fill(s, point(), 10).snapshot.state, expected);
@@ -118,10 +114,10 @@ test("bright foreground-only fill and connected partial BG at far edge both succ
     for (let i = 0; i < 78; i += 2) glyph(large, i, [0xa2, 0x69]);
     glyph(large, 78, [0xa2,0x65], [{fg:4,bg:2},{fg:4,bg:2}]);
     const before = structuredClone(large), want = structuredClone(large), r = fill(large, point(), 10);
-    for (const cell of want.cells) cell.fg = 10;
-    want.cells[78].bytes = [0xa2,0x69];
+    for (let i=0;i<78;i++)want.cells[i].fg = 10;
     assert.equal(r.refused, false); assert.deepEqual(r.snapshot.state, want); assert.deepEqual(large, before);
     assert.deepEqual(r.transaction.before.state, before);
+    assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:2}]);
 });
 
 test("strict local native-pixel request rejects malformed own data without reading accessors or traps", () => {

@@ -112,16 +112,14 @@ async function visibleProof({artifacts,userDemo=null}) {
     console.log("PASS: visible Fill proof A actual left click from space/both Big5 halves; literal state/native pixels and exact Undo/Redo");
     for(const [label,x,y,px,py,changes] of [
         ["B split",4,6,5,5,[[484,"bg"],[485,"fg"]]],
-        ["C vertical FG",5,10,7,5,[[804,"bg"],[805,"fg"],[806,"fg"]]],
+        ["C vertical FG",5,10,7,5,[[804,"bg"],[805,"fg"]]],
         ["D separate right",7,10,5,5,[[807,"bg"]]],
         ["E lower FG",5,14,5,15,[[1125,"fg"],[1126,"fg"]]]
     ]){
         const w=structuredClone(before);for(const [index,channel]of changes)w.state.cells[index][channel]=1;
-        if(label.startsWith("C"))w.state.cells[805].bytes=[0xa2,0x69];
-        if(label.startsWith("E"))w.state.cells[1125].bytes=[0xa2,0x69];
         await click(x,y,px,py);assert.deepEqual(context(ui.session),w,label);assert.deepEqual(pixels(),await renderedPixels(w.state),label);
         await ok({type:"undo"});assert.deepEqual(context(ui.session),before,label);
-        console.log(`PASS: visible Fill proof ${label}; literal attributes, approved partial replacement and native pixels`);
+        console.log(`PASS: visible Fill proof ${label}; literal attributes, original partial shape/other colours and native pixels`);
     }
     await ok({type:"setTypingColors",fg:10,bg:5});const oldPixels=pixels(),bright=structuredClone(before);
     bright.state.cells[163]={owner:163,bytes:[0xa2,0x69],fg:0,bg:0};
@@ -132,20 +130,22 @@ async function visibleProof({artifacts,userDemo=null}) {
     for(let y=40;y<60;y++){const start=(y*800+30)*4;assert.deepEqual(brightPixels.slice(start,start+40),oldPixels.slice(start,start+40),"black helper pixels remain identical");}
     await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),bright);await ok({type:"undo"});
     console.log("PASS: visible Fill bright proof converts ASCII-space pair with exact helper pixels and one full-context Undo/Redo; existing block bytes/BG retained");
-    const partial=structuredClone(before);partial.state.cells[1125].bytes=[0xa2,0x69];partial.state.cells[1125].fg=partial.state.cells[1126].fg=10;
-    await click(5,14,5,5);assert.deepEqual(context(ui.session),partial);assert.deepEqual(pixels(),await renderedPixels(partial.state));
+    await click(5,14,5,5);assert.deepEqual(context(ui.session),before);assert.deepEqual(pixels(),oldPixels);
+    assert.match($("big5-error").textContent,/could not be represented safely.*Nothing was changed/);
+    const partial=structuredClone(before);partial.state.cells[1125].fg=partial.state.cells[1126].fg=10;
+    await click(5,14,5,15);assert.deepEqual(context(ui.session),partial);assert.deepEqual(pixels(),await renderedPixels(partial.state));
     fs.writeFileSync(path.join(artifacts,"visible-fill-partial.png"),Buffer.from(document.querySelector("#ice_color_container canvas").toDataURL("image/png").split(",")[1],"base64"));
     await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),partial);await ok({type:"undo"});
-    console.log("PASS: visible Fill partial background becomes whole bright full block with exact Undo/Redo");
+    console.log("PASS: visible Fill unrepresentable partial BG stays exact; selected FG fills with original glyph/other colour and Undo/Redo");
     await click(0,0);const safeBlack=context(ui.session);assert.notDeepEqual(safeBlack,before);
     assert.deepEqual(safeBlack.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
-    for(const i of [85,86,87,165,166,1125,1126])assert.deepEqual(safeBlack.state.cells[i],before.state.cells[i],`protected or skipped cell${i}`);
+    for(const i of [85,86,87,165,166,805,806,1125,1126])assert.deepEqual(safeBlack.state.cells[i],before.state.cells[i],`protected or skipped cell${i}`);
     assert.match($("big5-error").textContent,/Fill applied.*left unchanged/);
     assert.deepEqual(pixels(),await renderedPixels(safeBlack.state));
     await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),safeBlack);await ok({type:"undo"});
     console.log("PASS: visible Fill skips isolated label spaces, fills safe black background and retains protected artwork with exact Undo/Redo");
     // Genuine editable I/O and PNG use the same production partial conversion.
-    await click(5,14,5,5);assert.deepEqual(context(ui.session),partial);
+    await click(5,14,5,15);assert.deepEqual(context(ui.session),partial);
     const saved=path.join(artifacts,"partial-filled.mb5");await ok({type:"saveAs",destination:saved});
     assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,partial.state);
     await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});
@@ -164,11 +164,12 @@ async function visibleProof({artifacts,userDemo=null}) {
     await ok({type:"open",kind:"project",path:blockFile});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
     await ok({type:"moveCursor",action:{type:"point",x:6,y:2}});await ok({type:"select",x:6,y:2});
     const blockBefore=context(ui.session),blockWant=structuredClone(blockBefore);
-    for(let owner=0;owner<blockWant.state.cells.length;owner+=2){blockWant.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:0};blockWant.state.cells[owner+1]={owner,bytes:null,fg:10,bg:0};}
-    blockWant.cursor.x=4;blockWant.selection={x:6,y:2,half:0};
+    const solid=owner=>{blockWant.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:0};blockWant.state.cells[owner+1]={owner,bytes:null,fg:10,bg:0};};
+    for(let row=0;row<blockWant.state.rows;row++)if(row!==2)for(let x=0;x<80;x+=2)solid(row*80+x);
+    for(const x of [0,2,7,15,23,31,39,47,55,60,62,64,66,68,70,72,74,76,78])solid(2*80+x);
     await click(0,0);assert.deepEqual(context(ui.session),blockWant);assert.deepEqual(pixels(),await renderedPixels(blockWant.state));
     await ok({type:"undo"});assert.deepEqual(context(ui.session),blockBefore);await ok({type:"redo"});assert.deepEqual(context(ui.session),blockWant);await ok({type:"undo"});
-    console.log("PASS: label-free black-background fill re-pairs all14 odd/even grey partials with literal full-state, cursor/selected-half and Undo/Redo equality");
+    console.log("PASS: label-free black-background fill preserves all14 odd/even grey partials and fills safe spaces with literal state/context/Undo/Redo equality");
     await click(0,0);assert.deepEqual(context(ui.session),blockWant);
     const pairedFile=path.join(artifacts,"repaired-fill.mb5");await ok({type:"saveAs",destination:pairedFile});
     assert.deepEqual(JSON.parse(fs.readFileSync(pairedFile)).state,blockWant.state);
@@ -177,15 +178,64 @@ async function visibleProof({artifacts,userDemo=null}) {
     const pairedPng=await ok({type:"exportPng"}),pairedImage=UPNG.decode(pairedPng.bytes.buffer.slice(pairedPng.bytes.byteOffset,pairedPng.bytes.byteOffset+pairedPng.bytes.byteLength));
     assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(pairedImage)[0])],pixels());fs.writeFileSync(path.join(artifacts,"repaired-fill.png"),pairedPng.bytes);
     await ok({type:"setTypingColors",fg:14,bg:5});tool("fill");await ui.idle();
-    const continued=context(ui.session),continuedWant=structuredClone(continued);for(const cell of continuedWant.state.cells)cell.fg=14;
+    const continued=context(ui.session),continuedWant=structuredClone(continued);for(const cell of continuedWant.state.cells)if(cell.fg===10)cell.fg=14;
     await click(0,0);assert.deepEqual(context(ui.session),continuedWant);assert.deepEqual(pixels(),await renderedPixels(continuedWant.state));
     await ok({type:"undo"});assert.deepEqual(context(ui.session),continued);await ok({type:"redo"});assert.deepEqual(context(ui.session),continuedWant);
     console.log("PASS: re-paired odd-column Fill genuine save/reopen, exported PNG and continued editing Undo/Redo");
     await ok({type:"undo"}); // Return to the saved checkpoint before opening the original demo.
     await ok({type:"open",kind:"project",path:file});
     await ok({type:"setTypingColors",fg:1,bg:5});await document.fonts.ready;await ui.idle();
+    await spaceIdentityProof({artifacts});
     if(userDemo)await userDemoProof({file:userDemo,artifacts});
     return {file,state:before.state};
+}
+async function spaceIdentityProof({artifacts}){
+    const {ui,$,ok,event,tool,pixels,renderedPixels}=await environment(),state=structuredClone(ui.session.snapshot().state);
+    for(let i=0;i<state.cells.length;i++)state.cells[i]={owner:i,bytes:[35],fg:7,bg:0};state.source=null;
+    const seeds=[],protectedIndices=[];
+    const put=(x,y,bytes,attrs,protect=true)=>{const owner=y*80+x;for(let half=0;half<bytes.length;half++){
+        state.cells[owner+half]={owner,bytes:half?null:bytes,...attrs[half]};if(protect){seeds.push([x+half,y]);protectedIndices.push(owner+half);}
+    }};
+    for(const [color,y] of [[0,2],[2,4]]){
+        for(const x of [4,5,7,8,11,12])state.cells[y*80+x]={owner:y*80+x,bytes:[32],fg:x===5?15:color,bg:color};
+        put(6,y,[65],[{fg:color,bg:color}]);
+        for(const [x,bytes]of [[9,[0xa2,0xcc]],[15,[0xa2,0x69]],[18,[0xa2,0x65]]])put(x,y,bytes,[{fg:color,bg:color},{fg:color,bg:color}]);
+        put(21,y,[0xa2,0xcc],[{fg:0,bg:0},{fg:2,bg:2}]);
+        put(25,y,[0xa2,0x65],[{fg:color,bg:color},{fg:4,bg:color}],false);
+    }
+    const file=path.join(artifacts,"space-identity-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));
+    await ok({type:"open",kind:"project",path:file});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
+    await ok({type:"colors",x:30,y:10,target:"whole",fg:6});await ok({type:"undo"});
+    const before=context(ui.session),oldPixels=pixels(),canvases=[...document.querySelectorAll("#ice_color_container canvas")];
+    const click=async(x,y)=>{await event("mouseDown",x,y);await event("mouseUp",x,y);};
+    for(const [x,y]of seeds){
+        await click(x,y);assert.deepEqual(context(ui.session),before);assert.deepEqual(pixels(),oldPixels);
+        assert.equal(ui.session.snapshot().canRedo,true);assert.equal(ui.session.snapshot().dirty,false);
+        assert.deepEqual([...document.querySelectorAll("#ice_color_container canvas")],canvases,"protected seeds never rerender artwork");
+        assert.match($("big5-error").textContent,/barriers.*unchanged/i);
+    }
+    for(const [color,y]of [[0,2],[2,4]]){
+        const expected=structuredClone(before),owner=y*80+4;
+        expected.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:color};expected.state.cells[owner+1]={owner,bytes:null,fg:10,bg:color};
+        await click(4,y);assert.deepEqual(context(ui.session),expected,"actual spaces fill but hidden glyphs never bridge to other space islands");
+        assert.equal($("big5-error").textContent,"");assert.deepEqual(pixels(),await renderedPixels(expected.state));
+        await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),expected);await ok({type:"undo"});
+        await click(25,y);assert.deepEqual(context(ui.session),before,"unrepresentable mixed-partial BG skips the whole block");
+        const mixed=structuredClone(before),mixedOwner=y*80+25;mixed.state.cells[mixedOwner+1].fg=10;
+        await click(26,y);assert.deepEqual(context(ui.session),mixed,"mixed visible partial edits only the selected right foreground");
+        await ok({type:"undo"});assert.deepEqual(context(ui.session),before);
+    }
+    await click(4,2);await click(4,4);const filled=context(ui.session);
+    for(const i of protectedIndices)assert.deepEqual(filled.state.cells[i],before.state.cells[i],"protected encoded identities/attributes remain exact");
+    const saved=path.join(artifacts,"space-identity-filled.mb5");await ok({type:"saveAs",destination:saved});assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,filled.state);
+    await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});assert.deepEqual(ui.session.snapshot().state,filled.state);
+    for(const i of protectedIndices)assert.deepEqual(ui.session.snapshot().state.cells[i],before.state.cells[i]);
+    const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));
+    assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])],pixels());fs.writeFileSync(path.join(artifacts,"space-identity-filled.png"),png.bytes);
+    await ok({type:"setTypingColors",fg:14,bg:5});tool("fill");await ui.idle();const continued=context(ui.session),want=structuredClone(continued);want.state.cells[164].fg=want.state.cells[165].fg=14;
+    await click(4,2);assert.deepEqual(context(ui.session),want);assert.deepEqual(pixels(),await renderedPixels(want.state));
+    await ok({type:"undo"});assert.deepEqual(context(ui.session),continued);await ok({type:"redo"});assert.deepEqual(context(ui.session),want);await ok({type:"undo"});
+    console.log("PASS: space identity trusted black/nonblack hidden glyph barriers; actual spaces and selected mixed-block FG fill; unrepresentable mixed BG skipped; state/context/pixels/Redo/Undo/save/reopen/PNG preserved");
 }
 async function userDemoProof({file,artifacts}){
     const {ui,$,ok,event,tool,pixels,renderedPixels}=await environment();
@@ -195,8 +245,8 @@ async function userDemoProof({file,artifacts}){
     const before=context(ui.session);await event("mouseDown",0,0);await event("mouseUp",0,0);const after=context(ui.session);
     assert.deepEqual(after.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
     for(const owner of [1564,1566,1568,1570,1572]){
-        assert.deepEqual(after.state.cells[owner],{owner,bytes:[0xa2,0x69],fg:10,bg:0});
-        assert.deepEqual(after.state.cells[owner+1],{owner,bytes:null,fg:10,bg:0});
+        assert.deepEqual(after.state.cells[owner],before.state.cells[owner]);
+        assert.deepEqual(after.state.cells[owner+1],before.state.cells[owner+1]);
     }
     for(const i of [85,86,87,165,166,1125,1126])assert.deepEqual(after.state.cells[i],before.state.cells[i]);
     for(let i=0;i<before.state.cells.length;i++){
@@ -213,7 +263,7 @@ async function userDemoProof({file,artifacts}){
     await ok({type:"colors",x:0,y:0,target:"split",attrs:[{fg:11,bg:0},{fg:10,bg:0}]});assert.deepEqual(context(ui.session),want);
     await ok({type:"undo"});assert.deepEqual(context(ui.session),continued);await ok({type:"redo"});assert.deepEqual(context(ui.session),want);await ok({type:"undo"});
     assert.deepEqual(fs.readFileSync(file),original,"user's source file is never written");
-    console.log(`PASS: exact user demo2 ${hash}: trusted bright-green Fill, grey blocks, protected text/skipped cells, notice, exact Undo/Redo, save/reopen, PNG and continued edit; original unchanged`);
+    console.log(`PASS: exact user demo2 ${hash}: trusted bright-green Fill, grey blocks preserved, protected text/skipped cells, notice, exact Undo/Redo, save/reopen, PNG and continued edit; original unchanged`);
 }
 async function hover(){
     // Catches missing Fill-only presentation, Unicode/ordinal substitution,

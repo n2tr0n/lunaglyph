@@ -1,5 +1,13 @@
 # Bright Fill without iCE — representation amendment
 
+**2026-10-30 precedence:** partial blocks must preserve every unselected visible
+colour. FG-only bright edits retain their original glyph; unrepresentable BG
+edits skip the whole unit while safe work continues. Full-block replacement is
+permitted only for an exactly uniform desired colour in each physical half; this
+is not authorization to overwrite another colour or re-pair protected partials.
+See [the latest correction](2026-10-30-fill-colour-preservation-checkpoint.md).
+Earlier whole-partial flattening clauses below are historical and superseded.
+
 **Latest user-approved supersession (2026-10-29):** unmatched bright spaces or
 hidden-nonspace BG no longer cancel representable work. Fill maximum safe selected
 cells, leave impossible cells' writes unchanged, and report their count. Both

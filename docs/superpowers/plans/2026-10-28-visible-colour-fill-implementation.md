@@ -1,5 +1,12 @@
 # Visible-colour Fill Implementation Plan
 
+**Current disposition — accepted and closed for now (2026-10-30).** The user
+explicitly accepted the current implemented Fill feature after the preservation
+correction. See the [acceptance record](2026-10-30-fill-colour-preservation-checkpoint.md).
+Historical incomplete steps below remain truthful records of unimplemented or
+unrun work; they are deferred, not instructions to resume automatically. No further
+Fill changes, Git actions, platform/BBS claims or publication are authorized here.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans for the recommended Sol-led execution, or superpowers:subagent-driven-development if the user selects that method. Steps use checkbox (`- [ ]`) syntax for tracking. Project Git and task-efficiency rules override generic commit/per-task-agent defaults.
 
 **Goal:** Fill connected visible colours across spaces and supported Big5 block fragments, preserving encoded identities except for necessary exact ASCII-space/full-block conversions and never changing unrelated artwork pixels.

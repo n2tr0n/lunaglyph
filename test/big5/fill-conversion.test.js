@@ -99,7 +99,7 @@ test("context inside either converted cell or helper snaps owner and preserves p
     }
 });
 
-test("late hidden-nonspace BG stays unchanged while safe spaces and foregrounds fill", () => {
+test("hidden nonspace stays outside the region while safe spaces and foregrounds fill", () => {
     for (const bytes of [[0xa4,0x40]]) {
         const s=blank(5);s.cells[0].bg=s.cells[1].bg=2;
         s.cells[2]={owner:2,bytes:[0xa2,0x69],fg:2,bg:0};s.cells[3]={owner:2,bytes:null,fg:2,bg:0};
@@ -109,7 +109,7 @@ test("late hidden-nonspace BG stays unchanged while safe spaces and foregrounds 
         const b=structuredClone(tall),r=fill(tall);
         const expected=structuredClone(b);expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:2};expected.cells[1]={owner:0,bytes:null,fg:10,bg:2};expected.cells[2].fg=expected.cells[3].fg=10;
         assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);assert.deepEqual(r.transaction.before.state,b);
-        assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:2}]);assert.deepEqual(tall,b);
+        assert.deepEqual(r.diagnostics,[]);assert.deepEqual(tall,b);
     }
 });
 

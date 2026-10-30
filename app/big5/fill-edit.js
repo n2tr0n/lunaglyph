@@ -5,6 +5,7 @@ const {validateEditorSnapshot} = require("./edit-cursor");
 const {findFillRegion} = require("./fill-surface");
 const {planSpaceFillConversions} = require("./fill-conversion");
 const {unitAt} = require("./model");
+const {geometricMask} = require("./geometry");
 
 function captureFillInput(command) {
     const keys = ["type", "x", "y", "pixelX", "pixelY", "color", "documentEpoch", "profileHash"];
@@ -30,46 +31,58 @@ function planFill(before, request, profile) {
         diagnostics: code ? [{code, x: click.x, y: click.y}] : [], refused: code !== null});
     if (!region) return unchanged("FILL_BARRIER");
     if (click.color === region.color) return unchanged();
-    // Discover connectivity only in the original artwork. A touched approved
-    // partial block is deliberately flattened as a whole, not traversed again.
+    // Discover connectivity only in the original artwork. Preserve the other
+    // colours of partials, or skip the whole unit if its selected edits cannot fit.
     const partialOwners = new Set();
     for (const {index} of region.writes) {
         const owner = state.cells[index].owner, cell = state.cells[owner];
         const unicode = profile.lookup(cell.bytes).unicode;
         if (cell.bytes.length === 2 && "▁▂▃▄▅▆▇▏▎▍▌▋▊▉".includes(unicode)) partialOwners.add(owner);
     }
-    let fullBytes;
-    if (partialOwners.size) {
-        fullBytes = profile.encodeExact("█");
-        const entry = fullBytes && profile.lookup(fullBytes);
-        if (!entry || entry.width !== 2 || entry.unicode !== "█") return unchanged("FILL_BLOCK_UNAVAILABLE");
+    const writes = new Map(region.writes.map(({index,channels}) => [index,channels]));
+    const skippedOwners = new Set(), replacedOwners = new Set(), solidOwners = new Set(), exactPairs = [], templates = new Map();
+    for (const owner of partialOwners) {
+        if (click.color < 8 || ![owner,owner+1].some(index => writes.get(index)?.includes("bg"))) continue;
+        const unicode = profile.lookup(state.cells[owner].bytes).unicode;
+        if (!templates.has(unicode)) {
+            const mask = geometricMask(unicode,20,20);
+            templates.set(unicode,[0,1].map(half => {
+                let fg=false,bg=false;
+                for(let y=0;y<20;y++)for(let x=0;x<10;x++)if(mask[y*20+half*10+x]===255)fg=true;else bg=true;
+                return {fg,bg};
+            }));
+        }
+        const attrs = templates.get(unicode).map((visible,half) => {
+            const index=owner+half,cell=state.cells[index],channels=writes.get(index)||[];
+            const fg=channels.includes("fg")?click.color:cell.fg,bg=channels.includes("bg")?click.color:cell.bg;
+            if(visible.fg&&visible.bg&&fg!==bg)return null;
+            return {fg:visible.fg?fg:bg,bg:cell.bg};
+        });
+        const bytes=attrs.every(Boolean)&&profile.encodeExact("█"),entry=bytes&&profile.lookup(bytes);
+        if(!entry||entry.width!==2||entry.unicode!=="█"){skippedOwners.add(owner);continue;}
+        replacedOwners.add(owner);
+        if(attrs.every(a=>a.fg===click.color))solidOwners.add(owner);
+        else exactPairs.push({owner,bytes:[...bytes],attrs});
     }
-    const remaining = {...region, writes: region.writes.filter(({index}) => !partialOwners.has(state.cells[index].owner))};
-    const conversion = click.color > 7 ? planSpaceFillConversions(state, remaining, click.color, profile, partialOwners) : {pairs: [], refused: null};
+    const remaining = {...region, writes: region.writes.filter(({index}) => !skippedOwners.has(state.cells[index].owner)&&!replacedOwners.has(state.cells[index].owner))};
+    const conversion = click.color > 7 ? planSpaceFillConversions(state, remaining, click.color, profile, solidOwners) : {pairs: [], refused: null};
     if (conversion.refused) return unchanged(conversion.refused);
     const skipped = new Set(conversion.skipped || []);
+    for(const {index} of region.writes)if(skippedOwners.has(state.cells[index].owner))skipped.add(index);
     const diagnostics = skipped.size ? [{code:"FILL_SKIPPED",x:click.x,y:click.y,count:skipped.size}] : [];
-    const changed = conversion.pairs.length || (click.color < 8 && partialOwners.size) ||
+    const changed = conversion.pairs.length || exactPairs.length ||
         region.writes.some(({index,channels}) => !skipped.has(index) && channels.some(channel =>
             (click.color < 8 || channel === "fg") && state.cells[index][channel] !== click.color));
     if (!changed) return freeze({...unchanged(),diagnostics});
     const after = structuredClone(before);
-    for (const {index, channels} of region.writes) for (const channel of channels) {
+    for (const {index, channels} of remaining.writes) for (const channel of channels) {
         if (!skipped.has(index) && (click.color < 8 || channel === "fg")) after.state.cells[index][channel] = click.color;
     }
-    for (const {owner, bytes, attrs} of conversion.pairs) {
+    for (const {owner, bytes, attrs} of [...conversion.pairs,...exactPairs]) {
         after.state.cells[owner] = {owner, bytes: [...bytes], ...attrs[0]};
         after.state.cells[owner + 1] = {owner, bytes: null, ...attrs[1]};
     }
-    for (const owner of partialOwners) {
-        if (click.color > 7) continue; // Already wholly covered by the re-paired spans.
-        after.state.cells[owner].bytes = [...fullBytes];
-        after.state.cells[owner].fg = after.state.cells[owner + 1].fg = click.color;
-        // Both backgrounds are now invisible, but remain exact history data.
-        after.state.cells[owner].bg = state.cells[owner].bg;
-        after.state.cells[owner + 1].bg = state.cells[owner + 1].bg;
-    }
-    if (conversion.pairs.length) {
+    if (conversion.pairs.length || exactPairs.length) {
         after.cursor.x = unitAt(after.state, before.cursor.x, before.cursor.y).x;
         const physicalX = before.selection.x + before.selection.half;
         const unit = unitAt(after.state, physicalX, before.selection.y);

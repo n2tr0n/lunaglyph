@@ -38,6 +38,11 @@ app.whenReady().then(async()=>{
         if(composition!==undefined)await contents.debugger.sendCommand("Input.imeSetComposition",{text:composition,selectionStart:0,selectionEnd:composition.length});
         else await contents.debugger.sendCommand("Input.dispatchMouseEvent",{type:"mouseMoved",x,y});
     });
+    if(process.env.MOEB5_FILL_ACCEPTANCE==="1"){
+        const artifacts=path.resolve(process.env.MOEB5_FILL_ARTIFACTS||".superpowers/sdd/2026-10-29-fill-acceptance/artifacts");fs.mkdirSync(artifacts,{recursive:true});
+        const result=await keeper.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname,"fill-acceptance-tests.js"))}).run(${JSON.stringify({artifacts})})`);
+        console.log(`PASS: Fill acceptance complete ${JSON.stringify(result)}`);keeper.destroy();clearTimeout(watchdog);app.quit();return;
+    }
     if(process.env.MOEB5_FILL_PROOF==="1"){
         const artifacts=path.resolve(process.env.MOEB5_FILL_ARTIFACTS||".superpowers/sdd/2026-10-28-visible-colour-fill/proof");fs.mkdirSync(artifacts,{recursive:true});
         const result=await invoke(keeper,"visibleProof",{artifacts,userDemo:process.env.MOEB5_FILL_USER_DEMO||null});

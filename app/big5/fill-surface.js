@@ -22,6 +22,9 @@ function findFillRegion(state, point, profile) {
         const first = cells[owner]; if (first.owner !== owner) continue;
         const width = first.bytes.length, entry = profile.lookup(first.bytes), code = entry.unicode.codePointAt(0);
         if (width === 1 && first.bytes[0] === 32) { add(owner, ["bg"], flat); continue; }
+        // Equal attributes do not turn encoded content into a space. Protect
+        // the whole unit, including blocks and differently coloured flat halves.
+        if (Array.from({length: width}, (_, half) => cells[owner + half]).every(cell => cell.fg === cell.bg)) continue;
         if (code >= 0x2581 && code <= 0x258f) {
             const key = `${entry.unicode}:${width}`;
             let halves = templates.get(key);
@@ -40,8 +43,6 @@ function findFillRegion(state, point, profile) {
                 templates.set(key, halves);
             }
             halves.forEach((parts, half) => parts.forEach(({channel, rect}) => add(owner + half, [channel], rect)));
-        } else if (Array.from({length: width}, (_, half) => cells[owner + half]).every(cell => cell.fg === cell.bg)) {
-            for (let half = 0; half < width; half++) add(owner + half, ["fg", "bg"], flat);
         }
     }
     const seedX = x * 10 + pixelX, seedY = y * 20 + pixelY;

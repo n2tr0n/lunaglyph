@@ -1,5 +1,39 @@
 # Visible-colour Fill — proposed Big5 design
 
+**Current disposition (2026-10-30): user accepted Fill and said it is done for now.**
+The implemented colour-preserving/skip-capable scope is closed; see the
+[acceptance record](2026-10-30-fill-colour-preservation-checkpoint.md). Historical
+pending checkpoints or broader controls below are not active implementation
+instructions or claims that unimplemented features exist. Deferred enhancements,
+platform/BBS validation and release approval remain separate.
+
+**Latest user-approved correction (2026-10-30, supersedes destructive partial rules):**
+manual issue1 covers A08/A09/A12/A13. Change only the connected original-source-
+colour fragments of a partial block, preserving other visible colours. Prefer
+attribute-only changes with original bytes/shape. If the selected edits cannot be
+represented exactly, skip every selected write to that whole glyph and continue
+other eligible work from the original region. Do not flatten it merely to force
+a bright BG. An existing full-block representation is allowed only when both
+desired physical halves are uniform, with independent FG colours preserving all
+unselected pixels and original unused BGs. Only an exactly all-destination-colour
+result may join the existing cross-boundary space matching. No new opposite-mask,
+font, geometry or model rule is introduced. Hidden-unit protection, ordinary-space
+matching, skips/no-ops and guarded atomic publication remain. See the
+[colour-preservation checkpoint](2026-10-30-fill-colour-preservation-checkpoint.md).
+
+**Latest approved eligibility correction (2026-10-29, overrides hidden-glyph clauses):**
+genuine one-byte ASCII spaces match the source BG regardless of their unused FG,
+including FG=BG. Non-space units are protected when every occupied physical cell
+has FG equal to its own BG, for all valid equality colours0–7. This includes text,
+aliases, full blocks, all14 partial blocks, and differently coloured flat halves.
+They contribute no surface nodes, cannot bridge regions or serve as pairing
+helpers, and are not counted as skipped work. Unsupported text/lines/frames remain
+barriers whether visible or hidden. Mixed supported blocks with a contrasting
+half keep existing traversal/whole-partial replacement. No per-half protection
+or provenance exception is introduced. See the approved
+[space-identity plan](2026-10-29-fill-space-identity-implementation.md).
+Safe partial-fill/atomic publication and prior resource limits remain unchanged.
+
 **Latest approved policy (2026-10-29, takes precedence over refusal clauses):**
 after reproducing refusal in the user's exact `visible-fill-demo2.mb5`, the user
 approved filling every safely representable part and leaving impossible cells

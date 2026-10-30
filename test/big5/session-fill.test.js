@@ -12,10 +12,11 @@ test("local Fill click commits whole region once and full context Undo Redo with
     await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);assert.equal((await s.dispatch({type:"undo"})).changed,false);
     await s.dispatch({type:"redo"});assert.deepEqual(context(s),w);assert.equal((await s.dispatch({type:"redo"})).changed,false);
 });
-test("hidden Big5 continuation click retains exact alias and selected half through one Undo Redo",async()=>{
+test("hidden Big5 continuation is a barrier; surrounding spaces fill while exact alias and selected half survive Undo Redo",async()=>{
     const {s,request}=setup();await s.dispatch({type:"place",x:2,y:1,bytes:[162,204],attrs:[{fg:0,bg:0},{fg:0,bg:0}]});await s.dispatch({type:"moveCursor",action:{type:"point",x:3,y:1}});await s.dispatch({type:"select",x:3,y:1});
-    const b=context(s),w=structuredClone(b);for(const c of w.state.cells)c.bg=3;w.state.cells[82].fg=w.state.cells[83].fg=3;
-    assert.equal((await s.fillArtwork(request(3,1),()=>true)).changed,true);assert.deepEqual(context(s),w);await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);await s.dispatch({type:"redo"});assert.deepEqual(context(s),w);
+    const b=context(s),w=structuredClone(b);for(let i=0;i<w.state.cells.length;i++)if(![82,83].includes(i))w.state.cells[i].bg=3;
+    const blocked=await s.fillArtwork(request(3,1),()=>true);assert.equal(blocked.refused,true);assert.deepEqual(context(s),b);
+    assert.equal((await s.fillArtwork(request(0,0),()=>true)).changed,true);assert.deepEqual(context(s),w);await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);await s.dispatch({type:"redo"});assert.deepEqual(context(s),w);
 });
 test("strict immutable capture refuses getters proxies extras and malformed click data without traps",async()=>{
     const {s,request}=setup();let reads=0;const b=context(s);

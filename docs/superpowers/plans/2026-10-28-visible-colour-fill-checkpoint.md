@@ -1,8 +1,56 @@
 # Visible-colour Fill — early artist checkpoint
 
+**Closed for now — user acceptance received 2026-10-30.** After the final
+colour-preservation correction the user explicitly accepted Fill as done for now.
+See the [acceptance record](2026-10-30-fill-colour-preservation-checkpoint.md).
+Pending/retest text below is historical, not an instruction to continue feature
+work. Deferred enhancements and platform/BBS/release validation remain separate.
+
 Date: 2026-10-28. **Prototype interaction feedback pending, not feature completion.**
 
 ## Current checkpoint — approved 14-partial replacement (2026-10-29)
+
+**Superseding artist feedback and correction (2026-10-30):** the user reported
+A12/A13 and then A08/A09 lose their partial shapes on bright-yellow background
+fill. User requested colour-preserving edits or whole-block skipping, while
+continuing other safe fill. The user reported the remaining cases looked fine
+for colours tried; that is scoped user feedback, not exhaustive acceptance.
+The [new checkpoint](2026-10-30-fill-colour-preservation-checkpoint.md) tracks
+implementation/evidence and a focused retest. Older flattening acceptance targets
+and results below are superseded, not evidence for the revised rule.
+
+**Structured acceptance sheet now available:** use the
+[20-case checklist](../../development/fill-acceptance.md) and its
+[execution checkpoint](2026-10-29-fill-acceptance-checkpoint.md) for a reproducible
+normal/bright manual pass. This adds fixture/proof coverage, not Fill behavior.
+The exact old demo remains a separate regression; no single synthetic sheet proves
+all cases or constitutes artist acceptance.
+
+**Latest eligibility correction:** a real ASCII space is fillable by BG even
+when FG=BG. A non-space glyph whose every physical half has matching FG/BG is
+protected, for any valid colour—not inferred empty from its appearance. Hidden
+ordinary text/Big5 aliases/full/partial blocks cannot bridge regions or become
+blank helpers. Such barriers are not skipped cells. Mixed visible supported
+blocks retain the approved block rules. The user approved the
+[space-identity plan](2026-10-29-fill-space-identity-implementation.md).
+
+Automated core coverage includes all8 valid equality colours and both physical
+Big5 seeds. The production pointer proof exercises black and nonblack spaces,
+hidden text/aliases/full/partial/split units, topology/Redo/checkpoint preservation,
+mixed visible controls, exact save/reopen encoded identities, PNG pixels and
+continued editing. Exact-user-file proof still exercises the same original demo2;
+no user material is overwritten. These checks do not establish desktop acceptance
+or complete the separate old BG-only interaction/authentic fixture migration.
+
+Final correction checks: focused65/65; public1019 passed/one optional skip/zero
+failures; configured new slice plus exact-user-file proof exit0. Independent
+Sol/medium review found no issues, independently ran focused65/65 and confirmed
+the user-file hash. Evidence/config identities are in
+`space-identity/verification.json` under the existing Fill evidence root.
+Restart and retry the same original file. For direct hidden-vs-space checking,
+`space-identity/proof-final/space-identity-demo.mb5` contains deliberately hidden
+black/nonblack glyph barriers alongside actual space islands; only actual spaces
+and mixed visible blocks should fill. User desktop feedback remains pending.
 
 **Latest checkpoint: safely fill and skip impossible cells.** The user approved
 this after the real demo2 still refused due to original labels and protected
