@@ -9,7 +9,8 @@ async function run() {
     assert.equal(document.getElementById("sidebar").getBoundingClientRect().width, 48);
     for (const node of document.querySelectorAll("#sidebar > :not(#big5-typing-palette):not(#big5-toolbox)")) assert.equal(getComputedStyle(node).display, "none", "unreviewed legacy sidebar controls remain hidden");
     assert.notEqual(getComputedStyle(document.getElementById("big5-toolbox")).display, "none", "Reviewed Big5 toolbox is available");
-    assert.equal(document.querySelectorAll("#big5-picker button").length, 10);
+    assert.equal(document.getElementById("big5-picker"), null, "Obsolete top glyph row is absent");
+    assert.ok(document.getElementById("big5-bank-host"), "Functional character bank remains available");
     for (const id of ["big5-stamp", "big5-replace", "big5-stamp-character"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     for (const id of ["big5-copy", "big5-cut", "big5-paste", "big5-select-all", "big5-clear"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     for (const id of ["big5-copy-block", "big5-move-block", "big5-place-preview", "big5-cancel-preview"]) assert.ok(document.getElementById(id), `${id} remains available`);
@@ -60,6 +61,6 @@ async function run() {
         assert.match(document.getElementById("big5-error").textContent, /byte offset 3/);
         assert.deepEqual(ui.session.snapshot().state, beforeError);
     } finally { await fs.rm(temp, {recursive: true, force: true}); }
-    return "PASS: real-page bootstrap isolation, disabled legacy routes, explicit picker actions, form shortcuts, undo and failed open";
+    return "PASS: real-page bootstrap isolation, disabled legacy routes, functional character bank, form shortcuts, undo and failed open";
 }
 module.exports = {run};

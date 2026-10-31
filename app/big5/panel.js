@@ -10,8 +10,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const root = document.createElement("div"); root.id = "big5-panel";
     const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
     const shapeStyles = {rectangle: "outline", ellipse: "outline"};
-    const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
-    let choice = profile.picker()[0], status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
+    let status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
     const hoverFields = make("div", "big5-fill-hover"); hoverFields.hidden = true;
     const hoverValues = ["Code", "Foreground", "Background"].map(name => {
@@ -47,12 +46,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         }).finally(() => hoverWork.delete(work));
         hoverWork.add(work);
     }
-    for (const entry of profile.picker()) {
-        const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
-        b.title = `${entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()}`;
-        b.onclick = () => { choice = entry; for (const c of picker.children) c.classList.toggle("chosen", c === b); };
-    }
-    if (picker.firstChild) picker.firstChild.classList.add("chosen");
     const controls = make("div", "big5-colors");
     const splitLabel = make("label", "big5-split-label", "Split colours / 雙色字 ", controls);
     const split = make("input", "big5-split", null, splitLabel); split.type = "checkbox";
@@ -236,13 +229,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     }
     if (renderer) {
         const host = make("div", "big5-bank-host");
-        const selectChoice = bytes => {
-            const entry = profile.lookup(bytes);
-            if (entry) {
-                choice = entry;
-                for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(bytes).toString("hex")}`);
-            }
-        };
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             beforeOpen: () => {
@@ -256,7 +242,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
-            onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
+             onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) paintBrush(profile.lookup(bytes)); }); },
             onNavigation, onChooserState: open => { sampleGeneration++; transitionGeneration++; if (open) finishFreehand(); updateFavourite(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || !!manager?.isOpen()); },
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
@@ -308,7 +294,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     function updateGuidance() {
         const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill prototype: left click uses Typing FG on connected visible-colour regions in spaces and supported blocks. Ordinary visible text and unsupported shapes are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
+            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill prototype: left click uses Typing FG on connected visible-colour regions in spaces and supported blocks. Ordinary visible text and unsupported shapes are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle uses inclusive opposite bounding corners. Ellipse starts at its center; drag sets horizontal and vertical radii. Both offer Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }
     const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
     const showError = message => {
@@ -404,8 +390,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         return sample => {
             if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || getTool() !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
             const entry = profile.lookup(sample.bytes); if (!entry) return false;
-            choice = entry;
-            for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
             // The owning session already checked this exact renderer's glyph.
             typingPalette.update({colors: {fg: sample.fg, bg: sample.bg}}); cancelEyedropper(); paintBrush(entry, true); return true;
         };

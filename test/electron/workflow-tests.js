@@ -178,6 +178,6 @@ async function exactReopen({file, expected, profileHash}) {
     assert.equal(ui.session.snapshot().dirty, false);
     assert.deepEqual(warnings(), expected.source.diagnostics);
     const png = await artworkPng(ui);
-    return {profileHash: bundle.profile.fingerprint, picker: Array.from(document.querySelectorAll("#big5-picker button"), e => e.id), width: png.width, height: png.height};
+    return {profileHash: bundle.profile.fingerprint, bankKeys: bundle.profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), width: png.width, height: png.height};
 }
 module.exports = {run, reopen, inspectAuthentic, editAndSave, exactReopen};

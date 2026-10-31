@@ -5,6 +5,8 @@ const {ipcRenderer} = require("electron");
 async function toolbox() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const $ = id => document.getElementById(id);
+    assert.equal($("big5-picker"), null, "Obsolete top glyph row is absent");
+    assert.ok($("big5-bank-host"), "Functional character bank remains available");
     assert.ok($("big5-tool-select"), "Select/Text is available in the sidebar");
     assert.ok($("big5-tool-draw"), "Draw is available in the sidebar");
     for (const id of ["colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.ok($(`big5-tool-${id}`), `${id} is available in the sidebar`);

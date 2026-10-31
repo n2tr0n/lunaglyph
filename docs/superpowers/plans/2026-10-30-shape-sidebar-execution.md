@@ -1,5 +1,13 @@
 # P5 — Line, Rectangle and Ellipse sidebar migration
 
+**Latest disposition (2026-10-31): user accepted the centre-out ellipse follow-up**
+after the final automated matrix: “good job, accepted”. The accepted interaction
+uses centre-out Outline/Filled ellipses; rectangles remain corner-to-corner.
+This is user-reported scoped acceptance, not an attestation of every test/colour,
+whole-P5 completion, Windows/macOS validation, BBS compatibility or release approval.
+Earlier pending/checkpoint language below is historical; no further ellipse work
+is active. Git actions remain with the user.
+
 **Status: implementation and scoped review complete; relevant automated checks
 pass, with one independently reproduced pre-existing artist/Fill fixture failure.
 Desktop acceptance is pending.**
@@ -303,3 +311,115 @@ on the active tool should not change its style. Right-click an inactive shape
 should select it and toggle its retained style; the dropdown should match. Draw
 a filled shape with the chosen character and try Undo/Redo. This automated
 completion is not user acceptance, Windows/macOS validation or release approval.
+
+## Approved follow-up — centre-out ellipses (2026-10-31)
+
+The user requested Moebius-style centre anchoring rather than corner dragging.
+Read-only upstream comparison found both Outline/Filled ellipses use centre-out
+geometry, while rectangles use opposing corners. The user confirmed **both ellipse
+styles**, rectangles unchanged, then left Plan mode and authorized “proceed”.
+This is a bounded change to the existing shape generator, not a new subsystem or
+a change to the accepted Fill bucket. Prior right-click controls remain intact.
+
+Clean user-managed baseline rechecked: `p5.1.a`, HEAD `5cc8057` (“drag modes”),
+following `9807f22`. Earlier migration/toggle work is now user-committed; no agent
+commit is inferred or authorized. Baseline source identities and scoped snapshots
+are retained under `/tmp/opencode/ellipse-center/`.
+
+Implementation contract: initial press is the centre brush anchor; absolute drag
+distance sets horizontal/vertical radii. Both directions must give equal radii,
+including odd physical-cell distances for two-cell brushes. Brush anchors stay
+aligned to the initial anchor's one-/two-cell lattice; repeated two-cell glyphs
+remain whole. A two-cell central brush occupies its existing two-cell unit; this
+does not introduce fractional terminal coordinates.
+
+Calculate the full centred oval before clipping derived targets to the artwork;
+never shrink or recenter it to fit an edge. Preserve existing whole-character
+no-fit skipping for a two-cell anchor at `x=-1` or the last physical column.
+No out-of-row, beyond-right or `x<-1` target may reach the planners; do not relax
+their validation. Existing pointer-departure cancellation remains. Single-click
+draws one brush; degenerate axes produce a centre-out straight line. Preserve
+preview replacement, first-release freeze, mode/style guards, exact history,
+source bytes, attributes, save/reopen and PNG behavior.
+
+Checklist: [x] geometry/session RED→GREEN; [x] migrated literal ellipse UI
+oracles and authentic proof; [x] final relevant matrix; [x] independent review;
+[x] user desktop acceptance of the scoped centre-out ellipse follow-up. Rectangles and Line retain their old geometry.
+Coupled geometry/DBCS-boundary/preview validation is assigned upfront to resolved
+`openai/gpt-6.1-sol#medium`, session `ses_e6dbe5ca6ffe7uNmAm6qdnH798`, with no helper
+agents. Coordinator owns final matrix, review and this record. Logs stay under
+`/tmp/opencode/ellipse-center/`; use the same pinned authenticated isolated Xvfb
+invocation and timeouts as above. No Git writes or publication.
+
+Implementation checkpoint: product changes only ellipse bounds/radius and output
+clipping in `stroke-path.js`, plus `panel.js` guidance. Existing raster rounding
+and planners are unchanged. Tests migrate old corner gestures to centre presses
+where retaining the same independently authored literal oval; expected attributes,
+aliases, overlap remnants, cursor/selection, history and pixels remain exact.
+One new geometry case brings the focused Line/Rectangle/Ellipse Node set to51.
+Large-batch coverage moved its centre inward, retains >128 targets and now checks
+cardinal poles explicitly. Artist-new's ellipse gesture is updated, but its known
+earlier legacy Fill assertion still prevents reaching that stage; no artist-new
+pass is claimed and Fill is not reopened.
+
+Observed RED: `red-node.log` exit1 (40pass/11fail), `red-ui.log` exit1 at literal
+held-candidate pixels. GREEN: `green-node.log`51/51, `green-ui.log` full-profile
+production Ellipse checks, `all-node.log`1073pass/one existing optional skip.
+All paths are under `/tmp/opencode/ellipse-center/`. Agent reported exactly six
+source/test changes against its464-file starting inventory, no resource changes.
+
+Coordinator final matrix runs sequentially via `/tmp/opencode/ellipse-center-matrix.py`:
+public Node, all three full-profile shape processes, then configured aggregate.
+Source/config/profile/font/log identities are recorded in `ellipse-center/matrix.json`.
+Independent read-only review is resolved `openai/gpt-6.1-sol#medium`, session
+`ses_e6db7c13bffe1S3B6G7kNFykSY`. Broader matrix, review and desktop acceptance
+remain pending at this checkpoint.
+
+Centre-out independent review returned **no Critical/Important findings** and
+independently ran the focused51-test Node command (all passed). It additionally
+compared1,200 sampled configurations, including maximum corner clipping, against
+the saved baseline raster translated to centre coordinates and clipped; no
+differences. Baseline VM dimension limits were expanded only for that read-only
+comparison, not in production or tests. Reviewer verified all six baseline
+snapshots against recorded identities and Git `5cc8057`. No reviewer edits,
+helpers, Git actions or Electron runs; final matrix was not independently judged.
+
+Deferred minor coverage gap: the large batching session test still uses its
+generated candidate as the final commit oracle. Cardinal-pole/>128-cell assertions
+were retained/strengthened, but an independent whole-shape expectation could
+better catch a dropped non-cardinal target in a later batch. This predates the
+change and is not a demonstrated defect or weakened assertion.
+
+### Centre-out final evidence — 2026-10-31
+
+| Check | Result | Log under `/tmp/opencode/ellipse-center/` |
+| --- | --- | --- |
+| Public Node | exit0;1073 passed,1 existing optional skip,0 failures;46.666s | `public-final.log` |
+| Full-profile Line | exit0;16 PASS markers;52.839s | `lines-final.log` |
+| Full-profile Rectangle | exit0;15 PASS markers;65.879s | `rectangles-final.log` |
+| Full-profile Ellipse | exit0;17 PASS markers;87.818s | `ellipses-final.log` |
+| Configured aggregate | exit0;1074/1074 Node,0 skips/failures; all aggregate Electron/authentic-workflow stages passed;263.551s | `aggregate-final.log` |
+
+Coordinator verified final source/test/script identities were unchanged across
+the matrix and still match this checkout. Configuration/profile/font and full-log
+hashes match the recorded resources. Exact commands and tested identities are
+sealed in `/tmp/opencode/ellipse-center/final-verification.json`. Documentation
+links and `git diff --check` pass. No code changes followed independent review.
+The previous artist-new legacy Fill expectation remains a separately recorded
+failure; no full artist-new success is inferred from this aggregate.
+
+Final delta is six source/test files listed above plus this execution record.
+No agent Git writes: changes remain unstaged for user review. Rectangle/Line
+geometry and both shared planners are unchanged by identity. Review's single
+pre-existing low-priority batching-oracle gap is retained, not silently resolved.
+
+**Desktop check procedure (acceptance subsequently received):** restart and try Outline and Filled Ellipse. Press at
+the intended centre, drag in each direction, and watch both sides expand around
+that fixed centre. Near an edge, the visible shape clips without moving its
+centre. Try a two-cell character, Undo/Redo, and verify Rectangle still starts at
+a corner. User acceptance, Windows/macOS and release approval remain separate.
+
+The user subsequently accepted the current centre-out ellipse change. Automated
+evidence remains separate from that acceptance; platform/release limitations and
+the documented minor batching-coverage gap remain. No further feature work or Git
+action is inferred. Choose the next P5 slice with the user.

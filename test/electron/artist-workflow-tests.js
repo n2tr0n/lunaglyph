@@ -38,7 +38,7 @@ async function createDrawing({file, calibration}) {
     await tool("line-character"); for (const [x, y] of [[14, 2], [15, 3], [16, 4]]) single(x, y, 65, 6, 0);
     await transact("new literal Typing-colour line", () => drag([14, 2], [16, 4]));
     await tool("ellipse-character"); for (const [x, y] of [[21, 2], [20, 3], [22, 3], [21, 4]]) single(x, y, 65, 6, 0);
-    await transact("new literal Typing-colour ellipse", () => drag([20, 2], [22, 4]));
+    await transact("new literal Typing-colour ellipse", () => drag([21, 3], [22, 4]));
     unchanged = ui.session.snapshot(); click("#big5-personal-manage"); await idle();
     $("[data-personal-name]").value = "P4f"; click("[data-personal-create]"); await idle();
     const bankId = $("[data-personal-select-bank]").dataset.personalSelectBank;
