@@ -143,7 +143,7 @@ async function guardsAndInterruptions({ui, ok, event, tool, channels}) {
     const file=require("node:path").join(require("@electron/remote").app.getPath("userData"),"queued-colorize.mb5");
     await ipcRenderer.invoke("colorize_test_native",{command:{type:"open",path:file,kind:"project"},cancelOpen:true});await ui.idle();
     assert.deepEqual(context(ui.session.snapshot()),retained);assert.equal(ui.session.snapshot().documentEpoch,epoch);
-    const assertRetained=()=>{assert.equal(require("./tool-controls").activeTool(),"colorize");assert.equal(document.getElementById("big5-tool-mode").value,"");assert.equal(document.getElementById("big5-colorize-fg").checked,false);assert.equal(document.getElementById("big5-colorize-bg").checked,true);};
+    const assertRetained=()=>{assert.equal(require("./tool-controls").activeTool(),"colorize");assert.equal(document.getElementById("big5-shape-mode").hidden,true);assert.equal(document.getElementById("big5-colorize-fg").checked,false);assert.equal(document.getElementById("big5-colorize-bg").checked,true);};
     assertRetained();const failed=await ui.command({type:"open",path:`${file}.missing`,kind:"project"});assert.equal(failed.ok,false);assert.deepEqual(context(ui.session.snapshot()),retained);assertRetained();
     await ok({type:"saveAs",destination:file});await ok({type:"open",path:file,kind:"project"});
     assert.equal(require("./tool-controls").activeTool(),"select");assert.equal(document.getElementById("big5-colorize-fg").checked,true);assert.equal(document.getElementById("big5-colorize-bg").checked,false);assert.equal(document.getElementById("big5-colorize-channels").hidden,true);

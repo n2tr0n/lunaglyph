@@ -12,7 +12,7 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
     }
     const sidebar = toolboxRoot;
     if (value === "select") sidebar.querySelector("#big5-tool-select").click();
-    else if (["colorize", "fill", "eyedropper"].includes(value)) sidebar.querySelector(`#big5-tool-${value}`).click();
+    else if (["colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"].includes(value)) sidebar.querySelector(`#big5-tool-${value}`).click();
     else if (["stamp", "freehand"].includes(value)) {
         if (!["stamp", "freehand"].includes(activeTool(root))) {
             sidebar.querySelector("#big5-tool-draw").click();
@@ -21,9 +21,20 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
         const mode = root.querySelector("#big5-draw-mode");
         mode.value = value; mode.dispatchEvent(new Event("change", {bubbles: true}));
     } else {
-        const node = root.querySelector("#big5-tool-mode");
-        assert.ok([...node.options].some(option => option.value === value), `Visible Other tools offers ${value}`);
-        node.value = value; node.dispatchEvent(new Event("change", {bubbles: true}));
+        const [family, mode] = value.split("-");
+        const button = sidebar.querySelector(`#big5-tool-${family}`);
+        assert.ok(button, `Sidebar offers ${family}`);
+        // Same-family context requests must register immediately, including
+        // requestOnly calls made while rendering is deliberately held. Compound
+        // cross-family requests need the family's context to become effective
+        // first; use a bare family ID for a non-waiting gated family switch.
+        if (!activeTool(root).startsWith(`${family}-`)) {
+            button.click();
+            await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
+        }
+        const node = root.querySelector("#big5-shape-mode");
+        assert.ok(node, `Contextual shape mode offers ${value}`);
+        node.value = mode; node.dispatchEvent(new Event("change", {bubbles: true}));
     }
     if (!requestOnly) await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
 }

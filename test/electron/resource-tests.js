@@ -21,7 +21,7 @@ async function run({win, scratch}) {
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:${JSON.stringify(projectPath)},kind:'project',confirm:async()=> 'discard'})).then(r=>r.ok)`);
     assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('#preview canvas').length"), 0, "Blocked project clears preview");
     assert.equal(await win.webContents.executeJavaScript("!!document.getElementById('big5-source-warnings')"), true, "Persistent warnings have their own panel");
-    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-tool-mode').disabled"), true, "Blocked project disables the remaining drawing controls");
+    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-shape-mode').disabled"), true, "Blocked project disables the contextual shape mode");
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===null)`), true);
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'exportPng'})).then(r=>r.error.code)`), "SESSION_BLOCKED");
     const previous = dialog.showOpenDialog;

@@ -41,6 +41,8 @@ body[data-backend="big5"]:has(#big5-panel[data-active-tool="fill"]) { --toolbar-
 #big5-toolbox { width: 48px; }
 #big5-toolbox button { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; padding: 2px; margin: 0; border: 1px solid #666; border-radius: 0; white-space: normal; font-size: 11px; }
 #big5-toolbox button[aria-pressed="true"] { background: #345064; color: white; }
+#big5-toolbox button[aria-pressed="true"][data-style="outline"] { background: #008000; color: white; }
+#big5-toolbox button[aria-pressed="true"][data-style="filled"] { background: #000; color: white; }
 #big5-toolbox button:focus-visible { outline: 2px solid cyan; outline-offset: -3px; }
 #big5-panel button, #big5-panel select { margin: 3px; }
 #big5-picker button { font-size: 20px; min-width: 28px; }

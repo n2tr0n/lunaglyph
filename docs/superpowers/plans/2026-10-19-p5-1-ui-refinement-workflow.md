@@ -37,6 +37,16 @@ is ready; agreement on one does not approve the next bank.
 Existing upper-bank/F# label and stamp-bar Apply Colours/Typing Colours requests
 are candidates and useful context, not approval to implement either whole bank.
 
+### Current P5.1.A slice — shape sidebar migration (2026-10-30)
+
+After accepting Fill as done for now, the user approved one combined
+Line/Rectangle/Ellipse presentation migration: three sidebar buttons, contextual
+Character/Colorize and existing applicable Outline/Filled controls, removal of
+Other tools, and unchanged drawing/colour/history/guard semantics. No further Fill
+work is authorized by this slice. See the
+[execution and acceptance checklist](2026-10-30-shape-sidebar-execution.md) for
+verification status; implementation approval is not desktop acceptance.
+
 ### Inserted next P5.1.A item — Fill hover readout (2026-10-25)
 
 The user requested this next, **before the proposed Line/Rectangle/Ellipse

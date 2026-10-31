@@ -9,6 +9,7 @@ const {createToolboxView} = require("./toolbox-view");
 function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
     const root = document.createElement("div"); root.id = "big5-panel";
     const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
+    const shapeStyles = {rectangle: "outline", ellipse: "outline"};
     const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
     let choice = profile.picker()[0], status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
@@ -71,18 +72,22 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
-    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"), onDraw: () => requestTool(toolState.snapshot().drawMode), onTool: requestTool});
+    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"), onDraw: () => requestTool(toolState.snapshot().drawMode), onTool: id => {
+        if (["line", "rectangle", "ellipse"].includes(id)) {
+            const current = getTool();
+            return requestTool(current.startsWith(`${id}-`) ? current : `${id}-character`);
+        }
+        return requestTool(id);
+    }, onShapeStyle: family => requestShapeStyle(family, shapeStyles[family] === "outline" ? "filled" : "outline")});
     const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
         isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
         onChange: colors => queueTypingColors(colors),
         onFeedback: message => showError(message)});
     const typingColors = () => typingPalette.getColors();
-    const toolLabel = make("label", "big5-tool-label", "Other tools ", typing);
-    const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["", "Other tools…"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"], ["rectangle-character", "Rectangle — Character"], ["rectangle-colorize", "Rectangle — Colorize"], ["ellipse-character", "Ellipse — Character"], ["ellipse-colorize", "Ellipse — Colorize"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
-        option.disabled = value === "";
-    }
+    const shapeModeLabel = make("label", "big5-shape-mode-label", "Shape mode ", typing);
+    const shapeMode = make("select", "big5-shape-mode", null, shapeModeLabel);
+    for (const [value, label] of [["character", "Character"], ["colorize", "Colorize"]]) { const option = document.createElement("option"); option.value = value; option.textContent = label; shapeMode.appendChild(option); }
+    shapeMode.onchange = () => { const family = getTool().split("-")[0]; if (["line", "rectangle", "ellipse"].includes(family)) requestTool(`${family}-${shapeMode.value}`); };
     const drawControls = make("div", "big5-draw-controls", null, typing);
     const drawLabel = make("label", "big5-draw-mode-label", "Draw mode ", drawControls);
     const drawMode = make("select", "big5-draw-mode", null, drawLabel);
@@ -108,18 +113,22 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     ellipseFillLabel.hidden = true;
     function updateToolControls() {
         if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
-        tool.value = ["select", "stamp", "freehand", "colorize", "fill", "eyedropper"].includes(getTool()) ? "" : getTool();
         root.dataset.activeTool = getTool();
+        const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
+        shapeModeLabel.hidden = shapeMode.hidden = !isShape;
+        shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
         hoverFields.hidden = getTool() !== "fill";
         drawMode.value = toolState.snapshot().drawMode;
+        fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
         controls.hidden = apply.hidden = drawingTool() || sampledColorTool;
         if (status) {
             blockControls.hidden = drawingTool() && status.selectionMode === "unit";
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
-            toolbox.update({tool: getTool(), disabled, drawDisabled, busy: transitionWork.size > 0});
-            tool.disabled = disabled; drawMode.disabled = disabled || drawDisabled;
+            toolbox.update({tool: getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
+            shapeMode.disabled = disabled; drawMode.disabled = disabled || drawDisabled;
+            fill.disabled = ellipseFill.disabled = disabled;
         }
         channels.hidden = !["colorize", "line-colorize", "rectangle-colorize", "ellipse-colorize"].includes(getTool());
         fillLabel.hidden = !["rectangle-character", "rectangle-colorize"].includes(getTool());
@@ -134,13 +143,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const toolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
     const invalidateTools = () => { transitionGeneration++; updateHover(null); onHoverInvalidated(); };
     window.addEventListener("blur", invalidateTools);
-    function requestTool(next) {
+    function requestShapeStyle(family, style) {
+        const current = getTool();
+        return requestTool(current.startsWith(`${family}-`) ? current : `${family}-character`, {family, style});
+    }
+    function requestTool(next, shapeStyle) {
         try { createToolState().selectTool(next); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
         const allowed = () => toolAllowed() && (!["stamp", "freehand"].includes(next) || status.selectionMode === "unit");
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
-        if (getTool() === next) { updateToolControls(); return Promise.resolve(true); }
+        if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
         let drain;
         try { drain = finishFreehand(); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
@@ -150,6 +163,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
                 showError(result?.error?.message || "Drawing could not finish; tool unchanged."); return false;
             }
             if (next === "eyedropper") previousTool = getTool();
+            if (shapeStyle) shapeStyles[shapeStyle.family] = shapeStyle.style;
             toolState.selectTool(next); updateToolControls(); focusArtwork(); return true;
         }).catch(error => {
             if (!disposed && generation === transitionGeneration && epoch === status?.documentEpoch) showError(error.message);
@@ -157,13 +171,14 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         }).finally(() => { transitionWork.delete(work); if (!disposed) updateToolControls(); });
         transitionWork.add(work); updateToolControls(); return work;
     }
-    tool.onchange = () => requestTool(tool.value);
     function cancelEyedropper() {
         if (getTool() !== "eyedropper") return false;
         sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
         updateToolControls(); return true;
     }
-    paintFg.onchange = paintBg.onchange = fill.onchange = ellipseFill.onchange = finishControlChange;
+    paintFg.onchange = paintBg.onchange = finishControlChange;
+    fill.onchange = () => requestShapeStyle("rectangle", fill.value);
+    ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
     const drawing = make("div", "big5-drawing-controls", null, drawControls); drawing.hidden = true;
     const drawingLabel = make("label", "big5-drawing-split-label", "Split drawing ", drawing);
     const drawingSplit = make("input", "big5-drawing-split", null, drawingLabel); drawingSplit.type = "checkbox";
@@ -320,7 +335,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         if (!pendingPalette) typingPalette.update({colors: next.typingColors});
         if (activated) {
             manager?.close();
-             sampleGeneration++; transitionGeneration++; toolState.reset(); previousTool = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
+             sampleGeneration++; transitionGeneration++; toolState.reset(); previousTool = "select"; shapeStyles.rectangle = shapeStyles.ellipse = "outline"; paintFg.checked = true; paintBg.checked = false;
             drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
         }
         updateToolControls();
@@ -375,8 +390,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
     idle: async () => { while (transitionWork.size || hoverWork.size) await Promise.all([...transitionWork, ...hoverWork]); },
-    getRectangleFill: () => fill.value,
-    getEllipseFill: () => ellipseFill.value,
+    getRectangleFill: () => shapeStyles.rectangle,
+    getEllipseFill: () => shapeStyles.ellipse,
     cancelEyedropper,
     captureFill(intent) {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
