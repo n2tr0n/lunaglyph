@@ -23,6 +23,14 @@ function loadMenu(platform) {
 }
 
 for (const platform of ['linux', 'darwin', 'win32']) {
+    test(`Undo and Redo accelerators on ${platform}`, () => {
+        const policy = loadMenu(platform);
+        const menu = policy.document_menu({id: 1, send() {}}, false);
+        const edit = menu.items.find(item => item.label.replace('&', '') === 'Edit').submenu;
+        assert.equal(edit.find(item => item.id === 'undo').accelerator, 'CmdorCtrl+Z');
+        assert.equal(edit.find(item => item.id === 'redo').accelerator,
+            platform === 'darwin' ? 'CmdorCtrl+Shift+Z' : 'Ctrl+Y');
+    });
     test(`Selection menu actions and non-registering letter hints on ${platform}`, () => {
         const policy = loadMenu(platform), sent = [];
         const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);

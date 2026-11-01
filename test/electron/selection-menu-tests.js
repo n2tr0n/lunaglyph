@@ -12,11 +12,74 @@ async function run({scratch}) {
     const letter = keyCode => native({keys: [
         {type: 'keyDown', key: keyCode.toLowerCase(), code: 'Key' + keyCode, windowsVirtualKeyCode: keyCode.charCodeAt(0), text: keyCode.toLowerCase(), unmodifiedText: keyCode.toLowerCase()},
         {type: 'keyUp', key: keyCode.toLowerCase(), code: 'Key' + keyCode, windowsVirtualKeyCode: keyCode.charCodeAt(0)}]});
+    const shortcut = (keyCode, modifiers = 2, repeat = false) => {
+        const flags = [[1, 'alt'], [2, 'control'], [4, 'meta'], [8, 'shift']].filter(([bit]) => modifiers & bit).map(([, name]) => name);
+        return native({shortcutKeys: [
+            {type: 'keyDown', keyCode, modifiers: [...flags, ...(repeat ? ['isAutoRepeat'] : [])]},
+            {type: 'keyUp', keyCode, modifiers: flags}]});
+    };
     const menu = () => ipcRenderer.invoke("p2c-native", {menuState: true});
     const select = () => ok({type: "selectRectangle", anchor: {x: 2, y: 0}, focus: {x: 2, y: 1}});
     const enabled = async expected => { const state = await menu(); assert.deepEqual(state.selection.map(item => item.enabled), [expected, expected]); };
     ui.focusArtwork();
     const state = await menu(), labels = state.labels.map(label => label.replace('&', ''));
+    assert.equal(state.edit.find(item => item.id === 'undo').accelerator, 'CmdorCtrl+Z');
+    assert.equal(state.edit.find(item => item.id === 'redo').accelerator, process.platform === 'darwin' ? 'CmdorCtrl+Shift+Z' : 'Ctrl+Y');
+    if (process.platform !== 'darwin') {
+        await ok({type: 'place', x: 0, y: 0, bytes: [65]}); await ok({type: 'place', x: 1, y: 0, bytes: [66]});
+        await shortcut('Z', 2); await shortcut('Z', 2);
+        faults.takeCommands(); await shortcut('Y');
+        assert.deepEqual(faults.takeCommands(), ['redo'], 'Registered main Ctrl+Y handler dispatches exactly one redo');
+        assert.deepEqual(snap().state.cells.slice(0, 2).map(cell => cell.bytes), [[65], [32]], 'one Ctrl+Y restores only one of two undone edits');
+        await shortcut('Z', 2); assert.deepEqual(snap().state.cells.slice(0, 2).map(cell => cell.bytes), [[32], [32]], 'Ctrl+Z remains undo');
+        await shortcut('Z', 10); assert.deepEqual(snap().state.cells.slice(0, 2).map(cell => cell.bytes), [[65], [32]], 'Ctrl+Shift+Z remains alternate redo');
+        await ok({type: 'undo'});
+        faults.takeCommands();
+        await native({keys: [{type: 'keyDown', key: 'y', code: 'KeyY', windowsVirtualKeyCode: 89, modifiers: 2},
+            {type: 'keyUp', key: 'y', code: 'KeyY', windowsVirtualKeyCode: 89, modifiers: 2}]});
+        assert.deepEqual(faults.takeCommands(), ['redo'], 'Trusted CDP renderer route dispatches exactly one redo');
+        assert.deepEqual(snap().state.cells.slice(0, 2).map(cell => cell.bytes), [[65], [32]]);
+        await ok({type: 'undo'});
+        faults.takeCommands(); await key('y', {ctrlKey: true});
+        assert.deepEqual(faults.takeCommands(), ['redo'], 'Renderer fallback dispatches exactly one Ctrl+Y redo');
+        assert.deepEqual(snap().state.cells.slice(0, 2).map(cell => cell.bytes), [[65], [32]]);
+        await ok({type: 'undo'});
+        const undone = snap().state;
+        faults.takeCommands();
+        await shortcut('Y', 2, true);
+        for (const modifiers of [10, 3, 4, 6]) await shortcut('Y', modifiers);
+        for (const options of [{ctrlKey: true, repeat: true}, {ctrlKey: true, shiftKey: true}, {ctrlKey: true, altKey: true}, {metaKey: true}, {ctrlKey: true, metaKey: true}, {ctrlKey: true, isComposing: true}]) await key('y', options);
+        assert.deepEqual(faults.takeCommands(), [], 'Repeat, unrelated modifiers and composing fallback do not redo');
+        assert.equal(snap().state, undone);
+        const field = document.createElement('textarea'); document.body.appendChild(field); field.focus(); await ui.idle();
+        await shortcut('Y'); await key('y', {ctrlKey: true});
+        assert.deepEqual(faults.takeCommands(), [], 'Ordinary text field owns Ctrl+Y, including stale renderer events');
+        assert.equal(snap().state, undone); field.remove(); ui.focusArtwork(); await ui.idle();
+        await native({command: {type: 'showSettings'}});
+        assert.ok($('big5-settings-modal'));
+        await shortcut('Y'); await key('y', {ctrlKey: true});
+        assert.deepEqual(faults.takeCommands(), [], 'Settings owns native and fallback Ctrl+Y');
+        assert.equal(snap().state, undone);
+        document.querySelector('[data-settings-close]').click(); await ui.idle(); ui.focusArtwork();
+        const inputSink = $('big5-text-input');
+        inputSink.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true})); faults.takeCommands();
+        await shortcut('Y'); await key('y', {ctrlKey: true});
+        assert.deepEqual(faults.takeCommands(), [], 'Composition/quarantine rejects native and fallback redo');
+        inputSink.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
+        await shortcut('Y'); assert.deepEqual(faults.takeCommands(), [], 'Post-composition quarantine rejects native redo');
+        await key('ArrowRight'); faults.takeCommands();
+        await letter('Y'); assert.ok(faults.takeCommands().includes('commitText'), 'Plain y remains normal typing');
+        assert.equal(snap().state.cells.some(cell => cell.bytes?.[0] === 121), true);
+        await ok({type: 'undo'});
+        faults.takeCommands(); await shortcut('Y'); assert.deepEqual(faults.takeCommands(), ['redo']);
+        assert.equal(snap().canRedo, false);
+        assert.equal((await menu()).edit.find(item => item.id === 'redo').enabled, false);
+        faults.takeCommands(); await shortcut('Y'); const disabledCommands = faults.takeCommands();
+        assert.deepEqual(disabledCommands, [], 'Disabled native Redo never dispatches: ' + JSON.stringify(disabledCommands));
+        await ok({type: 'undo'});
+        await ok({type: 'moveCursor', action: {type: 'point', x: 0, y: 0}});
+        console.log('PASS: Ctrl+Y registered main-handler simulation/fallback exactly once; Ctrl+Z/Shift+Z retained; repeats/modifiers/forms/Settings/composition/quarantine/plain-y/disabled gates');
+    }
     assert.deepEqual(labels.slice(labels.indexOf('Edit'), labels.indexOf('Edit') + 3), ['Edit', 'Selection', 'View']);
     assert.deepEqual(state.selection.map(({id, label, accelerator}) => ({id, label, accelerator})), [
         {id: 'move_block', label: 'Move selection (M)', accelerator: null}, {id: 'copy_block', label: 'Copy selection (C)', accelerator: null}]);

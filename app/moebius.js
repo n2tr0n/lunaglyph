@@ -67,7 +67,10 @@ async function new_document_window(options = {}) {
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
             if (doc.destroyed || doc.formFocused || input.isComposing || input.alt || !(darwin ? input.meta : input.control)) return;
-            const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo"}[input.key.toLowerCase()];
+            const key = input.key.toLowerCase();
+            if (key === "y" && (darwin || !input.control || input.meta || input.shift)) return;
+            const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo",
+                ...(!darwin && key === "y" && !input.shift ? {y: "redo"} : {})}[key];
             if (!id) return;
             event.preventDefault();
             const item = doc.menu.getMenuItemById(id);

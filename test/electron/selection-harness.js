@@ -68,7 +68,7 @@ app.whenReady().then(async () => {
         win.focus();
         if (action.menuState) {
             const current = menus.get(win.id);
-            return {labels: current.items.map(item => item.label), selection: current.items.find(item => item.label.replace('&', '') === 'Selection')?.submenu.items.map(item => ({id: item.id, label: item.label, enabled: item.enabled, accelerator: item.accelerator || null}))};
+            return {labels: current.items.map(item => item.label), edit: current.items.find(item => item.label.replace('&', '') === 'Edit')?.submenu.items.map(item => ({id: item.id, enabled: item.enabled, accelerator: item.accelerator || null})), selection: current.items.find(item => item.label.replace('&', '') === 'Selection')?.submenu.items.map(item => ({id: item.id, label: item.label, enabled: item.enabled, accelerator: item.accelerator || null}))};
         }
         if (action.menuClick) menus.get(win.id).getMenuItemById(action.menuClick).click();
         else if (action.command) {
@@ -88,6 +88,25 @@ app.whenReady().then(async () => {
         else if (action.touch) {
             if (!event.sender.debugger.isAttached()) event.sender.debugger.attach("1.3");
             await event.sender.debugger.sendCommand("Input.dispatchTouchEvent", action.touch);
+        }
+        else if (action.shortcutKeys) {
+            // Explicitly exercise the real registered main-process handler.
+            // This is policy simulation, not a native OS key injection proof:
+            // CDP bypasses before-input-event in pinned Electron 28.
+            for (const input of action.shortcutKeys) {
+                const flags = input.modifiers || [];
+                const keyboard = {type: input.type, key: input.keyCode.toLowerCase(), control: flags.includes('control'),
+                    meta: flags.includes('meta'), alt: flags.includes('alt'), shift: flags.includes('shift'),
+                    isAutoRepeat: flags.includes('isAutoRepeat'), isComposing: false};
+                const routed = {defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }};
+                event.sender.emit('before-input-event', routed, keyboard);
+                if (!routed.defaultPrevented) {
+                    if (!event.sender.debugger.isAttached()) event.sender.debugger.attach('1.3');
+                    await event.sender.debugger.sendCommand('Input.dispatchKeyEvent', {type: input.type, key: keyboard.key,
+                        code: 'Key' + input.keyCode, windowsVirtualKeyCode: input.keyCode.charCodeAt(0),
+                        modifiers: (keyboard.alt ? 1 : 0) | (keyboard.control ? 2 : 0) | (keyboard.meta ? 4 : 0) | (keyboard.shift ? 8 : 0), autoRepeat: keyboard.isAutoRepeat});
+                }
+            }
         }
         else if (action.keys) {
             if (!event.sender.debugger.isAttached()) event.sender.debugger.attach("1.3");

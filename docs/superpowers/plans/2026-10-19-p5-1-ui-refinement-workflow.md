@@ -482,6 +482,73 @@ the button removed. This cleanup does not authorize unrelated P5 work or release
 
 ## P5.1.B — original Moebius menus and shortcuts
 
+### Approved bounded slice — Ctrl+Y Redo (2026-11-01)
+
+User approved the short chat design after clarifying Mac and PC conventions:
+Windows/Linux **Ctrl+Y** becomes the displayed Redo binding, **Ctrl+Z** remains
+Undo, and **Ctrl+Shift+Z** remains an alternate Redo. macOS remains **Cmd+Z** /
+**Cmd+Shift+Z**, with no new Cmd+Y binding. Use the existing main-owned shortcut
+route plus guarded renderer fallback; exactly one dispatch, ordinary form/dialog
+ownership and existing disabled/composition/repeat rules must remain intact.
+No history changes, extra menu items or unrelated shortcut expansion.
+
+Starting clean checkout `p5.1.a`, user commit `f877a55`, previous `abfec04`.
+Baseline473 source/test/script identities and scoped product snapshots:
+`/tmp/opencode/ctrl-y-redo/`. Settled alias/menu/test batch assigned to explicitly
+resolved latest `openai/gpt-6-luna#medium`, session `ses_e68d8dd95ffevlU3GWD0p94hD5`,
+without helpers or Git writes. Sol owns scoped independent review/final checks.
+Checklist: [x] menu/platform RED→GREEN and route sensitivity proof;
+[x] main-handler/fallback exactly-once and focus guards; [x] public/affected matrix;
+[x] scoped Sol review; [ ] user acceptance. Current Electron docs confirm main
+`before-input-event.preventDefault()` suppresses page events and menu accelerators;
+do not create a second dispatch owner. All Electron proof remains isolated Xvfb
+via the tracked headless wrapper with existing pinned software/resources/bounds.
+
+Implementer changed only menu accelerator display and existing main/renderer
+shortcut maps. Initial platform-menu RED was observed before production edits;
+native-route RED was not. Initial Electron additions covered basic Redo/Undo
+only, not the requested fallback/focus/repeat cases, and task-local logs were not
+saved by the implementer. Coordinator checked these gaps rather than treating the
+handoff as complete. Original public output remains in the harness-managed shell
+log; final runs below create explicit task-local evidence.
+
+Coordinator added fallback exactly-once, repeat/unrelated modifiers, ordinary
+textarea, Settings, composition/quarantine, plain-y and disabled-Redo checks.
+An observer probe demonstrated CDP injection emits no `before-input-event` in
+pinned Electron28. A sendInputEvent boundary-ack probe also timed out under the
+existing bound, without increasing it. Thus the final tests explicitly simulate
+the real registered main handler for its policy/dispatch assertions, separately
+from trusted CDP renderer input and direct synthetic fallback. This is **not** an
+OS/native accelerator proof. Disabled-menu dispatch is asserted only on the main
+route; bypassing it with CDP cannot establish its behavior. Test-local cursor state
+is restored before continuing existing C/M typing tests.
+
+Expanded focused proof passed (`focused-final.log`). Current tests overlaid on an
+isolated starting-commit `f877a55` copy fail both platform-menu policy
+(`baseline-menu-red.log`) and real registered main-handler Ctrl+Y dispatch
+(`baseline-main-route-red.log`, skipping only the separate display assertion in
+that isolated routing probe). This is post-change regression sensitivity evidence,
+not a retroactive claim that native-route TDD RED occurred before implementation.
+Sol scoped review confirms Ctrl+Z/Shift+Z routes and core/history/storage remain
+unchanged, and new Y routing excludes Mac/Meta/Alt/Shift/repeat as specified.
+Fresh policy/focused/full aggregate verification is running via
+`/tmp/opencode/ctrl-y-redo-matrix.py`; no Git writes or broader fixes.
+
+Final coordinator matrix:6/6 menu-policy tests exit0 (0.073s), expanded real-page
+shortcut proof exit0 (3.336s), `npm run test:big5-all` exit0 (239.512s), configured
+Node1086/1086 with zero skips/failures plus all aggregate Electron/authentic workflow
+stages. All source/test/config/profile/font identities and log hashes were checked
+against final files; evidence sealed in `/tmp/opencode/ctrl-y-redo/verification.json`.
+Logs: `menu-policy-final.log`, `shortcuts-final.log`, `aggregate-final.log`.
+Production files: `app/menu.js`, `app/moebius.js`, `app/big5/input.js`; three scoped
+existing test files and current backlog/workflow updated. Core/history/storage and
+other input semantics untouched; `git diff --check` clean, no Git writes, unstaged.
+
+User should restart, edit, Undo twice, then Ctrl+Y once (restore one edit), and
+try Ctrl+Shift+Z as the alternate. macOS Cmd bindings remain unchanged in policy;
+native desktop/platform acceptance is still pending. This does not resolve the
+separate known Settings/personal-view/legacy Fill baseline issues or complete P5.
+
 ### Approved bounded slice — remove brush-favourites button
 
 User approved removing **Add brush to favourites** everywhere in production,

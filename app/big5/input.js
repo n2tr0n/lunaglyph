@@ -380,8 +380,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (compositionActive || event.isComposing || event.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(event.key)) return;
         // Undo/save shortcuts are menu-owned in the real app. The controller's
         // single synthetic/renderer key route handles events not intercepted there.
-        const shortcut = {c: "copySelection", x: "cutSelection", v: "beginPaste", a: "selectAll", z: event.shiftKey ? "redo" : "undo"}[event.key.toLowerCase()];
+        const keyName = event.key.toLowerCase();
+        const shortcut = {c: "copySelection", x: "cutSelection", v: "beginPaste", a: "selectAll", z: event.shiftKey ? "redo" : "undo",
+            ...(process.platform !== "darwin" && keyName === "y" && !event.shiftKey ? {y: "redo"} : {})}[keyName];
         if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut) {
+            const controlY = keyName === "y";
+            if (controlY && (process.platform === "darwin" || !event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)) return;
             event.preventDefault(); if (!quarantined) command({type: shortcut});
             return;
         }

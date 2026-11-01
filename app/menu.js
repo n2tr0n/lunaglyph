@@ -78,7 +78,7 @@ class MenuEvent extends events.EventEmitter {
             ]},
             {label: "&Edit", submenu: [
                 {label: "Undo", id: "undo", accelerator: "CmdorCtrl+Z", enabled: false, click: command("undo")},
-                {label: "Redo", id: "redo", accelerator: "CmdorCtrl+Shift+Z", enabled: false, click: command("redo")},
+                {label: "Redo", id: "redo", accelerator: process.platform === "darwin" ? "CmdorCtrl+Shift+Z" : "Ctrl+Y", enabled: false, click: command("redo")},
                 {type: "separator"},
                 {label: "Copy", id: "copy_selection", accelerator: "CmdorCtrl+C", enabled: false, click: command("copySelection")},
                 {label: "Cut", id: "cut_selection", accelerator: "CmdorCtrl+X", enabled: false, click: command("cutSelection")},
