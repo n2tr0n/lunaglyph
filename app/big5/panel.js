@@ -131,7 +131,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(getTool());
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
-        if (status) updateGuidance();
     }
     function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
     let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
@@ -279,12 +278,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         const button = make("button", `big5-${id}`, label, blockControls);
         button.onclick = async () => { const result = await command({type}); if (result.ok) focusArtwork(); }; blockButtons[id] = button;
     }
-    const guidance = make("div", "big5-mode-guidance", null, blockControls); guidance.setAttribute("role", "status");
-    function updateGuidance() {
-        const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
-        guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Selection menu: Copy selection (C) / Move selection (M); Copy/Cut/Clear; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill prototype: left click uses Typing FG on connected visible-colour regions in spaces and supported blocks. Ordinary visible text and unsupported shapes are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle uses inclusive opposite bounding corners. Ellipse starts at its center; drag sets horizontal and vertical radii. Both offer Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
-    }
     const info = make("span", "big5-info");
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     const warnings = make("ul", "big5-source-warnings");
@@ -327,7 +320,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             lf.value = a.fg; lb.value = a.bg; rf.value = b.fg; rb.value = b.bg;
             selectedOwner = owner; selectedState = next.state;
         }
-        info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
+        info.textContent = next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "";
+        info.hidden = !next.blockedReasons.length;
         info.dataset.critical = String(!!next.blockedReasons.length);
         for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
         const unavailable = !!next.blockedReasons.length || next.closed;

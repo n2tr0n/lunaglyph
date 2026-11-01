@@ -71,7 +71,8 @@ async function toolbox() {
         assert.equal($("big5-draw-controls").hidden, true);
         assert.equal($("big5-colorize-channels").hidden, tool !== "colorize");
         assert.equal(!!$("big5-bank-host").getClientRects().length, tool !== "fill");
-        if (tool === "fill") assert.match($("big5-mode-guidance").textContent, /Fill prototype:.*Typing FG/);
+        assert.equal($("big5-mode-guidance"), null, "Tool changes do not restore the obsolete instruction block");
+        assert.equal($("big5-info").textContent, "", "Usable panel has no ordinary status text mirror");
         assert.equal(document.activeElement, $("big5-text-input"));
         for (const id of ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).getAttribute("aria-pressed"), String(id === tool));
         assert.deepEqual(ui.session.snapshot(), snapshot, `${tool} changes only transient tool context`);

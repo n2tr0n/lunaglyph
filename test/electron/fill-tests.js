@@ -12,7 +12,7 @@ async function environment(){
 }
 async function interactions(){
     const env=await environment(),{ui,$,ok,event,tool,pixels,renderedPixels}=env;
-    tool("fill");await ui.idle();assert.equal($("big5-colorize-channels").hidden,true);assert.match($("big5-mode-guidance").textContent,/spaces\/invisible.*Typing BG/);
+    tool("fill");await ui.idle();assert.equal($("big5-colorize-channels").hidden,true);assert.equal($("big5-mode-guidance"),null,"Fill has no obsolete instruction block");assert.equal($("big5-info").textContent,"");
     const file=path.join(require("@electron/remote").app.getPath("userData"),"region.mb5"),state=structuredClone(ui.session.snapshot().state);
     // Literal ring encloses nine physical cells; top/left connect only via
     // different halves of the hidden Big5 bridge. Outside is disconnected.

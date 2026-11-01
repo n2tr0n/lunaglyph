@@ -482,6 +482,312 @@ the button removed. This cleanup does not authorize unrelated P5 work or release
 
 ## P5.1.B — original Moebius menus and shortcuts
 
+### Approved bounded slice — compact bottom status and selection graphic
+
+User requested removing long cyan tool-guidance blocks and normal “Big5 ·
+Unsaved/Clean · selected half…” text. Retain compact Saved/Unsaved/Saving… state
+on the bottom strip, without calling a never-saved project Saved. Preserve actual
+errors, source warnings and persistent blocked-resource status.
+
+User requested and approved a browser mockup of **Selection:** two gray cells
+with a cyan outline on the left, right or whole glyph. Mockup accepted (“looks
+perfect”); clarification accepted (“yes”): Whole means both cells of a double-cell
+character selected, not ASCII. Indicator follows actual canvas selection and is
+read-only; no new selection mode or editing semantics. Single-cell and larger
+region/preview contexts must not misleadingly show a double-character half.
+Prototype lives under untracked `.superpowers/brainstorm/891746-1793539955/` and
+is not production code or saved artwork. User was reminded to exclude prototypes
+from commits; no ignore/configuration changes authorized or made.
+
+Starting HEAD `3c3634b`, branch `p5.1.a`, only prototype files untracked. Baseline473
+source/test/script identities and text snapshots: `/tmp/opencode/compact-status-strip/`.
+Mapping selection geometry and save/lifecycle truthfully is assigned upfront to
+explicitly resolved `openai/gpt-6.1-sol#medium`, session
+`ses_e689810aaffef5dwtAY22RLl9N`, no helpers or Git writes. Coordinator owns docs,
+independent review and final matrix. Existing22px bottom strip/artwork geometry,
+preview Place/Cancel, notification behavior and source/resource integrity remain.
+Checklist: [x] real UI absence/status RED→GREEN; [x] selection/save state mapping;
+[x] lifecycle/error/blocker and affected regressions; [x] independent review/final
+matrix; [ ] user desktop acceptance. Existing headless wrapper, pinned resources,
+software rendering and deadlines apply. No core/model/history/storage changes.
+
+Implementation handoff: new window-owned `status-view.js`, controller lifecycle
+updates, panel guidance removal and scoped Big5 status CSS. `big5-info` now has no
+ordinary legacy status text and is hidden when empty, but still exposes genuine
+persistent Blocked reasons. Source warnings/notifications and Place/Cancel remain.
+Save state uses Saving priority, then Saved only with projectPath and !dirty;
+otherwise Unsaved (including initial/ANSI-only/PNG-only documents).
+
+Selection view reads the actual occupied rectangle footprint rather than the old
+unit cursor: one two-cell glyph => Whole; one single-cell glyph => one tile;
+mixed/larger/shaped regions => neutral range with dimensions; previews => neutral
+compact kind plus no-fit warning when necessary. No input handlers or new editing
+mode. Accessible title/ARIA describes states and the full no-fit message even when
+constrained width ellipsizes detail. Existing22px statusbar height retained.
+
+Important baseline interaction caveat surfaced and was reported to user: existing
+trusted Select/Text pointer clicks call moveCursor(point), owner-snapping even a
+right-cell click to half0. This task does not change it. Right display is tested
+through existing production select(physical-right-cell) command, not falsely
+claimed as native right-half pointer selection. Native owner snapping, ASCII and
+Whole selection are separately tested. Human desktop acceptance remains pending.
+
+Observed implementer RED: missing production strip (`red-production.log`), missing
+no-fit warning (`red-preview-warning.log`), narrow/zoom overflow
+(`red-preview-layout.log`). Final focused proof passed on both profile-v1 and full
+shipped profile, including real Chromium cyan-pixel assertions, all nine tools,
+800px/light/dark/zoom bounds, read-only state, exact geometry/history/pixels,
+save/Undo/Redo/failure/cancel/native pending-save/PNG/reopen, panel replacement and
+canceled/genuine Close. Public Node1085 passed/one optional skip/zero failures;
+production30-second notifications, UI, toolbox and authentic/selection workflows
+also passed. Legacy Fill run retains the known BG-fill expectation failure at
+`fill-tests.js:25`; its state/pixel oracle was not changed or claimed green.
+Detailed commands/exits/timings/resource hashes and limits:
+`/tmp/opencode/compact-status-strip/implementation-results.md`.
+
+Independent Sol/medium review dispatched as `ses_e6889a76fffe9Ij3lB2Zt7topZ`,
+read-only, no helpers/Electron concurrency. Fresh coordinator compact-both-profile,
+aggregate, notification, accepted-Fill and full-bank matrix running via
+`/tmp/opencode/compact-status-matrix.py`; no product completion claim yet.
+Dedicated startup-render-failure injection asserting strip removal remains a
+coverage gap; explicit disposal branches and existing startup regressions exist.
+
+Independent review found one P2: fixed bottom-field widths require about724 CSS
+pixels, exceeding the roughly667 available at800px/120% zoom, clipping Insert and
+eventually cursor fields. Coordinator confirmed those fixed-width constraints in
+CSS and will extend the focused layout test to120%/150%, then adjust allocation
+so font/detail may truncate while required indicators stay visible. Current matrix
+finishes on its original frozen state before source edits; its results will not
+be passed off as verification of a later corrected CSS/test state. No other review
+findings; reviewer independently checked473 identities and four classifier probes.
+
+The original-state six-stage coordinator matrix passed (compact both profiles,
+aggregate, notifications, accepted Fill, banks). It is retained as
+`before-zoom-matrix.json` and `before-zoom-coordinator-*.log`, not reused as proof
+of the correction. Coordinator then extended real layout checks to every zoom
+step110–150% at800px in light/dark, with Insert active and explicit required-field
+text visibility. Observed RED `review-zoom-red.log` at `right_info horizontal bounds`.
+Minimal Big5-only CSS correction permits right-side/font shrinkage, reduces unused
+selection minimum space, sizes cursor/Insert by their text and protects dimensions'
+intrinsic width. No height, geometry, selection/save semantics or resources changed.
+Focused correction GREEN `review-zoom-green.log` passes the full expanded proof.
+A fresh full six-stage matrix is now running on this corrected CSS/test state;
+no assertion/resource/time-bound relaxation and no second review helper.
+
+Final corrected-state coordinator matrix: all six stages exit0. Compact status
+profile-v1 4.093s; explicit full shipped profile6.659s; aggregate245.131s (configured
+Node1086/1086,zero skips/failures plus all aggregate Electron/authentic workflows);
+real30-second notification proof95.429s; accepted-Fill30-native-check proof15.888s;
+full-profile six-stage bank matrix57.110s. Every log/source/test/config/profile/font
+hash was checked against current files, with source identities unchanged during
+the final matrix. Exact commands, hashes, independent review/correction and limits:
+`/tmp/opencode/compact-status-strip/verification.json`; logs `coordinator-*.log`.
+
+Changed product files: `controller.js`, `panel.js`, `big5.css`, new `status-view.js`.
+New compact-status harness/tests; migrated Fill/routing/toolbox fixtures preserve
+actual block/error/status oracles. Backlog/workflow bookkeeping updated. No core
+selection/history/storage, mapping/resource, dependencies, Gitignore or Git writes.
+`git diff --check` passes. Changes remain unstaged; prototype `.superpowers/` stays
+untracked and should not be included accidentally in commits.
+
+Ready for scoped user desktop acceptance: restart, confirm old instructions/status
+are gone, inspect save state and selection graphic, select a complete two-cell
+character, and try a narrow/high-zoom window. Existing right-cell click owner-snap
+and startup injection/platform coverage limits remain as documented; do not imply
+new half-selection behavior or broader P5/release acceptance.
+
+#### Approved visual refinement — palette, text and separators
+
+User requested unselected graphic cells contrast with the strip; approved dark
+charcoal `#16181c` for unselected, medium gray `#62676d` for selected, retaining
+the cyan outline. User also requested save-state text match the other status text
+and muted vertical dividers between information groups, Moebius-style. Approved
+with “proceed”; preserve current spacing and22px height. This supersedes earlier
+two-gray-half palette only, not save/selection semantics or the documented pointer
+limitation. No new editor behavior, tooltips, preferences or input targets.
+
+Current earlier compact-status work remains unstaged and preserved, HEAD `3c3634b`.
+Task-relative476 source/test/script identities and CSS/test snapshots:
+`/tmp/opencode/status-strip-styling/`. Settled CSS/pixel-test batch assigned to
+explicitly resolved latest `openai/gpt-6-luna#medium`, session
+`ses_e681adf63ffe9ZBeyET7uESlbx`, only CSS and compact-status tests, no helpers/Git
+writes. Coordinator retains scoped Sol review and documentation. Checklist:
+[x] visual RED→GREEN; [x] both-profile/light-dark/800px150% proof;
+[x] public/affected regressions; [x] scoped diff/identity review; [ ] user acceptance.
+
+Completed styling-only refinement: CSS state-dependent left/right fills, solid
+selected Whole/ASCII fill; existing cyan outline and neutral range/preview pattern
+unchanged. Save/selection captions match ordinary status text in both themes.
+Muted inset1px vertical group dividers occupy no extra width/height; empty font/
+Insert fields have no divider. No JS, layout allocation or input/state changes.
+
+Observed RED `red.log` on missing logical-group divider before CSS edit; then
+both-profile real production proof passed (`green.log`, `full.log`). Coordinator
+independently reran both profiles (`coordinator-green.log`, `coordinator-full.log`),
+including exact RGB interior pixels, unchanged cyan pixel counts, save-state colour
+matching, separators, light/dark, 800px and110–150% zoom, lifecycle/save/history and
+existing warning/blocker assertions. Public suite1085 passed/one optional skip/zero
+failures (`public.log`). Only task-relative changes: `app/css/big5.css` and
+`test/electron/compact-status-tests.js`; all474 other baseline identities unchanged.
+Scoped Sol review and `git diff --check` pass. Exact source/resource/log hashes:
+`/tmp/opencode/status-strip-styling/verification.json`.
+
+Earlier broader compact-status matrix remains historical evidence; the palette-only
+refinement has fresh focused both-profile and public proof, not a claim of rerunning
+the complete aggregate. Existing uncommitted compact-status work and untracked
+prototype preserved. All changes remain unstaged; user desktop acceptance pending.
+
+#### Approved correction — selected width and text-leading separators
+
+User clarified that the graphic represents **selected character width**, not the
+internal half-focus value: one physical-cell character/block shows a selected
+half with a dark unused neighbor; a two-cell character/block shows a solid wide
+selected block with no unused half. Region displays remain and count physical
+cells (“half-blocks”), so two Big5 characters across one row count4×1. No input or
+selection semantics change. This supersedes the earlier half-focus graphic rule.
+
+User also requested each divider immediately to the **left of its text**, with
+equal clearance for every information group; Selection has no leading divider.
+Move the dimensions divider close to “80 Columns”, not the edge of its centered
+flex container; put the cursor divider before “Ln…, Col…”. Use8px uniform text
+clearance, preserve22px height, palette, save wording/colour and responsive bounds.
+
+Usage-limit recovery: visible transcript stopped after TDD was loaded, before any
+implementation of this correction. Coordinator rechecked Git (`p5.1.a`, HEAD
+`3c3634b`), current `status-view.js` and CSS, plus previous styling evidence; old
+half-focus mapping and right-edge shadows were still present. Earlier unstaged
+work/mockups are preserved; no restart or repeated earlier feature implementation.
+No full-session diagnostic/bug-report work requested or performed.
+
+Task-relative476 source/test/script hashes and three snapshots:
+`/tmp/opencode/status-width-separators/`. Narrow settled display/CSS/test batch
+assigned to explicitly resolved latest `openai/gpt-6-luna#medium`, session
+`ses_e680d5475ffetUvJznciCXlsqn`, no helpers/Git writes. Sol retains scoped review
+and final verification. Checklist: [x] width/separator RED→GREEN;
+[x] pixels/physical-cell counts/equal actual text gaps;
+[x] both-profile/light-dark/800px150% and public regressions;
+[x] scoped final review/evidence; [ ] user acceptance. Keep all prior independent
+artwork/history/save/PNG/no-fit/blocker oracles and headless/resource/deadline rules.
+
+Completed: unit width2 now always maps to a solid selected double-width indicator,
+regardless of internal half focus; one-cell units and exact one-cell selections
+show the selected half plus dark neighbor. Existing rectangle footprint/mixed-range
+logic remains; two adjacent Big5 glyphs assert4×1 physical cells. No input changes.
+Separators now attach to text-leading edges, including intrinsic-width dimensions
+instead of its centered flex parent. Equal8px padding after the leading border;
+no leading/trailing divider on Selection and no orphan separators on empty fields.
+No strip-height change, no stale half-focus label, dead Whole CSS removed.
+
+Observed RED `red.log` at the missing leading dimensions border; implementer
+corrected a two-glyph test setup that needed deselection before adding its fixture.
+Coordinator expanded leading-clearance checks through every110–150% zoom step,
+including active Insert, and confirmed no separator on either side of Selection.
+An initial coordinator assertion expected computed border width exactly1px at zoom;
+Chromium resolves that border to0.909091px at110%. The corrected oracle checks the
+actual8px clearance from the resolved border's inner edge, not a box-edge offset;
+it does not relax text visibility, layout, pixel or resource assertions.
+
+Final focused production proof passed on profile-v1 (`coordinator-green-2.log`)
+and the explicitly selected shipped profile (`coordinator-full.log`, command
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron
+test/electron/compact-status-harness.js --config app/big5/data/default-config.json`).
+Coordinator verified the actual config/resource hashes in each log. Implementer's
+`full.log` had selected the local profile via an overridden environment setting,
+so it is **not** counted as shipped-profile proof; the explicit argument corrects
+that invocation without changing the wrapper. Both proofs include actual pixel
+fills/outlines, trusted width selection, range/copy/paste/move/Undo/Redo, saved-state
+lifecycle/PNG, source/blockers, light/dark and800px150% text/geometry assertions.
+
+Fresh coordinator public suite1085 passed/one optional skip/zero failures
+(`coordinator-public.log`). Sol scoped review verified only `status-view.js`,
+`big5.css` and compact-status tests changed relative to this task's baseline;
+all473 other source/test/script identities and earlier work remained intact.
+`git diff --check` passes. Exact source/resource/log hashes and verification scope:
+`/tmp/opencode/status-width-separators/verification.json`. Earlier broader matrix
+remains historical evidence, not falsely claimed rerun for this bounded correction.
+All work remains unstaged, no Git writes; user desktop acceptance pending.
+
+#### Approved visual refinement — real cell aspect ratio
+
+User requested the status graphic match real block proportions; approved9×18px
+per half-cell and18×18px per double-cell square, preserving current18px graphic
+height,22px strip, palette, separators and width/region classification. Single-cell
+view retains its9×18 dark unused neighbor. This scales the indicator only; actual
+artwork remains10×20 per physical cell with unchanged editing/layout geometry.
+
+Earlier unstaged work remains protected, HEAD `3c3634b`. Task-relative476 identities
+and two snapshots: `/tmp/opencode/status-aspect-ratio/`. Narrow settled CSS/pixel-
+test batch assigned to explicitly resolved latest `openai/gpt-6-luna#medium`,
+session `ses_e672db948ffea1pzZ6arRLPlp7`, no helpers or Git writes. Coordinator owns
+scoped Sol review and docs. Checklist: [x] dimension/pixel RED→GREEN;
+[x] both actual profiles/light-dark/800px150% and public proof;
+[x] scoped diff/identity review; [ ] user acceptance. Preserve every existing
+history/save/PNG/physical-region/separator/error oracle and headless resource bounds.
+
+Completed: only CSS graphic/outline widths changed (18px total,9px half), and
+test capture width/row stride/probes/expected cyan counts updated accordingly.
+Observed RED `red.log` on32≠18 before CSS edits. Exact cyan pixels now128 for the
+18×18 full outline and92 for9×18 half, with selected/unselected interior RGB checked.
+Colours,8px separator clearance,18px height,22px strip and neutral previews/ranges
+unchanged. No app JS, actual artwork geometry or editing changes.
+
+Implementer focused local (`baseline.log`, despite its name a GREEN log), explicit
+shipped profile (`full.log`) and public suite1085 pass/one optional skip/zero failures
+(`public.log`) passed. Coordinator scoped Sol review and independent reruns passed
+with actual resource hashes: `coordinator-local.log`4.013s, `coordinator-full.log`
+6.198s. Both include live pixel tests, light/dark/800px110–150% layout and text-gap
+checks, selection ranges, save/history/PNG/blocker/lifecycle oracles. Task-relative
+delta is only CSS and compact-status tests; all474 other baseline identities match.
+Source identities stayed unchanged during verification; `git diff --check` passes.
+Manifest: `/tmp/opencode/status-aspect-ratio/verification.json`. Earlier broad matrix
+is historical, not rerun for this width-only refinement. Everything remains unstaged;
+no Git writes, pending user desktop acceptance.
+
+#### Approved visual refinement — growing area graphic, five-cell maximum
+
+User requested the area indicator grow as selection expands. Approved maximum
+**five narrow physical-cell slots**, growing2→3→4→5 horizontally at9px per slot
+(18→27→36→45px), capped thereafter. Numeric physical-cell dimensions remain exact
+and uncapped. Existing character indicators, height, palette, text colours and8px
+leading separators stay unchanged; no selection/editing changes. Range pictogram
+uses horizontal footprint width with minimum2 slots; vertical selection dimensions
+still report actual rows. Preview remains its current compact graphic.
+
+User also asked to add half-block drawing to final polish, noting they found an
+approach; the short backlog idea was recorded directly. This does not authorize
+implementing half-block drawing or change release requirements.
+
+Current earlier unstaged work preserved, HEAD `3c3634b`. Task-relative476 identities
+and three snapshots: `/tmp/opencode/status-five-cell-range/`. Settled display/CSS/
+test batch assigned to explicitly resolved latest `openai/gpt-6-luna#medium`,
+session `ses_e6723d240ffegywktZy4ObQ6OU`, no helpers or Git writes. Coordinator
+retains scoped Sol review and docs. Checklist: [x] held-drag growth/shrink/cap RED→GREEN;
+[x] actual uncapped dimensions/mixed-width/reset/pixels;
+[x] both-profile/light-dark/800px150% and public proof;
+[x] scoped diff/identity review; [ ] user acceptance. Existing authentic/resource/
+history/save/PNG/error/geometry oracles and headless bounds remain mandatory.
+
+Completed: range display width clamps horizontal footprint columns to2–5 slots,
+each9px; labels/details use original physical dimensions. Every update resets
+unit/preview width to18px, preventing stale wide graphics. Neutral range/preview
+stripe period matches9px slots without changing colours or adding a selection mode.
+Observed RED `red.log` for3-cell width remaining18 instead of27 before app edits.
+Held trusted-pointer checks cover2/3/4/5/8 ASCII columns, cap45px with8×1 label,
+reverse shrinking and four physical cells for two Big5 glyphs.
+
+Coordinator Sol review confirmed the three-file display-only delta; added actual
+five-segment RGB pixel checks and maximum45px containment/light-dark800px110–150%
+layout assertions. Both actual profiles passed independently:
+`coordinator-pixels.log` and explicit shipped `coordinator-full.log`; full-profile
+invocation includes `--config app/big5/data/default-config.json` after the harness.
+All previous save/history/PNG/error/blocker/Close assertions remain. Fresh public
+suite1085 passed/one optional skip/zero failures (`coordinator-public.log`).
+Source/resource/log identities and scoped evidence sealed at
+`/tmp/opencode/status-five-cell-range/verification.json`; all473 non-owned baseline
+paths match. `git diff --check` passes. No broad aggregate rerun claimed for this
+bounded view change. Everything remains unstaged, no Git writes; user acceptance
+pending. Half-block drawing remains a separately recorded backlog idea only.
+
 ### Approved bounded slice — Ctrl+Y Redo (2026-11-01)
 
 User approved the short chat design after clarifying Mac and PC conventions:

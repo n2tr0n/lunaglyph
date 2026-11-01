@@ -67,8 +67,9 @@ async function run({win, scratch}) {
         }
         await idle(win);
         const panelStatus = await win.webContents.executeJavaScript("document.getElementById('big5-info').textContent");
-        assert.match(panelStatus, /\bBig5\b/, 'Usable panel status identifies the Big5 backend');
-        assert.doesNotMatch(panelStatus, /experiment/i, 'Usable panel status omits experimental branding');
+        assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Usable document has the Big5 backend');
+        assert.equal(panelStatus, '', 'Usable panel omits ordinary status text rather than a hidden legacy mirror');
+        assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-save-status').textContent"), 'Unsaved', 'Never-saved document has truthful bottom status');
         const blank = await main.new_document_window({backend: 'legacy'});
         await idle(blank);
         assert.equal(await blank.webContents.executeJavaScript('document.body.dataset.backend'), 'big5');

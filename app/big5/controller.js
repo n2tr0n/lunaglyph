@@ -177,7 +177,9 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const notificationView = require('./notification-view').createNotificationView({document,
         focusArtwork: () => input?.focus(), allowed: () => alive() && !settingsShell.isOpen() && !panel?.chooserOpen()});
     const notifier = {push: notificationView.store.push, feedbackCursor: {lastId: 0}};
+    const statusView = require('./status-view').createStatusView({document});
     window.addEventListener('unload', notificationView.dispose, {once: true});
+    window.addEventListener('unload', statusView.dispose, {once: true});
     const io = createProjectIO({resolveResources: async state => {
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
@@ -287,6 +289,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
         if (!alive()) return;
         trace?.publication(status);
+        statusView.update(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
         $("insert_mode").textContent = status.editMode === "insert" ? "Ins" : "";
@@ -462,6 +465,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             await retiredBankWrites; await bankNavigation?.writesIdle();
             await personalLifecycle?.idle(); personalLifecycle?.retire();
             notificationView.dispose();
+            statusView.dispose();
             stopped = true; queued.length = 0; send("big5_close_ready");
         }
         else if (cmd.type === 'close') send('big5_close_canceled');
@@ -469,9 +473,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     let painted;
     try { painted = await renderer.render(session.snapshot().state); }
-    catch (error) { notificationView.dispose(); throw error; }
-    if (!alive()) { notificationView.dispose(); return; }
+    catch (error) { notificationView.dispose(); statusView.dispose(); throw error; }
+    if (!alive()) { notificationView.dispose(); statusView.dispose(); return; }
     return {activate() {
+        statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             hoverArtwork: (cell, status) => {
