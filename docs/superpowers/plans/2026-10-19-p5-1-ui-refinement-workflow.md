@@ -12,6 +12,16 @@ features are not authorized by this workflow.
 
 ## P5.1.A — layout and control groups/banks
 
+**Next-session clarification (2026-11-01):** the user explicitly wants browser HTML
+mockups of **all upper bars together**, to establish a coherent aesthetic using
+original Moebius as the visual guide while retaining Big5 needs. Only production
+implementation is one bar at a time. This supersedes the design-one-bank-at-a-time
+sequence below for this upcoming upper-bar presentation task, not the implementation
+approval/verification gates or completed slices. See the
+[fresh-session handoff](2026-11-01-upper-bars-mockup-handoff.md). Begin with a factual
+inventory, then a coordinated all-bars mockup; no first-bar choice is required for
+design. Individual layouts and production implementation remain unapproved.
+
 Begin with a read-only inventory of the current visible controls and banks:
 actual labels, purpose, location, shared state, tool/focus interactions, and
 relevant source paths. Include a rough overall arrangement so proposed slices

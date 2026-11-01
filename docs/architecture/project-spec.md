@@ -268,6 +268,7 @@ font evidence, licensing, or a rendering choice.
 | F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
+| F5.6 Resolve missing-character rendering coverage | Joint | Audit the currently documented 741 unavailable encoded identities, distinguish mapping gaps from missing font glyphs, and agree a licensed coverage strategy. Implement and test approved supplementary glyph/font coverage without substituting character identities or changing original bytes; verify fixed-cell geometry, split colours, editable save/reopen and PNG output. Record any remaining exclusions explicitly. Select the approach during P5 font/rights refinement; validate distribution and all three platforms in P6. |
 
 **Gate:** a reproducible working visual configuration and legally viable font strategy
 enable meaningful comparisons. A tolerance must not hide placement, attribute,

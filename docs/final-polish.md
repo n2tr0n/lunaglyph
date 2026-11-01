@@ -40,6 +40,9 @@ changes or authorization to implement backlog ideas.
 
 ## Ideas
 
+- [ ] **Improve Manage banks screen:** refine the personal character-bank management screen.
+- [ ] **Curated character set:** provide a curated character set for drawing.
+- [ ] **Reset settings to default:** provide an option to restore application settings to their defaults.
 - [ ] **16-colour backgrounds:** investigate and support all 16 background colours for PNG-first drawing, reviewing model/editing, editable save/reopen and rendering constraints. Distinguish this from historical Taiwanese BBS support and iCE/blink interpretation; separate design and approval required before implementation.
 - [x] **Settings panel — glyph preview borders (Linux user acceptance recorded 2026-10-28):** **Edit → Settings…** opens a panel with an immediately persisted app-wide **Show glyph preview borders** checkbox and an indented **Border color** swatch/**Choose border color…** button. The picker supports colour field/brightness/hex/reset controls; Apply/Cancel returns to Settings, and Close/Escape returns to artwork. Borders default off without overwriting saved choices. Fill foreground/background swatches have no cyan decorative frames. The user explicitly accepted the picker feature after this refinement. Applicable automated checks are recorded separately; extra-bank matrix exceptions remain. See the [design](superpowers/plans/2026-10-25-glyph-border-settings-design.md) and [execution record](superpowers/plans/2026-10-25-glyph-border-settings-execution.md). This is scoped feature acceptance, not whole-P5 completion, Windows/macOS validation or release approval.
 - [ ] **General UI tuning:** refine UI element placement, spacing, layout and appearance based on use.
@@ -74,6 +77,9 @@ changes or authorization to implement backlog ideas.
 - [ ] **Fill Escape colour/attribute chooser:** add Moebius-style Escape access to the colour/attribute chooser while Fill is active. Track this separately from matching Fill's bucket behaviour.
 - [ ] **Fill Alt colour sampling:** deferred from the visible-colour Fill implementation. Consider Alt+left to sample foreground and Alt+right to sample background while staying in Fill, without changing artwork; design separately before implementation.
 
-Missing-character/font coverage is not duplicated here; existing F5 font research
-and P4 repertoire/rendering limits own that issue. Licensing screening starts early
-in P5 and full licensing/platform readiness is completed in P6.
+Missing-character/font coverage is tracked as explicit task **F5.6** in the
+[project specification](architecture/project-spec.md): audit unavailable identities,
+select a licensed coverage approach during P5, implement/test the approved remedy,
+and record remaining exclusions. Original bytes and character identities must be
+preserved. P6 owns final distribution and cross-platform validation; the existing
+P4 repertoire/rendering limits remain in force until affected coverage is verified.
