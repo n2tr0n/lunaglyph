@@ -36,6 +36,15 @@ async function run({configPath}) {
         };
         const change = (selector, value) => js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
         const context = () => js(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo,typingColors:s.typingColors}})`);
+        const assertNoBrushFavourite = async () => {
+            assert.equal(await js("document.getElementById('big5-personal-favourite') === null"), true, 'No brush-favourite button exists in any tool mode');
+            assert.equal(await js("[...document.querySelectorAll('button')].some(n=>/^(Add brush to|Remove brush from) favourites$/.test(n.textContent))"), false, 'No brush-favourite button label remains');
+        };
+        for (const tool of ['select', 'stamp', 'freehand', 'colorize', 'fill', 'eyedropper', 'line', 'rectangle', 'ellipse']) {
+            await js(`require(${JSON.stringify(path.resolve(__dirname, 'tool-controls.js'))}).selectTool(${JSON.stringify(tool)}, {idle:()=>${controller}.then(ui=>ui.idle())})`);
+            await assertNoBrushFavourite();
+        }
+        await js(`require(${JSON.stringify(path.resolve(__dirname, 'tool-controls.js'))}).selectTool('select', {idle:()=>${controller}.then(ui=>ui.idle())})`);
         const before = await context();
         await click("#big5-personal-manage");
         await idle();
@@ -67,8 +76,9 @@ async function run({configPath}) {
         const placed = await context();
         assert.deepEqual(placed.state.cells.slice(0, 2).map(({bytes, fg, bg}) => ({bytes, fg, bg})), [{bytes: [65], fg: 6, bg: 3}, {bytes: [66], fg: 6, bg: 3}]);
         assert.equal(placed.cursor.x, 2);
-        await click('#big5-personal-favourite'); await idle();
-        assert.deepEqual(await context(), placed, "Current brush favourite must not edit artwork/history/colours");
+        await js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`); await idle();
+        await assertNoBrushFavourite();
+        assert.deepEqual(await context(), placed, "Chooser favourite must not edit artwork/history/colours");
         const peer = await create();
         assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), `personal:bank:${bankId}`);
         const disk = require('json5').parse(fs.readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
@@ -88,9 +98,10 @@ async function run({configPath}) {
             if (failWrite && String(file).startsWith(preferencesFile + '.') && String(file).endsWith('.tmp')) { failWrite = false; throw Error('personal test disk full'); }
             return originalWrite(file, ...args);
         };
-        try { await click('#big5-personal-favourite'); await idle(); } finally { asyncFs.writeFile = originalWrite; }
+        try { await js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41', {close:false})`); await idle(); } finally { asyncFs.writeFile = originalWrite; }
         assert.match(await js("document.getElementById('big5-personal-status').textContent"), /Unsaved.*disk full/);
         assert.equal(await js("document.getElementById('big5-personal-retry').hidden"), false);
+        await click('[data-chooser-cancel]'); await idle();
         const personalBeforeLeave = await context();
         const originalDialog = dialog.showMessageBox;
         let personalDecision = 0, artworkDecision = 1, calls = [];
@@ -120,15 +131,15 @@ async function run({configPath}) {
         } finally { dialog.showMessageBox = originalDialog; }
         // Suppress only this test renderer's peer notifications to exercise a stale real revision.
         await peer.webContents.executeJavaScript(`(()=>{const ipc=require('electron').ipcRenderer;const emit=ipc.emit;ipc.emit=function(channel,...args){if(channel==='big5_personal_banks_changed')return false;return emit.call(this,channel,...args)};globalThis.restorePersonalEmit=()=>{ipc.emit=emit};return true})()`);
-        await click('#big5-personal-favourite'); await idle();
+        await js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`); await idle();
         peer.focus();
-        await peer.webContents.executeJavaScript(`(async()=>{const ui=await ${controller};document.getElementById('big5-personal-favourite').click();await ui.idle();return true})()`);
+        await peer.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`);
         assert.match(await peer.webContents.executeJavaScript("document.getElementById('big5-personal-status').textContent"), /PERSONAL_BANK_CONFLICT/);
         await peer.webContents.executeJavaScript(`(async()=>{restorePersonalEmit();document.getElementById('big5-personal-retry').click();await (await ${controller}).idle();return true})()`);
         assert.equal(await peer.webContents.executeJavaScript("document.getElementById('big5-personal-retry').hidden"), true);
         win.focus();
         await js(`(()=>{const ipc=require('electron').ipcRenderer,invoke=ipc.invoke;let lost=false;ipc.invoke=async function(channel,...args){const result=await invoke.call(this,channel,...args);if(channel==='big5_personal_banks_mutate'&&!lost){lost=true;throw Error('personal test acknowledgement lost')}return result};globalThis.restorePersonalInvoke=()=>{ipc.invoke=invoke};return true})()`);
-        await click('#big5-personal-favourite'); await idle();
+        await js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`); await idle();
         assert.match(await js("document.getElementById('big5-personal-status').textContent"), /UNKNOWN_OUTCOME/);
         const beforeReconcile = require('json5').parse(fs.readFileSync(preferencesFile, 'utf8')).big5_personal_character_banks.profiles[identity.profileHash].revision;
         await click('#big5-personal-retry'); await idle(); await js('restorePersonalInvoke();true');

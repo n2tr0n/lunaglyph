@@ -22,10 +22,26 @@ async function environment() {
             y: Math.round(rect.top + (y + .5) * rect.height / s.state.rows), button: "left", clickCount: 1, ...(held ? {modifiers: ["leftButtonDown"]} : {})});
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); await idle();
     }
-    return {ui, $, click, change, idle, ok, manage, choose, assign, event};
+    async function toggleFavourite(key, {close = true} = {}) {
+        const manager = $("#big5-personal-manager");
+        if (manager && !manager.hidden) click("[data-personal-choose]"); else click("[data-chooser-open]");
+        await idle(); assert.equal($("[data-chooser]").hidden, false, "Favourite action uses the live production character chooser");
+        const entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
+        assert.ok(index >= 0, `Character bank contains ${key}`);
+        change("[data-grid-page-input]", Math.floor(index / 96) + 1); await idle();
+        const action = $(`[data-favourite-action="${key}"]`); assert.ok(action, `Chooser exposes favourite action ${key}`);
+        const before = action.textContent;
+        assert.ok(before === "☆" || before === "★");
+        action.click(); await idle();
+        const updated = $(`[data-favourite-action="${key}"]`);
+        assert.ok(updated, `Chooser retains favourite action ${key}`);
+        assert.notEqual(updated.textContent, before, `Chooser toggles favourite ${key}`);
+        if (close) { click("[data-chooser-cancel]"); await idle(); }
+    }
+    return {ui, $, click, change, idle, ok, manage, choose, assign, event, toggleFavourite};
 }
 async function exactInput({bankId}) {
-    const {ui, $, click, change, idle, ok, manage, choose, assign, event} = await environment();
+    const {ui, $, click, change, idle, ok, manage, choose, assign, event, toggleFavourite} = await environment();
     await ok({type: "moveCursor", action: {type: "point", x: 0, y: 2}});
     const untouched = context(ui.session.snapshot());
     await manage();
@@ -61,7 +77,7 @@ async function exactInput({bankId}) {
     await require("./tool-controls").selectTool("stamp"); change('#big5-drawing-split', true);
     for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) change('#big5-drawing-' + suffix, value);
     await idle(); const before = context(ui.session.snapshot());
-    click('#big5-personal-favourite'); await idle(); assert.deepEqual(context(ui.session.snapshot()), before);
+    await toggleFavourite(keys[0]); assert.deepEqual(context(ui.session.snapshot()), before);
     await event('mouseDown', 10, 4); await event('mouseUp', 10, 4);
     const attrs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
     assert.deepEqual(ui.session.snapshot().state.cells.slice(330, 332), [{owner: 330, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 330, bytes: null, ...attrs[1]}]);
@@ -90,7 +106,7 @@ async function gatedChooser() {
     } finally { release(); panel.dispose(); }
 }
 async function persistenceWrite() {
-    const {ui, $, click, change, idle, manage, assign} = await environment(); await idle();
+    const {ui, $, click, change, idle, manage, assign, toggleFavourite} = await environment(); await idle();
     assert.equal(ui.session.snapshot().canUndo, false);
     const entries = ui.session.activeResources().profile.entries(), available = entries.filter(e => e.bytes.length === 2 && ui.session.activeResources().renderer.glyphStatus(e.bytes).available);
     const aliases = available.filter(e => e.unicode === '╭');
@@ -98,12 +114,7 @@ async function persistenceWrite() {
     await manage(); $('[data-personal-name]').value = 'Lines'; click('[data-personal-create]'); await idle();
     const id = $('[data-personal-select-bank]').dataset.personalSelectBank;
     await assign(0, keys[0]); await assign(2, keys[1]);
-    for (const key of keys) {
-        click('[data-personal-choose]');
-        const index = entries.findIndex(e => Buffer.from(e.bytes).toString('hex') === key);
-        change('[data-grid-page-input]', Math.floor(index / 96) + 1);
-        click(`[data-favourite-action="${key}"]`); await idle(); click('[data-chooser-cancel]');
-    }
+    for (const key of keys) await toggleFavourite(key);
     $('[data-personal-name]').value = 'Other'; click('[data-personal-create]'); await idle();
     const otherId = [...document.querySelectorAll('[data-personal-select-bank]')].find(n => n.textContent === 'Other').dataset.personalSelectBank;
     click(`[data-personal-select-bank="${otherId}"]`); $('[data-personal-name]').value = 'Other renamed'; click('[data-personal-rename]'); await idle(); click('[data-personal-up]'); await idle();
@@ -128,4 +139,4 @@ async function persistenceRead({id, otherId, keys, admitted = false}) {
     click('[data-personal-close]'); change('[data-bank-group]', `personal:bank:${id}`); await idle();
     return true;
 }
-module.exports = {environment, exactInput, gatedChooser, persistenceWrite, persistenceRead, context};
+module.exports = {environment, exactInput, gatedChooser, persistenceWrite, persistenceRead, context, toggleFavourite: async (key, options) => environment().then(({toggleFavourite}) => toggleFavourite(key, options))};

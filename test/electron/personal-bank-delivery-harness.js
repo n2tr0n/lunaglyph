@@ -34,10 +34,10 @@ async function run({configPath, stage, phase}) {
                 let fail = true;
                 asyncFs.writeFile = async (file, ...args) => { if (fail && String(file).startsWith(preferencesFile + '.')) { fail = false; throw Error('restart test disk full'); } return originalWrite(file, ...args); };
                 try {
-                    await js(`(async()=>{document.getElementById('big5-personal-favourite').click();await (await ${controller}).idle();return true})()`);
+                    await js(`require(${JSON.stringify(workflow)}).toggleFavourite('41',{close:false})`);
                     assert.match(await js("document.getElementById('big5-personal-status').textContent"), /disk full/);
                 } finally { asyncFs.writeFile = originalWrite; }
-                await js(`(async()=>{document.getElementById('big5-personal-retry').click();await (await ${controller}).idle();document.getElementById('big5-personal-favourite').click();await (await ${controller}).idle();return true})()`);
+                await js(`(async()=>{const workflow=require(${JSON.stringify(workflow)});document.querySelector('[data-chooser-cancel]').click();await (await ${controller}).idle();document.getElementById('big5-personal-retry').click();await (await ${controller}).idle();await workflow.toggleFavourite('41');return true})()`);
                 let release, entered; const reached = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
                 let gated = false;
                 asyncFs.writeFile = async (file, ...args) => { if (!gated && String(file).startsWith(preferencesFile + '.')) { gated = true; entered(); await gate; } return originalWrite(file, ...args); };

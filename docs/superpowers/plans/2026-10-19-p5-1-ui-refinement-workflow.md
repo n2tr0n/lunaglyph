@@ -482,6 +482,84 @@ the button removed. This cleanup does not authorize unrelated P5 work or release
 
 ## P5.1.B — original Moebius menus and shortcuts
 
+### Approved bounded slice — remove brush-favourites button
+
+User approved removing **Add brush to favourites** everywhere in production,
+including its **Remove brush from favourites** state, while keeping the favourites
+bank and character-chooser ★/☆ controls unchanged. Removal means no construction
+or hidden button handler, not disabling favourites or deleting saved data.
+
+Starting clean checkout: `p5.1.a`, user commit `abfec04` (accepted Selection menu
+cleanup), previous `fc4d49c`. Baseline473 source/test/script identities and text
+snapshots: `/tmp/opencode/brush-favourite-removal/`. Narrow settled panel removal
+and UI-fixture migration assigned to explicitly resolved latest
+`openai/gpt-6-luna#medium`, session `ses_e6ae31fb9ffehJRGzuVe62ljlx`, no helpers or
+Git writes. Coordinator retains Sol integration review and final verification.
+Checklist: [x] absent across tools RED→GREEN; [x] retained chooser favourites;
+[x] equivalent persistence/failure/conflict/restart regression coverage;
+[x] public/final matrix and scoped review; [x] scoped user acceptance (“looks good”).
+
+Existing tests that used the brush button must use surviving real chooser star
+controls with explicit encoded identities, preserving durable-write failure/Retry,
+peer conflict, acknowledgement reconciliation, Close drain and exact artwork/history
+oracles. This does not authorize personal-bank storage, IPC or lifecycle changes.
+Electron uses existing authenticated isolated Xvfb/pinned software resources through
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh …`, unchanged bounds.
+Known unrelated Settings swatch and legacy artist-new Fill baseline failures remain
+out of scope; record them rather than silently claiming green or changing Fill.
+
+Implementer removed only panel button construction, click handler and dead update
+calls. Four fixture files now use a shared test-only live-chooser toggle helper
+with explicit byte keys; the stale-peer test uses the same key in both windows.
+Real durable failure/Retry, acknowledgement reconciliation without replay, exact
+saved aliases/navigation and Close-drains checks remain. Tool-by-tool absence RED
+was observed before the panel edit (`red-interaction.log`); production interaction,
+persistence/restart and authentic B5-0021/B5-0012 workflows passed. Public Node1082
+passed/one optional skip/zero failures (`public-big5.log`). Coordinator corrected
+the new absence test's label pattern to cover both “to” and “from” states.
+
+Extra standalone personal-view test failed at `personal-bank-view-tests.js:53`,
+“Source switches do not change the brush”. Coordinator reproduced the identical
+failure from starting commit `abfec04` in an external `git archive` copy, with the
+same profile-v1 configuration: `personal-view-baseline.log` versus
+`personal-view.log`. That unchanged fixture asserts zero selections after a glyph
+activation; this cleanup changes neither the view nor that fixture. Leave this
+pre-existing mismatch untouched; it is not passing view coverage. The historical
+test-only personal-bank prototype retains its own brush-favourite demonstrator;
+it is not constructed in production and is outside this requested cleanup.
+
+Scoped Sol review confirms the production delta is only dead brush-button code;
+chooser/personal-bank/IPC/session/model/storage are unchanged. Fixture migrations
+keep actual chooser operations and preserve artwork, split attributes, history,
+durable exact-state and injected-failure assertions rather than bypassing UI.
+Final fresh matrix is running via `/tmp/opencode/brush-favourite-matrix.py`:
+production interaction, real write/restart, authentic workflow, full aggregate and
+full-profile six-stage character-bank matrix. No timeout increases or Git writes.
+
+Final fresh coordinator matrix completed, all five stages exit0:
+production interaction7.051s; genuine write/restart3.696s; authentic B5-0021/B5-0012
+workflow10.125s; full configured aggregate238.892s (Node1083/1083,zero skips/failures,
+all aggregate Electron/authentic workflows); full-profile six-stage bank matrix
+57.536s. Exact commands/log hashes/config/profile/font and final source identities:
+`/tmp/opencode/brush-favourite-removal/verification.json`. Logs are named
+`personal-{interaction,persistence,authentic}-final.log`, `aggregate-final.log` and
+`banks-final.log`. Coordinator rechecked every final source/resource/log identity,
+the panel-only production delta, preserved chooser/IPC/storage files, and
+`git diff --check`. No product changes after that tested state.
+
+The extra standalone personal-view failure remains baseline-proven, not fixed or
+claimed passing; known separate Settings/legacy Fill limitations are also not
+resolved by this task. Changed product file: `app/big5/panel.js`; four existing
+test fixtures migrated plus backlog/workflow bookkeeping. All changes remain
+unstaged. User can restart normally and confirm the brush button is absent while
+chooser stars/favourites still work. Scoped desktop acceptance pending; no broader
+platform/P5 completion or publication approval.
+
+User subsequently accepted the scoped brush-favourites button cleanup: “looks
+good”. This supersedes the pending user-acceptance status above, separately from
+automated verification. Baseline test failures and platform limits remain recorded;
+no broader favourites removal, P5 completion or release approval is implied.
+
 ### Approved bounded slice — Selection menu and C/M
 
 User approved removing the panel's Copy block/Move block buttons and adding

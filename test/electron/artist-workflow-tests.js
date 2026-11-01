@@ -53,7 +53,7 @@ async function createDrawing({file, calibration}) {
     click('[data-bank-slot="0"] [data-slot-label]'); await idle();
     const index = ui.session.activeResources().profile.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === "a262");
     await change("[data-grid-page-input]", Math.floor(index / 96) + 1); click('[data-grid-entry][data-key="a262"]'); await idle();
-    click("#big5-personal-favourite"); await idle(); assert.deepEqual(ui.session.snapshot(), unchanged, "Favourite outside artwork history");
+    await require("./personal-bank-workflow").toggleFavourite("a262"); await idle(); assert.deepEqual(ui.session.snapshot(), unchanged, "Chooser favourite outside artwork history");
     await tool("stamp");
     for (const [suffix, value] of [["left-fg", 12], ["left-bg", 1], ["right-fg", 3], ["right-bg", 6]]) await change("#big5-drawing-" + suffix, value);
     pair(4, 3); await transact("new Split Stamp", () => drag([4, 3]));
