@@ -788,6 +788,13 @@ paths match. `git diff --check` passes. No broad aggregate rerun claimed for thi
 bounded view change. Everything remains unstaged, no Git writes; user acceptance
 pending. Half-block drawing remains a separately recorded backlog idea only.
 
+User subsequently accepted the compact-status UI and its palette, leading-divider,
+width/aspect-ratio and five-cell range refinements: “all is well, we are moving on”.
+This supersedes pending user-acceptance entries for this slice above. Acceptance
+is user-reported, separate from automated evidence; existing platform/startup/test
+limitations remain. Close this UI slice without reopening its settled design.
+No broader P5 completion, half-block implementation or publication is authorized.
+
 ### Approved bounded slice — Ctrl+Y Redo (2026-11-01)
 
 User approved the short chat design after clarifying Mac and PC conventions:
