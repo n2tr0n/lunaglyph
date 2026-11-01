@@ -59,14 +59,14 @@ async function interactions() {
         const refused = ui.session.snapshot(), artworkRect = document.getElementById("canvas_container").getBoundingClientRect();
         document.getElementById("big5-panel").scrollTop = 0;
         await click(x, 0); assert.deepEqual(ui.session.snapshot(), refused);
-        const panel = document.getElementById("big5-panel"), error = document.getElementById("big5-error");
+        const panel = document.getElementById("big5-notifications"), error = document.getElementById("big5-error");
         const rect = error.getBoundingClientRect(), panelRect = panel.getBoundingClientRect();
         assert.ok(error.textContent, "Occupied/no-fit is visibly refused");
         assert.ok(rect.height > 0 && rect.bottom > panelRect.top && rect.top < panelRect.bottom,
-            "Refusal feedback must be revealed inside the scrollable panel");
+            "Refusal feedback must be revealed inside bottom notifications");
         assert.ok(rect.bottom > 0 && rect.top < innerHeight, "Refusal feedback must be inside the viewport");
         const visiblePoint = [Math.max(rect.left, panelRect.left) + 2, Math.max(rect.top, panelRect.top) + 2];
-        assert.equal(document.elementFromPoint(...visiblePoint), error, "Refusal feedback must not be clipped/covered");
+        assert.ok(error.contains(document.elementFromPoint(...visiblePoint)), "Refusal feedback must not be clipped/covered");
         assert.deepEqual(document.getElementById("canvas_container").getBoundingClientRect(), artworkRect, "Revealing feedback must not move artwork viewport");
     }
     document.querySelector("[data-chooser-open]").click();

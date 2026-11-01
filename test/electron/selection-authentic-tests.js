@@ -131,7 +131,7 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
     await transact(async () => {
         await ok({type: "beginPaste"}); assert.equal(snap().preview.block.rows, 3);
         assert.equal(snap().preview.block.columns, 80);
-        assert.match(document.getElementById("big5-input-warnings").textContent, /SUBSTITUTED_INPUT|😀/);
+        assert.match(document.getElementById("big5-notification-list").textContent, /SUBSTITUTED_INPUT|😀/);
         clipboard.writeText("clipboard changed after capture");
         await ok({type: "positionPreview", x: 0, y: externalRow}); await ok({type: "placePreview"});
     }, pasted);

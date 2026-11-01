@@ -14,7 +14,7 @@ async function panel({scratch}) {
     const snap = () => ui.session.snapshot();
     const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, snap().editMode];
     const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
-    const inputWarnings = () => $("big5-input-warnings").textContent;
+    const inputWarnings = () => [...$("big5-notification-list").querySelectorAll('[data-severity="warning"]')].map(node => node.textContent).join("");
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
     const {selectTool} = require("./tool-controls");
     const stampAt = async (x, y) => {
@@ -118,13 +118,14 @@ async function panel({scratch}) {
     assert.match(warning, /SUBSTITUTED_INPUT/); assert.ok(warning.includes("😀"));
     assert.match(warning, /U\+1F600/); assert.match(warning, /position 1\b/);
     assert.match(warning, /column 3\b/); assert.match(warning, /row 1\b/);
-    assert.equal($("big5-input-warnings").getAttribute("role"), "status");
-    assert.equal($("big5-input-warnings").getAttribute("aria-live"), "polite");
-    assert.equal(getComputedStyle($("big5-input-warnings")).overflowY, "auto");
-    assert.equal(getComputedStyle($("big5-input-warnings")).maxHeight, "64px");
-    assert.equal($("toolbar").contains($("big5-input-warnings")), true);
-    assert.equal($("canvas_container").contains($("big5-input-warnings")), false);
-    assert.ok($("big5-dismiss-input-warnings").textContent.trim());
+    assert.equal($("big5-notification-list").getAttribute("role"), "log");
+    assert.equal($("big5-notification-list").getAttribute("aria-live"), "polite");
+    assert.equal(getComputedStyle($("big5-notification-list")).overflowY, "auto");
+    assert.ok(parseFloat(getComputedStyle($("big5-notification-list")).maxHeight) <= 220);
+    assert.equal($("toolbar").contains($("big5-notification-list")), false);
+    assert.equal($("big5-notifications").contains($("big5-notification-list")), true);
+    assert.equal($("canvas_container").contains($("big5-notification-list")), false);
+    assert.ok($("big5-dismiss-notifications").textContent.trim());
     const saved = path.join(scratch, "panel-saved.mb5");
     await ok({type: "navigate", dx: 1, dy: 0});
     await ok({type: "saveAs", destination: saved});
@@ -138,11 +139,11 @@ async function panel({scratch}) {
     await text(submitted);
     assert.equal(snap().inputFeedback.length, 2);
     assert.ok(inputWarnings().includes(warning)); assert.ok(inputWarnings().includes(submitted));
-    assert.equal($("big5-input-warnings").querySelector("script"), null);
+    assert.equal($("big5-notification-list").querySelector("script"), null);
     assert.equal(window.__p2bInjected, undefined);
     assert.deepEqual(sourceWarnings(), sourceText);
-    $("big5-dismiss-input-warnings").click(); await ui.idle();
-    assert.equal(inputWarnings(), ""); assert.equal(snap().inputFeedback.length, 0);
+    $("big5-dismiss-notifications").click(); await ui.idle();
+    assert.equal(inputWarnings(), ""); assert.equal(snap().inputFeedback.length, 2, "Visual dismissal retains core diagnostics");
     assert.deepEqual(sourceWarnings(), sourceText);
     pass("feedback accumulates, renders literal submitted text, dismisses separately");
 
@@ -153,12 +154,12 @@ async function panel({scratch}) {
     assert.equal(canceled.canceled, true); assert.equal(inputWarnings(), retained);
     assert.deepEqual(settings(), ["6", "2", "insert"]);
     await ok({type: "open", path: fixture, kind: "project", confirm: async () => "discard"});
-    assert.equal(inputWarnings(), ""); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
+    assert.equal(inputWarnings(), retained, "Activation retains already visible notifications"); assert.equal(snap().inputFeedback.length, 0); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
     assert.equal($("insert_mode").textContent, "", "Successful activation clears the Insert status indicator");
     const resetMenu = await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false);
     assert.equal(resetMenu.checked, false, "Successful activation clears the menu check state");
     assert.deepEqual(sourceWarnings(), sourceText);
-    pass("only successful activation clears feedback and resets mode");
+    pass("successful activation clears core feedback and resets mode without clearing visible notifications");
 
     const blocked = JSON.parse(await fs.readFile(fixture, "utf8"));
     blocked.state.rendering.fontHash = "f".repeat(64);
@@ -238,7 +239,7 @@ async function input({scratch}) {
     assert.equal(substitution.originalText, "十");
     assert.equal(substitution.diagnostics[0].code, "SUBSTITUTED_INPUT");
     assert.equal(substitution.diagnostics[0].original, "十");
-    assert.ok($("big5-input-warnings").textContent.includes("十"));
+    assert.ok($("big5-notification-list").textContent.includes("十"));
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
     pass("native committed Big5 and multi-character one Undo");
 
@@ -588,12 +589,19 @@ async function activation({original, expanded, originalState, expandedState}) {
     assert.deepEqual(snap().state, originalState); assert.equal(snap().canUndo, false);
     await nativeType("十"); assert.deepEqual(snap().state.cells[0].bytes, [63]); assert.equal(snap().inputFeedback.at(-1).diagnostics[0].code, "SUBSTITUTED_INPUT");
     await ok({type: "setEditMode", mode: "insert"}); await ok({type: "setTypingColors", fg: 6, bg: 3});
-    const before = snap(), resources = ui.session.activeResources(), feedback = $("big5-input-warnings").textContent;
+    const before = snap(), resources = ui.session.activeResources();
+    const notices = () => [...$("big5-notification-list").children].map(node => ({id: node.dataset.notificationId, text: node.textContent}));
+    const feedback = notices();
     const failed = await ui.command({type: "open", path: original + ".absent", kind: "project"}); assert.equal(failed.ok, false);
+    const afterFailure = notices();
+    for (const prior of feedback) assert.deepEqual(afterFailure.find(item => item.id === prior.id), prior, "Failed Open retains earlier warnings");
+    const added = afterFailure.filter(item => !feedback.some(prior => prior.id === item.id));
+    assert.equal(added.length, 1, "Failed Open adds its own notification without replacing prior warnings");
+    assert.ok(added[0].text.includes(original + ".absent")); assert.ok(added[0].text.includes(failed.error.code));
     const canceled = await ui.command({type: "open", path: expanded, kind: "project", confirm: async () => "cancel"}); assert.equal(canceled.canceled, true);
     const after = snap();
     for (const field of ["state", "cursor", "selection", "typingColors", "editMode", "inputFeedback", "documentEpoch", "dirty", "canUndo", "canRedo", "projectPath"]) assert.deepEqual(after[field], before[field], field);
-    assert.equal(ui.session.activeResources(), resources); assert.equal($("big5-input-warnings").textContent, feedback);
+    assert.equal(ui.session.activeResources(), resources); assert.deepEqual(notices(), afterFailure, "Canceled Open adds no error and retains the earlier notices");
     await ok({type: "undo"}); assert.deepEqual(snap().state, originalState); assert.equal(snap().dirty, false);
     console.log("PASS: authentic cross-profile pending/composition quarantine, active-profile native conversion, failed/canceled activation preservation");
     return {groups: 3};

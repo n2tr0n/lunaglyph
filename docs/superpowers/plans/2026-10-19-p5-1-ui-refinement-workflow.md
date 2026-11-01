@@ -55,6 +55,13 @@ banks, Stamp-bar workflow and shared top-bar refinement still need user selectio
 
 ### Approved bounded cleanup — obsolete top glyph row (2026-10-31)
 
+**Accepted and closed:** the user subsequently said “looks good, accepted”.
+This is scoped user-reported acceptance of row removal, separate from automated
+verification and not whole-bank styling/P5/platform approval. Read-only Git check
+afterward found clean `p5.1.a`, user commit `7522f90` (“remove obsolete top glyph
+row”), following `5cc8057`. No agent Git action is inferred or authorized.
+Pending-acceptance language in the historical checkpoints below is superseded.
+
 The user approved removing only the old standalone `big5-picker` row, its unused
 `choice` state/highlighting and obsolete CSS. The newer functional bank, F-key
 bindings, drawing brushes, Eyedropper, history and artwork geometry must remain
@@ -72,7 +79,7 @@ Sol owns resource-identity test migration and independent review, not Luna.
 Checklist: [x] approved scope; [x] obsolete-row-presence RED observed;
 [x] minimal removal and eight-group toolbox GREEN; [x] focused UI/resource
 recovery GREEN; [x] final regression matrix (known pre-existing split/Fill exception recorded); [x] independent review;
-[ ] user desktop acceptance.
+[x] user desktop acceptance of scoped row removal.
 
 Product delta is limited to `panel.js` and obsolete-row CSS in `big5.css`.
 Startup/session/workflow tests now identify the working bank/panel, not the old
@@ -131,7 +138,7 @@ proven by this run. No whole-split-suite green claim. The bank matrix, which was
 not reached after that sequential failure, is running separately; retain its
 six required stages rather than silently omitting it.
 
-**Removal implementation verified; user desktop acceptance pending.** Final
+**Removal implementation verified; user acceptance subsequently received.** Final
 evidence after independent review, with no subsequent source/test changes:
 
 | Check | Result | Log under `/tmp/opencode/remove-glyph-row/` |
@@ -196,6 +203,282 @@ and is not advanced or implemented by this slice. Do not port the CP437
 half-block algorithm. Pin hover/half/edge/lifecycle and no-mutation tests during
 the approved implementation. Verification and user-reported desktop acceptance
 are recorded in the [Fill readout execution record](2026-10-25-fill-hover-execution.md).
+
+### Approved active UI slice — bottom notifications and temporary tester (2026-10-31)
+
+User approved replacing the top transient-error field with a bounded, scrollable
+stack immediately above the bottom status bar, without shifting artwork. Include
+errors and actionable warnings; preserve persistent document/resource status and
+dialog-specific validation in their existing contexts. Each message has × and a
+10-second lifetime, paused during hover/focus/interaction; Dismiss all is available.
+Successful commands must not prematurely clear existing messages. Repeated UI
+publications must not replay the same input diagnostic; genuine repeated events
+remain independent. Expiry/dismissal is UI-only, not history or source mutation.
+
+User also approved a temporary movable, non-modal **in-app** floating tester,
+not another OS window. It provides known-type groups, explanations/recovery,
+Generate and Generate burst, injecting clearly marked simulated examples into
+the same notification path without invoking destructive/failing artwork actions.
+Inventory current message producers and code/message families; do not pretend
+every possible OS/dynamic string is enumerable. Persistent/modal messages outside
+the new stack are documented separately. The tester is temporary and will be
+removed in a later explicitly requested cleanup, not automatically at acceptance.
+
+Starting checkout rechecked: `p5.1.a`, user HEAD `7522f90` (“remove obsolete top
+glyph row”), followed by `5cc8057`. Existing unstaged acceptance documentation in
+this file and `docs/final-polish.md` is preserved. Source/test/script identities
+and text snapshots: `/tmp/opencode/bottom-notifications/{baseline-identities.json,baseline/}`.
+No Git writes, dependencies, third-party assets or core-document semantic changes.
+
+Checklist: [x] short chat design approved; [x] known-type/source inventory;
+[x] notification/timer/view/tester RED→GREEN; [x] real-route/lifecycle proof;
+[x] relevant final matrix and independent review/corrections; [ ] scoped desktop feedback.
+Coupled event/lifecycle/controller/input integration is assigned upfront to
+explicitly resolved `openai/gpt-6.1-sol#medium`, session
+`ses_e6c9bba1fffe7HvSBd4204vlCx`, with no helpers. Coordinator owns documentation,
+final matrix and independent review. Focused logs stay under
+`/tmp/opencode/bottom-notifications/`. All Electron tests use existing authenticated
+isolated Xvfb/software rendering with the tracked wrapper and unchanged bounds.
+Do not silently fix or claim green the known separate legacy artist-new/split
+Fill BG-only fixture failures.
+
+Implementation checkpoint: new window-local notification store/view/catalogue/
+temporary tester, plus controller/panel/CSS routing and scoped Electron fixtures.
+No core session/model/storage/renderer or resource changes. The UI is bounded to
+100 entries and16,384 UTF-16 code units per message, oldest-first overflow and
+explicit truncation, with one timer scheduler. The real feedback cursor consumes
+each new session diagnostic once; controller detail updates reuse its event key.
+Expiry/dismissal leave core input diagnostics/history/source intact. Native queued
+controller exceptions no longer bypass the stack via direct DOM replacement.
+
+The catalogue has33 examples across existing feeding routes and explicitly
+dynamic families; it does not enumerate every reachable internal/OS exception.
+The [notification/testing guide](../../development/notifications.md) explains
+the known types, causes, recovery, retained persistent surfaces and manual checks.
+The tester is opened with **Test messages** at the upper-right, can be dragged or
+moved by arrow keys on its header, and has a close/reopen path without persistence.
+
+Observed RED logs: `store-red.log` (missing store), `production-red.log` (missing
+bottom panel). Implementer focused GREEN: five clock/store tests; configured
+Node1079/1079; production `production-green-6.log`; existing panel/toolbox8groups
+each and Stamp/selection/Freehand checks. Coordinator independently reran the
+production harness successfully in `coordinator-production.log`. It checks real
+10-second expiry, hover/focus pause, native tester drag/keys, stacking/dedup,
+safe example bursts, unchanged session/files/clipboard/resources, modal exclusion,
+resource-panel replacement and canceled/genuine Close. These are isolated-Xvfb
+checks, not human acceptance. Intermediate fixes addressed timer callback binding,
+a generic-code expectation and superseded success-clears-notifications assertions.
+
+Independent scoped Sol/medium review is session `ses_e6c8b1e9fffeHlHIqHVzxZxuRy`.
+Coordinator final matrix and desktop acceptance remain pending; no completion or
+all-message-route claim follows merely from injecting simulated examples.
+
+Review returned four P2 findings and one P3 usability finding. Coordinator checked
+them against real paths and completed one correction pass, without core session,
+document or storage changes:
+
+- Publication failure: observed Node RED where a throwing notification observer
+  made a committed substituted-text edit report failure. Store observers are now
+  isolated; real-session assertion verifies truthful changed/Undo state and safe
+  error reporting. `review-publish-red.log`→`review-publish-green.log`.
+- Concurrent correlation: observed production RED where control-text rejection
+  plus a concurrent admission warning yielded three notices for two events.
+  Controller now uses result-owned diagnostics rather than the latest global
+  record; input results are already reported by their diagnostic publications.
+  Fill enrichment requires a unique matching diagnostic event; ambiguous identical
+  events keep their individual originals. Distinct underlying drawing-failure
+  details may be reported separately from their retained-work warning.
+  Concurrent distinct/identical event cases now pass without duplicates.
+- Cross-profile fixture: observed authentic RED where a missing-file Open correctly
+  added an error but the migrated test wrongly required identical whole-stack
+  text. It now retains prior notice IDs/text, asserts exactly one new path/code
+  error, asserts canceled Open adds nothing, and preserves all prior byte/history/
+  resource invariants. `review-activation-fixture-{red,green}.log`.
+- Reading anchor: observed production RED on oldest-entry eviction. The view now
+  preserves a surviving visible node and viewport offset, while retaining bottom
+  following when pinned. `review-scroll-red.log`→later production GREEN.
+- Ruling: regrade the tester resize issue as Important for this temporary feature,
+  because a stranded panel with hidden opener prevents reaching its controls.
+  A native resize RED proved it; clamping on resize/reopen and listener disposal
+  now pass. Cost if wrong: a small additional resize handler, not scope expansion
+  into another window or persistent layout system. An intermediate anchor fix
+  used a false/null sentinel incorrectly; its initial-visibility assertion caught
+  this and it was corrected before final GREEN, not hidden or relaxed.
+
+Coordinator correction evidence: `review-production-green.log` (real-clock and
+native concurrent/eviction/resize proof) and `review-activation-fixture-green.log`
+both exit0. Node notification tests now6/6 (`review-store-final.log`). All logs
+remain under `/tmp/opencode/bottom-notifications/`; no second reviewer/helper or
+agent Git writes. Final fresh public/notification/aggregate/three-shape/accepted-
+Fill/full-bank matrix is running sequentially via
+`/tmp/opencode/bottom-notifications-matrix.py` with tested identities and log hashes.
+
+Deferred coverage limit: exception cleanup during an unexpected failure inside
+`activate()` is not exhaustively fault-injected. Initial-render rejection,
+resource-panel replacement, canceled Close and genuine Close have explicit proof;
+this does not claim every startup exception was tested. Native desktop acceptance
+and platform validation remain separate.
+
+The first coordinator aggregate passed1080/1080 configured Node tests but stopped
+in `png-delivery-tests.js:71`: its old retry-success oracle expected earlier error
+text to be cleared. This contradicts the approved retained-notification behavior.
+The fixture now preserves prior IDs/text and asserts only the current outcome's
+new messages: none for success/cancel, one for failure or cleanup warning. Existing
+partial-write, retry, no-overwrite, exact PNG pixels, extension/cleanup and unchanged
+artwork/history assertions remain. The full UI/resource/setup/startup harness
+then passed in `png-fixture-green.log`; original RED is retained in
+`aggregate-png-fixture-red.log`. A fresh full eight-stage matrix was started on
+the corrected fixture state; the earlier partial aggregate is not claimed green.
+
+The next matrix passed public Node, the notification proof, configured aggregate
+and all three full-profile shape processes. Accepted-Fill proof then exposed the
+same obsolete clearing assumption in its no-op assertion. Its outcome checks now
+measure only notice IDs newly added by that Fill: no-op adds none, barrier/skip
+adds one, and each yellow14 partial-fill warning is checked on its own new entry.
+All independently authored state/pixel/attribute/source/Undo/Redo expectations are
+unchanged; no Fill product code changed. RED is retained as
+`fill-acceptance-retention-red.log`.
+
+Evidence reuse follows the project policy: coordinator verified the only changed
+source/test identity after those six successful stages was
+`test/electron/fill-acceptance-tests.js`, which none of those stages imports or
+executes. All their other source/test, configuration, profile/font and log hashes
+are unchanged. The old manifest is retained as
+`matrix-prior-fill-fixture-failure.json`; `bottom-notifications-remaining.py`
+reruns the affected accepted-Fill proof with a fresh artifact directory, then the
+not-yet-run full-profile bank matrix. This is explicit scoped evidence reuse, not
+a claim that an edited test passed without running or a timeout/assertion change.
+
+The affected Fill rerun then reached A19 and exposed a real test-input obstruction:
+the accumulated bottom stack overlaid the final artwork rows. A new pre-injection
+hit test proved the trusted click reached `big5-notification-list`, not artwork.
+The fixture now explicitly dismisses an obstructing stack before painting and
+asserts the actual hit target belongs to `canvas_container`. This models a user
+closing overlay messages; it does not paint through UI or alter artwork scrolling,
+geometry, Fill rules or literal expected pixels. `fill-hit-route-red.log` retains
+the diagnostic RED. The corrected30-native-check accepted-Fill proof and the
+remaining six-stage bank matrix both passed.
+
+### Bottom-notification final evidence — 2026-10-31
+
+**Implementation and scoped correction verification complete; human acceptance
+pending.** All eight final stages exited0:
+
+| Check | Result | Log under `/tmp/opencode/bottom-notifications/` |
+| --- | --- | --- |
+| Public Node |1079 pass,1 existing optional skip,0 failures;46.241s | `public-final.log` |
+| Notification production harness |12 PASS markers;35.297s; real expiry/pause, concurrent event correlation, observer-failure Node proof separately, eviction anchor, resize, tester safety and lifecycle | `notifications-final.log` |
+| Configured aggregate |1080/1080 Node,0 skips/failures; all aggregate Electron/authentic workflow stages passed;251.504s | `aggregate-final.log` |
+| Full-profile Line |16 PASS markers;52.373s | `lines-final.log` |
+| Full-profile Rectangle |15 PASS markers;60.902s | `rectangles-final.log` |
+| Full-profile Ellipse |17 PASS markers;83.788s | `ellipses-final.log` |
+| Accepted Fill |30 native checks plus authored state/pixels/history/save/reopen/PNG/continued edit;15.503s | `fill-acceptance-final.log` |
+| Full-profile character banks |all six renderer/view/input/persistence/authentic/process stages;54.541s | `banks-final.log` |
+
+PASS-marker counts summarize logs, not independent test counts. Real message
+paths and safe simulated catalogue coverage are distinct. The catalogue covers33
+examples/families with stated dynamic limits; it does not prove all internal/OS
+failures are reachable or every startup exception has been injected.
+
+Exact commands, final source/test/script/config/profile/font identities, log hashes,
+correction RED/GREEN hashes and documented identity-checked evidence reuse are in
+`/tmp/opencode/bottom-notifications/final-verification.json`. Coordinator rechecked
+them against current files, plus documentation links/whitespace and
+`git diff --check`. Relevant source identities were unchanged during the final
+affected runs; no code changed afterward. Same authenticated isolated Xvfb, pinned
+software rendering/resources and existing bounds; never the user's display.
+
+Final product delta: `controller.js`, `panel.js`, `big5.css` and four new
+`notification-{store,view,catalog,tester}.js` modules. Added Node store/session
+failure tests and trusted Electron notification harness/tests; migrated existing
+UI/error fixtures without changing document/history/codec/render/storage rules.
+The testing guide lists causes/recovery and explains temporary tester removal.
+All changes remain unstaged. Known separate legacy artist-new/split BG-only Fill
+fixtures are not silently declared green or fixed by this work.
+
+Next action: user restarts and uses **Test messages** for expiry, pause, individual
+dismissal, Dismiss all, bursts/scrolling, dragging/resizing and catalogue review.
+Temporary tester removal is a later explicit task; do not remove it yet. Keep
+the documented startup-fault coverage limit and human/platform acceptance separate.
+
+### Approved retention refinement — 30 seconds
+
+User requested increasing notification retention from10 to **30 seconds**.
+This supersedes only the duration/wording in the earlier approved design and
+10-second evidence above. Pause-on-hover/focus with remaining-time resume,
+individual dismissal/Dismiss all, stacking, scrolling, bounds and tester behavior
+remain unchanged. No separate spec/plan or behavior redesign is required.
+
+Starting unstaged notification work is preserved; narrow baseline snapshots and
+identities are under `/tmp/opencode/notifications-30s/`. Settled implementation/
+test/documentation batch is assigned to explicitly resolved latest
+`openai/gpt-6-luna#medium`, session `ses_e6c6b9113ffelfRlcVdlDpaFM8`, no helpers.
+Coordinator performs a scoped Sol check rather than a fresh review seat for this
+small change. Checklist: [x] timing RED→GREEN; [x] public Node and actual30-second
+production proof; [x] coordinator diff/identity review. Existing120s outer/115s
+child bounds remain; longer waits must not be accommodated by raising them.
+Logs stay under `/tmp/opencode/notifications-30s/`; no Git writes or tester removal.
+
+Completed narrow correction: store deadline30000ms and displayed30-second wording;
+updated exact fake-clock boundary/paused-remaining-time tests and real production
+waits. No other product behavior or existing watchdog bounds changed. Observed
+RED against10-second behavior, then6/6 focused GREEN (independently rerun by Sol),
+public1079 pass/one existing optional skip/zero failures, and full real-clock
+notification proof exit0 including expiry, pause, concurrent events, scroll/resize,
+safe tester and lifecycle. Full logs and current source/test/log identities are
+sealed in `/tmp/opencode/notifications-30s/verification.json`. Coordinator verified
+the task-relative delta is only the two notification modules and two test files,
+plus requested wording/documentation. Existing unstaged work is preserved.
+Current human guide/backlog now say30 seconds; earlier10-second records remain
+historical evidence, not the current duration. `git diff --check` passes; no Git
+writes. Restart the app for the updated runtime duration.
+
+### Approved tester removal from normal startup
+
+User said the 30-second behavior “looks good” and requested removing or hiding
+**Test messages**. User approved removing tester construction from normal startup,
+not merely hiding its button, while keeping explicit automated-test access.
+This accepts the scoped notification UI; it does not broaden platform acceptance.
+Real notifications, catalogue explanations, 30-second retention, pause, dismissal,
+stacking and scrolling must stay unchanged. No new launch flag or hidden controls.
+
+Baseline on `p5.1.a`, HEAD `7522f90`: all existing unstaged notification changes
+preserved. Task snapshots and471 source/test/script identities are under
+`/tmp/opencode/notifications-tester-removal/`. Narrow controller/test/documentation
+batch assigned to explicitly resolved `openai/gpt-6-luna#medium`, session
+`ses_e6b1092a3ffeg5hKEcUKTCuxX0`, without helpers or Git writes. Coordinator retains
+scoped independent Sol review. Checklist: [x] normal-launch absence RED→GREEN;
+[x] explicit tester fixture/lifecycle proof; [x] focused/public regressions;
+[x] scoped diff/identity review and updated current guide/backlog.
+
+Electron command remains `timeout --kill-after=5s 120s bash scripts/headless-run.sh
+node_modules/.bin/electron test/electron/notifications-harness.js`, authenticated
+isolated Xvfb, profile-v1 and pinned software rendering;115-second child watchdog
+unchanged. The harness must first verify no tester button/panel at normal startup,
+then explicitly construct its test fixture and preserve modal/focus/Close checks.
+Catalogue stays in production because real feedback explanations depend on it.
+
+Completed: controller no longer requires or constructs the tester; notification
+view disposal remains on initial-render rejection, stale startup, successful Close
+and unload. Tests assert both tester elements are absent on real startup before
+explicitly constructing their fixture, which disposes on unload. Canceled Close
+retains it. No new production hooks, configuration or launch flags. Dormant focus
+selectors and tester styles/module remain for explicit tests only.
+
+Observed RED (`red.log`) failed on the normal-startup button-absence assertion.
+Production GREEN (`production.log`) and coordinator independent rerun
+(`coordinator-production.log`) passed actual30-second expiry, pause, real modal
+exclusion, concurrent diagnostics, scroll anchoring, resize, resource replacement,
+canceled Close and genuine Close under the unchanged headless bounds. Focused
+tests6/6 passed twice; public suite1079 passed/one optional skip/zero failures.
+Only task-relative source/test changes are `controller.js` and
+`notifications-tests.js`; guide/backlog now describe accepted notifications and
+test-only tester access. All other471-baseline identities, including catalogue,
+store/view, CSS, harness, session and resources, are unchanged. Scoped Sol review
+confirmed this minimal delta and idempotent view cleanup. `git diff --check` passes.
+Evidence/log hashes: `/tmp/opencode/notifications-tester-removal/verification.json`.
+All work remains unstaged; no commits or other Git writes. Restart normally to see
+the button removed. This cleanup does not authorize unrelated P5 work or release.
 
 ## P5.1.B — original Moebius menus and shortcuts
 

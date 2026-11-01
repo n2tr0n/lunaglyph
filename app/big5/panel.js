@@ -6,7 +6,10 @@ const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
-function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
+const {feedbackExplanation} = require('./notification-catalog');
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
+    const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
+    notifier = notifier || {push: fallback.store.push, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
     const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
     const shapeStyles = {rectangle: "outline", ellipse: "outline"};
@@ -41,7 +44,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             if (!disposed && generation === hoverGeneration) hoverPreviews[0].replaceChildren(result.canvas);
         }).catch(() => {
             if (!disposed && generation === hoverGeneration) {
-                hoverPreviews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.");
+                hoverPreviews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.", {severity: 'warning'});
             }
         }).finally(() => hoverWork.delete(work));
         hoverWork.add(work);
@@ -75,7 +78,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
         isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
         onChange: colors => queueTypingColors(colors),
-        onFeedback: message => showError(message)});
+        onFeedback: message => showError(message, {severity: 'warning'})});
     const typingColors = () => typingPalette.getColors();
     const shapeModeLabel = make("label", "big5-shape-mode-label", "Shape mode ", typing);
     const shapeMode = make("select", "big5-shape-mode", null, shapeModeLabel);
@@ -296,19 +299,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
         guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
             rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : getTool() === "fill" ? "Fill prototype: left click uses Typing FG on connected visible-colour regions in spaces and supported blocks. Ordinary visible text and unsupported shapes are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle uses inclusive opposite bounding corners. Ellipse starts at its center; drag sets horizontal and vertical radii. Both offer Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
     }
-    const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
-    const showError = message => {
-        error.textContent = message || "";
-        if (!message) return;
-        const panelRect = root.getBoundingClientRect(), errorRect = error.getBoundingClientRect();
-        if (errorRect.bottom > panelRect.bottom) root.scrollTop += errorRect.bottom - panelRect.bottom;
-        else if (errorRect.top < panelRect.top) root.scrollTop -= panelRect.top - errorRect.top;
-    };
+    const info = make("span", "big5-info");
+    const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     const warnings = make("ul", "big5-source-warnings");
-    const feedback = make("ul", "big5-input-warnings"); feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
-    feedback.setAttribute("aria-label", "Input warnings");
-    const dismiss = make("button", "big5-dismiss-input-warnings", "Dismiss input warnings");
-    dismiss.onclick = () => command({type: "dismissInputFeedback"});
     document.getElementById("toolbar").appendChild(root);
     let selectedOwner = null, selectedState = null;
     return {update(next) {
@@ -325,22 +318,23 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
         }
         updateToolControls();
-        feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
-            const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
-            if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
-            const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
-            if (original !== undefined) {
-                const points = Array.from(original, c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
-                parts.push(`original ${JSON.stringify(original)} (${points})`);
-            }
-            if (diagnostic.tokenIndex !== undefined) parts.push(`position ${diagnostic.tokenIndex + 1}`);
-            if (diagnostic.x !== undefined) parts.push(`column ${diagnostic.x + 1}`);
-            if (diagnostic.y !== undefined) parts.push(`row ${diagnostic.y + 1}`);
-            item.textContent = parts.join(" · "); return item;
-        })));
-        dismiss.hidden = !next.inputFeedback.length;
-        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
-        if (strokeWarning) showError(strokeWarning.code.endsWith("NO_FIT") ? `${strokeWarning.code}: Character skipped where it cannot fit; drawing does not wrap.` : ["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning.code) ? `${strokeWarning.code}: Preview discarded; artwork and history unchanged.` : `${strokeWarning.code}: Drawing stopped; the last rendered part was kept. Undo removes it.`);
+        for (const record of next.inputFeedback) {
+            if (record.id <= notifier.feedbackCursor.lastId) continue;
+            record.diagnostics.forEach((diagnostic, index) => {
+                const parts = [`#${record.id} · ${diagnostic.code}`, feedbackExplanation(diagnostic.code)];
+                if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
+                const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
+                if (original !== undefined) {
+                    const points = Array.from(original, c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
+                    parts.push(`original ${JSON.stringify(original)} (${points})`);
+                }
+                if (diagnostic.tokenIndex !== undefined) parts.push(`position ${diagnostic.tokenIndex + 1}`);
+                if (diagnostic.x !== undefined) parts.push(`column ${diagnostic.x + 1}`);
+                if (diagnostic.y !== undefined) parts.push(`row ${diagnostic.y + 1}`);
+                showError(parts.join(" · "), {severity: 'warning', key: `input:${next.documentEpoch}:${record.id}:${index}`});
+            });
+            notifier.feedbackCursor.lastId = record.id;
+        }
         const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
         if (selectedOwner !== owner || selectedState !== next.state) {
             const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
@@ -409,6 +403,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
          transitionGeneration++; window.removeEventListener("blur", invalidateTools); toolbox.dispose();
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
+         fallback?.dispose();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

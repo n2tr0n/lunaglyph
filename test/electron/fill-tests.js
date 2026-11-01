@@ -215,6 +215,7 @@ async function spaceIdentityProof({artifacts}){
         assert.match($("big5-error").textContent,/barriers.*unchanged/i);
     }
     for(const [color,y]of [[0,2],[2,4]]){
+        $("big5-dismiss-notifications").click();document.getElementById("big5-text-input").focus();assert.equal($("big5-error").textContent,"");
         const expected=structuredClone(before),owner=y*80+4;
         expected.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:color};expected.state.cells[owner+1]={owner,bytes:null,fg:10,bg:color};
         await click(4,y);assert.deepEqual(context(ui.session),expected,"actual spaces fill but hidden glyphs never bridge to other space islands");
@@ -363,7 +364,7 @@ async function hover(){
     // A trusted composition start is unsupported input, not an IME support claim.
     // Chromium does not emit compositionend after our guarded sink rejects this
     // CDP composition, so the harness retires this dedicated window afterward.
-    await ipcRenderer.invoke("fill_test_hover",{composition:"a"});await ui.idle();assert.deepEqual(read(),["—","—","—"]);await ipcRenderer.invoke("fill_test_hover",{composition:""});await move(2);assert.deepEqual(read(),["—","—","—"],"hover cannot clear composition quarantine");assert.ok(visible($("big5-input-warnings")));
+    await ipcRenderer.invoke("fill_test_hover",{composition:"a"});await ui.idle();assert.deepEqual(read(),["—","—","—"]);await ipcRenderer.invoke("fill_test_hover",{composition:""});await move(2);assert.deepEqual(read(),["—","—","—"],"hover cannot clear composition quarantine");assert.ok(visible($("big5-notifications")));
     await ok({type:"close",confirm:async()=>"discard"});assert.equal(ui.session.snapshot().closed,true);await move(0);assert.deepEqual(read(),["—","—","—"],"closed documents reject later hover");
     document.removeEventListener("pointermove",traceMotion);
     console.log("PASS: Fill trusted CDP hover three read-only fields/exact bytes/split physical attrs/no session or focus or canvas mutation/stationary edit Undo Redo/outside/tool/modal/departure reset/zoom");

@@ -6,6 +6,7 @@ async function run({artifacts}){
     const context=()=>{const {state,cursor,selection,rectangle}=ui.session.snapshot();return {state,cursor,selection,rectangle};};
     const rgba=canvases=>Buffer.concat(canvases.map(c=>Buffer.from(c.getContext("2d").getImageData(0,0,c.width,c.height).data)));
     const pixels=()=>rgba([...document.querySelectorAll("#ice_color_container canvas")]);
+    const notices=()=>[...document.getElementById("big5-notification-list").children];
     const expectedPixels=async state=>rgba((await ui.session.activeResources().renderer.render(state)).canvases);
     const sheet=buildFillAcceptance(ui.session.activeResources().profile,ui.session.snapshot().state.rendering);
     const file=path.join(artifacts,"fill-acceptance.mb5"),data=Buffer.from(JSON.stringify({format:"moeB5ius-experiment",version:1,state:sheet.state}));
@@ -20,6 +21,15 @@ async function run({artifacts}){
         const rect=document.getElementById("canvas_container").getBoundingClientRect(),s=ui.session.snapshot().state;
         const pixel=(origin,cell,n,size,scale)=>{const low=origin+(cell*size+n)*scale,high=low+scale,value=Math.ceil(low);assert.ok(value>=low&&value<high,"actual-size native pixel has an injectable integer coordinate");return value;};
         const coords={x:pixel(rect.left,point.x,point.pixelX,10,rect.width/(s.columns*10)),y:pixel(rect.top,point.y,point.pixelY,20,rect.height/(s.rows*20))};
+        let hit=document.elementFromPoint(coords.x,coords.y);
+        // The approved bottom stack overlays, rather than resizes, artwork.
+        // Near the sheet's final rows there is no further scroll room: dismiss
+        // an obstructing stack explicitly, as an artist would before painting.
+        if(document.getElementById("big5-notifications").contains(hit)){
+            document.getElementById("big5-dismiss-notifications").click();await ui.idle();
+            hit=document.elementFromPoint(coords.x,coords.y);
+        }
+        assert.ok(document.getElementById("canvas_container").contains(hit),`Trusted Fill target must be artwork, not ${hit?.closest("[id]")?.id}`);
         for(const type of ["mouseDown","mouseUp"]){
             await ipcRenderer.invoke("fill_test_pointer",{type,...coords,button:"left",clickCount:1});
             await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await ui.idle();
@@ -28,8 +38,9 @@ async function run({artifacts}){
     const nativeIds=["A01","A04","A05","A07","A08","A11","A12","A16","A17","A19","A20"];
     for(const c of sheet.cases.filter(c=>nativeIds.includes(c.id)))for(const mode of ["normal","bright"]){
         await ok({type:"setTypingColors",fg:mode==="normal"?1:10,bg:5});
-        const before=context(),redo=ui.session.snapshot().canRedo;assert.deepEqual(before.state,sheet.state);
+        const before=context(),redo=ui.session.snapshot().canRedo,priorIds=new Set(notices().map(node=>node.dataset.notificationId));assert.deepEqual(before.state,sheet.state);
         await click(c[mode].seed);const after=context();assertCaseState(before.state,after.state,c,mode);
+        const added=notices().filter(node=>!priorIds.has(node.dataset.notificationId));
         assert.deepEqual({cursor:after.cursor,selection:after.selection,rectangle:after.rectangle},{cursor:before.cursor,selection:before.selection,rectangle:before.rectangle});
         assert.deepEqual(pixels(),await expectedPixels(after.state));
         if(c[mode].status==="changed"){
@@ -37,7 +48,8 @@ async function run({artifacts}){
             await ok({type:"redo"});assert.deepEqual(context(),after);await ok({type:"undo"});assert.deepEqual(context(),before);
         }else{
             assert.equal(ui.session.snapshot().dirty,false);assert.equal(ui.session.snapshot().canRedo,redo);
-            const message=document.getElementById("big5-error").textContent;
+            const message=added.map(node=>node.textContent).join("\n");
+            assert.equal(added.length,c[mode].status==="noop"?0:1,"Only this Fill outcome may add its notification; earlier messages need not clear");
             if(c[mode].status==="barrier")assert.match(message,/barriers.*unchanged/i);
             if(c[mode].status==="skipped")assert.match(message,/could not be represented safely.*Nothing was changed/);
             if(c[mode].status==="noop")assert.equal(message,"");
@@ -57,9 +69,9 @@ async function run({artifacts}){
         // Retarget the authored black-space edits, never the untouched partials.
         const yellow=structuredClone(c);yellow.bright.color=14;
         for(const edit of yellow.bright.expectedCells)if(edit.cell.fg===10)edit.cell.fg=14;
-        await ok({type:"setTypingColors",fg:14,bg:5});const before=context();await click(yellow.bright.seed);const after=context();
+        await ok({type:"setTypingColors",fg:14,bg:5});const before=context(),priorIds=new Set(notices().map(node=>node.dataset.notificationId));await click(yellow.bright.seed);const after=context();
         assertCaseState(before.state,after.state,yellow,"bright");assert.deepEqual(pixels(),await expectedPixels(after.state));
-        assert.match(document.getElementById("big5-error").textContent,/Fill applied.*left unchanged/);
+        const added=notices().filter(node=>!priorIds.has(node.dataset.notificationId));assert.equal(added.length,1);assert.match(added[0].textContent,/Fill applied.*left unchanged/);
         await ok({type:"undo"});assert.deepEqual(context(),before);await ok({type:"redo"});assert.deepEqual(context(),after);await ok({type:"undo"});
         console.log(`PASS: Fill acceptance ${c.id} bright yellow14, whole partial unchanged and safe background filled; exact Undo/Redo`);
     }

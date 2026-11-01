@@ -286,11 +286,14 @@ async function interaction({scratch}) {
     await key("Escape");
     clipboard.writeText("A\n一😀\n"); await native("V"); assert.ok(snap().preview);
     assert.equal(snap().preview.block.rows, 3); assert.equal(snap().preview.block.columns, 3);
-    assert.ok($("big5-input-warnings").textContent.includes("😀"));
+    assert.ok($("big5-notification-list").textContent.includes("😀"));
     const capturedBlock = snap().preview.block; clipboard.writeText("DIFFERENT");
     await key("ArrowRight"); assert.deepEqual(snap().preview.block, capturedBlock);
     await key("Escape");
     clipboard.writeText("B"); $("big5-text-input").focus();
+    const retainedNotifications = $("big5-error").textContent;
+    $("big5-dismiss-notifications").click(); assert.equal($("big5-error").textContent, ""); $("big5-text-input").focus();
+    assert.ok(retainedNotifications.includes("SUBSTITUTED_INPUT"), "Earlier feedback remains until explicitly dismissed");
     let pasteEvents = 0; const count = () => pasteEvents++; $("big5-text-input").addEventListener("paste", count);
     const read = clipboard.readText; let pasteReads = 0;
     clipboard.readText = function (...args) { pasteReads++; return read.apply(this, args); };
@@ -367,6 +370,7 @@ async function interaction({scratch}) {
 }
 async function copySource() {
     const {ui, snap, ok, native} = await context();
+    $("big5-dismiss-notifications").click(); ui.focusArtwork(); assert.equal($("big5-error").textContent, "");
     await ok({type: "deselect"});
     await ok({type: "place", x: 10, y: 0, bytes: [0xa4, 0x40]});
     await ok({type: "colors", x: 10, y: 0, target: "split", attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
@@ -382,6 +386,7 @@ async function copySource() {
 }
 async function crossWindow({block}) {
     const {snap, ok, key, native} = await context();
+    $("big5-dismiss-notifications").click(); $("big5-text-input").focus(); assert.equal($("big5-error").textContent, "");
     const before = snap().state;
     assert.deepEqual(await native("V"), {writes: 0, reads: 1}, "One native Paste capture"); assert.deepEqual(snap().preview.block, block); assert.equal($("big5-error").textContent, "");
     // Native window focus can deliver a genuine hover and reposition the floating
@@ -405,6 +410,7 @@ async function crossWindow({block}) {
 }
 async function cutSource() {
     const {snap, native} = await context(); const before = snap().state;
+    $("big5-dismiss-notifications").click(); $("big5-text-input").focus(); assert.equal($("big5-error").textContent, "");
     assert.deepEqual(await native("X"), {writes: 1, reads: 1}, "One verified native clipboard Cut"); const after = snap().state;
     assert.deepEqual(after.cells.slice(10, 12).map(c => c.bytes), [[32], [32]]); assert.equal($("big5-error").textContent, "");
     await native("Z"); assert.deepEqual(snap().state, before);

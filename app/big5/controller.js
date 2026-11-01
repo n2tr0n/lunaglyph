@@ -1,6 +1,7 @@
 const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
+const {isDeepStrictEqual} = require('node:util');
 const {writePng} = require("./png-io");
 const {createResourceRegistry} = require("./resources");
 const {loadResourceBundle} = require("./resource-bundle");
@@ -82,7 +83,7 @@ function drain() {
         }
         return ui.handleCommand(cmd);
     }).catch(error => {
-        if (alive() && $("big5-error")) $("big5-error").textContent = error.message;
+        if (alive()) ui?.notify({message: error.message});
     }).finally(() => {
         if (changesDocument) { pendingDocumentChanges--; ui?.refreshToolControls(); }
         // A queued setup request is not complete until its actual session dispatch
@@ -172,6 +173,10 @@ async function boot() {
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
     const {profile, rendering, renderer} = defaultBundle;
+    const notificationView = require('./notification-view').createNotificationView({document,
+        focusArtwork: () => input?.focus(), allowed: () => alive() && !settingsShell.isOpen() && !panel?.chooserOpen()});
+    const notifier = {push: notificationView.store.push, feedbackCursor: {lastId: 0}};
+    window.addEventListener('unload', notificationView.dispose, {once: true});
     const io = createProjectIO({resolveResources: async state => {
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
@@ -180,7 +185,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     let leavePending = 0, leaveGeneration = 0;
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
-    const ordinaryFormFocused = target => settingsShell.isOpen() || !!panel?.chooserOpen() || (formFocused(target) && !input?.ownsFocus(target));
+    const ordinaryFormFocused = target => settingsShell.isOpen() || !!panel?.chooserOpen() ||
+        !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
     function refreshToolControls() { if (alive()) { panel?.refreshToolControls(); input?.refreshHover(); } }
     function refreshPanel(status) {
         const active = session.activeResources();
@@ -221,7 +227,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 retry: () => personalAllowed() ? ownedClient.retry() : refusePersonal(),
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
-                personalClient: panelClient, strokeBusy: () => !!input?.freehandBusy(),
+                personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
@@ -339,6 +345,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
         }
         const epoch = session.snapshot().documentEpoch;
+        const feedbackBefore = session.snapshot().inputFeedback.at(-1)?.id || 0;
         const ownedPanel = panel, ownedResources = session.activeResources();
         // Exact selection command fields are part of the session trust boundary.
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
@@ -349,22 +356,34 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
-            if (["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
-            else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
-            else if (fill && result.diagnostics?.some(d => d.code === "FILL_SKIPPED")) {
+            // Diagnostic publications already produce their own messages. Never
+            // infer command ownership from the latest global feedback record:
+            // another queued command may have published before this callback.
+            // Enrich Fill wording only when its returned diagnostics uniquely
+            // identify an event. Ambiguous identical events retain their own
+            // original notices rather than overwriting or duplicating either.
+            const diagnostics = result.diagnostics || [];
+            const records = diagnostics.length ? session.snapshot().inputFeedback.filter(record => record.id > feedbackBefore &&
+                record.originalText === result.originalText && isDeepStrictEqual(record.diagnostics, diagnostics)) : [];
+            const record = records.length === 1 ? records[0] : null;
+            const diagnosticIndex = record ? record.diagnostics.findIndex(d => d.code.startsWith('FILL_')) : -1;
+            const reportFill = message => { if (diagnosticIndex >= 0) panel.error(message, {severity: 'warning', key: `input:${session.snapshot().documentEpoch}:${record.id}:${diagnosticIndex}`}); };
+            if (fill && diagnostics.some(d => d.code === "FILL_SKIPPED")) {
                 const count = result.diagnostics.find(d => d.code === "FILL_SKIPPED").count;
-                panel.error(result.changed ? `Fill applied. ${count} cell(s) could not be represented safely and were left unchanged.` :
+                reportFill(result.changed ? `Fill applied. ${count} cell(s) could not be represented safely and were left unchanged.` :
                     `Fill: ${count} cell(s) could not be represented safely. Nothing was changed.`);
             }
             else if (fill && result.refused) {
                 const code = result.diagnostics?.[0]?.code;
-                panel.error(code === "FILL_NOT_REPRESENTABLE" ?
+                reportFill(code === "FILL_NOT_REPRESENTABLE" ?
                     "This fill cannot be represented with supported Big5 blocks without changing other artwork. Nothing was changed." :
                     code === "FILL_BLOCK_UNAVAILABLE" ? "The active profile has no supported two-cell full block for this fill. Nothing was changed." :
                     "Fill: ordinary visible text and unsupported shapes are barriers. Click a supported visible-colour region. Artwork unchanged.");
             }
-            else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
+            // A failed drawing operation may also have emitted a retained-work
+            // diagnostic. Its distinct underlying failure detail is useful,
+            // but a diagnostic-bearing input result is already fully reported.
+            else if (!result.ok && !diagnostics.length) panel.error(`${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
         });
@@ -402,7 +421,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 try {
                     if (path.extname(destination.filePath).toLowerCase() !== ".png" || destination.filePath === session.snapshot().sourcePath || destination.filePath === session.snapshot().projectPath) throw Error("PNG export requires a separate .png destination");
                     const saved = await writePng({destination: destination.filePath, bytes: result.bytes});
-                    if (saved.cleanupError) panel.error(`PNG saved, but temporary file cleanup failed: ${saved.cleanupError.message}`);
+                    if (saved.cleanupError) panel.error(`PNG saved, but temporary file cleanup failed: ${saved.cleanupError.message}`, {severity: 'warning'});
                 } catch (error) {
                     panel.error(`PNG export failed: ${error.message}${error.cleanupError ? `; temporary file cleanup failed: ${error.cleanupError.message}` : ""}`);
                 }
@@ -415,13 +434,16 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             // Closing the document first prevents new artist navigation meanwhile.
             await retiredBankWrites; await bankNavigation?.writesIdle();
             await personalLifecycle?.idle(); personalLifecycle?.retire();
+            notificationView.dispose();
             stopped = true; queued.length = 0; send("big5_close_ready");
         }
         else if (cmd.type === 'close') send('big5_close_canceled');
         return result;
     }
-    const painted = await renderer.render(session.snapshot().state);
-    if (!alive()) return;
+    let painted;
+    try { painted = await renderer.render(session.snapshot().state); }
+    catch (error) { notificationView.dispose(); throw error; }
+    if (!alive()) { notificationView.dispose(); return; }
     return {activate() {
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
@@ -468,7 +490,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         window.addEventListener("unload", () => {
             trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, refreshToolControls, finishFreehand: () => input.finishFreehand(),
+        return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: () => input.finishFreehand(),
             settingsAllowed: () => !leavePending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
              idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};

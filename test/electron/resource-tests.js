@@ -123,7 +123,9 @@ async function warningWorkflow({scratch}) {
             assert.deepEqual(visible(),initial.diagnostics);
             await ui.command({type:'open',kind:'project',path:'/tmp/opencode/nonexistent-warning.mb5'});
             assert.ok(document.getElementById('big5-error').textContent); assert.deepEqual(visible(),initial.diagnostics);
-            await ui.command({type:'undo'}); assert.equal(document.getElementById('big5-error').textContent,'');
+            const retained = document.getElementById('big5-error').textContent;
+            await ui.command({type:'undo'}); assert.equal(document.getElementById('big5-error').textContent,retained);
+            document.getElementById('big5-dismiss-notifications').click(); assert.equal(document.getElementById('big5-error').textContent,'');
             assert.deepEqual(visible(),initial.diagnostics);
             assert.equal((await ui.command({type:'saveAs',destination:${JSON.stringify(file)}})).ok,true);
             assert.equal((await ui.command({type:'open',kind:'project',path:${JSON.stringify(file)}})).ok,true);

@@ -450,8 +450,8 @@ async function shortWindow(ui) {
         assert.ok(sidebar.scrollTop > 0, "Tools scroll instead of clipping below palette");
         const result = await ui.command({type: "open", kind: "project", path: "/tmp/opencode/contextual-toolbox/missing.mb5"});
         assert.equal(result.ok, false);
-        const panel = document.getElementById("big5-panel").getBoundingClientRect(), error = document.getElementById("big5-error").getBoundingClientRect();
-        assert.ok(error.top >= panel.top && error.bottom <= panel.bottom, "Errors remain reachable in the scrolling top bar");
+        const panel = document.getElementById("big5-notifications").getBoundingClientRect(), error = document.getElementById("big5-error").getBoundingClientRect();
+        assert.ok(error.top >= panel.top && error.bottom <= panel.bottom && panel.bottom <= document.getElementById("statusbar").getBoundingClientRect().top + 1, "Errors remain reachable above the bottom status bar");
     } finally { await ipcRenderer.invoke("p2b-test-size", previous); }
 }
 module.exports = {toolbox};

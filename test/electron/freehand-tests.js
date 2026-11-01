@@ -40,8 +40,8 @@ async function interactions() {
     await event("mouseDown", 79); const noFit = ui.session.snapshot().state;
     await event("mouseMove", 80, 0, true); await event("mouseMove", 75, 0, true); await event("mouseUp", 75);
     assert.deepEqual(ui.session.snapshot().state, noFit, "No edge clamping or held reentry after first departure");
-    const feedback = document.getElementById("big5-error"), bounds = feedback.getBoundingClientRect(), panel = document.getElementById("big5-panel").getBoundingClientRect();
-    assert.ok(feedback.textContent.includes("FREEHAND_NO_FIT")); assert.ok(bounds.bottom > panel.top && bounds.top < panel.bottom && bounds.top < innerHeight, "No-fit feedback actually visible");
+    const feedback = document.getElementById("big5-error"), bounds = feedback.getBoundingClientRect(), panel = document.getElementById("big5-notifications").getBoundingClientRect();
+    assert.ok(feedback.textContent.includes("FREEHAND_NO_FIT")); assert.ok(bounds.bottom > panel.top && bounds.top < panel.bottom && bounds.top < innerHeight, "No-fit feedback actually visible in bottom notifications");
     await event("mouseDown", 15); await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.mb5")});
     assert.equal(ui.session.snapshot().freehand, null); assert.equal(ui.session.snapshot().dirty, false);
     await event("mouseUp", 15);
