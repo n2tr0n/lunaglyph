@@ -482,6 +482,103 @@ the button removed. This cleanup does not authorize unrelated P5 work or release
 
 ## P5.1.B — original Moebius menus and shortcuts
 
+### Approved bounded slice — Selection menu and C/M
+
+User approved removing the panel's Copy block/Move block buttons and adding
+**Selection** immediately after **Edit**, with **Move selection — M** and
+**Copy selection — C**. Plain letters act only with an existing selection;
+normal text entry without a selection and Ctrl/Cmd+C clipboard copy stay intact.
+Actions remain unavailable in ordinary forms/dialogs and other invalid editing
+contexts. Existing placement previews, arrows, Enter/Escape and Undo/Redo remain.
+Only these two Selection menu entries are approved; no automatic upstream parity.
+
+Clean starting checkout: `p5.1.a`, user commit `fc4d49c` (notifications/tester
+cleanup), previous `7522f90`. Task baseline471 source/test/script identities and
+text snapshots: `/tmp/opencode/selection-menu/`. Because native-menu/renderer
+ownership is a cross-layer input boundary, assigned upfront to explicitly resolved
+`openai/gpt-6.1-sol#medium`, session `ses_e6b006f34ffeQfc4h0lqp9sFFK`, no helpers.
+Coordinator owns documentation, final verification and independent scoped review.
+No staging/commits/pushes. Checklist: [x] menu/button/plain-key RED→GREEN;
+[x] context and text/clipboard guards; [x] affected regressions (baseline exception below);
+[x] independent review and final evidence; [x] scoped user acceptance (“perfect”).
+
+Original upstream menu inspected read-only: `app/menu.js:186–200` has Selection
+and Move Block M / Copy Block C. Current Electron documentation consulted for
+non-registering accelerator display: `registerAccelerator: false` is Linux/Windows
+only, so shortcut display must not accidentally register single letters on macOS
+and steal text/form input. Renderer and native routes must not double-dispatch.
+Automated Electron checks use authenticated isolated Xvfb via
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh …`, pinned software
+rendering and existing profile-v1/full-profile configurations, unchanged bounds.
+Core selection/clipboard/history/storage semantics are outside this UI-only delta.
+
+Implementation: removed the two panel buttons, retained Place/Cancel, updated
+selection guidance, and added the two menu entries with non-registering `(M)` /
+`(C)` label hints on every platform. Plain case-insensitive letters exclude
+Shift/Ctrl/Meta/Alt; no native single-letter accelerators. Controller admission
+checks selection, pending preview, live focus/modal/native-dialog/gesture/epoch
+state before dispatch. Existing native clipboard routing is unchanged.
+
+Implementer observed UI/menu/key RED (`red-ui-key.log`), repeat-preview RED
+(`red-preview-repeat.log`) and disabled-native-click RED (`red-disabled-native.log`).
+Focused trusted-CDP menu, interaction/authentic selection, UI and editing checks
+passed; public Node1082 passed/one optional skip/zero failures. An earlier
+unacknowledged `sendInputEvent` typing probe intermittently failed; the acknowledged
+CDP helper subsequently passed four runs. The earlier cause is not established.
+No assertions, deadlines or resource rules were weakened to obtain those passes.
+
+Independent Sol/medium review `ses_e6af326f2ffeInI918B9wiSuE6` found no P0–P3
+issues. Reviewer independently ran three platform-policy Node tests successfully;
+coordinator also reran those3/3. Reviewer confirmed the eight intended existing
+implementation/test files changed and core/session/model/clipboard/storage files
+are unchanged. No native desktop/platform compatibility claim follows from Node
+policy checks. Residual coverage: no dedicated deterministic focus/rectangle
+change during `finishFreehand()` await; live checks exist before and after it,
+with additional queued receipt/epoch tests. Final coordinator matrix is running
+via `/tmp/opencode/selection-menu-matrix.py`; completion evidence still pending.
+
+Final coordinator verification (Linux isolated Xvfb, unchanged source state):
+
+- New trusted production Selection menu proof exit0,3.076s:
+  `selection-menu-final.log`. Menu order/two hints, button absence, plain typing,
+  actual preview actions, focus/modifiers/composition/quarantine, held gesture,
+  pending native chooser/preview, disabled callbacks, exact split bytes/attributes,
+  placement/Undo/Redo, Settings/personal modal and stale epoch covered.
+- `npm run test:big5-all` exit0,254.877s: configured Node1083/1083,zero skips/failures,
+  plus complete aggregate Electron and authentic workflows (`aggregate-final.log`).
+- Separate real30-second notification regression proof exit0:
+  `timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron
+  test/electron/notifications-harness.js` (`notifications-final.log`).
+- Extra Settings harness exit1 at `settings-tests.js:143`, “Fill colour swatch guide
+  is independent.” Investigated before any fix: unchanged CSS explicitly uses a
+  transparent Fill swatch border, while this old fixture expects blue. Reproduced
+  the identical failure at starting commit `fc4d49c` in an external `git archive`
+  copy with the same configuration hash
+  `182228fc0dbaaaaf6fb5647c08f9470002c381abbcc42bba9ecaf169167ccd5a`.
+  Current `settings-final.log` and baseline `settings-baseline.log` retain evidence.
+  This is a pre-existing Settings fixture/CSS mismatch, not a passing Settings
+  suite or a selection regression. No assertion weakened, no unrelated Fill/CSS
+  change. Broader historical BG-only Fill failures remain separate too.
+
+Coordinator sealed exact commands, source/test/config/profile/font identities,
+log hashes, review and baseline exception in
+`/tmp/opencode/selection-menu/verification.json`. All source/test identities
+remained unchanged during/after those checks; `git diff --check` passes. Product
+changes: `app/menu.js`, `app/big5/{controller,input,panel}.js`; four existing
+Electron fixtures migrated, two new tests; workflow/backlog updated. No core
+selection/model/session/clipboard/storage changes, dependency changes, resource
+modifications or Git writes. All changes remain unstaged.
+
+Next action: restart normally, select artwork and try C/M and both Selection menu
+items; reposition, place/cancel and Undo/Redo. Without a selection c/m should still
+type normally. User desktop acceptance is pending; Linux automation does not
+establish Windows/macOS native behavior. This slice does not complete all P5.1.B.
+
+User subsequently accepted this scoped Selection menu/C/M cleanup: “perfect”.
+This is user-reported acceptance, separate from the automated evidence above;
+it supersedes the pending-acceptance status, not the documented baseline Settings
+failure or native Windows/macOS validation limits. No broader P5 or release approval.
+
 Read the original source read-only at `/home/me/repo/moebius`. Compare actual
 menus and non-menu keyboard actions. Record findings in a table with columns:
 `action | current menu/binding | original menu/binding | current functionality

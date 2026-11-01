@@ -227,7 +227,7 @@ async function interaction({scratch}) {
     assert.deepEqual(snap().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 2});
     await key("Escape");
     await ok({type: "selectRectangle", anchor: {x: 1, y: 0}, focus: {x: 2, y: 1}});
-    $("big5-copy-block").focus(); $("big5-copy-block").click(); await ui.idle(); assert.equal(snap().preview.kind, "copy");
+    $("big5-text-input").focus(); await ipcRenderer.invoke("p2c-native", {menuClick: "copy_block"}); await ui.idle(); assert.equal(snap().preview.kind, "copy");
     assert.equal(document.activeElement, $("big5-text-input"), "Block action returns artwork focus for arrows/Enter/Escape");
     const before = snap().state;
     const mode = snap().editMode; await key("Insert"); assert.notEqual(snap().editMode, mode);
@@ -279,7 +279,7 @@ async function interaction({scratch}) {
     assert.deepEqual(candidate.getContext("2d").getImageData(10, 0, 10, 20).data,
         $("ice_color_container").firstChild.getContext("2d").getImageData(10, 0, 10, 20).data);
     await key("Escape");
-    $("big5-move-block").click(); await ui.idle(); assert.equal(snap().preview.kind, "move");
+    await key("m"); assert.equal(snap().preview.kind, "move");
     await ok({type: "positionPreview", x: 5, y: 3}); await key("Enter"); assert.equal(snap().preview, null);
     const moved = snap().state; await native("Z"); assert.deepEqual(snap().state, before);
     await native("Z", ["control", "shift"]); assert.deepEqual(snap().state, moved, "Native Redo once");

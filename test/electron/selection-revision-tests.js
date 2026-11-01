@@ -119,7 +119,7 @@ async function placements({scratch}) {
     const before = snap(), beforeState = before.state;
     const key = async key => { $("big5-text-input").focus(); $("big5-text-input").dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await ui.idle(); };
     for (const kind of ["copy", "move"]) {
-        $(`big5-${kind}-block`).click(); await ui.idle(); assert.equal(snap().preview.kind, kind);
+        await key(kind === "copy" ? "c" : "m"); assert.equal(snap().preview.kind, kind);
         await key("ArrowRight"); await key("ArrowRight"); assert.deepEqual(snap().preview.position, {x: 79, y: 0}); assert.equal(snap().preview.valid, true);
         const expected = structuredClone(beforeState);
         if (kind === "move") for (const owner of [77,78,79]) expected.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
@@ -129,12 +129,12 @@ async function placements({scratch}) {
         await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode: "Z", modifiers: ["control"]}, {type: "keyUp", keyCode: "Z", modifiers: ["control"]}]}); await ui.idle();
         assert.deepEqual(snap().state, beforeState); assert.deepEqual(snap().rectangle, before.rectangle);
     }
-    $("big5-copy-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    await key("c"); await ok({type: "positionPreview", x: 100, y: 100});
     const nofit = snap(); assert.equal(nofit.preview.valid, false); await key("Enter"); assert.deepEqual(snap(), nofit);
     await key("Escape"); assert.deepEqual(snap().state, beforeState);
-    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    await key("m"); await ok({type: "positionPreview", x: 100, y: 100});
     assert.equal(snap().preview.valid, true); await key("Escape"); assert.deepEqual(snap().state, beforeState);
-    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100}); await key("Enter");
+    await key("m"); await ok({type: "positionPreview", x: 100, y: 100}); await key("Enter");
     const cleared = structuredClone(beforeState); for (const owner of [77,78,79]) cleared.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
     assert.deepEqual(snap().state, cleared); assert.equal(snap().rectangle, null);
     await ok({type: "undo"}); assert.deepEqual(snap().state, beforeState); await ok({type: "redo"}); assert.deepEqual(snap().state, cleared);

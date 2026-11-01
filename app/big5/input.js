@@ -388,6 +388,18 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (!ownsFocus(event.target) || !focused() || event.altKey || event.ctrlKey || event.metaKey) return;
         const status = snapshot();
         const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        const block = {c: "beginCopyBlock", m: "beginMoveBlock"}[event.key.toLowerCase()];
+        if (block && !event.shiftKey && event.repeat && ["rectangle", "preview"].includes(status.selectionMode)) {
+            event.preventDefault(); return;
+        }
+        if (block && !event.shiftKey && status.selectionMode === "rectangle" && status.rectangle && !status.preview) {
+            event.preventDefault();
+            if (!event.repeat && !quarantined && !status.closed && !status.saving && !status.blockedReasons.length &&
+                !drag && !freehand && !freehandWork && !lineWork && !interactionWork && sampleGesture === null && fillGesture === null && !fillBusy) {
+                command({type: block});
+            }
+            return;
+        }
         if (functionKey) {
             if (event.shiftKey) return;
             event.preventDefault(); activateBank(getBankSlot(Number(functionKey[1]) - 1)); return;

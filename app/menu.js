@@ -46,6 +46,8 @@ class MenuEvent extends events.EventEmitter {
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
             copy_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
             cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
+            move_block: editable && !doc.formFocused && !doc.nativeActionPending && doc.selectionMode === "rectangle",
+            copy_block: editable && !doc.formFocused && !doc.nativeActionPending && doc.selectionMode === "rectangle",
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
             new_document: !locked, open: !locked, open_in_current_window: !doc.saving && !locked, toggle_insert_mode: editable && !doc.formFocused,
@@ -58,6 +60,9 @@ class MenuEvent extends events.EventEmitter {
     }
     document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
         const command = type => () => win.send("big5_command", {type});
+        const selectionCommand = (type, id) => () => {
+            if (menus[win.id]?.getMenuItemById(id)?.enabled) win.send("big5_command", {type});
+        };
         const template = [
             {label: "&File", submenu: [
                 {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document", win);}},
@@ -83,6 +88,12 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Toggle Insert Mode", id: "toggle_insert_mode", type: "checkbox", enabled: false,
                     click(menuItem) { win.send("big5_command", {type: "setEditMode", mode: menuItem.checked ? "insert" : "overwrite"}); }},
                 {label: 'Settings…', id: 'settings', click: command('showSettings')},
+            ]},
+            // Plain letters belong to the renderer's artwork input, never to a
+            // native accelerator (including macOS, which ignores registerAccelerator).
+            {label: "&Selection", submenu: [
+                {label: "Move selection (M)", id: "move_block", enabled: false, click: selectionCommand("beginMoveBlock", "move_block")},
+                {label: "Copy selection (C)", id: "copy_block", enabled: false, click: selectionCommand("beginCopyBlock", "copy_block")},
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
