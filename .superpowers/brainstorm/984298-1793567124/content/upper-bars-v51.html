@@ -66,10 +66,97 @@ body.light .bank-select-wrap .bank-select{border-color:#c8ccd1}
 .draw-modebar button[aria-pressed="true"]{background:linear-gradient(#554631,#3b3328);box-shadow:inset 0 0 0 1px #b98b4666}
 .draw-modebar .draw-glyph-button{min-width:46px;display:flex;align-items:center;justify-content:center}
 .draw-glyph-button img{display:block;background:#000;image-rendering:pixelated;height:20px;width:auto}
+.draw-glyph-well{box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;padding:1px;background:#000}
 .deferred-legend{display:flex;align-items:center;gap:7px;color:var(--subtle);font-size:11px;margin:0 0 12px}
 .deferred-legend i{width:12px;height:12px;border:1px solid #b98b46;background:#b98b4620}
 body.light .draw-modebar button{background:#f6ecdc;color:#815918}
 body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
+.draw-split-toggle{height:32px;padding:0 12px;border:1px solid #202228;border-radius:4px;background:linear-gradient(#22252b,#1e1f23);color:var(--subtle);font:12px var(--system-font,system-ui);cursor:pointer}
+.draw-split-toggle[aria-pressed="true"]{border-color:#747e91;background:linear-gradient(#465169,#384257);color:#eee}
+body.light .draw-split-toggle{background:linear-gradient(#fff,#e9ecef);border-color:#c7cbd0}
+body.light .draw-split-toggle[aria-pressed="true"]{background:#dcebf0;border-color:#83b7c3;color:#17333c}
+.draw-modebar .draw-split-toggle{border-left:1px solid #8b693b;background:linear-gradient(#22252b,#1e1f23);color:var(--subtle)}
+.draw-modebar .draw-split-toggle[aria-pressed="true"]{background:linear-gradient(#465169,#384257);color:#eee;box-shadow:inset 0 0 0 1px #747e91}
+body.light .draw-modebar .draw-split-toggle{background:linear-gradient(#fff,#e9ecef);color:var(--subtle)}
+body.light .draw-modebar .draw-split-toggle[aria-pressed="true"]{background:#dcebf0;color:#17333c}
+.draw-right:has(select:disabled){opacity:.4;filter:grayscale(1)}
+.draw-modebar .draw-right{min-height:32px;padding:0 10px;border:0;border-left:1px solid #41454e;gap:6px;background:linear-gradient(#22252b,#1e1f23)}
+.draw-modebar .draw-right .colorpair{gap:10px}
+.draw-modebar .draw-right .colorpick{position:relative;gap:6px;height:32px;color:var(--subtle);font-size:11px}
+.draw-modebar .draw-right>.glabel{color:var(--subtle);font-size:11px}
+.draw-modebar .draw-right .swatch{width:16px;height:16px;border:1px solid #ffffff38;border-radius:0;box-shadow:none}
+.draw-modebar .draw-right select{position:absolute;inset:0;width:100%;max-width:none;height:100%;opacity:0;cursor:pointer}
+.draw-modebar .draw-right select:disabled{cursor:default}
+.draw-modebar .draw-right .colorpick:focus-within{outline:1px solid var(--cyan);outline-offset:2px}
+.draw-modebar .draw-right .unused{display:none}
+body.light .draw-modebar .draw-right{background:linear-gradient(#fff,#e9ecef);border-left-color:#c7cbd0}
+.draw-right:has(button:disabled){opacity:.4;filter:grayscale(1)}
+.draw-modebar .draw-right .swatch-trigger{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;box-shadow:none;cursor:pointer}
+.draw-modebar .draw-right .swatch-trigger:disabled{cursor:default}
+.split-palette{position:fixed;z-index:50;padding:6px;background:var(--surface);border:1px solid var(--edge);border-radius:4px;box-shadow:0 6px 20px #0006}
+.split-palette-grid{display:grid;grid-template-columns:repeat(2,24px);grid-template-rows:repeat(8,24px);width:48px}
+.split-palette-grid button{box-sizing:border-box;width:24px;height:24px;padding:0;margin:0;border:0;border-radius:0;cursor:pointer}
+.split-palette-grid button[aria-pressed="true"]{outline:2px solid #b0e8ff;outline-offset:-3px}
+.split-palette-grid button:disabled{opacity:.25;cursor:not-allowed}
+.split-palette-grid button:focus-visible{position:relative;z-index:1;outline:2px solid var(--cyan);outline-offset:0}
+.draw-modebar{border-color:#363a42}
+.draw-modebar button+button{border-left-color:#41454e}
+.draw-modebar button[aria-pressed="true"]{box-shadow:none}
+.draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink){background:linear-gradient(#49402b,#373124);color:var(--text)}
+.draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink)[aria-pressed="true"]{background:linear-gradient(#655331,#4c402b);box-shadow:none}
+.draw-modebar .draw-split-toggle[aria-pressed="true"]{box-shadow:none}
+body.light .draw-modebar{border-color:#c8ccd1}
+body.light .draw-modebar button+button{border-left-color:#c7cbd0}
+body.light .draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink){background:#f4e8c8;color:#493e25}
+body.light .draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink)[aria-pressed="true"]{background:#e5ce94}
+.draw-modebar .draw-replace{background:linear-gradient(#49402b,#373124);color:var(--text)}
+.draw-modebar .draw-replace[aria-pressed="true"]{background:linear-gradient(#655331,#4c402b);box-shadow:none}
+body.light .draw-modebar .draw-replace{background:#f4e8c8;color:#493e25}
+body.light .draw-modebar .draw-replace[aria-pressed="true"]{background:#e5ce94}
+.tool-card[data-shared-drawbar] .base-row>.group:first-child{max-width:100%;min-width:0}
+.draw-modebar{max-width:100%;flex-wrap:wrap}
+.draw-modebar>button,.draw-modebar>.draw-right{flex:none}
+.draw-channelbar .draw-channel:disabled{opacity:.4;filter:grayscale(1)}
+.tool-card[data-shared-drawbar] .base-row>.draw-colorize-group{padding:0 0 0 12px;border-right:0}
+.draw-modebar>.draw-split-toggle:first-child{border-left:0}
+.tool-card[data-shared-drawbar] .base-row>.group.draw-split-group{padding:0 0 0 12px;border-right:0}
+.tool-card[data-shared-drawbar] .base-row>.group:nth-child(2){padding:0 12px;border-right:1px solid var(--edge)}
+.draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize),.draw-channelbar button{position:relative;background:linear-gradient(#22252b,#1e1f23);color:var(--subtle);box-shadow:none}
+.draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize)[aria-pressed="true"],.draw-channelbar button[aria-pressed="true"]{background:linear-gradient(#465169,#384257);color:#eee;box-shadow:none}
+.draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize)::after,.draw-channelbar button::after{content:"";position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:8px;height:2px;background:#ddb75c;pointer-events:none}
+body.light .draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize),body.light .draw-channelbar button{background:linear-gradient(#fff,#e9ecef);color:var(--subtle)}
+body.light .draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize)[aria-pressed="true"],body.light .draw-channelbar button[aria-pressed="true"]{background:#dcebf0;color:#17333c}
+body.light .draw-modebar :is(.draw-half-block,.draw-glyph-button,.draw-blink,.draw-replace,.draw-colorize)::after,body.light .draw-channelbar button::after{background:#a97912}
+.deferred-legend i{height:2px;border:0;background:#ddb75c}
+.draw-modebar .draw-split-toggle,.draw-right .colorpick,.tool-card[data-tool="eyedropper"] .readout,.sample-split-indicator{position:relative}
+.draw-modebar .draw-split-toggle::after,.draw-right .colorpick::after,.tool-card[data-tool="eyedropper"] .readout::after,.sample-split-indicator::after{content:"";position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:8px;height:2px;background:#ddb75c;pointer-events:none}
+.tool-card[data-tool="eyedropper"] .readout::after{bottom:-6px}
+.fillrow .readout>.glabel,.fillrow .readout>.value{font-family:inherit;font-size:12px;font-weight:400;line-height:inherit;color:var(--muted)}
+.fillrow .readout>.swatch{box-sizing:border-box;width:22px;height:22px;flex:none;border:0;border-radius:0;box-shadow:none}
+.sample-split-indicator{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 8px;border:1px solid var(--edge);border-radius:3px;color:var(--muted);background:transparent;font-size:11px}
+.sample-split-indicator[data-active="true"]{color:#b0e8ff;border-color:#64899a;background:#345064}
+.sample-split-indicator::after{bottom:2px}
+.tool-card[data-tool="eyedropper"] .mini-glyph img{display:block;flex:none;height:20px;width:auto;image-rendering:pixelated}
+body.light .sample-split-indicator[data-active="true"]{color:#17333c;border-color:#83b7c3;background:#dcebf0}
+body.light .draw-modebar .draw-split-toggle::after,body.light .draw-right .colorpick::after,body.light .tool-card[data-tool="eyedropper"] .readout::after,body.light .sample-split-indicator::after{background:#a97912}
+.deferred-legend i{border-color:var(--edge);background:#b98b4640}
+.draw-modebar .draw-colorize{background:linear-gradient(#22252b,#1e1f23);color:var(--subtle)}
+.draw-modebar .draw-colorize[aria-pressed="true"]{background:linear-gradient(#465169,#384257);color:#eee}
+.draw-channelbar{display:inline-flex;border:1px solid #363a42;border-radius:4px;overflow:hidden}
+.draw-channelbar button{height:32px;padding:0 12px;margin:0;border:0;border-radius:0;background:linear-gradient(#22252b,#1e1f23);color:var(--subtle);font:12px var(--system-font,system-ui);cursor:pointer}
+.draw-channelbar button+button{border-left:1px solid #41454e}
+.draw-channelbar button[aria-pressed="true"]{background:linear-gradient(#465169,#384257);color:#eee}
+body.light .draw-modebar .draw-colorize,body.light .draw-channelbar button{background:linear-gradient(#fff,#e9ecef);color:var(--subtle)}
+body.light .draw-modebar .draw-colorize[aria-pressed="true"],body.light .draw-channelbar button[aria-pressed="true"]{background:#dcebf0;color:#17333c}
+body.light .draw-channelbar{border-color:#c8ccd1}
+body.light .draw-channelbar button+button{border-left-color:#c7cbd0}
+.draw-modebar .draw-colorize,.draw-channelbar button{background:linear-gradient(#22252b,#1e1f23);color:var(--subtle)}
+.draw-modebar .draw-colorize[aria-pressed="true"],.draw-channelbar button[aria-pressed="true"]{background:linear-gradient(#465169,#384257);color:#eee;box-shadow:none}
+body.light .draw-modebar .draw-colorize,body.light .draw-channelbar button{background:linear-gradient(#fff,#e9ecef);color:var(--subtle)}
+body.light .draw-modebar .draw-colorize[aria-pressed="true"],body.light .draw-channelbar button[aria-pressed="true"]{background:#dcebf0;color:#17333c}
+.tool-card[data-shared-drawbar] .base-row{column-gap:0}
+.tool-card[data-shared-drawbar] .base-row>.group:first-child{padding:0 12px 0 0;border-right:1px solid var(--edge)}
+.tool-card[data-shared-drawbar] .base-row>.group:nth-child(2){padding:0 12px;border-right:1px solid var(--edge)}
 </style>
 <body>
 <main class="page" id="app">
@@ -79,13 +166,14 @@ body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
   <section class="review" aria-label="Review-only state controls">
     <strong>Review states</strong>
     <label class="review-select">View <select id="viewMode" aria-label="View mode"><option value="gallery">Gallery</option><option value="single">Single tool</option></select></label>
-    <label class="review-select" id="toolSelectWrap" hidden>Tool <select id="toolSelect" aria-label="Tool context"><option value="select">Select / Text</option><option value="draw">Draw</option><option value="colorize">Colorize</option><option value="line">Line</option><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="fill">Fill</option><option value="eyedropper">Eyedropper</option></select></label>
+    <label class="review-select" id="toolSelectWrap" hidden>Tool <select id="toolSelect" aria-label="Tool context"><option value="select">Select / Text</option><option value="draw">Draw</option><option value="line">Line</option><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="fill">Fill</option><option value="eyedropper">Eyedropper</option></select></label>
     <label>Cell <select id="cellMode" aria-label="Cell mode"><option value="two">Two-cell character</option><option value="one">One-cell character</option></select></label>
     <label>Region <select id="regionMode" aria-label="Region selection"><option value="unit">Single unit</option><option value="region">Region selected</option></select></label>
     <label class="check"><input id="moveMode" type="checkbox"> Move / Copy in progress</label>
     <label class="check"><input id="invalidMode" type="checkbox"> Invalid placement</label>
     <label class="check"><input id="chooserMode" type="checkbox"> Chooser open</label>
     <label class="check"><input id="blockedMode" type="checkbox"> Blocked</label>
+    <label class="check"><input id="sampleSplitMode" type="checkbox" checked> Split-colour sample (Eyedropper)</label>
     <span class="review-note">Review-only state; no artwork is edited.</span>
     <span class="review-status" id="reviewStatus" role="status"></span>
   </section>
@@ -94,7 +182,7 @@ body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
     <span class="scale-value" id="widthValue">1200 px effective</span>
     <button class="theme" id="themeToggle" aria-pressed="false">Light appearance</button>
   </div>
-  <p class="deferred-legend"><i aria-hidden="true"></i>Amber = proposed control; functionality may be deferred. Mockup interaction is not an implemented drawing feature.</p>
+  <p class="deferred-legend"><i aria-hidden="true"></i>Short yellow underline = pending feature or integration. Button fill shows on/off state, not implementation status.</p>
   <section class="gallery" id="gallery" aria-label="All tool bars">
     <article class="tool-card" data-tool="select" data-title="Select / Text">
       <header class="card-head"><b>Select / Text</b><span class="head-right">bank</span></header>
@@ -108,73 +196,54 @@ body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
             <div class="draw-modebar" aria-label="Proposed drawing modes">
               <button type="button" class="draw-half-block" aria-pressed="false" title="Proposed / may defer: Big5 half-block drawing needs separate design and implementation">Half Block</button>
               <button type="button" class="draw-glyph-button" aria-pressed="true" aria-label="Choose drawing character — proposed control" title="Proposed / may defer: opens the illustrative character chooser; production integration remains pending"></button>
+              <button type="button" class="draw-blink" aria-pressed="false" title="Deferred: ANSI blink needs client/profile, Big5 split-attribute, storage and static-PNG design; no blink rendering is implemented here">Blink</button>
+              <button type="button" class="draw-replace" aria-pressed="false" title="Pending feature wiring: Moebius-style colour replacement, not character replacement. No artwork is changed in this mockup.">Replace</button>
             </div>
           </div>
-          <div class="group"><label class="chk"><input type="checkbox" class="draw-split"> Split drawing</label></div>
-          <div class="group draw-left"><div class="colorpair"><span class="colorpick">Left FG <i class="swatch" style="background:#d7d7d7"></i><b class="index">7</b></span><span class="colorpick">BG <i class="swatch" style="background:#111"></i><b class="index">0</b></span></div></div>
-          <div class="group draw-right" hidden><div class="colorpair"><span class="colorpick">Right FG <i class="swatch" style="background:#55d7e7"></i><b class="index">11</b></span><span class="colorpick">BG <i class="swatch" style="background:#111"></i><b class="index">0</b></span></div><span class="note unused" hidden>Right unused for a one-cell character</span></div>
+          <div class="group draw-colorize-group">
+            <div class="draw-channelbar" aria-label="Colorize channels">
+              <button type="button" class="draw-colorize" aria-pressed="false" title="Pending integration: reuse existing Colorize behaviour; Draw-mode interactions need separate approval">Colorize</button>
+              <button type="button" class="draw-channel" aria-pressed="true" aria-label="Colorize foreground" title="Pending integration: reuse existing Paint FG control">fg.</button>
+              <button type="button" class="draw-channel" aria-pressed="false" aria-label="Colorize background" title="Pending integration: reuse existing Paint BG control">bg.</button>
+            </div>
+          </div>
+          <div class="group draw-split-group">
+            <div class="draw-modebar" aria-label="Split color controls">
+              <button type="button" class="draw-split draw-split-toggle" aria-pressed="false">Split color</button>
+              <div class="group draw-right"><span class="glabel">Right:</span><div class="colorpair"><span class="colorpick" title="Right foreground"><span>fg.</span> <i class="swatch" style="background:#55d7e7"></i><b class="index">11</b></span><span class="colorpick" title="Right background">bg. <i class="swatch" style="background:#111"></i><b class="index">0</b></span></div><span class="note unused" hidden>Right unused for a one-cell character</span></div>
+            </div>
+          </div>
           <span class="blocked-banner">Blocked</span><span class="selection-note"></span>
         </div>
-      </div>
-    </article>
-    <article class="tool-card" data-tool="colorize" data-title="Colorize">
-      <header class="card-head"><b>Colorize</b><span class="head-right">paint channels · sampled colours · bank</span></header>
-      <div class="bar-stack">
-        <div class="toolrow base-row">
-          <div class="group"><span class="glabel">Paint channels</span><label class="chk"><input type="checkbox" checked> Paint FG</label><label class="chk"><input type="checkbox"> Paint BG</label></div>
-          <div class="group sampled-tools"><span class="glabel">Sampled</span><div class="colorpair"><span class="colorpick">Fg <i class="swatch" style="background:#d7d7d7"></i><b class="index">7</b></span><span class="colorpick">Bg <i class="swatch" style="background:#111"></i><b class="index">0</b></span></div></div>
-          <div class="group sampled-tools"><label class="chk"><input type="checkbox" class="split-checkbox"> Split colours</label></div>
-          <div class="group right-colors" hidden><div class="colorpair"><span class="colorpick">Right Fg <i class="swatch" style="background:#55d7e7"></i><b class="index">11</b></span><span class="colorpick">Bg <i class="swatch" style="background:#111"></i><b class="index">0</b></span></div></div>
-          <div class="group sampled-tools"><button class="action primary sample-apply">Apply colours</button></div>
-          <span class="blocked-banner">Blocked</span><span class="selection-note"></span>
-        </div>
-        <div class="toolrow bankrow"></div>
       </div>
     </article>
     <article class="tool-card" data-tool="line" data-title="Line">
-      <header class="card-head"><b>Line</b><span class="head-right">Character / Colorize</span></header>
-      <div class="bar-stack">
-        <div class="toolrow base-row">
-          <div class="group"><span class="glabel">Shape mode</span><div class="seg shape-seg"><button aria-pressed="true">Character</button><button aria-pressed="false">Colorize</button></div></div>
-          <span class="blocked-banner">Blocked</span><span class="selection-note"></span>
-        </div><div class="toolrow bankrow"></div>
-      </div>
+      <header class="card-head"><b>Line</b><span class="head-right">same proposed controls as Draw · line integration pending</span></header>
+      <div class="bar-stack"></div>
     </article>
     <article class="tool-card" data-tool="rectangle" data-title="Rectangle">
-      <header class="card-head"><b>Rectangle</b><span class="head-right">shape mode · style · bank</span></header>
-      <div class="bar-stack">
-        <div class="toolrow base-row">
-          <div class="group"><span class="glabel">Shape mode</span><div class="seg shape-seg"><button aria-pressed="true">Character</button><button aria-pressed="false">Colorize</button></div></div>
-          <div class="group"><span class="glabel">Style</span><div class="seg style-seg"><button aria-pressed="true">Outline</button><button aria-pressed="false">Filled</button></div></div>
-          <span class="blocked-banner">Blocked</span><span class="selection-note"></span>
-        </div><div class="toolrow bankrow"></div>
-      </div>
+      <header class="card-head"><b>Rectangle</b><span class="head-right">shared drawing controls · style via sidebar right-click · integration pending</span></header>
+      <div class="bar-stack"></div>
     </article>
     <article class="tool-card" data-tool="ellipse" data-title="Ellipse">
-      <header class="card-head"><b>Ellipse</b><span class="head-right">shape mode · style · bank</span></header>
-      <div class="bar-stack">
-        <div class="toolrow base-row">
-          <div class="group"><span class="glabel">Shape mode</span><div class="seg shape-seg"><button aria-pressed="true">Character</button><button aria-pressed="false">Colorize</button></div></div>
-          <div class="group"><span class="glabel">Style</span><div class="seg style-seg"><button aria-pressed="true">Outline</button><button aria-pressed="false">Filled</button></div></div>
-          <span class="blocked-banner">Blocked</span><span class="selection-note"></span>
-        </div><div class="toolrow bankrow"></div>
-      </div>
+      <header class="card-head"><b>Ellipse</b><span class="head-right">shared drawing controls · style via sidebar right-click · integration pending</span></header>
+      <div class="bar-stack"></div>
     </article>
     <article class="tool-card" data-tool="fill" data-title="Fill">
       <header class="card-head"><b>Fill</b><span class="head-right">quiet hover readout · compact 48 px bar</span></header>
       <div class="bar-stack"><div class="fillrow">
-        <div class="readout"><span class="glabel">Code</span><span class="value" title="Encoded character bytes, hexadecimal">A4A4</span><span class="mini-glyph">中</span></div>
-        <div class="readout"><span class="glabel">Foreground</span><span class="value">7</span><i class="swatch" style="background:#d7d7d7"></i></div>
-        <div class="readout"><span class="glabel">Background</span><span class="value">0</span><i class="swatch" style="background:#111"></i></div>
+        <div class="readout"><span class="glabel">Code:</span><span class="value" title="Encoded character bytes, hexadecimal">A4A4</span><span class="mini-glyph">中</span></div>
+        <div class="readout"><span class="glabel">Foreground:</span><span class="value">7</span><i class="swatch" style="background:#d7d7d7"></i></div>
+        <div class="readout"><span class="glabel">Background:</span><span class="value">0</span><i class="swatch" style="background:#111"></i></div>
         <span class="blocked-banner">Blocked</span>
       </div></div>
     </article>
     <article class="tool-card" data-tool="eyedropper" data-title="Eyedropper">
-       <header class="card-head"><b>Eyedropper</b><span class="head-right">hover readout · compact 48 px bar</span></header>
+       <header class="card-head"><b>Eyedropper</b><span class="head-right">proposed hover readout · split colours shown in glyph preview</span></header>
        <div class="bar-stack"><div class="fillrow">
-         <div class="readout"><span class="glabel">Code</span><span class="value" title="Encoded character bytes, hexadecimal">A4A4</span><span class="mini-glyph">中</span></div>
-         <div class="readout"><span class="glabel">Foreground</span><span class="value">7</span><i class="swatch" style="background:#d7d7d7"></i></div>
-         <div class="readout"><span class="glabel">Background</span><span class="value">0</span><i class="swatch" style="background:#111"></i></div>
+          <div class="readout"><span class="glabel">Code:</span><span class="value" title="Encoded character bytes, hexadecimal">A4A4</span><span class="mini-glyph">中</span></div>
+         <div class="readout"><span class="glabel">Foreground:</span><span class="value">7</span><i class="swatch" style="background:#d7d7d7"></i></div>
+         <div class="readout"><span class="glabel">Background:</span><span class="value">0</span><i class="swatch" style="background:#111"></i></div>
          <span class="blocked-banner">Blocked</span>
        </div></div>
     </article>
@@ -193,9 +262,12 @@ body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
   const previewResponse = await fetch('/files/app-previews.json');
   if (!previewResponse.ok) throw Error('Existing-app previews unavailable');
   const appPreviews = await previewResponse.json();
+  const sharedDrawingTools=['draw','line','rectangle','ellipse'];
+  const drawTemplate=document.querySelector('[data-tool="draw"] .bar-stack').innerHTML;
+  sharedDrawingTools.forEach(tool=>{const card=document.querySelector(`[data-tool="${tool}"]`);card.dataset.sharedDrawbar='';if(tool!=='draw')card.querySelector('.bar-stack').innerHTML=drawTemplate});
   const gallery=document.getElementById('gallery'), cards=[...document.querySelectorAll('.tool-card')], context=document.querySelector('.context-tool'), shell=document.querySelector('.context-shell');
   let effectiveWidth=1200, activeTool='select', chooserDialog=null, bankState={category:'Blocks',page:1,total:12};
-  const palette=['#000000','#aa0000','#00aa00','#aa5500','#0000aa','#aa00aa','#00aaaa','#d7d7d7','#555555','#ff5555','#55ff55','#ffff55','#5555ff','#ff55ff','#55ffff','#ffffff'];
+   const palette=appPreviews.rendering.palette.map(hex=>`#${hex}`);
   const labels=['Blocks','Lines / frames','Triangles / diagonals','Shapes / symbols','Punctuation / brackets','ASCII','All characters','Favourites','Personal: My long personal character bank'];
    const bankHTML=()=>`<span class="bank-select-wrap"><select class="bank-select category" aria-label="Character bank">${labels.map(x=>`<option value="${x}">${x.startsWith('Personal:')?'Personal: My long name.....':x}</option>`).join('')}</select></span><div class="slots" role="list" aria-label="Character bank"></div><div class="bank-nav"><button class="previous" aria-label="Previous page">‹</button><label class="visually-hidden">Bank page <input class="page-input" type="number" min="1" value="1" aria-label="Bank page number"></label><span class="page-total">/ 12</span><button class="next" aria-label="Next page">›</button></div>`;
   const blockGlyphs=['─','━','═','│','┃','║','┌','┐','└','┘','├','┤'];
@@ -230,26 +302,113 @@ body.light .draw-modebar button[aria-pressed="true"]{background:#e9d8b9}
   function syncShapes(card){card.querySelectorAll('.right-colors').forEach(x=>x.hidden=!card.querySelector('.split-checkbox')?.checked)}
   function openChooser(open){document.querySelectorAll('.chooser-shade').forEach(x=>x.remove());chooserDialog?.remove();chooserDialog=null;if(!open)return;const dialog=document.createElement('section');dialog.className='chooser open';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label','Character chooser — illustrative');const scripts=['All scripts','Han characters','Hiragana','Katakana','Bopomofo','Other'];dialog.innerHTML=`<div class="chooser-head"><h3>Choose a character <span style="font-weight:400;color:#9da3ad">· illustrative chooser</span></h3><button class="action manage">Manage banks…</button></div><div class="chooser-controls"><label>Script <select aria-label="Script filter">${scripts.map(x=>`<option>${x}</option>`).join('')}</select></label><button class="grid-prev" aria-label="Previous grid page">‹</button><span class="grid-page">Grid page 1 / 9</span><button class="grid-next" aria-label="Next grid page">›</button><span class="grid-count">96 illustrative entries</span></div><div class="chooser-grid">${Array.from({length:48},(_,i)=>`<div class="entry"><button class="entry-choice ${i===14?'chosen':''}" ${i===37?'disabled':''} aria-label="${i===37?'Unavailable character':'Illustrative character'}">${['中','文','字','漢','語','畫','山','水','人','大','小','日'][i%12]}<small>${i===37?'×':''}</small></button>${i%4===0?'<button class="favourite" aria-label="Toggle favourite">☆</button>':''}</div>`).join('')}</div><div class="chooser-foot"><span>Illustrative entries; unavailable item shown disabled. Favourites are temporary.</span><button class="chooser-cancel">Cancel</button></div>`;document.body.append(dialog);chooserDialog=dialog;dialog.querySelector('.manage').addEventListener('click',showManager);let page=1;const pageLabel=dialog.querySelector('.grid-page');const pageChange=d=>{page=Math.max(1,Math.min(9,page+d));pageLabel.textContent=`Grid page ${page} / 9`};dialog.querySelector('.grid-prev').addEventListener('click',()=>pageChange(-1));dialog.querySelector('.grid-next').addEventListener('click',()=>pageChange(1));dialog.querySelector('.chooser-cancel').addEventListener('click',()=>{document.getElementById('chooserMode').checked=false;openChooser(false)})}
   function showManager(){const status=document.getElementById('reviewStatus');status.textContent='Manage banks is a review-only illustration; personal-bank persistence is not part of this prototype.'}
-  function updateStates(){const region=document.getElementById('regionMode').value==='region',moving=document.getElementById('moveMode').checked,invalid=document.getElementById('invalidMode').checked,blocked=document.getElementById('blockedMode').checked,one=document.getElementById('cellMode').value==='one',placement=moving||invalid;cards.forEach(card=>{card.querySelectorAll('.glyph').forEach(c=>c.disabled=blocked||region||placement||c.textContent.trim()==='');card.querySelectorAll('.sample-apply').forEach(c=>c.disabled=blocked||region||placement);card.querySelectorAll('.base-row input,.base-row select,.base-row button:not(.glyph)').forEach(c=>{if(c.classList.contains('sample-apply'))return;if(c.closest('.draw-right'))c.disabled=blocked||region||one||placement;else if(c.closest('.right-colors'))c.disabled=blocked||region||placement;else c.disabled=blocked||placement});card.querySelectorAll('.split-checkbox').forEach(c=>c.disabled=blocked||region||placement);card.querySelectorAll('.bankrow .category,.bankrow .page-input,.bankrow .previous,.bankrow .next').forEach(c=>c.disabled=blocked||placement);card.querySelectorAll('.selection-note').forEach(n=>n.textContent='');card.querySelector('.bar-stack').classList.toggle('blocked',blocked)});const status=document.getElementById('reviewStatus');status.textContent=region?'Region selected: glyph activation and sampled Apply are disabled.':blocked?'Blocked state: incompatible bar edits are disabled.':placement?'Previous tool remains visible; incompatible edits are disabled during placement.':'';const floating=document.querySelector('.floating');floating.style.display=placement?'grid':'none';floating.style.opacity=invalid?'.55':'1';floating.style.outline=invalid?'1px dashed #ff8d8d':'none';openChooser(document.getElementById('chooserMode').checked)}
+   function updateStates(){
+     closeColorPalette();
+     const region=document.getElementById('regionMode').value==='region';
+     const moving=document.getElementById('moveMode').checked,invalid=document.getElementById('invalidMode').checked;
+     const blocked=document.getElementById('blockedMode').checked,one=document.getElementById('cellMode').value==='one';
+     const placement=moving||invalid;
+     const splitSample=!one&&document.getElementById('sampleSplitMode').checked;
+     const dropper=document.querySelector('[data-tool="eyedropper"]');
+     const sample=appPreviews.samples[one?'single':splitSample?'split':'uniform'];
+     dropper.querySelector('.mini-glyph').innerHTML=`<img src="${sample.src}" width="${sample.width}" height="20" alt="${one?'One-cell A':splitSample?'Two-cell character: red on green at left, blue on navy at right':'Two-cell character with matching colours'}">`;
+     const values=dropper.querySelectorAll('.readout .value');values[0].textContent=one?'41':'A4A4';values[1].textContent=splitSample?'9 / 12':'7';values[2].textContent=splitSample?'2 / 4':'0';
+     const swatches=dropper.querySelectorAll('.readout .swatch');
+     [[9,12,7],[2,4,0]].forEach(([left,right,uniform],index)=>{
+       swatches[index].style.background=splitSample?`linear-gradient(to right, ${palette[left]} 0 50%, ${palette[right]} 50% 100%)`:palette[uniform];
+       swatches[index].setAttribute('role','img');swatches[index].setAttribute('aria-label',splitSample?`Left colour ${left}, right colour ${right}`:`Colour ${uniform}`);
+       swatches[index].title=splitSample?`Left: ${left}; right: ${right}`:`Colour ${uniform}`;
+     });
+     cards.forEach(card=>{
+       card.querySelectorAll('.glyph').forEach(c=>c.disabled=blocked||region||placement||c.textContent.trim()==='');
+       card.querySelectorAll('.sample-apply').forEach(c=>c.disabled=blocked||region||placement);
+       card.querySelectorAll('.base-row input,.base-row select,.base-row button:not(.glyph)').forEach(c=>{
+         if(c.classList.contains('sample-apply'))return;
+         if(c.classList.contains('draw-channel'))c.disabled=blocked||region||placement||card.querySelector('.draw-colorize')?.getAttribute('aria-pressed')!=='true';
+         else if(c.closest('.draw-right'))c.disabled=blocked||region||one||placement||card.querySelector('.draw-split')?.getAttribute('aria-pressed')!=='true';
+         else if(c.closest('.right-colors'))c.disabled=blocked||region||placement;
+         else c.disabled=blocked||placement;
+       });
+       card.querySelectorAll('.draw-right').forEach(right=>{right.hidden=false;right.querySelector('.unused').hidden=!one});
+       card.querySelectorAll('.split-checkbox').forEach(c=>c.disabled=blocked||region||placement);
+       card.querySelectorAll('.bankrow .category,.bankrow .page-input,.bankrow .previous,.bankrow .next').forEach(c=>c.disabled=blocked||placement);
+       card.querySelectorAll('.selection-note').forEach(n=>n.textContent='');
+       card.querySelector('.bar-stack').classList.toggle('blocked',blocked);
+     });
+     document.getElementById('reviewStatus').textContent=region?'Region selected: glyph activation and sampled Apply are disabled.':blocked?'Blocked state: incompatible bar edits are disabled.':placement?'Previous tool remains visible; incompatible edits are disabled during placement.':'';
+     const floating=document.querySelector('.floating');floating.style.display=placement?'grid':'none';floating.style.opacity=invalid?'.55':'1';floating.style.outline=invalid?'1px dashed #ff8d8d':'none';
+     openChooser(document.getElementById('chooserMode').checked);
+   }
   function setWidth(width){effectiveWidth=width;document.querySelectorAll('[data-width]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.width)===width)));gallery.style.width=`${width}px`;gallery.style.minWidth=`${width}px`;shell.style.width=`${width}px`;document.getElementById('widthValue').textContent=`${width} px effective`}
-  function bindCard(card){card.querySelectorAll('.split-checkbox').forEach(box=>box.addEventListener('change',()=>{card.querySelectorAll('.right-colors').forEach(x=>x.hidden=!box.checked);syncShapes(card)}));card.querySelectorAll('.draw-split').forEach(box=>box.addEventListener('change',()=>{card.querySelector('.draw-left').hidden=card.querySelector('.draw-right').hidden=!box.checked;updateStates()}));card.querySelectorAll('.shape-seg').forEach(seg=>seg.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===e.target)))}));card.querySelectorAll('.mode-seg,.style-seg').forEach(seg=>seg.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;seg.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b===e.target));b.classList.toggle('chosen',b===e.target)})}));card.querySelector('.card-head').addEventListener('click',()=>{activeTool=card.dataset.tool;document.getElementById('toolSelect').value=activeTool;if(document.getElementById('viewMode').value==='single')renderContext()})}
-   cards.forEach(c=>{colorControls(c);bindCard(c);fillBank(c)});
-   const drawCard=cards.find(c=>c.dataset.tool==='draw');
+   function bindCard(card){card.querySelectorAll('.split-checkbox').forEach(box=>box.addEventListener('change',()=>{card.querySelectorAll('.right-colors').forEach(x=>x.hidden=!box.checked);syncShapes(card)}));card.querySelectorAll('.draw-split').forEach(box=>box.addEventListener('change',updateStates));card.querySelectorAll('.shape-seg').forEach(seg=>seg.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;seg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===e.target)))}));card.querySelectorAll('.mode-seg,.style-seg').forEach(seg=>seg.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;seg.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b===e.target));b.classList.toggle('chosen',b===e.target)})}));card.querySelector('.card-head').addEventListener('click',()=>{activeTool=card.dataset.tool;document.getElementById('toolSelect').value=activeTool;if(document.getElementById('viewMode').value==='single')renderContext()})}
+    cards.forEach(c=>{colorControls(c);bindCard(c);fillBank(c)});
+    let colorPalette=null,colorPaletteTrigger=null;
+    function closeColorPalette(){colorPalette?.remove();colorPalette=null;if(colorPaletteTrigger)colorPaletteTrigger.setAttribute('aria-expanded','false');colorPaletteTrigger=null}
+    document.querySelectorAll('.draw-right select').forEach(select=>{
+      const pick=select.closest('.colorpick'),count=pick.title==='Right background'?8:16,kind=count===8?'background':'foreground';
+      const trigger=document.createElement('button');trigger.type='button';trigger.className='swatch-trigger';
+      trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
+      const paint=()=>{const title=`Right ${kind} · palette ${select.value}`;pick.title=title;trigger.setAttribute('aria-label',title);pick.querySelector('.swatch').style.background=palette[Number(select.value)]};
+      select.replaceWith(trigger);paint();
+      trigger.addEventListener('click',()=>{
+        if(trigger.disabled)return;
+        const same=colorPaletteTrigger===trigger;closeColorPalette();if(same)return;
+        colorPaletteTrigger=trigger;trigger.setAttribute('aria-expanded','true');
+        colorPalette=document.createElement('section');colorPalette.className='split-palette';colorPalette.setAttribute('role','dialog');colorPalette.setAttribute('aria-label',`Choose right ${kind}`);
+        const grid=document.createElement('div');grid.className='split-palette-grid';colorPalette.append(grid);
+        const order=[0,4,2,6,1,5,3,7,8,12,10,14,9,13,11,15];
+        order.forEach((index,position)=>{
+          const button=document.createElement('button');button.type='button';button.dataset.paletteIndex=String(index);button.style.background=palette[index];button.style.gridColumn=position<8?'1':'2';button.style.gridRow=String(position%8+1);
+          button.title=`Color ${index}${index>=count?' — background unavailable':''}`;button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(index===Number(select.value)));button.disabled=index>=count;
+          button.addEventListener('click',()=>{if(trigger.disabled)return;select.value=String(index);paint();closeColorPalette();trigger.focus()});grid.append(button);
+        });
+        document.body.append(colorPalette);const rect=trigger.getBoundingClientRect();colorPalette.style.left=`${Math.max(4,Math.min(innerWidth-64,rect.left))}px`;colorPalette.style.top=`${Math.max(4,Math.min(innerHeight-210,rect.bottom+6))}px`;
+        (grid.querySelector('[aria-pressed="true"]:not(:disabled)')||grid.querySelector('button:not(:disabled)')).focus();
+      });
+    });
+    document.addEventListener('pointerdown',event=>{if(colorPalette&&!colorPalette.contains(event.target)&&!colorPaletteTrigger.contains(event.target))closeColorPalette()});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&colorPalette){event.preventDefault();const trigger=colorPaletteTrigger;closeColorPalette();trigger.focus()}});
+   for(const drawCard of cards.filter(c=>sharedDrawingTools.includes(c.dataset.tool))){
    const drawGlyphButton=drawCard.querySelector('.draw-glyph-button');
-   const drawHalfButton=drawCard.querySelector('.draw-half-block');
-   const drawEntry=appPreviews.groups.blocks.entries.find(entry=>entry?.unicode==='█');
-   if(drawEntry){const image=appPreviews.glyphs[drawEntry.key];drawGlyphButton.innerHTML=`<img src="${image.src}" width="${image.width}" height="20" alt="Selected drawing glyph">`}
+    const drawHalfButton=drawCard.querySelector('.draw-half-block');
+    drawCard.querySelectorAll('.draw-colorize,.draw-channel').forEach(button=>button.addEventListener('click',()=>{
+      button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+      if(button.classList.contains('draw-colorize'))updateStates();
+    }));
+    const drawBlinkButton=drawCard.querySelector('.draw-blink');
+    const drawReplaceButton=drawCard.querySelector('.draw-replace');
+    drawReplaceButton.addEventListener('click',()=>{
+      const active=drawReplaceButton.getAttribute('aria-pressed')!=='true';drawReplaceButton.setAttribute('aria-pressed',String(active));
+      document.getElementById('reviewStatus').textContent=`Replace ${active?'on':'off'} — Moebius-style colour replacement placeholder; no character or colour data is changed.`;
+    });
+    drawBlinkButton.addEventListener('click',()=>{
+      const active=drawBlinkButton.getAttribute('aria-pressed')!=='true';drawBlinkButton.setAttribute('aria-pressed',String(active));
+      document.getElementById('reviewStatus').textContent=`Blink ${active?'on':'off'} — placeholder only; no blinking or artwork attributes are changed.`;
+    });
+    const drawEntry=appPreviews.groups.ascii.entries.find(entry=>entry?.unicode==='A');
+    if(drawEntry){const image=appPreviews.glyphs[drawEntry.key];drawGlyphButton.innerHTML=`<span class="draw-glyph-well"><img src="${image.src}" width="${image.width}" height="20" alt="Selected drawing glyph: A, one cell"></span>`}
    drawGlyphButton.addEventListener('click',()=>{
      drawHalfButton.setAttribute('aria-pressed','false');drawGlyphButton.setAttribute('aria-pressed','true');
-     activeTool='draw';document.getElementById('toolSelect').value='draw';
+      activeTool=drawCard.dataset.tool;document.getElementById('toolSelect').value=activeTool;
      document.getElementById('chooserMode').checked=true;updateStates();
    });
    drawHalfButton.addEventListener('click',()=>{
-     drawHalfButton.setAttribute('aria-pressed','true');drawGlyphButton.setAttribute('aria-pressed','false');
-     document.getElementById('reviewStatus').textContent='Half Block is a proposed layout only. Big5 drawing behaviour is not implemented or approved here.';
+     const active=drawHalfButton.getAttribute('aria-pressed')!=='true';
+     drawHalfButton.setAttribute('aria-pressed',String(active));drawGlyphButton.setAttribute('aria-pressed',String(!active));
+     document.getElementById('reviewStatus').textContent=`Half Block ${active?'on':'off'} — placeholder only; Big5 half-block drawing is not implemented or approved here.`;
    });
+   const splitDrawingButton=drawCard.querySelector('.draw-split');
+   splitDrawingButton.checked=false;
+    drawCard.querySelector('.draw-right').hidden=false;
+   splitDrawingButton.addEventListener('click',()=>{
+     splitDrawingButton.checked=!splitDrawingButton.checked;
+     splitDrawingButton.setAttribute('aria-pressed',String(splitDrawingButton.checked));
+      splitDrawingButton.dispatchEvent(new Event('change'));
+    });
+   }
   document.querySelectorAll('[data-width]').forEach(b=>b.addEventListener('click',()=>setWidth(Number(b.dataset.width))));document.getElementById('themeToggle').addEventListener('click',e=>{document.body.classList.toggle('light');const light=document.body.classList.contains('light');e.currentTarget.textContent=light?'Dark appearance':'Light appearance';e.currentTarget.setAttribute('aria-pressed',String(light))});
-  ['cellMode','regionMode','moveMode','invalidMode','blockedMode','chooserMode'].forEach(id=>document.getElementById(id).addEventListener('change',updateStates));document.getElementById('viewMode').addEventListener('change',setView);document.getElementById('toolSelect').addEventListener('change',e=>{activeTool=e.target.value;renderContext();updateStates()});
+   ['cellMode','regionMode','moveMode','invalidMode','blockedMode','chooserMode'].forEach(id=>document.getElementById(id).addEventListener('change',updateStates));document.getElementById('viewMode').addEventListener('change',setView);document.getElementById('toolSelect').addEventListener('change',e=>{activeTool=e.target.value;renderContext();updateStates()});
+   document.getElementById('sampleSplitMode').addEventListener('change',updateStates);
   setWidth(1200);setView();
 })();
 </script>

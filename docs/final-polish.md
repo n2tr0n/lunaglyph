@@ -40,6 +40,9 @@ changes or authorization to implement backlog ideas.
 
 ## Ideas
 
+- [ ] **Split-colour Colorize — later P5, after the upper-bars UI pass:** combine Draw's Colorize and Split color controls to recolour existing characters, using sidebar colours for the left half and separate right-half colours; fg./bg. choose affected channels. Separate functional design and approval required for targeting, Big5 boundaries, untouched attributes, history, editable save/reopen and PNG. Not part of the current mockup sprint.
+- [ ] **Two-half Eyedropper sampling — later P5, alongside split-colour Colorize:** pick up both halves' foreground/background colours from an existing split-colour character and load the appropriate drawing controls. Define sidebar/Split color and single-cell interactions without changing artwork or bytes. Separate design and implementation approval required; not part of the current mockup sprint.
+- [ ] **Retire standalone Colorize — later P5, after the upper-bars UI pass and replacement functionality:** once Draw's Colorize/fg./bg., split-colour recolouring and two-half Eyedropper sampling are implemented and verified, fully remove the standalone Colorize sidebar entry/icon, old bar, redundant Apply colours workflow and tool-specific state/routes/handlers/dead code. Audit dependencies and update tests/docs/shortcuts as applicable; retain shared colour-painting logic and shape Colorize modes. Removal is selected as a follow-up project item, not authorization to delete production code during this design sprint.
 - [ ] **Improve Manage banks screen:** refine the personal character-bank management screen.
 - [ ] **Curated character set:** provide a curated character set for drawing.
 - [ ] **Reset settings to default:** provide an option to restore application settings to their defaults.

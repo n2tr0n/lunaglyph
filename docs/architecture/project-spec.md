@@ -349,6 +349,33 @@ individual UI slices remain unselected and unapproved until separately designed
 with the user. B informs A but is not a prerequisite for starting a bounded A
 slice. Other P5 backlog items are not authorized by this workflow.
 
+#### Later P5 functionality — after the current upper-bars UI pass
+
+Schedule the following as a separately designed functional follow-up, not as
+implementation within the design/HTML-mockup sprint and not as P6 packaging work:
+
+- **Split-colour Colorize:** combine Draw's Colorize and Split color settings to
+  recolour existing characters without replacing their bytes/glyph identities.
+  Proposed sources are sidebar colours for the left half and dedicated right-half
+  colours; fg./bg. select the channels changed. Agree brush targeting and
+  one-cell/two-cell/split behaviour before implementation, preserving untouched
+  attributes, history, editable save/reopen and PNG output.
+- **Two-half Eyedropper sampling:** extend sampling of an existing split-colour
+  character to capture both halves' foreground/background pairs and populate the
+  appropriate Draw controls. Define its interaction with sidebar colours, Split
+  color and single-cell sampling before implementation; sampling must not modify
+  artwork or encoded identities.
+
+- **Retire standalone Colorize:** the user selected full removal as a later-P5
+  follow-up after this UI pass and after the replacement Draw colour-editing and
+  Eyedropper functionality is implemented and verified. Audit/remove the separate
+  sidebar entry/icon, old toolbar, redundant Apply colours workflow and obsolete
+  tool-specific code/routes/state, updating affected tests/docs and shortcuts as
+  applicable. Preserve shared painting operations and shape Colorize modes.
+
+Record the detailed tasks in [the P5 backlog](../final-polish.md). This schedules
+retirement; it does not authorize production deletions in the mockup sprint.
+
 ### P2 delivery slices
 
 High-level breakdown agreed with the user on 2026-10-08. These slices refine P2,
