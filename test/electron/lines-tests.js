@@ -1,4 +1,5 @@
 const assert=require("node:assert/strict"),{ipcRenderer}=require("electron");
+const {openChooser} = require("./chooser-controls");
 const context=s=>({state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle});
 async function environment(){
     const ui=await require("../../app/big5/controller").ready;await ui.idle();const $=id=>document.getElementById(id);
@@ -6,7 +7,7 @@ async function environment(){
     const event=async(type,x,y=0,held=false,idle=true,extra={})=>{const s=ui.session.snapshot(),r=$("canvas_container").getBoundingClientRect();await ipcRenderer.invoke("lines_test_pointer",{type,x:Math.round(r.left+(x+.5)*r.width/s.state.columns),y:Math.round(r.top+(y+.5)*r.height/s.state.rows),button:"left",clickCount:1,...(held?{modifiers:["leftButtonDown"]}:{}),...extra});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(idle)await ui.idle();};
     const tool = value => require("./tool-controls").selectTool(value, {requestOnly: true});
     const choose=async bytes=>{const key=Buffer.from(bytes).toString("hex"),entries=ui.session.activeResources().profile.entries(),index=entries.findIndex(e=>Buffer.from(e.bytes).toString("hex")===key);assert.ok(index>=0);
-        const group=document.querySelector("[data-bank-group]");group.value="all";group.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector("[data-chooser-open]").click();
+        const group=document.querySelector("[data-bank-group]");group.value="all";group.dispatchEvent(new Event("change",{bubbles:true}));openChooser(document);
         const page=document.querySelector("[data-grid-page-input]");page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));const entry=document.querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(entry&&!entry.disabled);entry.click();await ui.idle();};
     const pixels=()=>[...document.querySelectorAll("#ice_color_container canvas")].flatMap(c=>[...c.getContext("2d").getImageData(0,0,c.width,c.height).data]);
     return {ui,$,ok,event,tool,choose,pixels};
@@ -30,7 +31,7 @@ async function interactions(){
         else if(reason==="leave")await event("mouseMove",80,1,true);
         else if(reason==="tool")tool("select");
         else if(reason==="colors"){$("big5-typing-palette").querySelector("[data-typing-color=\"14\"]").click();}
-        else if(reason==="chooser")document.querySelector("[data-chooser-open]").click();
+        else if(reason==="chooser")openChooser(document);
         else {assert.ok(Number.isInteger(pointerId));console.log(`PASS: Lines simulated ${reason} uses observed trusted pointer ID ${pointerId}`);$("canvas_container").dispatchEvent(new PointerEvent(reason==="pointercancel"?"pointercancel":"lostpointercapture",{pointerId}));}
         await ui.idle();assert.equal(ui.session.snapshot().line,null,reason);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),p);await event("mouseMove",29,1,true);await event("mouseUp",29,1);assert.deepEqual(context(ui.session.snapshot()),b);
         if(reason==="chooser")document.querySelector("[data-chooser-cancel]").click();await ok({type:"setTypingColors",fg:6,bg:3});

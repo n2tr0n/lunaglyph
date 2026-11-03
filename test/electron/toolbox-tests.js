@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {selectTool, activeTool} = require("./tool-controls");
 const {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 
 async function toolbox() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -32,7 +33,11 @@ async function toolbox() {
     assert.equal(activeTool(), "stamp");
     assert.equal($("big5-drawing-split").checked, true);
     assert.equal($("big5-drawing-right-fg").value, "14");
-    assert.deepEqual(bounds(), initialBounds, "Context changes preserve artwork geometry");
+    const drawBounds = bounds();
+    assert.deepEqual(drawBounds[0].slice(0, 3), initialBounds[0].slice(0, 3), "toolbars retain their horizontal frame");
+    assert.equal(drawBounds[0][3], 264, "unmigrated Draw keeps its original toolbar height");
+    assert.deepEqual([drawBounds[1][0], ...drawBounds[1].slice(2)], [initialBounds[1][0], ...initialBounds[1].slice(2)], "tool changes preserve artwork x-position and pixel dimensions");
+    assert.equal(drawBounds[1][1] - initialBounds[1][1], drawBounds[0][3] - initialBounds[0][3], "artwork offset follows the actual toolbar-height change without changing cell geometry");
     for (const id of ["big5-tool-select", "big5-tool-draw", "big5-tool-colorize", "big5-tool-fill", "big5-tool-eyedropper", "big5-tool-line", "big5-tool-rectangle", "big5-tool-ellipse"]) {
         assert.equal($(id).getBoundingClientRect().width, 48); assert.equal($(id).getBoundingClientRect().height, 48);
         assert.ok($(id).getAttribute("aria-label")); assert.ok($(id).title);
@@ -147,7 +152,7 @@ async function shapeStyleGuards(ui) {
             if (["denied", "composition"].includes(reason)) allowed = false;
             if (reason === "epoch") panel.update({...status, documentEpoch: status.documentEpoch + 1});
             if (reason === "blur") window.dispatchEvent(new Event("blur"));
-            if (reason === "modal") root.querySelector("[data-chooser-open]").click();
+            if (reason === "modal") openChooser(root);
             if (reason === "latest") button.click();
             if (reason === "repeat") right(); // Latest intent toggles the committed state, not a speculative future style.
             if (reason === "dispose") panel.dispose();
@@ -200,7 +205,7 @@ async function productionGuards(ui) {
         if (mode === "preview") { assert.equal($("big5-cancel-preview").hidden, false); await ok({type: "cancelPreview"}); }
         await ok({type: "deselect"});
     }
-    document.querySelector("[data-chooser-open]").click();
+    openChooser(document);
     await rejectedShapeRight();
     for (const id of ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).disabled, true);
     $("big5-tool-draw").dispatchEvent(new MouseEvent("click")); await ui.idle();
@@ -385,7 +390,7 @@ async function isolatedTransitions(ui) {
             if (reason === "epoch") panel.update({...status, documentEpoch: status.documentEpoch + 1});
             if (reason === "blur") window.dispatchEvent(new Event("blur"));
             if (reason.startsWith("modal")) {
-                root.querySelector("[data-chooser-open]").click();
+                openChooser(root);
                 assert.equal(draw.disabled, true, "Modal visibly disables sidebar Draw");
                 if (reason === "modal-round-trip") {
                     root.querySelector("[data-chooser-cancel]").click();
@@ -415,7 +420,7 @@ async function isolatedTransitions(ui) {
             if (reason === "denied") allowed = false;
             if (reason === "epoch") panel.update({...status, documentEpoch: status.documentEpoch + 1});
             if (reason === "blur") window.dispatchEvent(new Event("blur"));
-            if (reason === "modal") root.querySelector("[data-chooser-open]").click();
+            if (reason === "modal") openChooser(root);
             if (reason === "dispose") panel.dispose();
             resolveDrain(reason === "failure" ? {ok: false, error: {message: "Injected shape drain failure"}} : {ok: true});
             await panel.idle();

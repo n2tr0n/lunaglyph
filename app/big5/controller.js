@@ -176,7 +176,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     const {profile, rendering, renderer} = defaultBundle;
     const notificationView = require('./notification-view').createNotificationView({document,
         focusArtwork: () => input?.focus(), allowed: () => alive() && !settingsShell.isOpen() && !panel?.chooserOpen()});
-    const notifier = {push: notificationView.store.push, feedbackCursor: {lastId: 0}};
+    const notifier = {push: notificationView.store.push, attachPersistentFeedback: notificationView.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const statusView = require('./status-view').createStatusView({document});
     window.addEventListener('unload', notificationView.dispose, {once: true});
     window.addEventListener('unload', statusView.dispose, {once: true});

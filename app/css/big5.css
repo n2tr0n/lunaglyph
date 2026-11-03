@@ -76,7 +76,7 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 #big5-setup-error, #big5-config-notice { color: #ff9090; white-space: normal; user-select: text; }
 #big5-source-warnings { color: #ffd080; white-space: normal; user-select: text; }
 #big5-typing-controls { border-top: 1px solid #666; margin-top: 4px; }
-#big5-notifications { position: fixed; z-index: 20; left: var(--sidebar-width); right: 8px; bottom: var(--statusbar-height); box-sizing: border-box; padding: 6px 8px; background: #202020f5; color: #eee; border: 1px solid #777; font-size: 12px; }
+#big5-notifications { position: fixed; z-index: 20; left: var(--sidebar-width); right: 8px; bottom: var(--statusbar-height); box-sizing: border-box; max-height: calc(100vh - var(--statusbar-height) - 16px); overflow-y: auto; padding: 6px 8px; background: #202020f5; color: #eee; border: 1px solid #777; font-size: 12px; }
 #big5-notifications[hidden], #big5-notification-tester[hidden], #big5-test-messages[hidden] { display: none !important; }
 #big5-notifications > div:first-child { display: inline; }
 #big5-dismiss-notifications { float: right; }
@@ -85,6 +85,11 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 #big5-notification-list span { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: #ffaaaa; }
 #big5-notification-list [data-severity="warning"] span { color: #ffd080; }
 #big5-notifications button { flex: none; }
+#big5-persistent-feedback { clear: both; max-height: min(180px, 25vh); overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; color: #ffaaaa; }
+#big5-persistent-feedback[hidden] { display: none !important; }
+/* Keep bank-save failures readable above bank dialogs. Recovery actions still
+   obey their owning modal/client guards; this does not make them modal input. */
+#big5-notifications:has(#big5-persistent-feedback:not([hidden])) { z-index: 31; }
 #big5-test-messages { position: fixed; z-index: 21; right: 8px; top: 8px; font-size: 11px; opacity: .8; }
 #big5-notification-tester { position: fixed; z-index: 21; left: 180px; top: 80px; box-sizing: border-box; width: min(430px, 90vw); max-height: 55vh; overflow: auto; padding: 10px; background: #202020; color: #eee; border: 1px solid #888; font-size: 12px; }
 #big5-notification-tester > div:first-child { cursor: move; touch-action: none; padding: 4px; border-bottom: 1px solid #888; }
@@ -168,3 +173,134 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 .big5-typing-swatches button.selected_bg { background-image: url("../img/selected_bg.png"); background-position: center; background-repeat: no-repeat; }
 .big5-typing-swatches button.selected_fg.selected_bg { background-image: url("../img/selected_fg.png"), url("../img/selected_bg.png"); }
 .big5-typing-swatches button:disabled { cursor: default; opacity: .55; }
+
+/* Select / Text bank toolbar: compact mode is opted into by the Select tool only. */
+body[data-backend="big5"]:has(#big5-panel[data-active-tool="select"]) {
+    --toolbar-height: var(--big5-select-toolbar-height, 58px);
+}
+#big5-panel[data-active-tool="select"] {
+    box-sizing: border-box;
+    height: auto;
+    min-height: 58px;
+    padding: 5px 12px;
+}
+#big5-panel[data-active-tool="select"] > #big5-typing-controls {
+    display: none !important;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] > .big5-bank-bar:empty {
+    display: none !important;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-strip {
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 48px;
+    margin: 0 auto;
+    column-gap: 8px;
+    row-gap: 4px;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-slots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 6px;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-slots > div {
+    flex: none;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    width: clamp(calc(108px + 2ch), var(--big5-bank-label-width, calc(144px + 2ch)), calc(144px + 2ch));
+    max-width: calc(144px + 2ch);
+    font: 12px system-ui, sans-serif;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 4px);
+    right: 10px;
+    width: 5px;
+    height: 5px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select {
+    appearance: none;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: calc(108px + 2ch);
+    max-width: calc(144px + 2ch);
+    height: 30px;
+    margin: 0;
+    padding: 4px 26px 4px 8px;
+    overflow: hidden;
+    border: 1px solid #363a42;
+    border-radius: 4px;
+    background: transparent;
+    color: rgba(255,255,255,.6);
+    font: 12px system-ui, sans-serif;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select {
+    border-color: #c8ccd1;
+    color: rgba(0,0,0,.7);
+}
+body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] :is([data-slot-label], .big5-bank-controls input, [data-bank-page-total]) {
+    color: rgba(0,0,0,.6);
+}
+body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] [data-slot-label] {
+    border-bottom-color: rgba(0,0,0,.22);
+}
+body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls button {
+    filter: brightness(0);
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select:hover {
+    border-color: var(--edge, #41454e);
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select:focus-visible {
+    border-color: cyan;
+    outline: 1px solid cyan;
+    outline-offset: 1px;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap option {
+    background: #292c33;
+    color: #e6e8eb;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls input,
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls [data-bank-page-total] {
+    font-size: 18px;
+    line-height: 24px;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls input {
+    width: 1ch;
+    min-width: 1ch;
+}
+#big5-bank-host.big5-bank-view[data-compact="true"] [data-chooser] {
+    position: fixed;
+    z-index: 30;
+    inset: 24px;
+    overflow: auto;
+}
+.big5-character-chooser-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.big5-character-chooser-header #big5-personal-manage {
+    flex: none;
+    margin: 3px;
+}

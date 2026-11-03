@@ -1,3 +1,4 @@
+const {openManager} = require("./chooser-controls");
 "use strict";
 const assert = require("node:assert/strict");
 const {ipcRenderer, clipboard} = require("electron");
@@ -173,7 +174,7 @@ async function run({scratch}) {
         await ok({type: 'redo'}); assert.deepEqual(snap().state, after);
         await ok({type: 'undo'});
     }
-    $('big5-personal-manage').click(); await ui.idle();
+    openManager(); await ui.idle();
     await letter('C'); await native({menuClick: 'move_block'});
     assert.equal(snap().preview, null); assert.equal(snap().state, before.state); await enabled(false);
     $('big5-personal-manager').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));

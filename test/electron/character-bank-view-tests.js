@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createCharacterCatalog, locateEntry} = require("../../app/big5/character-banks");
 const {createCharacterBankView} = require("../../app/big5/character-bank-view");
+const {openChooser} = require("./chooser-controls");
 
 async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
@@ -222,7 +223,7 @@ async function run({configPath}) {
     const selectedSlot = host.querySelector("[data-glyph].chosen");
     const chosen = catalog.groups.blocks[0].key;
     assert.equal(selectedSlot?.dataset.key, chosen, "chosen item highlights its exact fixed bank slot");
-    click("[data-chooser-open]");
+    openChooser();
     assert.equal(host.querySelector("[data-grid-entry].chosen")?.dataset.key, chosen, "toolbar chooser preserves current selection instead of treating click event as a key");
     assert.match(host.querySelector("[data-entry-details]").textContent, new RegExp(`Bytes ${chosen.toUpperCase()}`));
     const navCountBeforeCancel = navigationChanges.length, navBeforeCancel = view.snapshot();
@@ -243,14 +244,14 @@ async function run({configPath}) {
     bankPageInput.value = "99999"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     assertBankSpacing();
     const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十").key;
-    click("[data-chooser-open]");
+    openChooser();
     const scriptSelect = host.querySelector("[data-script-filter]");
     assert.equal(scriptSelect.value, "all"); assert.equal(scriptSelect.options.length, 6);
     scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.ok([...host.querySelectorAll("[data-grid-entry]")].every(entry => catalog.scripts.han.some(item => item.key === entry.dataset.key)));
     click("[data-chooser-cancel]");
     assert.deepEqual(view.snapshot(), navBeforeFilter, "script filter is ephemeral and cancel restores saved navigation");
-    click("[data-chooser-open]"); scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
+    openChooser(); scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
     const filteredIndex = catalog.scripts.han.findIndex(entry => entry.key === allKey);
     host.querySelector("[data-grid-page-input]").value = String(Math.floor(filteredIndex / 96) + 1);
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
@@ -260,7 +261,7 @@ async function run({configPath}) {
     assert.equal(navigationChanges.at(-1).group, "all", "filtered selection publishes complete All navigation");
 
     const beforeCategoryCancel = view.snapshot();
-    click("[data-chooser-open]");
+    openChooser();
     const categorySelect = host.querySelector("[data-bank-group]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().group, beforeCategoryCancel.group, "group selector is inert while chooser is open");
     click("[data-chooser-cancel]");
@@ -270,7 +271,7 @@ async function run({configPath}) {
     click("[data-bank-group]");
     groupSelect.value = "all"; groupSelect.dispatchEvent(new Event("change", {bubbles: true}));
     staleLabel.click(); assert.equal(host.querySelector("[data-chooser]").hidden, true, "detached label callback cannot open chooser");
-    click("[data-chooser-open]");
+    openChooser();
     const spaceLocation = locateEntry(catalog.all, "20"); assert.ok(spaceLocation);
     host.querySelector("[data-grid-page-input]").value = String(spaceLocation.gridPage + 1);
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
@@ -288,12 +289,17 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-empty-slot]").length, 12 - (catalog.all.length % 12 || 12), "partial last bank has explicit disabled empty slots");
     for (const empty of host.querySelectorAll("[data-empty-slot]")) {
         const slot = empty.closest("[data-bank-slot]"), label = slot.querySelector("[data-slot-label]");
-        assert.ok(label?.disabled, "empty F-key label remains visibly disabled"); assert.equal(label.textContent, `F${Number(slot.dataset.bankSlot) + 1}:`);
+        assert.equal(label?.disabled, false, "empty F-key label preserves chooser access"); assert.equal(label.textContent, `F${Number(slot.dataset.bankSlot) + 1}:`);
+        assert.equal(empty.disabled, true, "empty glyph cannot place a character");
     }
+    host.querySelector('[data-empty-slot]').closest('[data-bank-slot]').querySelector('[data-slot-label]').click();
+    assert.equal(view.snapshot().chooserOpen, true, "an empty label opens the chooser from a partial last bank");
+    click('[data-chooser-cancel]');
+    assert.equal(host.querySelector('[data-bank-page-input]').value, String(lastBank), "empty-label cancel preserves bank navigation");
     host.querySelector("[data-bank-page-input]").value = "2";
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     const before = view.snapshot();
-    click("[data-chooser-open]");
+    openChooser();
     host.querySelector("[data-grid-page-input]").value = "1";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelectorAll("[data-grid-entry]").length, 96, "chooser paints only the active 96-entry grid page");
@@ -373,7 +379,7 @@ async function run({configPath}) {
         renderGlyph: renderer.renderGlyph, onActivate() {}, onNavigation() {}, onChooserState() {}, focusArtwork() {}});
     unavailableHost.querySelector('[data-bank-group] option[value="all"]'); unavailableHost.querySelector("[data-bank-group]").value = "all"; unavailableHost.querySelector("[data-bank-group]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(unavailableHost.querySelector("[data-glyph]").disabled, true, "synthetic unavailable identity cannot be activated from bank");
-    unavailableHost.querySelector("[data-chooser-open]").click();
+    openChooser(unavailableHost);
     assert.equal(unavailableHost.querySelector(`[data-grid-entry][data-key="${unavailable.key}"]`).disabled, true);
     assert.match(unavailableHost.querySelector(`[data-grid-entry][data-key="${unavailable.key}"]`).getAttribute("aria-label"), /unavailable: pinned font/);
     unavailableView.dispose();
@@ -386,7 +392,7 @@ async function run({configPath}) {
     assert.equal(failedGlyph.disabled, true, "failed rasterization disables placement glyph");
     assert.match(failureHost.querySelector("[data-view-feedback]").textContent, /fixture raster failure/);
     failedGlyph.click(); assert.equal(failedActivations.length, 0);
-    failureHost.querySelector("[data-chooser-open]").click();
+    openChooser(failureHost);
     const failedLocation = locateEntry(catalog.drawing, failedGlyph.dataset.key); assert.ok(failedLocation);
     failureHost.querySelector("[data-grid-page-input]").value = String(failedLocation.gridPage + 1);
     failureHost.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
@@ -399,7 +405,7 @@ async function run({configPath}) {
     const colorView = createCharacterBankView({root: colorHost, catalog, rendering, getTypingColors: () => ({fg: color, bg: 0}),
         renderGlyph: request => new Promise(resolve => delayed.push({fg: request.attrs[0].fg, resolve})), onActivate() {}, onNavigation() {}, onChooserState() {}, focusArtwork() {}});
     await new Promise(resolve => setTimeout(resolve, 0));
-    colorHost.querySelector("[data-chooser-open]").click(); await new Promise(resolve => setTimeout(resolve, 0));
+    openChooser(colorHost); await new Promise(resolve => setTimeout(resolve, 0));
     const staleGridButton = colorHost.querySelector(`[data-grid-entry][data-key="${catalog.drawing[0].key}"]`);
     color = 12; colorView.update({}); await new Promise(resolve => setTimeout(resolve, 0));
     const resolveColor = fg => delayed.filter(item => item.fg === fg).forEach(item => {
@@ -438,7 +444,7 @@ async function run({configPath}) {
     assert.equal(blockView.snapshot().pages.blocks, 1);
     assert.deepEqual(blockView.getBankSlot(0).bytes, [161, 65], "Vertical page starts with narrow vertical block");
     assert.equal(blockView.getBankSlot(2), null, "Padding is not implicit Space input");
-    blockHost.querySelector("[data-chooser-open]").click();
+    openChooser(blockHost);
     assert.equal(blockHost.querySelectorAll("[data-grid-entry]").length, 4, "Grid omits padding, retaining full-block orientation slots");
     const blockCancel = blockHost.querySelector("[data-chooser-cancel]");
     const firstVisibleControl = blockHost.querySelector("[data-grid-previous]");
@@ -451,7 +457,7 @@ async function run({configPath}) {
     blockHost.querySelector('[data-grid-entry][data-key="a141"]').click();
     assert.equal(blockView.snapshot().pages.blocks, 1, "Chooser selection maps to padded vertical page, not compacted index");
     assert.deepEqual(blockView.getBankSlot(0).bytes, [161, 65]);
-    blockHost.querySelector("[data-chooser-open]").click();
+    openChooser(blockHost);
     blockHost.querySelector('[data-grid-entry][data-key="a142"]').click();
     assert.equal(blockView.snapshot().pages.blocks, 1, "Shared full-block choice retains current orientation when possible");
     blockView.dispose(); blockHost.remove();

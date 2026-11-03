@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -16,7 +17,7 @@ async function environment() {
         const p = ui.session.activeResources().profile, key = Buffer.from(bytes).toString("hex");
         const index = p.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
         const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-        document.querySelector("[data-chooser-open]").click();
+        openChooser(document);
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const node = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(node); assert.equal(node.disabled, false);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -69,7 +70,7 @@ async function interactions() {
         assert.ok(error.contains(document.elementFromPoint(...visiblePoint)), "Refusal feedback must not be clipped/covered");
         assert.deepEqual(document.getElementById("canvas_container").getBoundingClientRect(), artworkRect, "Revealing feedback must not move artwork viewport");
     }
-    document.querySelector("[data-chooser-open]").click();
+    openChooser(document);
     let guarded = ui.session.snapshot(); await click(20, 0); assert.deepEqual(ui.session.snapshot(), guarded);
     document.querySelector("[data-chooser-cancel]").click();
     const sink = document.getElementById("big5-text-input"); sink.focus(); sink.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));

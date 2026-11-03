@@ -1,3 +1,4 @@
+const {openChooser} = require("./chooser-controls");
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -79,7 +80,7 @@ async function panel({scratch}) {
     value.state.source = {bytesBase64: raw.toString("base64"), sha256: crypto.createHash("sha256").update(raw).digest("hex"),
         importProfileId: ui.session.activeResources().profile.id, diagnostics: ["INCOMPLETE_ESCAPE_TAIL at byte offset 1: retained incomplete final escape; not rendered"]};
     await fs.writeFile(fixture, JSON.stringify(value));
-    $("big5-bank-host").querySelector("[data-chooser-open]").click();
+    openChooser($("big5-bank-host"));
     await ok({type: "open", path: fixture, kind: "project"});
     assert.equal($("big5-bank-host").querySelector("[data-chooser]").hidden, true, "Successful same-profile Open invalidates the chooser");
     assert.equal(ui.nativeContext().authorized, true, "Closed chooser does not strand artwork/native authorization");
@@ -574,7 +575,7 @@ async function activation({original, expanded, originalState, expandedState}) {
     await ok({type: "open", path: expanded, kind: "project"});
     const pending = snap(); event("input"); event("beforeinput"); event("input"); await ui.idle(); assert.deepEqual(snap().state, expandedState); assert.deepEqual(snap().cursor, pending.cursor); assert.equal(snap().canUndo, false);
     await nativeType("十"); assert.deepEqual(snap().state.cells[0].bytes, [0xa4, 0x51]); await ok({type: "undo"});
-    $("big5-bank-host").querySelector("[data-chooser-open]").click();
+    openChooser($("big5-bank-host"));
     await ok({type: "open", path: original, kind: "project"});
     assert.equal($("big5-bank-host").querySelector("[data-chooser]").hidden, true);
     assert.equal(ui.nativeContext().authorized, true, "Cross-profile replacement clears outgoing chooser authorization");

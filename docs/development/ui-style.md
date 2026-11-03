@@ -11,7 +11,8 @@ restyle every existing UI layer or apply one font size indiscriminately.
 
 - Prominent tool readout values use the existing bundled **Roboto Regular** face,
   regular weight, **14px** size, only slightly larger than the 12px captions.
-  Original bank-number controls remain 20px.
+  Original bank-number controls remain 20px outside the separately scoped
+  Select/Text refinement below.
 - Supporting labels use subdued **12px Roboto Regular**, enlarged from the
   original 10px treatment after user feedback.
 - Align related values, labels and previews consistently; center the complete
@@ -54,6 +55,10 @@ This changes UI text only, not the artwork rendering font or mapping profile.
 - Height changes reclaim viewport space, not change zoom, grid dimensions,
   artwork occupancy or export geometry. Pointer mapping must use current bounds.
 - Errors, diagnostics and modal recovery must remain reachable at compact sizes.
+- Show bank-save errors and Retry/Discard in the bottom error area, not as extra
+  upper-toolbar rows. Routine bank-navigation saving stays quiet. Unresolved
+  bank changes must remain recoverable after transient errors are dismissed or
+  expire; dismissing a notification is not discarding the pending change.
 - Use shared style properties/roles for incremental reuse rather than copying
   independent magic values into each future tool. Do not force global adoption
   as part of a narrow tool refinement.
@@ -82,3 +87,32 @@ Cross-tab top-bar sameness is explicitly tracked in [P5 final polish](../final-p
 Final global enforcement, including consistent typography, centering, spacing,
 preview treatment and height, follows later tool migration. This document makes
 no release, platform-readiness, asset-bundling or publication claim.
+
+## Select/Text upper-bar refinement
+
+The coordinated upper-bars mockup supersedes earlier presentation choices only
+as each bar is migrated. The first production slice applies compact styling to
+Select/Text, not globally:
+
+- Minimum 58px toolbar, centred bank selector / twelve F-label-glyph pairs /
+  paging. Wrap complete pairs/groups at narrow widths; toolbar height follows
+  actual content without changing artwork cell dimensions or PNG geometry.
+- F-key labels stay to the left of actual native-size glyph previews in 22px
+  black surrounds. They open the chooser even for empty slots; an empty glyph
+  itself remains unavailable for drawing/typing.
+- Existing local Roboto page numerals use 18px here; other tool contexts retain
+  their existing 20px paging. Original arrow assets and editable page entry stay.
+- Compact bank-name selector: subtle idle border, stronger hover/focus treatment,
+  ellipsis for long names with a full-name tooltip. Light-theme labels and paging
+  use dark ink rather than inheriting translucent white.
+- Remove Choose character buttons; the shared chooser owns Manage banks. Opening
+  management closes the browsing chooser first; assignment chooser hides that
+  entry to avoid recursive management. Existing artwork/modal guards remain.
+- At the user's direction, Select/Text no longer shows sampled colours or Apply
+  colours; there is no temporary relocation. This does not remove shared colour
+  operations or authorize retiring the standalone Colorize tool now.
+- Bottom status, Fill's compact rendering, other tool layouts and deferred
+  drawing modes are outside this slice. The user accepted Select/Text and the
+  bottom bank-error follow-up on 2026-11-02; Windows/macOS validation remains pending.
+
+Details and evidence: [Select/Text execution record](../superpowers/plans/2026-11-01-select-text-rollout-execution.md).

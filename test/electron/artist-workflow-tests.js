@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict"), fs = require("node:fs");
 const {environment} = require("./artist-workflow-ui");
+const {openManager} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 const pairs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
 
@@ -39,7 +40,7 @@ async function createDrawing({file, calibration}) {
     await transact("new literal Typing-colour line", () => drag([14, 2], [16, 4]));
     await tool("ellipse-character"); for (const [x, y] of [[21, 2], [20, 3], [22, 3], [21, 4]]) single(x, y, 65, 6, 0);
     await transact("new literal Typing-colour ellipse", () => drag([21, 3], [22, 4]));
-    unchanged = ui.session.snapshot(); click("#big5-personal-manage"); await idle();
+    unchanged = ui.session.snapshot(); openManager(); await idle();
     $("[data-personal-name]").value = "P4f"; click("[data-personal-create]"); await idle();
     const bankId = $("[data-personal-select-bank]").dataset.personalSelectBank;
     for (const [slot, hex] of [[0, "a262"], [2, "41"]]) {

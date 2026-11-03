@@ -2,7 +2,7 @@ const {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, bankPage, gridPage, 
 const {capturePersonalProfile, resolvePersonalEntry} = require("./personal-banks");
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
-    personalState, onPersonalOperation, onPersonalNavigation, beforeOpen}) {
+    personalState, onPersonalOperation, onPersonalNavigation, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
     if (!root || !catalog || !Array.isArray(catalog.drawing) || !Array.isArray(catalog.all)) throw new TypeError("Invalid character bank view inputs");
     const groupIds = CHARACTER_BANK_GROUPS.map(item => item.id), drawingIds = groupIds.slice(0, 6);
     if (!catalog.groups || drawingIds.some(id => !Array.isArray(catalog.groups[id]))) throw new TypeError("Invalid character bank groups");
@@ -15,7 +15,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const el = (tag, text, parent) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; (parent || root).appendChild(node); return node; };
     root.replaceChildren(); root.classList.add("big5-bank-view");
     const bar = el("section"); bar.className = "big5-bank-bar";
-    const groupSelect = el("select", undefined, bar); groupSelect.dataset.bankGroup = ""; groupSelect.dataset.focusKey = "bank-group"; groupSelect.setAttribute("aria-label", "Character group");
+    const groupWrap = el("span", undefined, bar); groupWrap.className = "big5-bank-select-wrap";
+    const groupSelect = el("select", undefined, groupWrap); groupSelect.dataset.bankGroup = ""; groupSelect.dataset.focusKey = "bank-group"; groupSelect.setAttribute("aria-label", "Character group");
     for (const item of CHARACTER_BANK_GROUPS) { const option = el("option", item.label, groupSelect); option.value = item.id; }
     const bankControls = document.createElement("div"); bankControls.className = "big5-bank-controls";
     const previous = el("button", "‹", bankControls); previous.type = "button"; previous.dataset.bankPrevious = ""; previous.dataset.focusKey = "bank-previous"; previous.setAttribute("aria-label", "Previous bank");
@@ -24,12 +25,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const bankPageTotal = el("span", undefined, bankControls); bankPageTotal.dataset.bankPageTotal = ""; bankPageTotal.setAttribute("aria-hidden", "true");
     const next = el("button", "›", bankControls); next.type = "button"; next.dataset.bankNext = ""; next.dataset.focusKey = "bank-next"; next.setAttribute("aria-label", "Next bank");
     const bankLabel = el("span", undefined, bankControls); bankLabel.dataset.bankPageLabel = "";
-    const openChooser = el("button", "Choose character…", bar); openChooser.type = "button"; openChooser.dataset.chooserOpen = ""; openChooser.dataset.focusKey = "chooser-open";
     const strip = el("div"); strip.className = "big5-bank-strip";
     const slots = el("div", undefined, strip); slots.className = "big5-bank-slots"; slots.setAttribute("role", "list");
     strip.appendChild(bankControls);
     const feedback = el("div"); feedback.dataset.viewFeedback = ""; feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
     const chooser = el("section"); chooser.dataset.chooser = ""; chooser.hidden = true; chooser.setAttribute("aria-label", "Character chooser"); chooser.setAttribute("role", "dialog"); chooser.tabIndex = -1;
+    const chooserHeader = el("div", undefined, chooser); chooserHeader.className = "big5-character-chooser-header";
+    el("span", "Choose character", chooserHeader);
+    let manageControl = null;
     const gridBar = el("div", undefined, chooser); gridBar.className = "big5-character-grid-controls";
     const scriptSelect = el("select", undefined, gridBar); scriptSelect.dataset.scriptFilter = ""; scriptSelect.setAttribute("aria-label", "Filter All characters by script");
     for (const [id, label] of Object.entries(ALL_SCRIPT_FILTERS)) { const option = el("option", label, scriptSelect); option.value = id; }
@@ -46,6 +49,20 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const item = resolvePersonalEntry(key, catalog);
         return item.entry || {key, bytes: item.bytes, width: item.bytes.length, unicode: `Bytes ${key.toUpperCase()}`, available: false, reason: item.reason};
     };
+    function updateGroupCaption() {
+        groupSelect.title = groupSelect.selectedOptions[0]?.textContent || "";
+        if (root.dataset.compact !== "true") return;
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = getComputedStyle(groupSelect).font;
+        groupWrap.style.setProperty("--big5-bank-label-width", `${Math.ceil(context.measureText(groupSelect.title).width) + 34}px`);
+    }
+    function setCompact(value) {
+        const enabled = !!value;
+        if (root.dataset.compact === String(enabled)) return;
+        root.dataset.compact = String(enabled);
+        (enabled ? strip : bar).prepend(groupWrap);
+        updateGroupCaption();
+    }
     const entries = () => personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
         (personal.banks.find(bank => `personal:bank:${bank.id}` === personalSource)?.slots || Array(12).fill(null)).map(personalEntry) :
         group === "all" ? catalog.all : group === "blocks" && catalog.blockBanks ? catalog.groups.blocks.filter(Boolean) : catalog.groups[group].filter(Boolean);
@@ -143,7 +160,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         for (let i = 0; i < 12; i++) {
             const entry = page.entries[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
             if (!entry) {
-                const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.disabled = true; label.dataset.slotLabel = ""; label.setAttribute("aria-label", `F${i + 1} empty`);
+                const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character — F${i + 1} empty`);
+                label.onclick = () => { if (label.isConnected) requestOpen(); };
                 const empty = el("button", "—", item); empty.disabled = true; empty.setAttribute("aria-label", `F${i + 1} empty`); empty.dataset.emptySlot = ""; continue;
             }
             const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character for F${i + 1}`); label.onclick = () => { if (label.isConnected) requestOpen(entry.key); };
@@ -170,6 +188,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             const option = el("option", item.label, groupSelect); option.value = item.id;
         }
         groupSelect.value = personalSource || group;
+        updateGroupCaption();
         if (!entries().length) feedback.textContent = personalSource ? "No favourites yet. Add characters in the chooser or manage personal banks." : group === "all" ? "No characters are available in this profile." : `No ${CHARACTER_BANK_GROUPS.find(item => item.id === group).label} characters are available. Browse All characters.`;
     }
     function renderGrid(token) {
@@ -199,7 +218,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
                         const result = await onPersonalOperation?.({type: removing ? "favouriteRemove" : "favouriteAdd", key: entry.key});
                         if (disposed || epoch !== status.documentEpoch || origin !== chooserOrigin) return;
                         if (result?.ok && result.state) personal = capturePersonalProfile(result.state);
-                        else if (!result?.ok) status = {...status, feedback: result?.error?.message || "Favourite change was not saved"};
+                        else if (!result?.ok && !personalFeedbackHandled()) status = {...status, feedback: result?.error?.message || "Favourite change was not saved"};
                         render();
                     } catch (error) { if (!disposed && epoch === status.documentEpoch && origin === chooserOrigin) { status = {...status, feedback: error.message}; render(); } }
                 };
@@ -223,18 +242,20 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function applyControlState() {
         const blocked = isBlocked();
+        groupSelect.disabled = blocked || chooserOpen;
         bar.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || chooserOpen; });
         bankControls.querySelectorAll("button, input").forEach(control => { control.disabled = blocked || chooserOpen; });
         slots.querySelectorAll("[data-glyph]").forEach(control => {
             control.disabled = blocked || chooserOpen || status.selectionMode === "rectangle" || status.selectionMode === "preview" ||
                 !entries().some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
-        slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen || !!control.closest("[data-bank-slot]")?.querySelector("[data-empty-slot]"); });
+        slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen; });
         chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (!gridEntries().find(entry => entry.key === control.dataset.key)?.available || renderFailures.has(control.dataset.key))); });
         chooser.querySelectorAll("[data-favourite-action]").forEach(control => {
             const key = control.dataset.favouriteAction;
             control.disabled = blocked || (!personal.favourites.includes(key) && (!gridEntries().some(entry => entry.key === key && entry.available) || renderFailures.has(key)));
         });
+        if (manageControl) manageControl.hidden = !!assignment;
     }
     function render() {
         renderedColors = JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0});
@@ -258,7 +279,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     next.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), 1, totalBanks())); render(); publishNavigation(); };
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
     bankInput.oninput = updateBankInputWidth;
-    openChooser.onclick = () => requestOpen(); cancel.onclick = () => close(true);
+    cancel.onclick = () => close(true);
     const gridPageCount = () => Math.ceil(gridEntries().length / 96);
     gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, gridPageCount()); render(); };
     gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], 1, gridPageCount()); render(); };
@@ -278,8 +299,20 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function onFocusIn(event) { if (chooserOpen && !chooser.contains(event.target)) {
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])"); (selected || chooser).focus();
     } }
+    setCompact(compact);
     render();
     return {
+        setCompact,
+        setManageControl(control) {
+            manageControl = control;
+            chooserHeader.appendChild(control);
+            applyControlState();
+        },
+        closeForManagement() {
+            if (disposed || isBlocked() || !chooserOpen || assignment) return false;
+            close(true);
+            return true;
+        },
         update(next = {}) {
             if (disposed) return;
             if (status.documentEpoch !== undefined && next.documentEpoch !== undefined && status.documentEpoch !== next.documentEpoch && chooserOpen) close(true);

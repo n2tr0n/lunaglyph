@@ -42,7 +42,7 @@ async function run({configPath, stage, phase}) {
                 let gated = false;
                 asyncFs.writeFile = async (file, ...args) => { if (!gated && String(file).startsWith(preferencesFile + '.')) { gated = true; entered(); await gate; } return originalWrite(file, ...args); };
                 try {
-                    await peer.webContents.executeJavaScript(`(()=>{document.getElementById('big5-personal-manage').click();return true})()`);
+                    await peer.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, 'chooser-controls.js'))}).openManager()`);
                     await peer.webContents.executeJavaScript(`(async()=>{await (await ${controller}).idle();document.querySelector('[data-personal-name]').value='Admitted at Close';document.querySelector('[data-personal-create]').click();return true})()`);
                     await reached;
                     const done = new Promise(resolve => peer.once('closed', resolve)); let closed = false; done.then(() => { closed = true; });

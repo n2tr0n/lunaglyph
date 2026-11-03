@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -15,7 +16,7 @@ async function environment() {
         const entries = ui.session.activeResources().profile.entries(), key = Buffer.from(bytes).toString("hex");
         const index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
         const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-        document.querySelector("[data-chooser-open]").click();
+        openChooser(document);
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
     };
@@ -89,7 +90,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
         else if (change === "tool") { void require("./tool-controls").selectTool("stamp", {requestOnly: true}); }
         else {
-            document.querySelector("[data-chooser-open]").click();
+            openChooser(document);
             const p=ui.session.activeResources().profile,index=p.entries().findIndex(e=>e.bytes.length===1&&e.bytes[0]===66);
             const page=document.querySelector("[data-grid-page-input]");page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
             document.querySelector('[data-grid-entry][data-key="42"]').click();

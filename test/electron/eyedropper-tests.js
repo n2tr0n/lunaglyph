@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict"),{ipcRenderer}=require("electron");
 const {selectTool, activeTool} = require("./tool-controls");
+const {openChooser} = require("./chooser-controls");
 async function run(fixtures) {
     const ui=await require("../../app/big5/controller").ready;await ui.idle();
     const $=id=>document.getElementById(id),ok=async cmd=>{const r=await ui.command(cmd);assert.equal(r.ok,true,JSON.stringify(r));return r;};
@@ -22,7 +23,7 @@ async function run(fixtures) {
         const profile=ui.session.activeResources().profile,key=Buffer.from(bytes).toString("hex"),index=profile.entries().findIndex(entry=>Buffer.from(entry.bytes).toString("hex")===key);
         assert.ok(index>=0,`Can choose exact brush bytes ${key}`);
         const group=$("big5-bank-host").querySelector("[data-bank-group]");group.value="all";group.dispatchEvent(new Event("change",{bubbles:true}));
-        $("big5-bank-host").querySelector("[data-chooser-open]").click();const page=$("big5-bank-host").querySelector("[data-grid-page-input]");
+        openChooser($("big5-bank-host"));const page=$("big5-bank-host").querySelector("[data-grid-page-input]");
         page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
         const glyph=$("big5-bank-host").querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(glyph,`Chooser offers ${key}`);glyph.click();await ui.idle();
     };
@@ -53,7 +54,7 @@ async function run(fixtures) {
     for(const extra of [{button:"right"},{modifiers:["alt"]},{modifiers:["control"]},{modifiers:["meta"]}]) {
         const before=ui.session.snapshot();await event("mouseDown",3,0,false,true,extra);await event("mouseUp",3,0,false,true,extra);unchanged(before);assert.equal(activeTool(),"eyedropper");
     }
-    document.querySelector("[data-chooser-open]").click();before=ui.session.snapshot();await event("mouseDown",3);await event("mouseUp",3);unchanged(before);document.querySelector("[data-chooser-cancel]").click();
+    openChooser(document);before=ui.session.snapshot();await event("mouseDown",3);await event("mouseUp",3);unchanged(before);document.querySelector("[data-chooser-cancel]").click();
     const rect=$("canvas_container").getBoundingClientRect();before=ui.session.snapshot();$("canvas_container").dispatchEvent(new MouseEvent("mousedown",{button:0,buttons:1,clientX:rect.left+35,clientY:rect.top+5}));await ui.idle();unchanged(before);
     console.log("PASS: Eyedropper rectangle/preview/chooser/legacy mouse safeguards");
     await gated(ui,ok,event,tool,unchanged,brush,chooseBrush);

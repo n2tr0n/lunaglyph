@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 
 async function palette() {
     const ui = await require("../../app/big5/controller").ready;
@@ -52,7 +53,7 @@ async function palette() {
     await ui.idle(); assert.deepEqual(selected(), {fg: 11, bg: 6}); assert.deepEqual(snapshot().typingColors, {fg: 11, bg: 6}); unchanged(before);
     pass("trusted FG, right/Ctrl BG and bright-BG refusal preserve history");
 
-    document.querySelector("[data-chooser-open]").click(); await ui.idle();
+    openChooser(document); await ui.idle();
     assert.ok([...document.querySelectorAll("[data-typing-color]")].every(node => node.disabled), "modal disables external sidebar controls");
     const modal = snapshot();
     swatch(1).dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));

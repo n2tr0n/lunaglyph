@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict"), {ipcRenderer} = require("electron");
+const {openChooser, openManager} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle, dirty: s.dirty, canUndo: s.canUndo, canRedo: s.canRedo});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready;
@@ -7,7 +8,7 @@ async function environment() {
     const click = selector => { const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector); node.click(); };
     const change = (selector, value) => { const node = $(selector); if (node.type === "checkbox") node.checked = value; else node.value = String(value); node.dispatchEvent(new Event("change", {bubbles: true})); };
     const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
-    async function manage() { click("#big5-personal-manage"); await idle(); assert.equal($("#big5-personal-manager").hidden, false); }
+    async function manage() { openManager(); await idle(); assert.equal($("#big5-personal-manager").hidden, false); }
     async function choose(key) {
         const index = ui.session.activeResources().profile.entries().findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
         assert.ok(index >= 0); change("[data-grid-page-input]", Math.floor(index / 96) + 1);
@@ -24,7 +25,7 @@ async function environment() {
     }
     async function toggleFavourite(key, {close = true} = {}) {
         const manager = $("#big5-personal-manager");
-        if (manager && !manager.hidden) click("[data-personal-choose]"); else click("[data-chooser-open]");
+        if (manager && !manager.hidden) click("[data-personal-choose]"); else openChooser();
         await idle(); assert.equal($("[data-chooser]").hidden, false, "Favourite action uses the live production character chooser");
         const entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
         assert.ok(index >= 0, `Character bank contains ${key}`);
@@ -98,7 +99,7 @@ async function gatedChooser() {
     try {
         panel.update(ui.session.snapshot());
         const root = [...document.querySelectorAll('#big5-panel')].at(-1);
-        root.querySelector('[data-chooser-open]').click();
+        openChooser(root);
         assert.equal(panel.chooserOpen(), false, 'Chooser waits for admitted stroke to finish');
         panel.update({...ui.session.snapshot(), documentEpoch: ui.session.snapshot().documentEpoch + 1});
         release(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -131,7 +132,7 @@ async function persistenceRead({id, otherId, keys, admitted = false}) {
     assert.equal($('[data-bank-slot="2"] [data-glyph]').dataset.key, keys[1]);
     assert.equal(ui.session.snapshot().canUndo, false); assert.equal(ui.session.snapshot().dirty, false);
     change('[data-bank-group]', 'ascii'); assert.equal($('[data-bank-page-input]').value, '3'); await idle();
-    click('#big5-personal-manage'); await idle();
+    openManager(); await idle();
     const banks = [...document.querySelectorAll('[data-personal-select-bank]')].map(n => [n.dataset.personalSelectBank, n.textContent]);
     assert.deepEqual(banks.slice(0, 2), [[otherId, 'Other renamed'], [id, 'Lines']]);
     assert.equal(banks.length, admitted ? 3 : 2); if (admitted) assert.equal(banks[2][1], 'Admitted at Close');

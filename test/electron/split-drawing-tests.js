@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict"), {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 const pairs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
@@ -19,7 +20,7 @@ async function environment() {
     const choose = async bytes => {
         const key = Buffer.from(bytes).toString("hex"), entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key);
         assert.ok(index >= 0); const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-        document.querySelector("[data-chooser-open]").click();
+        openChooser(document);
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
     };

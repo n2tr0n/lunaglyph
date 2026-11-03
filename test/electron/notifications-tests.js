@@ -8,6 +8,33 @@ exports.run = async ({scratch}) => {
     const ui = await require('../../app/big5/controller').ready; await ui.idle();
     const $ = id => document.getElementById(id);
     const root = $('big5-notifications');
+    // Real view/store with a controlled clock: transient expiry must never own
+    // the lifetime of an unresolved client operation or its recovery controls.
+    {
+        let now = 0, expire;
+        const store = require('../../app/big5/notification-store').createNotificationStore({clock: {now: () => now,
+            setTimeout: fn => { expire = fn; return 1; }, clearTimeout: () => { expire = null; }}});
+        const isolatedDocument = document.implementation.createHTMLDocument('Recovery lifetime');
+        const view = require('../../app/big5/notification-view').createNotificationView({document: isolatedDocument, store});
+        const oldNode = isolatedDocument.createElement('div'); oldNode.textContent = 'Unsaved bank change';
+        const old = view.attachPersistentFeedback(oldNode); old.update(true);
+        store.push({message: 'temporary'}); now = 30000; expire();
+        assert.equal(store.snapshot().length, 0); assert.equal(view.root.hidden, false, 'expiry cannot hide active recovery');
+        assert.equal(view.root.contains(oldNode), true);
+        store.push({message: 'dismiss me'}); view.root.querySelector('[aria-label="Dismiss notification"]').click();
+        assert.equal(view.root.hidden, false, 'individual dismissal cannot hide active recovery');
+        const replacement = isolatedDocument.createElement('div'); replacement.textContent = 'Current bank change';
+        const current = view.attachPersistentFeedback(replacement); current.update(true);
+        old.update(true); old.dispose();
+        assert.equal(oldNode.isConnected, false); assert.equal(view.root.contains(replacement), true, 'retired attachment cannot mutate its replacement');
+        store.clear(); assert.equal(view.root.hidden, false);
+        current.update(false); assert.equal(view.root.hidden, true, 'resolution releases overlay visibility');
+        current.update(true); current.dispose(); assert.equal(view.root.hidden, true, 'panel disposal synchronously removes recovery');
+        assert.equal(view.root.contains(replacement), false);
+        view.dispose(); current.update(true); old.update(true);
+        assert.equal(view.root.isConnected, false, 'late attachment updates cannot revive a disposed view');
+        console.log('PASS persistent recovery survives transient expiry/dismissal; replacement/disposal rejects stale updates');
+    }
     assert.ok(root, 'production window needs bottom notification panel');
     assert.equal($('big5-test-messages'), null, 'normal production startup must not construct the test-message button');
     assert.equal($('big5-notification-tester'), null, 'normal production startup must not construct the message tester');
@@ -16,7 +43,7 @@ exports.run = async ({scratch}) => {
     window.addEventListener('unload', tester.dispose, {once: true});
     const list = $('big5-notification-list'), entries = () => [...list.children];
     const bounds = () => { const r = $('canvas_container').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
-    const baseline = bounds(), snapshot = () => JSON.stringify(ui.session.snapshot());
+    let baseline = bounds(); const snapshot = () => JSON.stringify(ui.session.snapshot());
     const mouse = (x, y, type = 'mouseMoved', extra = {}) => ipcRenderer.invoke('notification-test-input', {method: 'Input.dispatchMouseEvent', params: {type, x, y, ...extra}});
     const click = async node => { const r = node.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
         await mouse(x, y); await mouse(x, y, 'mousePressed', {button: 'left', clickCount: 1}); await mouse(x, y, 'mouseReleased', {button: 'left', clickCount: 1}); };
@@ -61,7 +88,14 @@ exports.run = async ({scratch}) => {
     $('big5-dismiss-notifications').click();
     console.log('PASS concurrent distinct and identical command diagnostics retain one notification per event');
 
+    const initialBounds = baseline, initialToolbarHeight = $('toolbar').getBoundingClientRect().height;
     await ui.command({type: 'open', kind: 'ansi', path: path.join(scratch, 'warning.ans')}); await ui.idle();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const warningBounds = bounds();
+    assert.deepEqual([warningBounds[0], warningBounds[2], warningBounds[3]], [initialBounds[0], initialBounds[2], initialBounds[3]], 'source warning preserves artwork horizontal placement and dimensions');
+    assert.ok($('big5-source-warnings').getBoundingClientRect().height > 0, 'source warning remains visible');
+    assert.ok($('toolbar').getBoundingClientRect().height > initialToolbarHeight, 'visible source warning contributes toolbar height');
+    baseline = warningBounds;
     const sourceText = $('big5-source-warnings').textContent; assert.match(sourceText, /INCOMPLETE_ESCAPE/);
     $('big5-test-messages').click(); assert.equal($('big5-notification-tester').hidden, false);
     await ui.idle();
@@ -144,9 +178,16 @@ exports.run = async ({scratch}) => {
     assert.equal((await ui.command({type: 'saveAs', destination: validPath})).ok, true);
     const project = JSON.parse(fs.readFileSync(validPath)); project.state.rendering.fontHash = 'f'.repeat(64); fs.writeFileSync(blockedPath, JSON.stringify(project));
     const retainedBeforeReplacement = list.textContent, viewIdentity = root;
+    const retiredRecovery = $('big5-personal-status').parentElement, retiredRetry = $('big5-personal-retry'), retiredDiscard = $('big5-personal-discard');
     assert.equal((await ui.command({type: 'open', kind: 'project', path: blockedPath})).ok, true);
     assert.ok(ui.session.snapshot().blockedReasons.length); assert.equal($('big5-info').dataset.critical, 'true');
     assert.equal($('big5-notifications'), viewIdentity); assert.equal(list.textContent, retainedBeforeReplacement, 'resource-panel replacement does not relabel or replay visible messages');
+    assert.equal(retiredRecovery.isConnected, false, 'resource-panel replacement synchronously removes its old recovery section');
+    assert.equal(retiredRetry.onclick, null); assert.equal(retiredDiscard.onclick, null);
+    assert.equal(root.querySelectorAll('#big5-personal-status').length, 1, 'only the current panel owns bottom recovery');
+    const currentFeedback = $('big5-personal-status').textContent;
+    retiredRetry.click(); retiredDiscard.click(); await ui.idle();
+    assert.equal($('big5-personal-status').textContent, currentFeedback, 'detached recovery controls cannot affect the replacement client');
     assert.equal($('big5-source-warnings').textContent, sourceText);
     $('big5-notification-tester').querySelector('[aria-label="Close message tester"]').click();
     ui.focusArtwork(); await mouse(2, 2); await wait(30050);

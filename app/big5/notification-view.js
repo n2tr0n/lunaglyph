@@ -6,9 +6,11 @@ function createNotificationView({document, store = createNotificationStore(), fo
     const list = document.createElement('div'); list.id = 'big5-notification-list'; list.setAttribute('role', 'log'); list.setAttribute('aria-live', 'polite'); list.setAttribute('aria-relevant', 'additions text'); list.tabIndex = 0;
     // Keep the legacy error-content ID on the actual visible stack, not a mirror.
     const content = document.createElement('div'); content.id = 'big5-error'; content.append(list);
-    root.append(heading, clear, content); document.body.append(root);
-    const nodes = new Map(); let disposed = false;
-    const restoreFocus = () => { if (list.children.length) list.focus(); else if (allowed()) focusArtwork(); };
+    const persistent = document.createElement('div'); persistent.id = 'big5-persistent-feedback'; persistent.hidden = true;
+    root.append(heading, clear, content, persistent); document.body.append(root);
+    const nodes = new Map(); let disposed = false, attachment = null;
+    const updateVisibility = () => { root.hidden = !list.children.length && persistent.hidden; };
+    const restoreFocus = () => { if (list.children.length) list.focus(); else if (!persistent.hidden) root.focus({preventScroll: true}); else if (allowed()) focusArtwork(); };
     clear.onclick = () => { if (allowed()) { store.clear(); restoreFocus(); } };
     const unsubscribe = store.subscribe(entries => {
         const pinned = list.scrollHeight - list.scrollTop - list.clientHeight <= 2;
@@ -30,7 +32,7 @@ function createNotificationView({document, store = createNotificationStore(), fo
             const text = `${entry.severity === 'warning' ? 'Warning' : 'Error'}: ${entry.message}`;
             if (node.firstChild.textContent !== text) node.firstChild.textContent = text;
         }
-        root.hidden = !entries.length;
+        updateVisibility();
         if (pinned) list.scrollTop = list.scrollHeight;
         else if (anchor?.isConnected) list.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
         if (!entries.length) { store.pause('hover', false); store.pause('focus', false); }
@@ -44,7 +46,26 @@ function createNotificationView({document, store = createNotificationStore(), fo
     // also sees this region as form focus through the controller's focus guard.
     on(root, 'mousedown', event => { if (!event.target.closest('button')) root.focus({preventScroll: true}); });
     for (const type of ['keydown', 'keyup', 'paste', 'beforeinput', 'pointerdown', 'mousedown']) on(root, type, event => event.stopPropagation());
-    return {store, root, dispose() { disposed = true; unsubscribe(); listeners.forEach(remove => remove()); clear.onclick = null;
+    // One active panel owns this slot, not the expiring notification store.
+    // Replacement invalidates the old handle before installing the new node.
+    function attachPersistentFeedback(node) {
+        attachment?.dispose();
+        let retired = disposed;
+        const handle = {update(active) {
+            if (retired || disposed || attachment !== handle) return;
+            const releaseFocus = !active && !persistent.hidden && root.contains(document.activeElement);
+            persistent.hidden = !active; updateVisibility();
+            if (releaseFocus && allowed()) restoreFocus();
+        }, dispose() {
+            if (retired) return;
+            retired = true;
+            if (attachment !== handle) return;
+            attachment = null; node.remove(); persistent.hidden = true; updateVisibility();
+        }};
+        if (!disposed) { attachment = handle; persistent.append(node); }
+        return handle;
+    }
+    return {store, root, attachPersistentFeedback, dispose() { attachment?.dispose(); disposed = true; unsubscribe(); listeners.forEach(remove => remove()); clear.onclick = null;
         for (const node of nodes.values()) node.lastChild.onclick = null; nodes.clear(); root.remove(); store.dispose(); }};
 }
 module.exports = {createNotificationView};

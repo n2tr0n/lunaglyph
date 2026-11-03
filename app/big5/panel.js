@@ -9,7 +9,7 @@ const {createToolboxView} = require("./toolbox-view");
 const {feedbackExplanation} = require('./notification-catalog');
 function createPanel({profile, rendering, renderer, command, personalClient, notifier, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
-    notifier = notifier || {push: fallback.store.push, feedbackCursor: {lastId: 0}};
+    notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
     const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
     const shapeStyles = {rectangle: "outline", ellipse: "outline"};
@@ -110,6 +110,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     function updateToolControls() {
         if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
         root.dataset.activeTool = getTool();
+        banks?.setCompact(getTool() === "select");
         const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
         shapeModeLabel.hidden = shapeMode.hidden = !isShape;
         shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
@@ -118,7 +119,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
-        controls.hidden = apply.hidden = drawingTool() || sampledColorTool;
+        controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || sampledColorTool;
         if (status) {
             blockControls.hidden = drawingTool() && status.selectionMode === "unit";
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
@@ -131,6 +132,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(getTool());
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
+        updateCompactHeight();
+        root.personalRecoveryState?.();
+    }
+    function updateCompactHeight() {
+        if (!disposed && root.isConnected && getTool() === "select") {
+            document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
+        }
     }
     function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
     let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
@@ -225,6 +233,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         const host = make("div", "big5-bank-host");
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
+            compact: getTool() === "select",
             beforeOpen: () => {
                 if (disposed || modalOpen()) return false;
                 if (!strokeBusy()) return true;
@@ -233,6 +242,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             },
             personalState: personalClient?.snapshot().effective,
             onPersonalOperation: operation => personalClient.submit(operation),
+            personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
             renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
             onActivate: activateBank,
@@ -241,8 +251,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
             const manage = make("button", "big5-personal-manage", "Manage banks…");
-            const personalFeedback = make("div", "big5-personal-status"); personalFeedback.setAttribute("role", "status");
-            const retry = make("button", "big5-personal-retry", "Retry personal change"), discard = make("button", "big5-personal-discard", "Discard personal change");
+            const recoveryRoot = document.createElement("section"); recoveryRoot.setAttribute("aria-label", "Personal bank save recovery"); recoveryRoot.tabIndex = -1;
+            const personalFeedback = make("div", "big5-personal-status", null, recoveryRoot); personalFeedback.setAttribute("role", "status");
+            const retry = make("button", "big5-personal-retry", "Retry personal change", recoveryRoot), discard = make("button", "big5-personal-discard", "Discard personal change", recoveryRoot);
+            const recovery = notifier.attachPersistentFeedback(recoveryRoot);
             const managerRoot = make("section", "big5-personal-manager");
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => status?.typingColors || {fg: 7, bg: 0}, getState: () => personalClient.snapshot().effective,
@@ -254,19 +266,29 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             manage.onclick = async () => {
                 const epoch = status?.documentEpoch;
                 await finishFreehand();
-                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length && !banks.snapshot().chooserOpen) manager.open();
+                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length &&
+                    !manager.isOpen() && banks.closeForManagement()) manager.open();
             };
-            retry.onclick = () => personalClient.retry(); discard.onclick = () => personalClient.discard();
+            banks.setManageControl(manage);
+            const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
+            retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); }; discard.onclick = () => { if (recoveryAllowed()) personalClient.discard(); };
+            root.personalRecoveryState = () => { retry.disabled = discard.disabled = !recoveryAllowed(); };
             function personalFocus(event) { if (manager.isOpen() && !banks.snapshot().chooserOpen && !managerRoot.contains(event.target)) managerRoot.focus(); }
             document.addEventListener("focusin", personalFocus);
-            root.personalCleanup = () => document.removeEventListener("focusin", personalFocus);
+            root.personalCleanup = () => { document.removeEventListener("focusin", personalFocus); recovery.dispose(); retry.onclick = discard.onclick = null; };
             let collectionKey, navigationKey;
             root.personalUpdate = value => {
+                if (disposed) return;
                 const nextCollections = JSON.stringify([value.effective.favourites, value.effective.banks]), nextNavigation = JSON.stringify(value.localNavigation);
                 if (collectionKey !== nextCollections) { banks.updatePersonal(value.effective); collectionKey = nextCollections; }
                 if (navigationKey !== nextNavigation && banks.restorePersonalNavigation(value.localNavigation)) navigationKey = nextNavigation;
-                personalFeedback.textContent = value.feedback;
+                personalFeedback.textContent = value.phase === "saving" && value.pendingOperation?.type === "navigate" ? "" : value.feedback;
+                // Retain keyboard ownership while Retry hides its busy controls;
+                // the attachment releases that focus only after resolution.
+                if (value.phase !== "unsaved" && [retry, discard].includes(document.activeElement)) recoveryRoot.focus({preventScroll: true});
                 retry.hidden = discard.hidden = value.phase !== "unsaved";
+                root.personalRecoveryState();
+                recovery.update(!!personalFeedback.textContent || value.phase === "unsaved");
                 manage.disabled = !["ready", "saving", "unsaved"].includes(value.phase) || !!status?.closed || !!status?.blockedReasons.length;
                 manager.update();
             };
@@ -282,6 +304,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     const warnings = make("ul", "big5-source-warnings");
     document.getElementById("toolbar").appendChild(root);
+    const compactObserver = new ResizeObserver(updateCompactHeight);
+    compactObserver.observe(root);
     let selectedOwner = null, selectedState = null;
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
@@ -377,10 +401,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
-    bankFeedback: message => banks?.update({feedback: message}),
+    bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
      chooserOpen: modalOpen, error: showError, dispose() {
            updateHover(null); disposed = true; hoverGeneration++;
-         transitionGeneration++; window.removeEventListener("blur", invalidateTools); toolbox.dispose();
+          transitionGeneration++; window.removeEventListener("blur", invalidateTools); toolbox.dispose();
+          compactObserver.disconnect();
+          document.body.style.removeProperty("--big5-select-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
          fallback?.dispose();

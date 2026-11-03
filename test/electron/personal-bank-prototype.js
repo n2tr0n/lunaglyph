@@ -4,6 +4,7 @@ const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 const {createPersonalBankManager} = require("../../app/big5/personal-bank-manager");
 const {emptyPersonalProfile, reducePersonalBanks} = require("../../app/big5/personal-banks");
 const crypto = require("node:crypto");
+const {openChooser} = require("./chooser-controls");
 
 // User-launched, throwaway interaction demonstrator. No preferences, artwork or files are written.
 async function run({configPath}) {
@@ -56,7 +57,7 @@ async function run({configPath}) {
             onCancel: () => { args.onCancel?.(); managerHost.focus(); }}), focusArtwork: () => input.focus()});
     favourite.onclick = () => mutate({type: state.favourites.includes(brush.key) ? "favouriteRemove" : "favouriteAdd", key: brush.key});
     manage.onclick = () => manager.open();
-    chooseBrush.onclick = () => bankHost.querySelector("[data-chooser-open]").click();
+    chooseBrush.onclick = () => openChooser(bankHost);
     input.onkeydown = event => {
         if (manager.isOpen() || view.snapshot().chooserOpen || !/^F(?:[1-9]|1[0-2])$/.test(event.key)) return;
         event.preventDefault(); const choice = view.getBankSlot(Number(event.key.slice(1)) - 1); if (choice) activate(choice);

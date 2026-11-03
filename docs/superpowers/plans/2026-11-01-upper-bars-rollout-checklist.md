@@ -54,7 +54,11 @@ acceptance between slices. No staging, commits or pushes by the agent.
 
 ## Proposed order — confirm before starting
 
-No first production slice has been selected yet. Recommended order:
+The user selected Select/Text as the first production slice and approved working
+in the existing checkout. Its [execution record](2026-11-01-select-text-rollout-execution.md)
+tracks implementation, verification and acceptance. Select/Text and its bottom
+bank-error follow-up were explicitly accepted on 2026-11-02; the user directed
+moving to the next bar, Draw. Remaining order stays proposed:
 
 | Order | Slice | Boundary |
 | --- | --- | --- |
@@ -139,6 +143,7 @@ authorization for premature production deletion.
 
 ## Immediate next action
 
-User reviews this checklist and selects the first production slice (recommended:
-Select/Text). Agree that slice's short design and focused verification before any
-production edits. No automatic start or wholesale upper-bar rewrite.
+Agree Draw's short production integration brief, then implement Draw alone.
+Select/Text acceptance is recorded in its execution record. The user explicitly
+approved dropping Select/Text's sampled-colour/Apply controls without preserving
+or relocating them until retirement. No wholesale upper-bar rewrite.

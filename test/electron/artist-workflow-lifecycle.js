@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {ipcRenderer} = require("electron"), UPNG = require("upng-js");
 const {environment} = require("./artist-workflow-ui");
+const {openManager} = require("./chooser-controls");
 
 async function resume({file, expected, verifyOnly = false, calibration}) {
     const {ui, $, ok, tool, change, pointer} = await environment();
@@ -55,7 +56,7 @@ async function verifyPng({destination, calibration}) {
     const floating = $("#big5-floating-preview").firstChild; assert.ok(floating && floating.width > 0 && floating.height > 0);
     assert.ok(floating.getContext("2d").getImageData(0, 0, floating.width, floating.height).data.some(value => value !== 0));
     await exportAndCheck("floating"); await ok({type: "cancelPreview"}); await ok({type: "deselect"});
-    click("#big5-personal-manage"); await idle();
+    openManager(); await idle();
     const manager = $("#big5-personal-manager"); assert.equal(manager.hidden, false); assert.ok(manager.getBoundingClientRect().width > 0);
     if ($("[data-personal-choose]").disabled) {
         const before = ui.session.snapshot();

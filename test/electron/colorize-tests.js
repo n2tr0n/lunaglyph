@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict"), {ipcRenderer} = require("electron");
+const {openChooser} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -89,7 +90,7 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         if (change === "channels") channels(false, true);
         else if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
         else if (change === "tool") void tool("stamp", {requestOnly: true});
-        else document.querySelector("[data-chooser-open]").click();
+        else openChooser(document);
         await event("mouseMove", 40, row, true, false); gate.release(); await ui.idle();
         assert.deepEqual(context(ui.session.snapshot()), want, "Control barriers drain captured old channel settings");
         assert.equal(ui.session.snapshot().freehand, null); await event("mouseUp", 40, row);
