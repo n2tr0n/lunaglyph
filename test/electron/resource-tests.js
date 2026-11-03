@@ -16,8 +16,7 @@ async function run({win, scratch}) {
         assert.ok(index >= 0, 'Exact encoded identity belongs to active profile');
         const positioned = await ui.command({type:'moveCursor', action:{type:'point', x:0, y:0}});
         assert.equal(positioned.ok, true); await ui.idle();
-        const group = document.querySelector('[data-bank-group]');
-        group.value = 'all'; group.dispatchEvent(new Event('change', {bubbles:true}));
+        await require(${JSON.stringify(path.resolve(__dirname, "chooser-controls.js"))}).chooseCollection('all', document, key);
         const page = document.querySelector('[data-bank-page-input]');
         page.value = String(Math.floor(index / 12) + 1); page.dispatchEvent(new Event('change', {bubbles:true}));
         const glyph = document.querySelector('#big5-bank-host [data-glyph][data-key="' + key + '"]');

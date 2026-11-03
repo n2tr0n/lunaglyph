@@ -104,9 +104,8 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 #big5-preview-spill > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px dashed #ffb040; background: #ffb04040; }
 #big5-floating-preview[hidden], #big5-preview-spill[hidden], #big5-block-controls button[hidden] { display: none; }
 .big5-bank-view { display: block; }
-.big5-bank-bar, .big5-character-grid-controls { display: flex; align-items: center; gap: 4px; }
-.big5-bank-bar input, .big5-character-grid-controls input { width: 5em; }
-.big5-bank-bar select { max-width: 13em; min-width: 8em; }
+.big5-character-grid-controls { display: flex; align-items: center; gap: 4px; }
+.big5-character-grid-controls input { width: 5em; }
 .big5-bank-strip { display: flex; align-items: center; width: max-content; gap: 8px; margin: 5px auto; }
 .big5-bank-slots { display: flex; align-items: center; gap: 6px; }
 .big5-bank-slots > div { display: flex; align-items: center; gap: 3px; flex: none; }
@@ -187,9 +186,6 @@ body[data-backend="big5"]:has(#big5-panel[data-active-tool="select"]) {
 #big5-panel[data-active-tool="select"] > #big5-typing-controls {
     display: none !important;
 }
-#big5-bank-host.big5-bank-view[data-compact="true"] > .big5-bank-bar:empty {
-    display: none !important;
-}
 #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-strip {
     display: flex;
     box-sizing: border-box;
@@ -214,50 +210,6 @@ body[data-backend="big5"]:has(#big5-panel[data-active-tool="select"]) {
 #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-slots > div {
     flex: none;
 }
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    width: clamp(calc(108px + 2ch), var(--big5-bank-label-width, calc(144px + 2ch)), calc(144px + 2ch));
-    max-width: calc(144px + 2ch);
-    font: 12px system-ui, sans-serif;
-}
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap::after {
-    content: "";
-    position: absolute;
-    top: calc(50% - 4px);
-    right: 10px;
-    width: 5px;
-    height: 5px;
-    border-right: 1px solid currentColor;
-    border-bottom: 1px solid currentColor;
-    transform: rotate(45deg);
-    pointer-events: none;
-}
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select {
-    appearance: none;
-    box-sizing: border-box;
-    width: 100%;
-    min-width: calc(108px + 2ch);
-    max-width: calc(144px + 2ch);
-    height: 30px;
-    margin: 0;
-    padding: 4px 26px 4px 8px;
-    overflow: hidden;
-    border: 1px solid #363a42;
-    border-radius: 4px;
-    background: transparent;
-    color: rgba(255,255,255,.6);
-    font: 12px system-ui, sans-serif;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: pointer;
-}
-body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select {
-    border-color: #c8ccd1;
-    color: rgba(0,0,0,.7);
-}
 body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] :is([data-slot-label], .big5-bank-controls input, [data-bank-page-total]) {
     color: rgba(0,0,0,.6);
 }
@@ -266,18 +218,6 @@ body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] [data-slot-l
 }
 body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls button {
     filter: brightness(0);
-}
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select:hover {
-    border-color: var(--edge, #41454e);
-}
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap select:focus-visible {
-    border-color: cyan;
-    outline: 1px solid cyan;
-    outline-offset: 1px;
-}
-#big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-select-wrap option {
-    background: #292c33;
-    color: #e6e8eb;
 }
 #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls input,
 #big5-bank-host.big5-bank-view[data-compact="true"] .big5-bank-controls [data-bank-page-total] {

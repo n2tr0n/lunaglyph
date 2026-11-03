@@ -20,4 +20,43 @@ function openManager(root = document) {
     manager.click();
 }
 
-module.exports = {openChooser, openManager};
+// Browsing never commits navigation. Use chooseCollection when the test needs
+// a persisted toolbar source, or selectCollection before an exact glyph choice.
+function selectCollection(value, root = document) {
+    const chooser = openChooser(root);
+    if (chooser.hidden) throw new Error("Wait for stroke admission before browsing collections");
+    const select = chooser.querySelector("[data-bank-group]");
+    if (!select || select.disabled || ![...select.options].some(option => option.value === value)) throw new Error(`Unavailable collection ${value}`);
+    select.value = value; select.dispatchEvent(new Event("change", {bubbles: true}));
+    return chooser;
+}
+
+async function openChooserReady(root = document) {
+    const chooser = openChooser(root);
+    const deadline = Date.now() + 2000;
+    while (chooser.hidden && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 5));
+    if (chooser.hidden) throw new Error("Character chooser did not open after stroke admission");
+    return chooser;
+}
+
+function commitCollection(value, root = document, key) {
+    const chooser = selectCollection(value, root);
+    const toolbarKeys = [...root.querySelectorAll("[data-glyph]")].map(node => node.dataset.key);
+    const input = chooser.querySelector("[data-grid-page-input]");
+    const page = Math.floor((Number(root.querySelector("[data-bank-page-input]").value) - 1) / 8) + 1;
+    const pages = [...new Set([Math.min(page, Number(input.max)), ...Array.from({length: Number(input.max)}, (_, i) => i + 1)])];
+    for (const page of pages) {
+        input.value = String(page); input.dispatchEvent(new Event("change", {bubbles: true}));
+        const available = [...chooser.querySelectorAll("[data-grid-entry]:not([disabled])")];
+        const entry = key ? available.find(node => node.dataset.key === key) : available.find(node => toolbarKeys.includes(node.dataset.key));
+        if (entry) { entry.click(); return entry.dataset.key; }
+    }
+    throw new Error(`No choosable ${key || "toolbar entry"} in ${value}; empty collections cannot commit navigation`);
+}
+
+async function chooseCollection(value, root = document, key) {
+    await openChooserReady(root);
+    return commitCollection(value, root, key);
+}
+
+module.exports = {openChooser, openChooserReady, openManager, selectCollection, commitCollection, chooseCollection};

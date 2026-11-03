@@ -26,7 +26,8 @@ async function run({stage, configPath}) {
             const results = await require("./character-bank-authentic-tests").run({main, keeper: win, configPath: path.resolve(configPath), scratch: userData});
             console.log(results);
         } else {
-            const select = (group, page) => js(`(async()=>{const ui=await ${controller};const root=document.getElementById('big5-bank-host');const group=root.querySelector('[data-bank-group]');group.value=${JSON.stringify(group)};group.dispatchEvent(new Event('change',{bubbles:true}));const page=root.querySelector('[data-bank-page-input]');page.value=${JSON.stringify(String(page))};page.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();return true})()`);
+            const chooserControls = JSON.stringify(path.resolve(__dirname, "chooser-controls.js"));
+            const select = (group, page) => js(`(async()=>{const ui=await ${controller};await require(${chooserControls}).chooseCollection(${JSON.stringify(group)});const page=document.querySelector('[data-bank-page-input]');page.value=${JSON.stringify(String(page))};page.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();return true})()`);
             if (phase === "write") {
                 await select("ascii", 3); await select("all", 1600);
                 const other = await main.new_document_window({backend: "big5", configPath: path.resolve(configPath)});
@@ -121,7 +122,7 @@ async function run({stage, configPath}) {
             } else {
                 assert.equal(await js("document.querySelector('[data-bank-group]').value"), "all");
                 assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "1600");
-                await js("(()=>{const group=document.querySelector('[data-bank-group]');group.value='ascii';group.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+                await js(`require(${chooserControls}).chooseCollection('ascii')`);
                 assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "3");
                 await idle();
                 console.log("PASS: character-bank actual process restart navigation");

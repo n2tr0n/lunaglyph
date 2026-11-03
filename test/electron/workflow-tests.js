@@ -8,8 +8,7 @@ async function drawA269At(ui, x, y) {
     assert.ok(index >= 0, "a269 is present in the active profile");
     await ui.command({type: "select", x, y});
     await ui.idle();
-    const group = document.querySelector("[data-bank-group]");
-    group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
+    await require("./chooser-controls").chooseCollection("all", document, key);
     const page = document.querySelector("[data-bank-page-input]");
     page.value = String(Math.floor(index / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
     await ui.idle();

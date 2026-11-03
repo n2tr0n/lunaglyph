@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict"), {ipcRenderer} = require("electron");
-const {openChooser, openManager} = require("./chooser-controls");
+const {openChooser, openManager, selectCollection, chooseCollection} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle, dirty: s.dirty, canUndo: s.canUndo, canRedo: s.canRedo});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready;
@@ -10,6 +10,7 @@ async function environment() {
     const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
     async function manage() { openManager(); await idle(); assert.equal($("#big5-personal-manager").hidden, false); }
     async function choose(key) {
+        selectCollection("all");
         const index = ui.session.activeResources().profile.entries().findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
         assert.ok(index >= 0); change("[data-grid-page-input]", Math.floor(index / 96) + 1);
         click(`[data-grid-entry][data-key="${key}"]`); await idle();
@@ -27,6 +28,7 @@ async function environment() {
         const manager = $("#big5-personal-manager");
         if (manager && !manager.hidden) click("[data-personal-choose]"); else openChooser();
         await idle(); assert.equal($("[data-chooser]").hidden, false, "Favourite action uses the live production character chooser");
+        selectCollection("all");
         const entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
         assert.ok(index >= 0, `Character bank contains ${key}`);
         change("[data-grid-page-input]", Math.floor(index / 96) + 1); await idle();
@@ -47,7 +49,7 @@ async function exactInput({bankId}) {
     const untouched = context(ui.session.snapshot());
     await manage();
     for (let i = 0; i < 12; i++) await assign(i, (65 + i).toString(16));
-    click("[data-personal-close]"); change("[data-bank-group]", `personal:bank:${bankId}`); await idle();
+    click("[data-personal-close]"); await chooseCollection(`personal:bank:${bankId}`); await idle();
     const barKeys = [...document.querySelectorAll('[data-bank-slot]')].map(node => node.querySelector('[data-glyph]')?.dataset.key || null);
     assert.deepEqual(barKeys, Array.from({length: 12}, (_, i) => (65 + i).toString(16)), `All assignments populate their exact bar slots: ${JSON.stringify(barKeys)}`);
     assert.deepEqual(context(ui.session.snapshot()), untouched);
@@ -69,7 +71,7 @@ async function exactInput({bankId}) {
     const pair = entries.find(e => e.bytes.length === 2 && ui.session.activeResources().renderer.glyphStatus(e.bytes).available);
     assert.ok(pair); const keys = (aliases.length >= 2 ? aliases.slice(0, 2) : [pair, pair]).map(e => Buffer.from(e.bytes).toString("hex"));
     await manage(); await assign(0, keys[0]); await assign(2, keys[1]); click('[data-personal-slot-select="1"]'); click('[data-personal-clear]'); await idle(); click('[data-personal-close]');
-    change('[data-bank-group]', `personal:bank:${bankId}`); await idle();
+    await chooseCollection(`personal:bank:${bankId}`); await idle();
     await ok({type: 'moveCursor', action: {type: 'point', x: 0, y: 3}});
     for (const slot of [0, 2]) { click(`[data-bank-slot="${slot}"] [data-glyph]`); await idle(); }
     assert.deepEqual(ui.session.snapshot().state.cells.slice(240, 244).map(c => c.bytes), [[...Buffer.from(keys[0], 'hex')], null, [...Buffer.from(keys[1], 'hex')], null]);
@@ -119,8 +121,8 @@ async function persistenceWrite() {
     $('[data-personal-name]').value = 'Other'; click('[data-personal-create]'); await idle();
     const otherId = [...document.querySelectorAll('[data-personal-select-bank]')].find(n => n.textContent === 'Other').dataset.personalSelectBank;
     click(`[data-personal-select-bank="${otherId}"]`); $('[data-personal-name]').value = 'Other renamed'; click('[data-personal-rename]'); await idle(); click('[data-personal-up]'); await idle();
-    click('[data-personal-close]'); change('[data-bank-group]', 'ascii'); change('[data-bank-page-input]', 3); await idle();
-    change('[data-bank-group]', `personal:bank:${id}`); await idle();
+    click('[data-personal-close]'); await chooseCollection('ascii'); change('[data-bank-page-input]', 3); await idle();
+    await chooseCollection(`personal:bank:${id}`); await idle();
     assert.equal(ui.session.snapshot().dirty, false); assert.equal(ui.session.snapshot().canUndo, false);
     return {id, otherId, keys, profileHash: ui.session.snapshot().state.profileHash};
 }
@@ -131,13 +133,13 @@ async function persistenceRead({id, otherId, keys, admitted = false}) {
     assert.equal($('[data-bank-slot="1"] [data-empty-slot]').disabled, true);
     assert.equal($('[data-bank-slot="2"] [data-glyph]').dataset.key, keys[1]);
     assert.equal(ui.session.snapshot().canUndo, false); assert.equal(ui.session.snapshot().dirty, false);
-    change('[data-bank-group]', 'ascii'); assert.equal($('[data-bank-page-input]').value, '3'); await idle();
+    await chooseCollection('ascii'); assert.equal($('[data-bank-page-input]').value, '3'); await idle();
     openManager(); await idle();
     const banks = [...document.querySelectorAll('[data-personal-select-bank]')].map(n => [n.dataset.personalSelectBank, n.textContent]);
     assert.deepEqual(banks.slice(0, 2), [[otherId, 'Other renamed'], [id, 'Lines']]);
     assert.equal(banks.length, admitted ? 3 : 2); if (admitted) assert.equal(banks[2][1], 'Admitted at Close');
     assert.deepEqual([...document.querySelectorAll('[data-personal-favourite]')].map(n => n.dataset.personalFavourite), keys);
-    click('[data-personal-close]'); change('[data-bank-group]', `personal:bank:${id}`); await idle();
+    click('[data-personal-close]'); await chooseCollection(`personal:bank:${id}`); await idle();
     return true;
 }
 module.exports = {environment, exactInput, gatedChooser, persistenceWrite, persistenceRead, context, toggleFavourite: async (key, options) => environment().then(({toggleFavourite}) => toggleFavourite(key, options))};

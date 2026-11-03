@@ -1,9 +1,136 @@
 # Upper-bars mockup design notes
 
-Status: design exploration only. No production implementation is authorized by
-mockup changes or approval. The accepted bottom status bar remains unchanged.
+Status: historical mockup design notes plus explicitly approved production
+follow-ups. Mockup changes alone do not authorize production implementation.
+The accepted bottom status bar remains unchanged.
 
 Rollout coordination: [lightweight upper-bars checklist](2026-11-01-upper-bars-rollout-checklist.md).
+
+## Approved functional follow-up — unified picker collection menu (2026-11-02)
+
+The user canceled the proposed fixed-width toolbar dropdown correction and
+approved moving its choices into one dropdown at the character picker's existing
+script-selector position. Remove the toolbar category selector; retain its quick
+F-key glyph bank and paging. The user explicitly requires re-centring the
+remaining glyph bank and paging as one group in the Select/Text toolbar, without
+reserved dropdown space; preserve narrow wrapping and the 58px minimum height.
+This supersedes earlier dropdown-layout decisions,
+not the rest of the accepted Select/Text presentation. Draw work is paused for
+this follow-up; the user explicitly deferred picker aesthetics.
+
+The single menu includes All characters, Blocks, Lines/frames,
+Triangles/diagonals, Shapes/symbols, Punctuation/brackets, ASCII, Han, Hiragana,
+Katakana, Bopomofo, Other characters, Favourites and existing custom banks.
+All scripts is replaced by All characters, not kept as a duplicate. Other
+characters remains because it contains entries outside the named collections.
+Collections overlap; All characters retains the complete active-profile
+catalogue, including encoded aliases and entries marked font-unavailable. This
+does not promise every Unicode character or add mappings/font support.
+
+Preserve chooser selection/cancel, fixed-bank paging, personal-bank assignment,
+modal guards and exact identities. Script browsing remains under canonical All
+characters navigation; no preference-schema expansion or aesthetic redesign is
+approved. Verification and user acceptance of this follow-up remain pending.
+
+- [x] Read current source and obtain approval of the bounded chat design.
+- [x] Witness focused RED; implement the unified menu and migrate real UI fixtures.
+- [x] Review navigation/cancel/assignment contracts and run affected verification.
+- [x] Record final evidence.
+- [ ] Obtain scoped user acceptance before resuming Draw.
+
+### Unified-menu implementation and verification
+
+Starting branch `p5.1.a`, clean user commit `eea8530` (Select/Text and bottom bank
+errors). User approved this separate bounded change and explicitly added
+re-centring. No Git writes authorized or performed.
+
+Production changes are limited to `app/big5/character-bank-view.js`,
+`app/big5/character-banks.js` and `app/css/big5.css`. The one live selector is inside
+the chooser, using its existing script-selector location. Obsolete toolbar
+dropdown markup, per-label measurement and styles are removed. Script collection
+choices retain canonical All navigation; preferences and editable storage formats
+are unchanged. Cancel and assignment restore their origin without publishing
+browsing as a bank change. Personal sparse slots, remembered favourites pages and
+peer shrink/deletion receive focused coverage and repair before repainting.
+
+Fixture access now opens the visible F-label chooser, changes its collection,
+then chooses a glyph when a committed toolbar source is required. There is no
+hidden substitute selector or direct production state mutation to bypass that
+interaction. New `test/electron/unified-picker-tests.js` independently enumerates
+every profile byte identity through the rendered All-character pages, checks
+font availability and retains aliases. Existing authentic/restart fixtures were
+migrated to these entry points, without weakening their exact-state assertions.
+
+Implementer RED logs under `/tmp/opencode/unified-picker/`:
+`view-red.log`, `personal-red.log`, `filter-red.log`, `shrink-red.log` and
+`remembered-page-red.log`. They cover relocated controls, sparse personal entries,
+script Cancel restoration, favourites shrink and remembered personal paging.
+
+Completed focused checks (exit 0 unless noted):
+
+- Six-stage shipped character-bank matrix:
+  `npm run test:big5-banks -- --config app/big5/data/default-config.json`
+  (`banks-final.log`), including authentic save/Close/reopen/PNG and process restart.
+- Shipped personal production interaction (`personal-interaction-final.log`).
+- Character-bank unit tests: 10/10 (`unit-final.log`).
+- Coordinator public Node suite: 1085 passed, one existing optional skip, zero
+  failures (`public-coordinator.log`).
+- Coordinator Select/Text production process test with shipped config
+  (`select-shipped-coordinator.log`): 1200/800/533px, light/dark, 150% zoom,
+  unchanged artwork/history, chooser/manager and empty-bank recovery. Measured
+  combined glyph/paging centres: 647.992/648, 447.992/448 and 314.5/314.5;
+  heights 58/58/92px. No reserved dropdown space remains.
+- Coordinator authentic personal-bank workflows: exit 0
+  (`personal-authentic-coordinator.log`), plus separate write/read process launches
+  (`personal-restart-{write,read}.log`, `personal-restart-results.json`) preserving
+  encoded identities, empty middle slot, bank ordering, fixed pages and sentinel.
+
+Electron checks use the isolated authenticated Xvfb/software wrapper:
+`timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron ...`.
+Personal checks pass `personal-bank-harness.js --interaction|--authentic` or
+`--persistence --phase write|read` with `--config app/big5/data/default-config.json`;
+restart phases share only their test-owned `--user-data` directory. Select/Text
+passes `MOEB5_SELECT_CONFIG=app/big5/data/default-config.json`.
+
+Independent Sol/medium review found no Critical or Important issues. It requested
+one Minor coverage addition: explicitly include the relocated selector in blocked
+chooser controls and verify a synthetic change cannot alter blocked navigation.
+Production already has both disabled-state and event guards. Final review
+correction and remaining matrix results follow below.
+
+Final coordinator results:
+
+- `npm run test:big5-all`: exit 0; configured core 1086/1086 and complete
+  Electron/editing/selection/freehand/authentic-workflow stages
+  (`aggregate-coordinator.log`).
+- Additional affected harnesses: Lines, Rectangles, Ellipses, Eyedropper and
+  artist ordinary/split/comparison all exit 0 (`affected-results.json` and
+  individual `*-coordinator.log`). Each used the same 120-second isolated-display
+  invocation, with the artist stage passed explicitly.
+- Review coverage correction now asserts the unified selector is disabled and
+  synthetic changes cannot alter the blocked snapshot, navigation publications
+  or grid identities. Corrected full view test exits 0 for both the correction
+  runner (`blocked-selector-review.log`) and coordinator's independent final run
+  (`view-coordinator-final.log`), using `character-banks-harness.js --view --config
+  app/big5/data/default-config.json`. No production change was needed after review.
+- `git diff --check`: exit 0. Changes remain unstaged on `p5.1.a`; no staging,
+  commit, reset or push was performed. The final source, fixture, resource and
+  log identity snapshot is local `/tmp/opencode/unified-picker/verification.json`.
+
+The final view-only coverage addition does not change the production source,
+aggregate-suite inputs, configuration or resources used by the passing aggregate;
+the changed view fixture was rerun explicitly. Review approval is scoped code
+review, not user acceptance or a separate rerun of all tests by the reviewer.
+
+Desktop acceptance requested: open the picker through an F label, browse drawing,
+script and personal collections, check All characters/Other characters, choose a
+glyph and Cancel a separate browse. Confirm the quick bank/paging are centred and
+normal drawing, focus and bank management still feel correct. No native desktop
+or Windows/macOS result is claimed from the headless checks.
+
+No picker aesthetic redesign, Draw work, new mappings or BBS/platform claims.
+Known separate Fill baseline exclusions remain outside this change. User desktop
+acceptance of the unified menu and re-centring is still pending.
 
 ## Deferred-function convention
 

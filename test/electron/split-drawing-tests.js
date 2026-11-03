@@ -19,8 +19,7 @@ async function environment() {
     };
     const choose = async bytes => {
         const key = Buffer.from(bytes).toString("hex"), entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key);
-        assert.ok(index >= 0); const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-        openChooser(document);
+        assert.ok(index >= 0); await require("./chooser-controls").openChooserReady(); require("./chooser-controls").selectCollection("all");
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
     };

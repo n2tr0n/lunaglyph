@@ -32,11 +32,13 @@ app.whenReady().then(async () => {
             const layout = await js(`(()=>{
                 const panel=document.getElementById('big5-panel'), toolbar=document.getElementById('toolbar');
                 const bank=document.querySelector('.big5-bank-strip'), slots=[...document.querySelectorAll('[data-bank-slot]')];
-                const group=document.querySelector('[data-bank-group]'), pages=document.querySelector('[data-bank-page-input]');
+                const pages=document.querySelector('[data-bank-page-input]');
                 const a=toolbar.getBoundingClientRect(), b=bank.getBoundingClientRect();
+                const parts=[...slots,document.querySelector('.big5-bank-controls')].map(node=>node.getBoundingClientRect());
                 return {height:a.height,width:a.width,compact:document.getElementById('big5-bank-host').dataset.compact,
-                    slots:slots.length,slotBounds:slots.map(s=>s.getBoundingClientRect().toJSON()),bar:a.toJSON(),bank:b.toJSON(),
-                    selectorVisible:group.getBoundingClientRect().height>0,title:group.title,numeralSize:getComputedStyle(pages).fontSize,
+                    slots:slots.length,slotBounds:parts.map(rect=>rect.toJSON()),bar:a.toJSON(),bank:b.toJSON(),
+                    groupCenter:(Math.min(...parts.map(r=>r.left))+Math.max(...parts.map(r=>r.right)))/2,
+                    selectorInToolbar:!!bank.querySelector('select'),numeralSize:getComputedStyle(pages).fontSize,
                     sampledVisible:!document.getElementById('big5-colors').hidden,applyVisible:!document.getElementById('big5-apply').hidden,
                     overflow:panel.scrollWidth>panel.clientWidth};
             })()`);
@@ -46,11 +48,13 @@ app.whenReady().then(async () => {
             if (width === 1200) assert.equal(layout.height, 58);
             assert.equal(layout.numeralSize, '18px');
             assert.equal(layout.sampledVisible, false); assert.equal(layout.applyVisible, false);
-            assert.equal(layout.selectorVisible, true); assert.ok(layout.title);
+            assert.equal(layout.selectorInToolbar, false);
+            assert.ok(Math.abs(layout.groupCenter - (layout.bar.left + layout.bar.right) / 2) <= 1, `all F pairs and paging are centered together in the actual toolbar at ${width}: ${JSON.stringify(layout)}`);
             assert.equal(layout.overflow, false, 'narrow compact bar wraps without unreachable horizontal overflow');
             for (const rect of layout.slotBounds) {
-                assert.ok(rect.left >= layout.bar.left && rect.right <= layout.bar.right && rect.top >= layout.bar.top && rect.bottom <= layout.bar.bottom, 'every complete F-key/glyph pair remains in toolbar bounds');
+                assert.ok(rect.left >= layout.bar.left && rect.right <= layout.bar.right && rect.top >= layout.bar.top && rect.bottom <= layout.bar.bottom, 'every complete F-key/glyph pair and paging group remains in toolbar bounds');
             }
+            console.log(`PASS: Select/Text ${width}px toolbar ${layout.height}px high; F pairs+paging center ${layout.groupCenter}, toolbar center ${(layout.bar.left + layout.bar.right) / 2}`);
             if (process.env.MOEB5_SELECT_ARTIFACTS) {
                 const directory=path.resolve(process.env.MOEB5_SELECT_ARTIFACTS);fs.mkdirSync(directory,{recursive:true});
                 const rect=await js("(()=>{const r=document.getElementById('toolbar').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
@@ -60,7 +64,7 @@ app.whenReady().then(async () => {
         for (const dark of [false, true]) {
             await js(`document.body.classList.toggle('dark',${dark});true`);
             await frame();
-            assert.equal(await js("document.querySelector('[data-bank-group]').getBoundingClientRect().height > 0"), true);
+            assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
             if (!dark) {
                 const contrasts=await js(`(()=>{
                     const channels=s=>s.match(/[\\d.]+/g).map(Number);
@@ -98,7 +102,7 @@ app.whenReady().then(async () => {
     if (['all', 'chooser'].includes(check)) {
         assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
         await click('[data-bank-slot="0"] [data-slot-label]');
-        assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), true, 'relocated group selector is disabled while chooser is open');
+        assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), false, 'collection selector is usable inside chooser');
         assert.equal(await js("document.getElementById('big5-personal-manage').closest('[data-chooser]') !== null"), true, 'management entry belongs inside chooser');
         await click('#big5-personal-manage');
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true, 'browse chooser closes before manager starts');
@@ -119,12 +123,19 @@ app.whenReady().then(async () => {
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true);
         assert.equal(await js("document.getElementById('big5-personal-manager').hidden"), false, 'Escape closes assignment, not its manager');
         await click('[data-personal-close]');
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        await change('[data-bank-group]', 'all');
+        await click('[data-favourite-action="20"]');
         await change('[data-bank-group]', 'personal:favourites');
+        await click('[data-grid-entry][data-key="20"]');
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        await click('[data-favourite-action="20"]');
+        await click('[data-chooser-cancel]');
         assert.equal(await js("document.querySelectorAll('[data-empty-slot]').length"), 12);
         await click('[data-bank-slot="0"] [data-slot-label]');
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'empty labels preserve chooser access');
         await click('[data-chooser-cancel]');
-        assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), false, 'group selector re-enables on chooser close');
+        assert.equal(await js("document.querySelector('[data-bank-slot=\"0\"] [data-slot-label]').disabled"), false, 'empty F label re-enables on chooser close');
         assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'cancel restores empty source');
         console.log('PASS: visible chooser/manager handoff and empty-bank recovery');
     }

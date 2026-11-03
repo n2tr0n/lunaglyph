@@ -7,7 +7,7 @@ const CHARACTER_BANK_GROUPS = freeze([
     {id: "all", label: "All characters"}
 ].map(group => freeze(group)));
 const DRAWING_GROUP_IDS = CHARACTER_BANK_GROUPS.slice(0, 6).map(group => group.id);
-const ALL_SCRIPT_FILTERS = freeze({all: "All scripts", han: "Han characters", hiragana: "Hiragana", katakana: "Katakana", bopomofo: "Bopomofo", other: "Other"});
+const ALL_SCRIPT_FILTERS = freeze({all: "All characters", han: "Han characters", hiragana: "Hiragana", katakana: "Katakana", bopomofo: "Bopomofo", other: "Other characters"});
 const BLOCK_HORIZONTAL = [0x2581,0x2582,0x2583,0x2584,0x2585,0x2586,0x2587,0x2588,0x2580,0x2594,0xffe3];
 const BLOCK_VERTICAL = [0x258f,0x258e,0x258d,0x258c,0x258b,0x258a,0x2589,0x2588,0x2595];
 function scriptOf(entry) {
@@ -61,7 +61,7 @@ const bankPage = (entries, page) => pageOf(entries, page, 12);
 const gridPage = (entries, page) => pageOf(entries, page, 96);
 
 function locateEntry(entries, key) {
-    const index = entries.findIndex(entry => entry.key === key);
+    const index = entries.findIndex(entry => entry?.key === key);
     return index < 0 ? null : freeze({bankPage: Math.floor(index / 12), slot: index % 12, gridPage: Math.floor(index / 96)});
 }
 function stepPage(page, delta, totalPages) {

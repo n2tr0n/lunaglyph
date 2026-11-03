@@ -102,9 +102,13 @@ Select/Text, not globally:
   itself remains unavailable for drawing/typing.
 - Existing local Roboto page numerals use 18px here; other tool contexts retain
   their existing 20px paging. Original arrow assets and editable page entry stay.
-- Compact bank-name selector: subtle idle border, stronger hover/focus treatment,
-  ellipsis for long names with a full-name tooltip. Light-theme labels and paging
-  use dark ink rather than inheriting translucent white.
+- The toolbar has no collection dropdown: its choices are unified with the
+  character picker's script menu. Keep the remaining quick glyph bank and paging
+  centred together, without a reserved selector gap. Picker styling is deferred.
+  Light-theme labels and paging use dark ink rather than translucent white.
+  The unified menu uses one All characters option and retains Other characters,
+  which is not redundant with the drawing/script collections. See the
+  [approved follow-up](../superpowers/plans/2026-11-01-upper-bars-design-notes.md#approved-functional-follow-up--unified-picker-collection-menu-2026-11-02).
 - Remove Choose character buttons; the shared chooser owns Manage banks. Opening
   management closes the browsing chooser first; assignment chooser hides that
   entry to avoid recursive management. Existing artwork/modal guards remain.

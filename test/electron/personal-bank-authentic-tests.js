@@ -15,7 +15,7 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
         click(`[data-personal-select-bank="${bankId}"]`); await assign(0, key); await assign(2, '41'); click('[data-personal-close]');
         assert.deepEqual(context(ui.session.snapshot()), untouched);
     }
-    change('[data-bank-group]', `personal:bank:${bankId}`); await idle();
+    await require('./chooser-controls').chooseCollection(`personal:bank:${bankId}`); await idle();
     const index = base.cells.findIndex((cell, i) => cell.bytes?.length === 2 && i % base.columns < base.columns - 4);
     assert.ok(index >= 0); const x = index % base.columns, y = Math.floor(index / base.columns);
     const fg = expected ? 9 : 6, bg = expected ? 4 : 3;

@@ -60,6 +60,12 @@ tracks implementation, verification and acceptance. Select/Text and its bottom
 bank-error follow-up were explicitly accepted on 2026-11-02; the user directed
 moving to the next bar, Draw. Remaining order stays proposed:
 
+Subsequent user steering pauses Draw for the separately approved unified picker
+collection menu and re-centred Select/Text glyph/paging group. The toolbar
+dropdown is removed, not resized; its choices join the existing picker script
+selector. Picker aesthetics are deferred. See the
+[functional follow-up](2026-11-01-upper-bars-design-notes.md#approved-functional-follow-up--unified-picker-collection-menu-2026-11-02).
+
 | Order | Slice | Boundary |
 | --- | --- | --- |
 | 1 | Select/Text and its necessary chooser-entry cleanup | Bank layout/paging; coordinate Choose character removal and Manage banks relocation without losing empty-bank chooser access. Do not restyle all tools incidentally. |
@@ -143,7 +149,8 @@ authorization for premature production deletion.
 
 ## Immediate next action
 
-Agree Draw's short production integration brief, then implement Draw alone.
+Finish verification and scoped acceptance of the unified picker follow-up, then
+agree Draw's short production integration brief and implement Draw alone.
 Select/Text acceptance is recorded in its execution record. The user explicitly
 approved dropping Select/Text's sampled-colour/Apply controls without preserving
 or relocating them until retirement. No wholesale upper-bar rewrite.

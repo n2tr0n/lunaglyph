@@ -50,7 +50,7 @@ async function run({configPath}) {
             assert.ok(state, `Missing production control ${selector}`); assert.equal(state.disabled, false);
             return js(`document.querySelector(${JSON.stringify(selector)}).click();true`);
         };
-        const change = (selector, value) => js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        const change = (selector, value) => selector === '[data-bank-group]' ? js(`require(${JSON.stringify(chooserControls)}).chooseCollection(${JSON.stringify(value)})`) : js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
         const context = () => js(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo,typingColors:s.typingColors}})`);
         {
             const geometrySource = "(()=>{const r=document.getElementById('canvas_container').getBoundingClientRect();return {toolbar:document.getElementById('toolbar').getBoundingClientRect().height,artwork:[r.x,r.y,r.width,r.height]}})()";
@@ -289,7 +289,7 @@ async function run({configPath}) {
         assert.equal(await js("document.getElementById('big5-personal-status').textContent"), '', 'Successful Retry clears the stale error');
         assert.equal(await js("document.getElementById('big5-personal-discard').hidden"), true);
         assert.equal(await js("document.getElementById('big5-notifications').hidden"), true);
-        await peer.webContents.executeJavaScript(`(async()=>{const n=document.querySelector('[data-bank-group]');n.value='personal:favourites';n.dispatchEvent(new Event('change'));await (await ${controller}).idle();return true})()`);
+        await peer.webContents.executeJavaScript(`(async()=>{await require(${JSON.stringify(chooserControls)}).chooseCollection('personal:favourites');await (await ${controller}).idle();return true})()`);
         await change('[data-bank-group]', `personal:bank:${bankId}`); await idle();
         assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'Peer navigation remains local');
         const otherConfig = path.resolve(identity.profileHash === 'c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6' ? '.local-corpus/moebius-experiment/profile-v1/config.json' : 'app/big5/data/default-config.json');

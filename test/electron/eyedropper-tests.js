@@ -22,8 +22,8 @@ async function run(fixtures) {
     const chooseBrush=async bytes=>{
         const profile=ui.session.activeResources().profile,key=Buffer.from(bytes).toString("hex"),index=profile.entries().findIndex(entry=>Buffer.from(entry.bytes).toString("hex")===key);
         assert.ok(index>=0,`Can choose exact brush bytes ${key}`);
-        const group=$("big5-bank-host").querySelector("[data-bank-group]");group.value="all";group.dispatchEvent(new Event("change",{bubbles:true}));
-        openChooser($("big5-bank-host"));const page=$("big5-bank-host").querySelector("[data-grid-page-input]");
+        await require("./chooser-controls").openChooserReady($("big5-bank-host")); require("./chooser-controls").selectCollection("all", $("big5-bank-host"));
+        const page=$("big5-bank-host").querySelector("[data-grid-page-input]");
         page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
         const glyph=$("big5-bank-host").querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(glyph,`Chooser offers ${key}`);glyph.click();await ui.idle();
     };

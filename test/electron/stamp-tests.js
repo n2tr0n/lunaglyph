@@ -16,8 +16,7 @@ async function environment() {
     const choose = async bytes => {
         const p = ui.session.activeResources().profile, key = Buffer.from(bytes).toString("hex");
         const index = p.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
-        const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
-        openChooser(document);
+        await require("./chooser-controls").openChooserReady(); require("./chooser-controls").selectCollection("all");
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const node = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(node); assert.equal(node.disabled, false);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

@@ -36,9 +36,8 @@ async function panel({scratch}) {
     assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: false}, "Menu starts enabled and reflects overwrite mode");
     assert.ok($("big5-bank-host")?.querySelector("button"), "Production panel mounts the reviewed fixed-bank prototype");
     const bankHost = $("big5-bank-host");
-    const bankGroup = bankHost.querySelector("[data-bank-group]");
-    bankGroup.value = "all"; bankGroup.dispatchEvent(new Event("change", {bubbles: true}));
-    bankHost.querySelector("[data-slot-label]").click();
+    await require("./chooser-controls").openChooserReady(bankHost);
+    require("./chooser-controls").selectCollection("all", bankHost);
     const gridPageInput = bankHost.querySelector("[data-grid-page-input]");
     gridPageInput.value = "2"; gridPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     bankHost.querySelector("[data-chooser-cancel]").click();
@@ -46,7 +45,8 @@ async function panel({scratch}) {
     assert.deepEqual(snap().state.cells[0].bytes, [35], "Chooser browsing and Cancel retain the default # drawing brush");
     await ok({type: "undo"});
     const beforeBanks = snap();
-    bankHost.querySelector("[data-slot-label]").click();
+    await require("./chooser-controls").openChooserReady(bankHost);
+    require("./chooser-controls").selectCollection("all", bankHost);
     $("big5-text-input").focus();
     assert.equal(ui.nativeContext().authorized, false, "Chooser blocks native commands even after forced artwork focus");
     assert.equal((await ui.command({type: "commitText", text: "B", documentEpoch: snap().documentEpoch})).ok, false);

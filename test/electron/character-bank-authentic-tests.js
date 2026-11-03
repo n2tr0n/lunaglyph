@@ -9,7 +9,7 @@ async function bankInput(ui, bytes) {
     const entries = ui.session.activeResources().profile.entries();
     const position = entries.findIndex(entry => entry.bytes.length === bytes.length && entry.bytes.every((byte, i) => byte === bytes[i]));
     assert.ok(position >= 0);
-    const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
+    await require("./chooser-controls").chooseCollection("all", document, Buffer.from(bytes).toString("hex"));
     const page = document.querySelector("[data-bank-page-input]"); page.value = String(Math.floor(position / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
     document.getElementById("big5-text-input").focus();
     await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${position % 12 + 1}`); await ui.idle();

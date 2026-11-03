@@ -3,6 +3,7 @@ const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createCharacterCatalog} = require("../../app/big5/character-banks");
 const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 const {emptyPersonalProfile, reducePersonalBanks} = require("../../app/big5/personal-banks");
+const {commitCollection} = require("./chooser-controls");
 async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const complete = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
@@ -39,7 +40,7 @@ async function run({configPath}) {
             for (let j = 0; j < i; j++) assert.equal(intersects(rect, rects[j]), false, `F${i + 1} must not overlap F${j + 1} at ${width}px`);
         }
     };
-    const select = value => { const input = host.querySelector("[data-bank-group]"); input.value = value; input.dispatchEvent(new Event("change", {bubbles: true})); };
+    const select = value => commitCollection(value, host);
     const click = selector => { const node = host.querySelector(selector); assert.ok(node, `Missing ${selector}`); assert.equal(node.disabled, false, `${selector}: ${node.title}`); node.click(); };
     const turn = () => new Promise(resolve => setTimeout(resolve, 0));
     select("all"); await turn();

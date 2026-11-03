@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
-const {openChooser} = require("./chooser-controls");
+const {openChooserReady, selectCollection, chooseCollection} = require("./chooser-controls");
 
 async function environment() {
     const ui = await require("../../app/big5/controller").ready;
@@ -16,12 +16,13 @@ async function environment() {
         const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector); node.click();
     };
     const change = async (selector, value) => {
+        if (selector === "[data-bank-group]") { await chooseCollection(value); await idle(); return; }
         const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector);
         if (node.type === "checkbox") node.checked = value; else node.value = String(value);
         node.dispatchEvent(new Event("change", {bubbles: true})); await idle();
     };
     const choose = async hex => {
-        await change("[data-bank-group]", "all"); openChooser(); await idle();
+        await openChooserReady(); selectCollection("all"); await idle();
         const index = ui.session.activeResources().profile.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === hex);
         assert.ok(index >= 0, hex);
         await change("[data-grid-page-input]", Math.floor(index / 96) + 1);
