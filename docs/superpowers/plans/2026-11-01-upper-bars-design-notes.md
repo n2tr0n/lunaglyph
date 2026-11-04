@@ -257,6 +257,15 @@ Production work remains one separately authorized bar/control-group slice at a t
 
 ## Latest Draw grouping refinement
 
+Production follow-up (2026-11-02): user explicitly approved sidebar FG/BG as the
+left half of Draw Split color, replacing the independent left selectors. This
+supersedes the older P4d independent-left-control interaction for the Draw slice,
+not its immutable capture, per-cell/history/storage or shape-isolation contracts.
+See the [Draw execution record](2026-11-02-draw-bar-execution.md).
+The user also explicitly approved **always overwrite** for both Draw clicks and
+drags after being told the separate Stamp mode refuses occupied cells. Removing
+that protective artist mode is intentional, not a no-loss routing equivalence.
+
 Group the controls as **[Half Block | glyph | Blink | Replace] │
 [Colorize | fg. | bg.] │ [Split color | right-half swatches]**.
 External separators are centred between each pair of bars; no separator

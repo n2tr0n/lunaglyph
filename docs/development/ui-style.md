@@ -120,3 +120,26 @@ Select/Text, not globally:
   bottom bank-error follow-up on 2026-11-02; Windows/macOS validation remains pending.
 
 Details and evidence: [Select/Text execution record](../superpowers/plans/2026-11-01-select-text-rollout-execution.md).
+
+## Draw upper-bar refinement
+
+Draw adopts the coordinated three-group bar at 58px minimum, centred in the
+actual toolbar with narrow wrapping. It replaces the visible F-bank/paging and
+Freehand/Stamp selector in Draw only. The real renderer-backed glyph button opens
+the unified picker, including Cancel and bank management. Other bars retain
+their current layouts until individually migrated.
+
+The user explicitly chose always-overwrite clicks and drags. Split color uses
+sidebar foreground/background for the left half and independent right swatches;
+ASCII disables the unused right controls. Right indexed palettes retain the
+sidebar order and 16-foreground/8-background limits. Flat 22px swatches and a
+22px black glyph surround retain native one-/two-cell preview widths.
+
+Half Block, Blink, Replace and Draw-specific Colorize integration are pending,
+with short yellow underlines and explanatory tooltips, not yellow pressed fills
+or unsupported artwork operations. The standalone Colorize tool remains usable.
+Preview errors belong in the bottom error area, with a truthful accessible
+preview-failure state. Capture, stale-result and modal guards are functional
+requirements, not cosmetic options. Scoped Draw desktop acceptance is pending.
+
+Evidence: [Draw execution record](../superpowers/plans/2026-11-02-draw-bar-execution.md).

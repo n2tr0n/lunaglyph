@@ -87,14 +87,12 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         const row = change === "colours" ? 8 : change === "tool" ? 9 : 10;
         await tool(); await event("mouseDown",25,row,false,false); await gate.entered; await event("mouseMove",29,row,true,false);
         if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
-        else if (change === "tool") { void require("./tool-controls").selectTool("stamp", {requestOnly: true}); }
+        else if (change === "tool") { void require("./tool-controls").selectTool("select", {requestOnly: true}); }
         else {
             openChooser(document);
-            const p=ui.session.activeResources().profile,index=p.entries().findIndex(e=>e.bytes.length===1&&e.bytes[0]===66);
-            const page=document.querySelector("[data-grid-page-input]");page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
-            document.querySelector('[data-grid-entry][data-key="42"]').click();
         }
         await event("mouseMove",40,row,true,false); gate.release(); await ui.idle();
+        if (change === "chooser") { await require('./chooser-controls').chooseCollection('all', document, '42'); await ui.idle(); }
         const want=structuredClone(before);for(let x=25;x<=29;x++)want.state.cells[row*80+x]={owner:row*80+x,bytes:[65],fg:6,bg:3};
         assert.deepEqual(context(ui.session.snapshot()),want,"Control change drains the old immutable brush, rejects later held movement");
         assert.equal(ui.session.snapshot().freehand,null);await event("mouseUp",40,row);

@@ -33,7 +33,7 @@ async function run(fixtures) {
     tool("eyedropper");await ui.idle();
     await ok({type:"place",x:2,y:0,bytes:[162,98],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     await ok({type:"place",x:10,y:0,bytes:[65]});await ok({type:"undo"});
-    for(const previous of ["select","stamp","freehand","colorize","fill"]) {
+    for(const previous of ["select","freehand","colorize","fill"]) {
         await tool(previous);await tool("eyedropper");await ui.idle();const before=ui.session.snapshot(),split=controls(),banks=nav(),resources=ui.session.activeResources();
         await event("mouseDown",3);assert.equal(activeTool(),previous);unchanged(before,{fg:14,bg:2});
         await event("mouseMove",18,0,true);await event("mouseUp",18);unchanged(before,{fg:14,bg:2});
@@ -92,7 +92,7 @@ async function gated(ui,ok,event,tool,unchanged,brush,chooseBrush) {
         void tool("eyedropper", {requestOnly: true});await event("mouseDown",3,0,false,false);
         if(reason==="escape")await ipcRenderer.invoke("eyedropper_test_pointer",{type:"keyDown",keyCode:"Escape"});else void tool("stamp", {requestOnly: true});
         const colors=ui.session.snapshot().typingColors;gate.release();await placing;await ui.idle();await event("mouseUp",3);
-        assert.deepEqual(ui.session.snapshot().typingColors,colors);assert.equal(activeTool(),reason==="escape"?"colorize":"stamp");await brush([65]);await ok({type:"undo"});
+        assert.deepEqual(ui.session.snapshot().typingColors,colors);assert.equal(activeTool(),reason==="escape"?"colorize":"freehand");await brush([65]);await ok({type:"undo"});
     }
     await chooseBrush([65]);
     const gateReplace=faults.gateRender(),placing=ui.command({type:"place",x:40,y:0,bytes:[66]});await gateReplace.entered;

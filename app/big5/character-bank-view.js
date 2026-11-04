@@ -285,6 +285,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     render();
     return {
         setCompact,
+        requestChooser: requestOpen,
         setManageControl(control) {
             manageControl = control;
             chooserHeader.appendChild(control);

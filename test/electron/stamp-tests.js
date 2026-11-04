@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
 const {openChooser} = require("./chooser-controls");
+// Historical fixture name: artist interactions now use unified Draw/Freehand.
+// Explicit stampEncoded assertions below remain strict command-core coverage.
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -28,7 +30,7 @@ async function environment() {
 }
 
 // Catches default activation, cursor-first stamps, pointer/mousedown double edits,
-// repeating drags, and stealing chooser/composition/selection input.
+// and stealing chooser/composition/selection input. Drag behavior lives in Freehand tests.
 async function interactions() {
     const {ui, ok, click, cellEvent, tool, choose} = await environment();
     assert.equal(require("./tool-controls").activeTool(), "select", "Select/Text remains default");
@@ -46,22 +48,28 @@ async function interactions() {
     const observe = e => events.push([e.type, e.isTrusted]);
     const artwork = document.getElementById("canvas_container");
     artwork.addEventListener("pointerdown", observe); artwork.addEventListener("mousedown", observe);
-    await cellEvent("mouseDown", 2, 0); await cellEvent("mouseMove", 6, 0, true); await cellEvent("mouseMove", 10, 0, true); await cellEvent("mouseUp", 10, 0);
+    await cellEvent("mouseDown", 2, 0); await cellEvent("mouseUp", 2, 0);
     artwork.removeEventListener("pointerdown", observe); artwork.removeEventListener("mousedown", observe);
     assert.ok(events.some(([type, trusted]) => type === "pointerdown" && trusted));
     // preventDefault on native pointerdown may suppress compatibility mousedown.
     // The complete-state and single-Undo oracle below covers either event stream.
     assert.ok(events.filter(([type]) => type === "mousedown").every(([, trusted]) => trusted));
-    assert.deepEqual(context(ui.session.snapshot()), want, "Only the initial physical click stamps; drag does not select or repeat");
+    assert.deepEqual(context(ui.session.snapshot()), want, "Unified Draw click paints once without cursor movement");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before, "One Undo recovers the complete prior context");
     assert.equal(ui.session.snapshot().canUndo, false); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
-    for (const x of [3, 79]) {
+    // The strict command remains spaces-only; it is no longer an artist Draw mode.
+    const strict = await ui.command({type:'stampEncoded',bytes:[162,98],x:3,y:0,fg:6,bg:3,documentEpoch:ui.session.snapshot().documentEpoch,profileHash:ui.session.snapshot().state.profileHash});
+    assert.equal(strict.error?.code,'OCCUPIED_CELL');
+    for (const x of [79]) {
         const refused = ui.session.snapshot(), artworkRect = document.getElementById("canvas_container").getBoundingClientRect();
         document.getElementById("big5-panel").scrollTop = 0;
-        await click(x, 0); assert.deepEqual(ui.session.snapshot(), refused);
+        await click(x, 0);
+        assert.deepEqual(context(ui.session.snapshot()),context(refused),'No-fit Draw click preserves full artwork/cursor/selection');
+        for(const field of ['dirty','canUndo','canRedo']) assert.equal(ui.session.snapshot()[field],refused[field]);
+        assert.equal(ui.session.snapshot().inputFeedback.at(-1).diagnostics[0].code,'FREEHAND_NO_FIT');
         const panel = document.getElementById("big5-notifications"), error = document.getElementById("big5-error");
         const rect = error.getBoundingClientRect(), panelRect = panel.getBoundingClientRect();
-        assert.ok(error.textContent, "Occupied/no-fit is visibly refused");
+        assert.ok(error.textContent, "No-fit is visibly refused");
         assert.ok(rect.height > 0 && rect.bottom > panelRect.top && rect.top < panelRect.bottom,
             "Refusal feedback must be revealed inside bottom notifications");
         assert.ok(rect.bottom > 0 && rect.top < innerHeight, "Refusal feedback must be inside the viewport");
@@ -82,6 +90,7 @@ async function interactions() {
     await ok({type: "beginCopyBlock"}); guarded = ui.session.snapshot(); await click(20, 0); assert.deepEqual(ui.session.snapshot(), guarded, "Stamp must not place a floating preview");
     await ok({type: "cancelPreview"}); await ok({type: "deselect"});
     await choose([65]);
+    await tool('select'); // The full glyph/F-key bank is intentionally not visible in Draw.
     // Bank glyph/F-key typing remains cursor-based, even with Stamp selected.
     await ok({type: "moveCursor", action: {type: "point", x: 30, y: 0}});
     document.querySelector('[data-glyph][data-key="41"]').click(); await ui.idle();
@@ -102,7 +111,7 @@ async function interactions() {
     ipcRenderer.emit("big5_command", {}, {type: "deselect"});
     ipcRenderer.emit("big5_command", {}, {...ingress, bytes: [65], x: 27});
     await ui.idle(); assert.deepEqual(ui.session.snapshot().state, guarded, "Native stamp received in selection mode cannot gain authorization from queued deselection");
-    console.log("PASS: production Stamp opt-in/default, chooser previews, exact physical click, trusted compatibility exactly-once, no drag repeat, history, guards and unchanged bank typing");
+    console.log("PASS: production Draw opt-in/default, chooser previews, exact physical click, trusted compatibility exactly-once, strict Stamp command refusal, no-fit/history/guards and Select bank typing");
     await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.mb5")});
 }
 
@@ -134,7 +143,7 @@ async function authentic({rawPath, file, expected, continued = false}) {
     await ok({type: "selectRectangle", anchor: {x: 0, y: 0}, focus: {x: 3, y: 1}});
     assert.equal(document.getElementById("big5-selection").hidden, false);
     const overlay = await ok({type: "exportPng"}); assert.deepEqual(overlay.bytes, png.bytes, "PNG excludes visible selection and Stamp UI");
-    console.log(`PASS: authentic ${continued ? "reopened continued" : "initial"} click stamp/full-state/Undo/Redo/editable save/artwork-only PNG ${rawPath}`);
+    console.log(`PASS: authentic ${continued ? "reopened continued" : "initial"} unified Draw click/full-state/Undo/Redo/editable save/artwork-only PNG ${rawPath}`);
     return want.state;
 }
 module.exports = {interactions, authentic};

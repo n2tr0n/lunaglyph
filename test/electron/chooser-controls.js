@@ -2,6 +2,8 @@ function openChooser(root = document) {
     const chooser = root.querySelector("[data-chooser]");
     if (!chooser) throw new Error("Missing character chooser");
     if (!chooser.hidden) return chooser;
+    const drawGlyph = root.querySelector('#big5-draw-glyph');
+    if (drawGlyph && !drawGlyph.disabled && !drawGlyph.closest('[hidden]')) { drawGlyph.click(); return chooser; }
     const labels = [...root.querySelectorAll("[data-slot-label]")];
     if (!labels.length) throw new Error("Missing character slot label");
     const label = labels.find(candidate => !candidate.disabled && !candidate.closest("[hidden]"));

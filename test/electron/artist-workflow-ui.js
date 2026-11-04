@@ -16,6 +16,7 @@ async function environment() {
         const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector); node.click();
     };
     const change = async (selector, value) => {
+        if (selector.startsWith('#big5-drawing-')) return require('./draw-controls').changeDrawingControl(selector, value, {idle});
         if (selector === "[data-bank-group]") { await chooseCollection(value); await idle(); return; }
         const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector);
         if (node.type === "checkbox") node.checked = value; else node.value = String(value);

@@ -26,16 +26,15 @@ async function toolbox() {
     assert.equal($("big5-draw-controls").hidden, false);
     assert.equal($("big5-colors").hidden, true);
     await selectTool("stamp");
-    $("big5-drawing-split").checked = true;
-    $("big5-drawing-split").dispatchEvent(new Event("change")); await ui.idle();
-    $("big5-drawing-right-fg").value = "14";
+    await require('./draw-controls').changeDrawingControl('big5-drawing-split', true);
     await selectTool("select"); $("big5-tool-draw").click(); await ui.idle();
-    assert.equal(activeTool(), "stamp");
-    assert.equal($("big5-drawing-split").checked, true);
-    assert.equal($("big5-drawing-right-fg").value, "14");
+    assert.equal(activeTool(), "freehand");
+    assert.equal(require('./draw-controls').splitEnabled(), true);
+    assert.equal(require('./draw-controls').rightIndex('fg'), '7');
+    assert.equal($('big5-drawing-right-fg').disabled,true,'ASCII does not use the right pair');
     const drawBounds = bounds();
     assert.deepEqual(drawBounds[0].slice(0, 3), initialBounds[0].slice(0, 3), "toolbars retain their horizontal frame");
-    assert.equal(drawBounds[0][3], 264, "unmigrated Draw keeps its original toolbar height");
+    assert.equal(drawBounds[0][3], 58, "Draw uses its approved compact toolbar height");
     assert.deepEqual([drawBounds[1][0], ...drawBounds[1].slice(2)], [initialBounds[1][0], ...initialBounds[1].slice(2)], "tool changes preserve artwork x-position and pixel dimensions");
     assert.equal(drawBounds[1][1] - initialBounds[1][1], drawBounds[0][3] - initialBounds[0][3], "artwork offset follows the actual toolbar-height change without changing cell geometry");
     for (const id of ["big5-tool-select", "big5-tool-draw", "big5-tool-colorize", "big5-tool-fill", "big5-tool-eyedropper", "big5-tool-line", "big5-tool-rectangle", "big5-tool-ellipse"]) {
@@ -220,7 +219,7 @@ async function productionGuards(ui) {
     $("big5-tool-draw").click(); await ui.idle(); assert.equal(activeTool(), "select", "Tool clicks do not clear composition quarantine");
     await ipcRenderer.invoke("p2b-test-native", {events: [{type: "keyDown", keyCode: "Left"}, {type: "keyUp", keyCode: "Left"}]}); await ui.idle();
     await selectTool("stamp");
-    assert.equal(activeTool(), "stamp", "Explicit ordinary navigation ends composition quarantine");
+    assert.equal(activeTool(), "freehand", "Explicit ordinary navigation ends composition quarantine");
     const remembered = activeTool(), epoch = ui.session.snapshot().documentEpoch;
     const failed = await ui.command({type: "open", kind: "project", path: "/tmp/opencode/contextual-toolbox/missing.mb5"});
     assert.equal(failed.ok, false); assert.equal(activeTool(), remembered); assert.equal(ui.session.snapshot().documentEpoch, epoch);
@@ -229,7 +228,7 @@ async function productionGuards(ui) {
     $("big5-tool-draw").focus();
     await ipcRenderer.invoke("p2b-test-native", {events: [{type: "keyDown", keyCode: "Return"}, {type: "char", keyCode: "\r"}, {type: "keyUp", keyCode: "Return"}]}); await ui.idle();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); await ui.idle();
-    assert.equal(activeTool(), "stamp"); assert.equal(document.activeElement, sink);
+    assert.equal(activeTool(), "freehand"); assert.equal(document.activeElement, sink);
     $("big5-tool-select").focus();
     await ipcRenderer.invoke("p2b-test-native", {events: [{type: "keyDown", keyCode: "Space"}, {type: "char", keyCode: " "}, {type: "keyUp", keyCode: "Space"}]}); await ui.idle();
     assert.equal(activeTool(), "select"); assert.equal(document.activeElement, sink);
@@ -293,7 +292,7 @@ async function gatedTransitions(ui) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     };
     await selectTool("freehand");
-    $("big5-drawing-split").checked = false;
+    await require('./draw-controls').changeDrawingControl('big5-drawing-split', false);
     for (const intent of ["switch", "latest", "same", "blur", "failure"]) {
         console.log(`STAGE: toolbox gated ${intent} active=${activeTool()} disabled=${$("big5-tool-draw").disabled}`);
         const before = ui.session.snapshot();
@@ -303,13 +302,13 @@ async function gatedTransitions(ui) {
         $("big5-tool-select").click();
         assert.equal(activeTool(), "freehand", "No effective switch before drain");
         assert.equal($("big5-toolbox").getAttribute("aria-busy"), "true");
-        if (intent === "latest") { $("big5-draw-mode").value = "stamp"; $("big5-draw-mode").dispatchEvent(new Event("change")); }
+        if (intent === "latest") $("big5-tool-colorize").click();
         if (intent === "same") $("big5-tool-draw").click();
         if (intent === "blur") { $("big5-tool-select").focus(); window.dispatchEvent(new Event("blur")); }
         if (intent === "failure") faults.failNextRender();
         await pointer("mouseMove", 40, 2, true);
         gate.release(); await ui.idle();
-        assert.equal(activeTool(), intent === "switch" ? "select" : intent === "latest" ? "stamp" : "freehand", intent);
+        assert.equal(activeTool(), intent === "switch" ? "select" : intent === "latest" ? "colorize" : "freehand", intent);
         if (intent === "blur") assert.notEqual(document.activeElement, $("big5-text-input"), "Stale completion cannot refocus artwork");
         const commands = faults.takeCommands();
         if (intent !== "failure") {
@@ -335,10 +334,10 @@ async function gatedTransitions(ui) {
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
     await selectTool("stamp");
     await pointer("mouseDown", 30, 2); await pointer("mouseUp", 30, 2); await ui.idle();
-    const retained = ui.session.snapshot(), settings = document.getElementById("big5-drawing-right-fg").value;
+    const retained = ui.session.snapshot(), settings = require('./draw-controls').rightIndex('fg');
     const canceled = await ui.command({type: "open", kind: "project", path: file, confirm: async () => "cancel"});
     assert.equal(canceled.canceled, true); assert.deepEqual(ui.session.snapshot(), retained);
-    assert.equal(activeTool(), "stamp"); assert.equal(document.getElementById("big5-drawing-right-fg").value, settings);
+    assert.equal(activeTool(), "freehand"); assert.equal(require('./draw-controls').rightIndex('fg'), settings);
     await ui.command({type: "undo"}); await selectTool("freehand");
     const epoch = ui.session.snapshot().documentEpoch, gate = faults.gateRender();
     await pointer("mouseDown", 30, 2); await gate.entered;
@@ -346,7 +345,7 @@ async function gatedTransitions(ui) {
     const replacement = ui.command({type: "open", kind: "project", path: file, confirm: async () => "discard"});
     gate.release(); assert.equal((await replacement).ok, true); await ui.idle();
     assert.equal(ui.session.snapshot().documentEpoch, epoch + 1);
-    assert.equal(activeTool(), "select"); assert.equal($("big5-draw-mode").value, "freehand");
+    assert.equal(activeTool(), "select"); assert.equal($("big5-draw-mode"), null);
     assert.equal(document.querySelectorAll("#big5-toolbox").length, 1);
     await pointer("mouseUp", 30, 2);
 }

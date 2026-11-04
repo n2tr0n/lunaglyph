@@ -18,8 +18,9 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
             sidebar.querySelector("#big5-tool-draw").click();
             await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
         }
-        const mode = root.querySelector("#big5-draw-mode");
-        mode.value = value; mode.dispatchEvent(new Event("change", {bubbles: true}));
+        // Draw deliberately retired its protective Stamp mode: both clicks and
+        // drags now use Freehand overwrite. Strict stampEncoded core tests remain separate.
+        assert.equal(activeTool(root), 'freehand', 'Artist Draw uses unified click/drag overwrite');
     } else {
         const [family, mode] = value.split("-");
         const button = sidebar.querySelector(`#big5-tool-${family}`);

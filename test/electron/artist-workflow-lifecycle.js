@@ -11,8 +11,9 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     assert.equal(s.rectangle, null); assert.equal(s.preview, null);
     assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    assert.equal($("#big5-drawing-split").checked, false);
-    for (const side of ["left", "right"]) { assert.equal($("#big5-drawing-" + side + "-fg").value, "7"); assert.equal($("#big5-drawing-" + side + "-bg").value, "0"); }
+    assert.equal(require('./draw-controls').splitEnabled(), false);
+    assert.equal(require('./draw-controls').rightIndex('fg'), '7'); assert.equal(require('./draw-controls').rightIndex('bg'), '0');
+    assert.deepEqual(s.typingColors,{fg:7,bg:0});
     if (verifyOnly) { console.log("PASS: artist second genuine reopen exact state/resources/fresh history"); return expected; }
     const want = structuredClone(expected), bg = expected.cells[0].bg === 5 ? 2 : 5;
     want.cells[0].bg = bg;

@@ -29,8 +29,8 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     if (calibration) typed.cells[index].bytes = [164, 64];
     assert.deepEqual(ui.session.snapshot().state, typed, 'Authentic personal F1 exact encoded unit and both Typing attributes');
     const afterType = context(ui.session.snapshot()); await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: 'redo'}); assert.deepEqual(context(ui.session.snapshot()), afterType);
-    click('[data-bank-slot="0"] [data-slot-label]'); await choose(key); await require("./tool-controls").selectTool("stamp"); change('#big5-drawing-split', true);
-    for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) change('#big5-drawing-' + suffix, value);
+    click('[data-bank-slot="0"] [data-slot-label]'); await choose(key); await require("./tool-controls").selectTool("stamp"); await require('./draw-controls').changeDrawingControl('big5-drawing-split', true);
+    for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) await require('./draw-controls').changeDrawingControl('big5-drawing-' + suffix, value);
     await idle();
     const space = typed.cells.findIndex((cell, i) => i % typed.columns < typed.columns - 2 && cell.bytes?.[0] === 32 && cell.bytes.length === 1 && typed.cells[i + 1].bytes?.length === 1 && typed.cells[i + 1].bytes[0] === 32);
     assert.ok(space >= 0); const sx = space % typed.columns, sy = Math.floor(space / typed.columns), stampBefore = context(ui.session.snapshot());
@@ -40,7 +40,7 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     const stampAfter = context(ui.session.snapshot()); await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), stampBefore); await ok({type: 'redo'}); assert.deepEqual(context(ui.session.snapshot()), stampAfter);
     await require("./tool-controls").selectTool("freehand"); await idle();
     // Overwrite the same two-cell unit deliberately; the half colours change as one history group.
-    change('#big5-drawing-right-bg', 2); await idle(); const freeBefore = context(ui.session.snapshot());
+    await require('./draw-controls').changeDrawingControl('big5-drawing-right-bg', 2); await idle(); const freeBefore = context(ui.session.snapshot());
     await event('mouseDown', sx, sy); await event('mouseUp', sx, sy);
     const drawn = structuredClone(stamped); drawn.cells[space + 1].bg = 2;
     assert.deepEqual(ui.session.snapshot().state, drawn, 'Authentic personal Split Freehand exact half attributes');
@@ -56,7 +56,7 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     await manage(); click('[data-personal-choose]');
     assert.deepEqual((await ok({type: 'exportPng'})).bytes, png.bytes, 'PNG excludes visible selection, manager and nested chooser');
     click('[data-chooser-cancel]'); click('[data-personal-close]');
-    console.log(`PASS: personal authentic ${id} ${expected ? 'continued' : 'initial'} exact F1/Typing/Split Stamp+Freehand/full-context Undo+Redo/.mb5/clean PNG`);
+    console.log(`PASS: personal authentic ${id} ${expected ? 'continued' : 'initial'} exact F1/Typing/Split Draw clicks/full-context Undo+Redo/.mb5/clean PNG`);
     return drawn;
 }
 async function reopen({file, expected}) {

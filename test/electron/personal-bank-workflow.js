@@ -77,8 +77,8 @@ async function exactInput({bankId}) {
     assert.deepEqual(ui.session.snapshot().state.cells.slice(240, 244).map(c => c.bytes), [[...Buffer.from(keys[0], 'hex')], null, [...Buffer.from(keys[1], 'hex')], null]);
     // Ordinary browsing of a personal slot selects the brush; assignment remains unchanged.
     click('[data-bank-slot="0"] [data-slot-label]'); await choose(keys[0]);
-    await require("./tool-controls").selectTool("stamp"); change('#big5-drawing-split', true);
-    for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) change('#big5-drawing-' + suffix, value);
+    await require("./tool-controls").selectTool("stamp"); await require('./draw-controls').changeDrawingControl('big5-drawing-split', true);
+    for (const [suffix, value] of [['left-fg', 12], ['left-bg', 1], ['right-fg', 3], ['right-bg', 6]]) await require('./draw-controls').changeDrawingControl('big5-drawing-' + suffix, value);
     await idle(); const before = context(ui.session.snapshot());
     await toggleFavourite(keys[0]); assert.deepEqual(context(ui.session.snapshot()), before);
     await event('mouseDown', 10, 4); await event('mouseUp', 10, 4);
@@ -89,7 +89,7 @@ async function exactInput({bankId}) {
     await event('mouseDown', 10, 5); await event('mouseMove', 14, 5, true); await event('mouseUp', 14, 5);
     for (const x of [10, 12, 14]) assert.deepEqual(ui.session.snapshot().state.cells.slice(400 + x, 402 + x), [{owner: 400 + x, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 400 + x, bytes: null, ...attrs[1]}]);
     await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), {...freeBefore, canRedo: true}); await ok({type: 'redo'});
-    console.log(`PASS: personal all twelve trusted F keys/glyph insert/empty slots/exact pair aliases ${keys.join(',')}/Split Stamp+Freehand/history`);
+    console.log(`PASS: personal all twelve trusted F keys/glyph insert/empty slots/exact pair aliases ${keys.join(',')}/Split Draw click+drag/history`);
     return {keys};
 }
 async function gatedChooser() {

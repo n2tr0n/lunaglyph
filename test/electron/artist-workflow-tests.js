@@ -32,10 +32,7 @@ async function createDrawing({file, calibration}) {
     await choose("41"); await ok({type: "setTypingColors", fg: 6, bg: 0});
     // Leave deliberately different Split choices enabled; shapes must still use Typing.
     await tool("stamp"); await change("#big5-drawing-split", true);
-    for (const [suffix, value] of [["left-fg", 12], ["left-bg", 1], ["right-fg", 3], ["right-bg", 6]]) {
-        // Right controls are enabled only for a two-cell brush; set them after choosing it below.
-        if (suffix.startsWith("left")) await change("#big5-drawing-" + suffix, value);
-    }
+    // LEFT is now the sidebar pair, shared with shapes. RIGHT stays unused for ASCII.
     await tool("line-character"); for (const [x, y] of [[14, 2], [15, 3], [16, 4]]) single(x, y, 65, 6, 0);
     await transact("new literal Typing-colour line", () => drag([14, 2], [16, 4]));
     await tool("ellipse-character"); for (const [x, y] of [[21, 2], [20, 3], [22, 3], [21, 4]]) single(x, y, 65, 6, 0);
@@ -66,10 +63,10 @@ async function createDrawing({file, calibration}) {
     assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode").hidden, true); assert.equal(require("./tool-controls").activeTool(), "colorize");
     assert.deepEqual(ui.session.snapshot().typingColors, {fg: 9, bg: 6});
     assert.equal($("#big5-stamp-character"), null, "Artist workflow does not depend on a separate brush status display");
-    assert.equal($("#big5-drawing-right-bg").value, "6");
+    assert.equal(require('./draw-controls').rightIndex('bg'), "6");
     await tool("stamp"); await change("#big5-drawing-split", false);
     pair(12, 3, [{fg: 9, bg: 6}, {fg: 9, bg: 6}]); await transact("new sampled ordinary Stamp", () => drag([12, 3]));
-    await ok({type: "undo"}); unchanged = ui.session.snapshot(); await drag([4, 3]);
+    await ok({type: "undo"}); unchanged = ui.session.snapshot(); await drag([79, 3]);
     assert.deepEqual(ui.session.snapshot().state, unchanged.state); assert.equal(ui.session.snapshot().canRedo, true);
     await ok({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, want);
     await tool("select"); await ok({type: "selectRectangle", anchor: {x: 2, y: 2}, focus: {x: 22, y: 6}});

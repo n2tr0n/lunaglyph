@@ -40,8 +40,9 @@ acceptance between slices. No staging, commits or pushes by the agent.
   Right-half controls remain unavailable for one-cell characters.
 - Right-colour palettes use the sidebar's two-column/eight-row Moebius/EGA order;
   current 16-FG / 8-BG limits remain. No bright-background feature is implied.
-- Select/Text retains its bank selector, F-key labels left of glyphs, actual bank
-  paging and compact dropdown with subtle idle border/full-name tooltip.
+- Select/Text retains its quick bank, F-key labels left of glyphs and actual bank
+  paging. Superseding approved unified-picker follow-up removes the toolbar
+  dropdown, moves its choices into the picker and centres F-key glyphs plus paging.
 - Fill/Eyedropper readouts use **Code: value**, **Foreground: value** and
   **Background: value**, matching label/value font, size and colour. Code means
   hexadecimal encoded bytes, without a displayed `0x` prefix.
@@ -151,6 +152,9 @@ authorization for premature production deletion.
 
 Finish verification and scoped acceptance of the unified picker follow-up, then
 agree Draw's short production integration brief and implement Draw alone.
+The user subsequently committed the unified picker as `6fbb07b`, directed Draw,
+and approved sidebar-left Split color; the [Draw execution record](2026-11-02-draw-bar-execution.md)
+tracks this active bounded slice. Do not migrate the other drawing bars with it.
 Select/Text acceptance is recorded in its execution record. The user explicitly
 approved dropping Select/Text's sampled-colour/Apply controls without preserving
 or relocating them until retirement. No wholesale upper-bar rewrite.

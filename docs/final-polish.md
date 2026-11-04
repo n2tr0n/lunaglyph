@@ -80,6 +80,7 @@ changes or authorization to implement backlog ideas.
 - [ ] **Fill Escape colour/attribute chooser:** add Moebius-style Escape access to the colour/attribute chooser while Fill is active. Track this separately from matching Fill's bucket behaviour.
 - [ ] **Fill Alt colour sampling:** deferred from the visible-colour Fill implementation. Consider Alt+left to sample foreground and Alt+right to sample background while staying in Fill, without changing artwork; design separately before implementation.
 - [ ] **Character-picker overhaul — separate later stage after the current UI-polish/upper-bars pass:** revisit the character picker's layout, appearance and browsing workflow, building on the unified collection dropdown. The current functional menu change does not complete this overhaul; agree its design and scope separately before implementation.
+- [ ] **Draw performance assessment — after the current UI-polish/upper-bars pass:** the user reports that Draw feels slow. Measure click/drag responsiveness, stroke processing and rendering to identify the bottleneck before proposing optimizations; preserve exact drawing, split colours, history and save/export correctness.
 
 Missing-character/font coverage is tracked as explicit task **F5.6** in the
 [project specification](architecture/project-spec.md): audit unavailable identities,
