@@ -24,7 +24,7 @@ async function run({family = 'draw'} = {}) {
         }}});
     const root = [...document.querySelectorAll('#big5-panel')].at(-1), toolboxRoot = [...document.querySelectorAll('#big5-toolbox')].at(-1);
     const status = {...before, typingColors: {fg: 7, bg: 0}};
-    const draw = () => selectTool(family === 'line' ? 'line-character' : 'freehand', {root, toolboxRoot, idle: () => panel.idle()});
+    const draw = () => selectTool(family === 'draw' ? 'freehand' : `${family}-character`, {root, toolboxRoot, idle: () => panel.idle()});
     const normal = () => {
         const glyph = root.querySelector(`#big5-${family}-glyph`);
         assert.equal(glyph.title, 'Choose drawing character');

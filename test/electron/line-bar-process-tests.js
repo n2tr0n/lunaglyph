@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
     await click('#big5-tool-draw');
     assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true,'Draw Colorize remains pending');
     assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),false,'Draw split remains functional');
-    await click('#big5-tool-rectangle');
+    await click('#big5-tool-ellipse');
     assert.equal(await js("document.getElementById('big5-apply').hidden"),false,'Other shape Apply remains accessible');
     assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),false);
     await click('#big5-tool-colorize');

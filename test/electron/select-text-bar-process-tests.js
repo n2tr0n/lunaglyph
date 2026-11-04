@@ -94,7 +94,7 @@ app.whenReady().then(async () => {
             assert.equal(result.compact, String(tool === 'select'));
             if (tool !== 'select') {
                 assert.equal(result.font, '20px', `other tool bank typography unchanged: ${tool}`);
-                assert.equal(result.height, tool === 'fill' ? 48 : ['freehand','line'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
+                assert.equal(result.height, tool === 'fill' ? 48 : ['freehand','line','rectangle'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
             }
         }
         console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');

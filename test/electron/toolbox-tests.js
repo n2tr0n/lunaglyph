@@ -53,13 +53,13 @@ async function toolbox() {
         assert.equal($("big5-shape-mode").value, "character");
         await selectTool(`${family}-colorize`);
         assert.equal(activeTool(), `${family}-colorize`);
-        assert.equal($("big5-colorize-channels").hidden, family === 'line');
-        if (family === 'line') assert.equal($("big5-line-colorize").getAttribute('aria-pressed'), 'true');
+        assert.equal($("big5-colorize-channels").hidden, family !== 'ellipse');
+        if (family !== 'ellipse') assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'true');
         assert.equal($("big5-shape-mode").value, "colorize");
         $(`big5-tool-${family}`).click(); await ui.idle();
         assert.equal(activeTool(), `${family}-colorize`, "Clicking the active family retains its current mode");
         assert.deepEqual(ui.session.snapshot(), familyBefore);
-        if (family === "rectangle") assert.equal($("big5-rectangle-fill-label").hidden, false);
+        if (family === "rectangle") assert.equal($("big5-rectangle-fill-label").hidden, true);
         if (family === "ellipse") assert.equal($("big5-ellipse-fill-label").hidden, false);
     }
     await selectTool("colorize");
@@ -108,7 +108,7 @@ async function shapeStyles(ui) {
         const b = $(`big5-tool-${family}`);
         assert.equal(b.dataset.style, value, "Sidebar exposes committed shape style");
         assert.match(b.title, /right.click/i); assert.match(b.getAttribute("aria-label"), new RegExp(value, "i"));
-        assert.equal($(`big5-${family}-fill`).value, value);
+        if (family === 'ellipse') assert.equal($("big5-ellipse-fill").value, value);
         assert.equal(b.getAttribute("aria-pressed"), String(active));
         if (active) { assert.equal(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)"); assert.equal(getComputedStyle(b).color, "rgb(255, 255, 255)"); }
         else assert.notEqual(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)");
@@ -120,7 +120,7 @@ async function shapeStyles(ui) {
     await right("rectangle"); style("rectangle", "filled");
     await right("ellipse"); assert.equal(activeTool(), "ellipse-character"); style("ellipse", "filled"); style("rectangle", "filled", false);
     await right("rectangle"); assert.equal(activeTool(), "rectangle-character"); style("rectangle", "outline"); style("ellipse", "filled", false);
-    $("big5-rectangle-fill").value = "filled"; $("big5-rectangle-fill").dispatchEvent(new Event("change")); await ui.idle(); style("rectangle", "filled");
+    await right("rectangle"); style("rectangle", "filled");
     await selectTool("ellipse-colorize"); style("ellipse", "filled");
     $("big5-ellipse-fill").value = "outline"; $("big5-ellipse-fill").dispatchEvent(new Event("change")); await ui.idle(); style("ellipse", "outline");
     for (const family of ["rectangle", "ellipse"]) {
@@ -133,19 +133,19 @@ async function shapeStyles(ui) {
 
 async function shapeStyleGuards(ui) {
     const {createPanel} = require("../../app/big5/panel"), bundle = ui.session.activeResources(), status = ui.session.snapshot();
-    for (const reason of ["saving", "blocked", "closed", "denied", "epoch", "blur", "failure", "inactive-failure", "throw", "modal", "composition", "latest", "repeat", "dropdown", "dispose"]) {
+    for (const reason of ["saving", "blocked", "closed", "denied", "epoch", "blur", "failure", "inactive-failure", "throw", "modal", "composition", "latest", "repeat", "style", "dispose"]) {
         let resolveDrain, rejectDrain, allowed = true, drain = Promise.resolve({ok: true});
         const panel = createPanel({...bundle, command: () => Promise.resolve({ok: true}), isToolChangeAllowed: () => allowed, finishFreehand: () => drain});
         const root = [...document.querySelectorAll("#big5-panel")].at(-1), sidebar = [...document.querySelectorAll("#big5-toolbox")].at(-1);
-        const button = sidebar.querySelector("#big5-tool-rectangle"), dropdown = root.querySelector("#big5-rectangle-fill");
+        const button = sidebar.querySelector("#big5-tool-rectangle");
         const right = () => { const e = new MouseEvent("contextmenu", {button: 2, cancelable: true}); button.dispatchEvent(e); assert.equal(e.defaultPrevented, true, "Only shape context menus are suppressed even when guarded"); };
         try {
             panel.update(status); if (reason !== "inactive-failure") button.click(); await panel.idle();
             drain = new Promise((resolve, reject) => { resolveDrain = resolve; rejectDrain = reject; });
-            if (reason === "dropdown") { dropdown.value = "filled"; dropdown.dispatchEvent(new Event("change")); } else right();
+            right();
             assert.equal(panel.toolChangeBusy(), true, reason);
             assert.equal(panel.getRectangleFill(), "outline", `No future preview style before drain: ${reason}`);
-            assert.equal(dropdown.value, "outline", `DOM retains committed style: ${reason}`);
+            assert.equal(button.dataset.style, "outline", `DOM retains committed style: ${reason}`);
             if (reason === "saving") panel.update({...status, saving: true});
             if (reason === "blocked") panel.update({...status, blockedReasons: ["PROFILE_MISMATCH"]});
             if (reason === "closed") panel.update({...status, closed: true});
@@ -158,7 +158,7 @@ async function shapeStyleGuards(ui) {
             if (reason === "dispose") panel.dispose();
             if (reason === "throw") rejectDrain(new Error("Injected rejected drain")); else resolveDrain(reason.endsWith("failure") ? {ok: false} : {ok: true});
             await panel.idle();
-            const success = ["repeat", "dropdown"].includes(reason);
+            const success = ["repeat", "style"].includes(reason);
             assert.equal(panel.getRectangleFill(), success ? "filled" : "outline", reason);
             assert.equal(panel.getEllipseFill(), "outline", "Independent family style");
             assert.equal(panel.getTool(), ["epoch", "inactive-failure"].includes(reason) ? "select" : "rectangle-character", reason);
