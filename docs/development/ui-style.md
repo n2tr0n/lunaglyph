@@ -143,3 +143,20 @@ preview-failure state. Capture, stale-result and modal guards are functional
 requirements, not cosmetic options. Scoped Draw desktop acceptance is pending.
 
 Evidence: [Draw execution record](../superpowers/plans/2026-11-02-draw-bar-execution.md).
+
+## Line upper-bar refinement
+
+Line uses the same centred three-group presentation and 58px minimum height,
+wrapping whole groups at narrow widths. The rendered glyph button opens the
+unified chooser instead of showing Line's full bank. Its Colorize toggle and
+fg./bg. buttons are functional: a click paints the physical cell under the mouse;
+a drag paints the existing line path. Channel choices persist when Colorize is
+off, while its channel buttons are disabled. Neither mode changes encoded bytes
+through colour painting. Half Block, Blink, Replace and Split color/right swatches
+remain disabled with pending-integration markers; no split-colour line algorithm
+is implied. The old Line selected-unit Apply controls are intentionally removed
+with user approval, not treated as equivalent to physical-cell Colorize.
+
+Draw, standalone Colorize and other tool bars retain their existing behaviour.
+Line verification and acceptance are tracked separately in the
+[Line execution record](../superpowers/plans/2026-11-03-line-bar-execution.md).

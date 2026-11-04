@@ -14,7 +14,7 @@ async function environment(){
 }
 async function interactions(){
     const {ui,$,ok,event,tool,choose,pixels}=await environment();await tool("line-character");await ui.idle();await tool("line-colorize");await ui.idle();
-    assert.equal($("big5-colorize-channels").hidden,false);await tool("line-character");await ui.idle();
+    assert.equal($("big5-line-colorize").getAttribute('aria-pressed'),'true');await tool("line-character");await ui.idle();
     const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];await choose(bytes);await ok({type:"setTypingColors",fg:6,bg:3});
     await ok({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     const before=context(ui.session.snapshot()),basePixels=pixels(),want=structuredClone(before);want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4};
@@ -40,7 +40,7 @@ async function interactions(){
     tool("line-colorize");await ui.idle();const colorBefore=context(ui.session.snapshot()),cw=structuredClone(colorBefore);for(const x of [3,4,5])cw.state.cells[x].fg=6;
     await ok({type:"setTypingColors",fg:12,bg:5});for(const x of [3,4,5])cw.state.cells[x].fg=12;
     await event("mouseDown",3);await event("mouseMove",5,0,true);assert.deepEqual(context(ui.session.snapshot()),colorBefore);await event("mouseUp",5);assert.deepEqual(context(ui.session.snapshot()),cw);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),colorBefore);
-    $("big5-colorize-fg").checked=false;$("big5-colorize-bg").checked=true;$("big5-colorize-bg").dispatchEvent(new Event("change"));await ui.idle();const bgBefore=context(ui.session.snapshot()),bw=structuredClone(bgBefore);bw.state.cells[3].bg=5;
+    $("big5-line-paint-fg").click();await ui.idle();$("big5-line-paint-bg").click();await ui.idle();const bgBefore=context(ui.session.snapshot()),bw=structuredClone(bgBefore);bw.state.cells[3].bg=5;
     await event("mouseDown",3);await event("mouseUp",3);assert.deepEqual(context(ui.session.snapshot()),bw);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),bgBefore);
     console.log("PASS: Lines Colorize independent FG/BG flags / physical-half bytes ownership / click one placement");
     tool("line-character");await ui.idle();await ok({type:"selectAll"});let guard=context(ui.session.snapshot());await event("mouseDown",3);await event("mouseUp",3);assert.deepEqual(context(ui.session.snapshot()),guard);

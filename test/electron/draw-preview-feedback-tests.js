@@ -6,7 +6,7 @@ const {selectTool} = require('./tool-controls');
 // Catches silent preview failure, brush mutation, and warnings from retired renders.
 // Only the renderer's async boundary is faulted; panel, renderer success path,
 // notification store/view, tool admission and document snapshots are production.
-async function run() {
+async function run({family = 'draw'} = {}) {
     const ui = await require('../../app/big5/controller').ready; await ui.idle();
     const bundle = ui.session.activeResources(), before = ui.session.snapshot();
     const notifications = createNotificationView({document});
@@ -24,9 +24,9 @@ async function run() {
         }}});
     const root = [...document.querySelectorAll('#big5-panel')].at(-1), toolboxRoot = [...document.querySelectorAll('#big5-toolbox')].at(-1);
     const status = {...before, typingColors: {fg: 7, bg: 0}};
-    const draw = () => selectTool('freehand', {root, toolboxRoot, idle: () => panel.idle()});
+    const draw = () => selectTool(family === 'line' ? 'line-character' : 'freehand', {root, toolboxRoot, idle: () => panel.idle()});
     const normal = () => {
-        const glyph = root.querySelector('#big5-draw-glyph');
+        const glyph = root.querySelector(`#big5-${family}-glyph`);
         assert.equal(glyph.title, 'Choose drawing character');
         assert.equal(glyph.getAttribute('aria-label'), 'Choose drawing character · bytes 23');
         assert.equal(glyph.hasAttribute('aria-invalid'), false);
@@ -40,7 +40,7 @@ async function run() {
         assert.match(feedback[0].message, /drawing.*preview.*unavailable/i);
         assert.match(feedback[0].message, /drawing.*available|editing.*available/i);
         assert.equal(notifications.root.hidden, false);
-        const glyph = root.querySelector('#big5-draw-glyph'), well = root.querySelector('#big5-draw-glyph-preview');
+        const glyph = root.querySelector(`#big5-${family}-glyph`), well = root.querySelector(`#big5-${family}-glyph-preview`);
         assert.match(glyph.title, /preview.*unavailable/i);
         assert.match(glyph.getAttribute('aria-label'), /preview.*unavailable/i);
         assert.match(glyph.getAttribute('aria-label'), /bytes 23/);

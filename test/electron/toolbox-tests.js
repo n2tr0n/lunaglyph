@@ -51,9 +51,10 @@ async function toolbox() {
         assert.equal($(`big5-tool-${family}`).getAttribute("aria-pressed"), "true");
         for (const other of ["line", "rectangle", "ellipse"]) if (other !== family) assert.equal($(`big5-tool-${other}`).getAttribute("aria-pressed"), "false");
         assert.equal($("big5-shape-mode").value, "character");
-        $("big5-shape-mode").value = "colorize"; $("big5-shape-mode").dispatchEvent(new Event("change")); await ui.idle();
+        await selectTool(`${family}-colorize`);
         assert.equal(activeTool(), `${family}-colorize`);
-        assert.equal($("big5-colorize-channels").hidden, false);
+        assert.equal($("big5-colorize-channels").hidden, family === 'line');
+        if (family === 'line') assert.equal($("big5-line-colorize").getAttribute('aria-pressed'), 'true');
         assert.equal($("big5-shape-mode").value, "colorize");
         $(`big5-tool-${family}`).click(); await ui.idle();
         assert.equal(activeTool(), `${family}-colorize`, "Clicking the active family retains its current mode");
@@ -370,7 +371,7 @@ async function isolatedTransitions(ui) {
             panel.update(status); sidebar.querySelector("#big5-tool-select").click(); await panel.idle();
         }
         drain = Promise.resolve(); sidebar.querySelector("#big5-tool-line").click(); await panel.idle();
-        const shapeButton = sidebar.querySelector("#big5-tool-line"), shapeSelector = root.querySelector("#big5-shape-mode");
+        const shapeButton = sidebar.querySelector("#big5-tool-line"), shapeSelector = root.querySelector("#big5-line-colorize");
         for (const unavailable of [{saving: true}, {closed: true}, {blockedReasons: ["PROFILE_MISMATCH"]}]) {
             panel.update({...status, ...unavailable});
             assert.equal(shapeButton.disabled, true); assert.equal(shapeSelector.disabled, true, "Context mode shares the tool admission guard");
@@ -410,8 +411,7 @@ async function isolatedTransitions(ui) {
             if (reason === "latest") {
                 resolveDrain({ok: true}); await panel.idle();
                 drain = new Promise(resolve => { resolveDrain = resolve; });
-                root.querySelector("#big5-shape-mode").value = "colorize";
-                root.querySelector("#big5-shape-mode").dispatchEvent(new Event("change"));
+                root.querySelector("#big5-line-colorize").click();
             }
             if (reason === "saving") panel.update({...status, saving: true});
             if (reason === "blocked") panel.update({...status, blockedReasons: ["PROFILE_MISMATCH"]});

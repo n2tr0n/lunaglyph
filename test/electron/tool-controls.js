@@ -33,9 +33,15 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
             button.click();
             await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
         }
-        const node = root.querySelector("#big5-shape-mode");
-        assert.ok(node, `Contextual shape mode offers ${value}`);
-        node.value = mode; node.dispatchEvent(new Event("change", {bubbles: true}));
+        if (family === 'line') {
+            const node = root.querySelector('#big5-line-colorize');
+            assert.ok(node && !node.closest('[hidden]'), `Visible Line mode offers ${value}`);
+            if (activeTool(root) !== value) node.click();
+        } else {
+            const node = root.querySelector("#big5-shape-mode");
+            assert.ok(node, `Contextual shape mode offers ${value}`);
+            node.value = mode; node.dispatchEvent(new Event("change", {bubbles: true}));
+        }
     }
     if (!requestOnly) await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
 }

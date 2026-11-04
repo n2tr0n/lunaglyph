@@ -1,30 +1,37 @@
 // Draw presentation only: supported glyph/split choices use the existing stroke route.
-function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}}) {
+function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel}) {
+    const line = family === 'line', prefix = `big5-${family}`;
+    root.classList.add('big5-drawing-bar');
     let disposed = false, generation = 0, key = null, popup = null;
     const work = new Set(), pending = [];
     const make = (tag, id, text, parent = root) => { const node = document.createElement(tag); if (id) node.id = id; if (text) node.textContent = text; parent.append(node); return node; };
     const group = () => { const node = make('div'); node.className = 'big5-draw-segments'; return node; };
     const button = (id, text, parent) => { const node = make('button', id, text, parent); node.type = 'button'; return node; };
-    const deferred = (id, text, parent, reason) => { const node = button(id, text, parent); node.className = 'big5-draw-pending'; node.title = `${text}: ${reason}; not available in Draw yet.`; pending.push(node); return node; };
+    const deferred = (id, text, parent, reason) => { const node = button(id, text, parent); node.className = 'big5-draw-pending'; node.title = `${text}: ${reason}; not available in ${line ? 'Line' : 'Draw'} yet.`; pending.push(node); return node; };
     const separator = () => { const node = make('span'); node.className = 'big5-draw-separator'; node.setAttribute('aria-hidden', 'true'); };
     const first = group();
-    deferred('big5-draw-half-block', 'Half Block', first, 'dedicated Big5 half-block drawing is pending');
-    const glyph = button('big5-draw-glyph', '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
-    const well = make('span', 'big5-draw-glyph-preview', null, glyph);
-    deferred('big5-draw-blink', 'Blink', first, 'blink research and integration are pending');
-    deferred('big5-draw-replace', 'Replace', first, 'colour replacement integration is pending');
+    deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated Big5 half-block drawing is pending');
+    const glyph = button(`${prefix}-glyph`, '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
+    const well = make('span', `${prefix}-glyph-preview`, null, glyph); well.className = 'big5-drawing-glyph-preview';
+    deferred(`${prefix}-blink`, 'Blink', first, 'blink research and integration are pending');
+    deferred(`${prefix}-replace`, 'Replace', first, 'colour replacement integration is pending');
     separator(); const colorize = group();
-    deferred('big5-draw-colorize', 'Colorize', colorize, 'integration is pending; use the standalone Colorize tool');
-    deferred('big5-draw-paint-fg', 'fg.', colorize, 'Draw Colorize integration is pending').classList.add('big5-draw-inactive');
-    deferred('big5-draw-paint-bg', 'bg.', colorize, 'Draw Colorize integration is pending').classList.add('big5-draw-inactive');
+    const colorizeButton = line ? button(`${prefix}-colorize`, 'Colorize', colorize) : deferred('big5-draw-colorize', 'Colorize', colorize, 'integration is pending; use the standalone Colorize tool');
+    const channelButtons = {};
+    for (const channel of ['fg', 'bg']) {
+        const node = line ? button(`${prefix}-paint-${channel}`, `${channel}.`, colorize) : deferred(`${prefix}-paint-${channel}`, `${channel}.`, colorize, 'Draw Colorize integration is pending');
+        node.classList.add('big5-draw-inactive'); channelButtons[channel] = node;
+        if (line) { node.title = `Paint ${channel === 'fg' ? 'foreground' : 'background'} on crossed physical cells`; node.onclick = () => { if (!node.disabled && isAllowed()) onChannel(channel); }; }
+    }
+    if (line) { colorizeButton.title = 'Colorize: click to paint one physical cell; drag to paint a line'; colorizeButton.onclick = () => { if (!colorizeButton.disabled && isAllowed()) onColorize(); }; }
     separator(); const splitGroup = group();
-    const split = button('big5-drawing-split', 'Split color', splitGroup); split.title = 'Split color: sidebar foreground/background on the left; independent colours on the right';
-    const right = make('span', 'big5-drawing-pairs', null, splitGroup); make('span', null, 'Right:', right);
+    const split = line ? deferred(`${prefix}-split`, 'Split color', splitGroup, 'split-colour Line integration is pending') : button('big5-drawing-split', 'Split color', splitGroup); if (!line) split.title = 'Split color: sidebar foreground/background on the left; independent colours on the right';
+    const right = make('span', line ? `${prefix}-pairs` : 'big5-drawing-pairs', null, splitGroup); right.className = 'big5-drawing-pairs'; make('span', null, 'Right:', right);
     const swatches = {};
     for (const channel of ['fg', 'bg']) {
         const label = make('label', null, `${channel}.`, right);
-        const node = button(`big5-drawing-right-${channel}`, '', label); node.className = 'big5-draw-swatch'; swatches[channel] = node;
-        node.onclick = () => { if (!node.disabled && isAllowed()) openPalette(channel, node); };
+        const node = line ? deferred(`${prefix}-right-${channel}`, '', label, 'split-colour Line integration is pending') : button(`big5-drawing-right-${channel}`, '', label); node.classList.add('big5-draw-swatch'); swatches[channel] = node;
+        if (!line) node.onclick = () => { if (!node.disabled && isAllowed()) openPalette(channel, node); };
     }
     function closePalette(focus = false) {
         if (!popup) return;
@@ -60,21 +67,30 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         onPopupState(true); popup.querySelector('button:not([disabled])').focus();
     }
     glyph.onclick = () => { if (!glyph.disabled && isAllowed()) onGlyph(); };
-    split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
+    if (!line) split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
     return {
         popupOpen: () => !!popup,
-        update({entry, attrs, split: enabled, right: colors, disabled, active}) {
+        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, paintFg = true, paintBg = false}) {
             if (disposed) return;
             if (!active || disabled) closePalette();
             popup?.querySelectorAll('[data-draw-color]').forEach(node => { node.disabled = popup.dataset.channel === 'bg' && Number(node.dataset.drawColor) > 7; });
             glyph.disabled = split.disabled = disabled || !!popup;
             pending.forEach(node => { node.disabled = true; });
+            if (line) {
+                colorizeButton.disabled = disabled;
+                colorizeButton.setAttribute('aria-pressed', String(coloring));
+                for (const channel of ['fg', 'bg']) {
+                    const node = channelButtons[channel]; node.disabled = disabled || !coloring;
+                    node.classList.toggle('big5-draw-inactive', !coloring);
+                    node.setAttribute('aria-pressed', String(channel === 'fg' ? paintFg : paintBg));
+                }
+            }
             split.setAttribute('aria-pressed', String(enabled));
             for (const channel of ['fg','bg']) {
                 const node = swatches[channel], index = colors[channel];
-                node.disabled = disabled || !!popup || !enabled || entry?.width !== 2;
+                node.disabled = line || disabled || !!popup || !enabled || entry?.width !== 2;
                 node.style.backgroundColor = `#${palette[index]}`; node.dataset.colorIndex = String(index);
-                node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
+                node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${line ? ' (split-colour Line integration pending)' : entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
                 node.setAttribute('aria-label', node.title);
             }
             const nextKey = active && entry && JSON.stringify([entry.bytes, attrs]);
