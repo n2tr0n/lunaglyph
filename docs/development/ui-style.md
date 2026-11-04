@@ -160,3 +160,20 @@ with user approval, not treated as equivalent to physical-cell Colorize.
 Draw, standalone Colorize and other tool bars retain their existing behaviour.
 Line verification and acceptance are tracked separately in the
 [Line execution record](../superpowers/plans/2026-11-03-line-bar-execution.md).
+
+## Ellipse upper-bar refinement
+
+Ellipse reuses the centred three-group drawing bar at 58px minimum height, with
+whole-group narrow wrapping and the renderer-backed exact-byte chooser. Colorize
+and fg./bg. use the existing physical-cell painting route; channel choices persist
+while Colorize is off, and neither channel means no edit. Half Block, Blink,
+Replace and Split color/right swatches stay disabled and marked pending.
+
+The full bank and upper mode/style dropdowns are no longer shown. Sidebar
+right-click Outline/Filled, its style indication/tooltip and **centre-out geometry**
+remain unchanged. The user explicitly approved retiring Ellipse's sampled
+selected-character Apply controls, including independent two-half Apply; physical-cell
+Colorize is not an equivalent replacement. Shared colour operations and standalone
+Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
+guards preserved. Verification and desktop acceptance are recorded separately in
+the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).

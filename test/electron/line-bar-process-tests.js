@@ -87,8 +87,9 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true,'Draw Colorize remains pending');
     assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),false,'Draw split remains functional');
     await click('#big5-tool-ellipse');
-    assert.equal(await js("document.getElementById('big5-apply').hidden"),false,'Other shape Apply remains accessible');
-    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),false);
+    assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
+    assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false,'Ellipse owns its separate bar');
+    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
     await click('#big5-tool-colorize');
     assert.equal(await js("document.getElementById('big5-colorize-channels').hidden"),false,'Standalone Colorize retains its own visible channels');
     await click('#big5-tool-line');

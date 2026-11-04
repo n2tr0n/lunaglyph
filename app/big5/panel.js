@@ -88,6 +88,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const drawControls = make("div", "big5-draw-controls", null, typing);
     const lineControls = make("div", "big5-line-controls", null, typing);
     const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
+    const ellipseControls = make("div", "big5-ellipse-controls", null, typing);
     const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
     const fgLabel = make("label", "big5-colorize-fg-label", "Paint FG ", channels), bgLabel = make("label", "big5-colorize-bg-label", "Paint BG ", channels);
     const paintFg = make("input", "big5-colorize-fg", null, fgLabel), paintBg = make("input", "big5-colorize-bg", null, bgLabel);
@@ -109,15 +110,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         root.dataset.activeTool = getTool();
         banks?.setCompact(getTool() === "select");
         const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
-        shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool();
+        shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool() || ellipseTool();
         shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
         hoverFields.hidden = getTool() !== "fill";
         fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         lineControls.hidden = !lineTool();
         rectangleControls.hidden = !rectangleTool();
+        ellipseControls.hidden = !ellipseTool();
         const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
-        controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || sampledColorTool;
+        controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool() || sampledColorTool;
         if (status) {
             blockControls.hidden = drawingTool() && status.selectionMode === "unit";
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
@@ -125,16 +127,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             shapeMode.disabled = disabled;
             fill.disabled = ellipseFill.disabled = disabled;
         }
-        channels.hidden = !["colorize", "ellipse-colorize"].includes(getTool());
+        channels.hidden = getTool() !== "colorize";
         fillLabel.hidden = true;
-        ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(getTool());
+        ellipseFillLabel.hidden = true;
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         updateCompactHeight();
         root.personalRecoveryState?.();
     }
     function updateCompactHeight() {
-        if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool())) {
+        if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
             document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         }
     }
@@ -213,6 +215,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                 () => owner === transitionGeneration && getTool() === 'rectangle-colorize');
         },
         onFeedback: message => showError(message, {severity:'warning'})});
+    const ellipseView = createDrawBarView({root: ellipseControls, family: 'ellipse', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
+        isAllowed: () => toolAllowed() && ellipseTool() && status.selectionMode === "unit",
+        onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
+        onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
+                () => owner === transitionGeneration && getTool() === 'ellipse-colorize');
+        },
+        onFeedback: message => showError(message, {severity:'warning'})});
     function changeDrawing(change, ownsIntent = () => true) {
         const generation = ++drawingGeneration, epoch = status?.documentEpoch;
         if (!toolAllowed() || status.selectionMode !== "unit" || !ownsIntent()) return;
@@ -226,6 +238,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const drawingTool = () => ["stamp", "freehand"].includes(getTool());
     const lineTool = () => ["line-character", "line-colorize"].includes(getTool());
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize"].includes(getTool());
+    const ellipseTool = () => ["ellipse-character", "ellipse-colorize"].includes(getTool());
     function drawingAttrs(entry) {
         return drawingSplit ? captureDrawingAttrs([typingColors(), drawingRight].slice(0, entry.width), entry.width) :
             uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
@@ -241,6 +254,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         rectangleView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
             split: false, right: {fg:7,bg:0}, colorize: getTool() === 'rectangle-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !toolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
+        ellipseView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
+            split: false, right: {fg:7,bg:0}, colorize: getTool() === 'ellipse-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            disabled: !toolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
@@ -409,7 +425,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
-    idle: async () => { while (transitionWork.size || hoverWork.size) await Promise.all([...transitionWork, ...hoverWork]); await drawView.idle(); await lineView.idle(); await rectangleView.idle(); },
+    idle: async () => { while (transitionWork.size || hoverWork.size) await Promise.all([...transitionWork, ...hoverWork]); await drawView.idle(); await lineView.idle(); await rectangleView.idle(); await ellipseView.idle(); },
     getRectangleFill: () => shapeStyles.rectangle,
     getEllipseFill: () => shapeStyles.ellipse,
     cancelEyedropper,
@@ -440,7 +456,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
      chooserOpen: () => modalOpen() || drawView.popupOpen(), error: showError, dispose() {
            updateHover(null); disposed = true; hoverGeneration++;
-             transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
+             transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();
           document.body.style.removeProperty("--big5-select-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();

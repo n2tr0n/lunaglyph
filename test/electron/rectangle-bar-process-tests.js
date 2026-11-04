@@ -64,8 +64,9 @@ app.whenReady().then(async () => {
     await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-rectangle-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','ellipse']) { await click('#big5-tool-'+family); assert.equal(await js(`document.getElementById('big5-rectangle-controls').hidden`),true); }
-    assert.equal(await js("document.getElementById('big5-apply').hidden"),false,'Ellipse Apply retained');
-    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),false);
+    assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
+    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
+    assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false);
     await click('#big5-tool-draw'); assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true);
     await click('#big5-tool-rectangle');
     for(const dark of [false,true]) for(const width of [1200,800,533]) {

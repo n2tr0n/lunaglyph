@@ -2,7 +2,7 @@ function openChooser(root = document) {
     const chooser = root.querySelector("[data-chooser]");
     if (!chooser) throw new Error("Missing character chooser");
     if (!chooser.hidden) return chooser;
-    const drawGlyph = [...root.querySelectorAll('#big5-draw-glyph, #big5-line-glyph, #big5-rectangle-glyph')].find(node => !node.disabled && !node.closest('[hidden]'));
+    const drawGlyph = [...root.querySelectorAll('#big5-draw-glyph, #big5-line-glyph, #big5-rectangle-glyph, #big5-ellipse-glyph')].find(node => !node.disabled && !node.closest('[hidden]'));
     if (drawGlyph) { drawGlyph.click(); return chooser; }
     const labels = [...root.querySelectorAll("[data-slot-label]")];
     if (!labels.length) throw new Error("Missing character slot label");

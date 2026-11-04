@@ -42,7 +42,6 @@ async function toolbox() {
         assert.ok($(id).getAttribute("aria-label")); assert.ok($(id).title);
     }
     assert.equal($("big5-shape-mode").value, "character");
-    assert.deepEqual([...$("big5-shape-mode").options].map(o => o.value), ["character", "colorize"]);
     for (const family of ["line", "rectangle", "ellipse"]) {
         const familyBefore = ui.session.snapshot();
         await selectTool(`${family}-character`);
@@ -50,17 +49,18 @@ async function toolbox() {
         assert.deepEqual(ui.session.snapshot(), familyBefore, "Family switching changes transient tool context only");
         assert.equal($(`big5-tool-${family}`).getAttribute("aria-pressed"), "true");
         for (const other of ["line", "rectangle", "ellipse"]) if (other !== family) assert.equal($(`big5-tool-${other}`).getAttribute("aria-pressed"), "false");
-        assert.equal($("big5-shape-mode").value, "character");
+        assert.equal($(`big5-${family}-controls`).hidden, false);
+        assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'false');
         await selectTool(`${family}-colorize`);
         assert.equal(activeTool(), `${family}-colorize`);
-        assert.equal($("big5-colorize-channels").hidden, family !== 'ellipse');
-        if (family !== 'ellipse') assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'true');
-        assert.equal($("big5-shape-mode").value, "colorize");
+        assert.equal($("big5-colorize-channels").hidden, true);
+        assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'true');
+        assert.equal($("big5-shape-mode-label").hidden, true);
         $(`big5-tool-${family}`).click(); await ui.idle();
         assert.equal(activeTool(), `${family}-colorize`, "Clicking the active family retains its current mode");
         assert.deepEqual(ui.session.snapshot(), familyBefore);
         if (family === "rectangle") assert.equal($("big5-rectangle-fill-label").hidden, true);
-        if (family === "ellipse") assert.equal($("big5-ellipse-fill-label").hidden, false);
+        if (family === "ellipse") assert.equal($("big5-ellipse-fill-label").hidden, true);
     }
     await selectTool("colorize");
     assert.equal(activeTool(), "colorize");
@@ -108,7 +108,6 @@ async function shapeStyles(ui) {
         const b = $(`big5-tool-${family}`);
         assert.equal(b.dataset.style, value, "Sidebar exposes committed shape style");
         assert.match(b.title, /right.click/i); assert.match(b.getAttribute("aria-label"), new RegExp(value, "i"));
-        if (family === 'ellipse') assert.equal($("big5-ellipse-fill").value, value);
         assert.equal(b.getAttribute("aria-pressed"), String(active));
         if (active) { assert.equal(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)"); assert.equal(getComputedStyle(b).color, "rgb(255, 255, 255)"); }
         else assert.notEqual(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)");
@@ -122,7 +121,7 @@ async function shapeStyles(ui) {
     await right("rectangle"); assert.equal(activeTool(), "rectangle-character"); style("rectangle", "outline"); style("ellipse", "filled", false);
     await right("rectangle"); style("rectangle", "filled");
     await selectTool("ellipse-colorize"); style("ellipse", "filled");
-    $("big5-ellipse-fill").value = "outline"; $("big5-ellipse-fill").dispatchEvent(new Event("change")); await ui.idle(); style("ellipse", "outline");
+    await right("ellipse"); style("ellipse", "outline");
     for (const family of ["rectangle", "ellipse"]) {
         const event = new MouseEvent("auxclick", {button: 1, bubbles: true}); $(`big5-tool-${family}`).dispatchEvent(event); await ui.idle();
     }
