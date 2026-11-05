@@ -1,8 +1,8 @@
 const {app,BrowserWindow,ipcMain}=require("electron"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 require("../../app/big5/runtime").configureSoftwareRuntime(app);app.setAppPath(path.resolve(__dirname,"../.."));
 app.setPath("userData",fs.mkdtempSync("/tmp/opencode/colour-fill-"));
-const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==="--config");
-const configPath=path.resolve(args[1]||process.env.MOEB5_LOCAL_CONFIG);
+const args=process.argv.slice(2),hoverOnly=args.includes("--hover-only"),configArgs=args.filter(arg=>arg!=="--hover-only");assert.ok(configArgs.length===0||configArgs.length===2&&configArgs[0]==="--config");
+const configPath=path.resolve(configArgs[1]||process.env.MOEB5_LOCAL_CONFIG);
 const watchdog=setTimeout(()=>{console.error("Fill timeout; STOP, no retry");app.exit(1);},120000);
 app.whenReady().then(async()=>{
     const Module=require("node:module"),load=Module._load;
@@ -22,9 +22,12 @@ app.whenReady().then(async()=>{
     assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(configPath)).profileHash);assert.equal(identity.rendering.fontHash,"fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");assert.equal(identity.rendering.faceIndex,0);assert.equal(identity.rendering.runtimeFingerprint,"linux-electron-28.0.0-chrome-120.0.6099.56-software");console.log(`PASS: Fill pinned resource identity ${JSON.stringify(identity)}`);
     const config=JSON.parse(fs.readFileSync(configPath));assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.resolve(path.dirname(configPath),config.fontPath))).digest("hex"),config.fontHash);
     assert.equal(identity.rendering.cellWidth,10);assert.equal(identity.rendering.cellHeight,20);assert.deepEqual(identity.rendering.palette,require("../big5/helpers").palette);
-    ipcMain.handle("fill_test_hover",async(event,{x,y,composition,focus})=>{
+    ipcMain.handle("fill_test_hover",async(event,{x,y,composition,focus,dark,width,zoom})=>{
         const win=BrowserWindow.fromWebContents(event.sender);
         assert.ok(owned.has(win));assert.equal(event.senderFrame,event.sender.mainFrame);
+        if(dark!==undefined){ await event.sender.executeJavaScript(`document.body.classList.toggle('dark',${!!dark})`);return; }
+        if(width!==undefined){ const win=BrowserWindow.fromWebContents(event.sender);win.setContentSize(Number(width)+348,900);return; }
+        if(zoom!==undefined){event.sender.setZoomFactor(Number(zoom));return;}
         if(focus!==undefined){
             const settled=win.isFocused()===focus?Promise.resolve():new Promise(resolve=>win.once(focus?"focus":"blur",resolve));
             if(focus)win.focus();else win.blur();await settled;
@@ -50,7 +53,7 @@ app.whenReady().then(async()=>{
         console.log(`PASS: visible Fill proof complete ${JSON.stringify({file:result.file,profileHash:result.state.profileHash})}`);
         keeper.destroy();clearTimeout(watchdog);app.quit();return;
     }
-    const hoverWindow=await create();await invoke(hoverWindow,"hover");hoverWindow.destroy();owned.delete(hoverWindow);keeper.focus();
+    const hoverWindow=hoverOnly?keeper:await create();await invoke(hoverWindow,"hover");if(hoverOnly){keeper.destroy();clearTimeout(watchdog);app.quit();return;}hoverWindow.destroy();owned.delete(hoverWindow);keeper.focus();
     await invoke(keeper,"interactions");
     const manifest=JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json")),hash=file=>crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
     for(const id of ["B5-0021","B5-0012"]){const r=manifest.files.find(r=>r.sample_id===id),rawPath=path.resolve(".local-corpus/intake",r.relative_path),file=path.join(app.getPath("userData"),`${id}.mb5`);assert.equal(hash(rawPath),r.sha256_before);

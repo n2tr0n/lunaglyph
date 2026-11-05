@@ -1,7 +1,8 @@
 # UI style conventions — incremental adoption
 
-Status: agreed visual direction; implemented first in compact Fill, with native
-visual acceptance pending.
+Status: agreed visual direction; compact Fill presentation implementation is
+recorded in the [Fill presentation execution record](../superpowers/plans/2026-11-04-fill-presentation-execution.md).
+Independent scoped review is complete; the user accepted the scoped Fill presentation.
 
 Use the established character-bank/selector presentation as the starting point
 for new tool contexts. These are reusable roles and conventions, not approval to
@@ -11,6 +12,8 @@ restyle every existing UI layer or apply one font size indiscriminately.
 
 - Prominent tool readout values use the existing bundled **Roboto Regular** face,
   regular weight, **14px** size, only slightly larger than the 12px captions.
+  This historical general direction is explicitly superseded for Fill: its labels
+  and values both use 12px and identical theme ink, as specified below.
   Original bank-number controls remain 20px outside the separately scoped
   Select/Text refinement below.
 - Supporting labels use subdued **12px Roboto Regular**, enlarged from the
@@ -71,9 +74,9 @@ style Fill only; declarations are not permission for blanket adoption elsewhere.
 | Property | Initial value / role |
 | --- | --- |
 | `--big5-tool-value-font` | Existing `MoeB5ius Bank Numerals` Roboto face |
-| `--big5-tool-value-size` | 14px |
+| `--big5-tool-value-size` | 12px in Fill's compact readout; future tool roles remain individually scoped |
 | `--big5-tool-label-size` | 12px |
-| `--big5-tool-label-color` | Subdued white at 30% opacity |
+| `--big5-tool-label-color` | Theme-appropriate subdued ink for the Fill readout |
 | `--big5-tool-guide-color` | Pale cyan `#b0e8ff` |
 | `--big5-glyph-guide-color` | App-wide glyph-preview border colour; defaults to `#b0e8ff` |
 | `--big5-glyph-guide-width` | Glyph-preview border width; defaults to `0px` (hidden), `1px` when enabled |
@@ -177,3 +180,20 @@ Colorize is not an equivalent replacement. Shared colour operations and standalo
 Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).
+
+## Fill readout presentation
+
+Fill retains its read-only hover fields and native glyph preview. Its captions
+and values use the existing Roboto Regular face at **12px** and exactly the same
+subdued, theme-appropriate ink. Code displays the exact encoded bytes
+as uppercase hexadecimal with no `0x` prefix (for example `41`, `A262`, `A2CC`);
+its accessible title explains that these are encoded bytes, not a Unicode code
+point. Foreground/background continue to report the physical cell under the
+pointer. Native 10×20/20×20 glyph rendering, split-half attributes, the flat
+square 22px wells, 48px Code-to-Foreground group spacing, 24px colour-group
+spacing and 6px internal gaps remain unchanged. Whole fields wrap when constrained;
+the existing panel resize observer propagates Fill's measured height to viewport
+sizing, retaining a 48px minimum and restoring compact height when widened.
+The dedicated wrapped-layout check covers the minimum window at 150% zoom,
+including toolbar/viewport/status-strip boundaries. The scoped implementation and test limits are recorded
+in the [Fill presentation execution record](../superpowers/plans/2026-11-04-fill-presentation-execution.md).

@@ -22,14 +22,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         make("span", `big5-fill-hover-${name.toLowerCase()}-caption`, `${name}: `, label);
         const preview = make("span", `big5-fill-hover-${name.toLowerCase()}-preview`, null, label);
         preview.className = "big5-fill-preview"; preview.setAttribute("aria-hidden", "true");
-        return make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);
+        const value = make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);
+        if (name === "Code") value.title = "Exact encoded bytes, shown in hexadecimal.";
+        return value;
     });
     const hoverPreviews = hoverValues.map(value => value.previousSibling), hoverWork = new Set();
     let hoverGeneration = 0, hoverKey = null;
     function updateHover(sample) {
         if (disposed) return;
         if (getTool() !== "fill" || !toolAllowed() || transitionWork.size) sample = null;
-        const values = sample ? [`0x${Buffer.from(sample.bytes).toString("hex").toUpperCase()}`, String(sample.fg), String(sample.bg)] : ["—", "—", "—"];
+        const values = sample ? [Buffer.from(sample.bytes).toString("hex").toUpperCase(), String(sample.fg), String(sample.bg)] : ["—", "—", "—"];
         hoverValues.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
         for (const [i, channel] of [[1, "fg"], [2, "bg"]]) hoverPreviews[i].style.backgroundColor = sample ? `#${rendering.palette[sample[channel]]}` : "";
         // Resource identity is scoped to this panel. Copy the narrow request now,
@@ -136,7 +138,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         root.personalRecoveryState?.();
     }
     function updateCompactHeight() {
-        if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
+        if (!disposed && root.isConnected && getTool() === "fill") {
+            document.body.style.setProperty("--big5-fill-toolbar-height", `${Math.max(48, Math.ceil(root.getBoundingClientRect().height))}px`);
+        } else if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
             document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         }
     }
@@ -458,7 +462,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
            updateHover(null); disposed = true; hoverGeneration++;
              transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();
-          document.body.style.removeProperty("--big5-select-toolbar-height");
+           document.body.style.removeProperty("--big5-select-toolbar-height");
+           document.body.style.removeProperty("--big5-fill-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
          fallback?.dispose();
