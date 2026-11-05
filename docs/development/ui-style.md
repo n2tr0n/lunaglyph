@@ -197,3 +197,20 @@ sizing, retaining a 48px minimum and restoring compact height when widened.
 The dedicated wrapped-layout check covers the minimum window at 150% zoom,
 including toolbar/viewport/status-strip boundaries. The scoped implementation and test limits are recorded
 in the [Fill presentation execution record](../superpowers/plans/2026-11-04-fill-presentation-execution.md).
+
+## Eyedropper presentation
+
+Eyedropper uses the same compact Code, Foreground and Background group styling,
+including the 12px Roboto/theme ink, square 22px wells, spacing and whole-group
+wrapping. Its values and wells remain visibly unavailable placeholders until
+readout integration is approved; no mock sample or hover sampling is implied.
+Short theme-appropriate yellow underlines and accessible descriptions identify
+the pending readout integration. Existing click sampling is unchanged.
+
+## Shared compact readout height follow-up
+
+Fill and Eyedropper now use a **58px** compact minimum, matching Line and
+Rectangle so switching among these visible toolbars does not shift the artwork.
+Readout contents remain vertically centred; whole groups still wrap at narrow
+widths, and the toolbar continues to follow wrapped content. This changes only
+the toolbar's vertical allocation, not artwork dimensions or editable state.

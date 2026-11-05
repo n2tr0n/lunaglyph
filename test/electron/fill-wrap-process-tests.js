@@ -28,9 +28,9 @@ app.whenReady().then(async () => {
             })()`);
             const message = JSON.stringify({dark,width,zoom,layout});
             if (wrapped) {
-                assert.ok(layout.toolbar.height > 48, 'genuinely wrapped toolbar grows: '+message);
+                assert.ok(layout.toolbar.height > 58, 'genuinely wrapped toolbar grows: '+message);
                 assert.ok(new Set(layout.fields.map(f=>Math.round(f.rect.top))).size > 1, 'fields occupy multiple rows: '+message);
-            } else assert.equal(layout.toolbar.height, 48, 'wide toolbar restores compact height: '+message);
+            } else assert.equal(layout.toolbar.height, 58, 'wide toolbar uses the shared compact height: '+message);
             assert.equal(layout.overflow, false, message);
             assert.ok(Math.abs(layout.declared-layout.toolbar.height)<=1, 'viewport height input follows actual toolbar: '+message);
             assert.ok(Math.abs(layout.viewport.top-layout.toolbar.bottom)<=1, 'artwork starts directly below toolbar: '+message);

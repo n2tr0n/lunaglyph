@@ -75,7 +75,7 @@ async function toolbox() {
         assert.equal($("big5-colors").hidden, true); assert.equal($("big5-apply").hidden, true);
         assert.equal($("big5-draw-controls").hidden, true);
         assert.equal($("big5-colorize-channels").hidden, tool !== "colorize");
-        assert.equal(!!$("big5-bank-host").getClientRects().length, tool !== "fill");
+        assert.equal(!!$("big5-bank-host").getClientRects().length, tool === "colorize", "Fill and Eyedropper are agreed bank-free; Colorize retains its bank");
         assert.equal($("big5-mode-guidance"), null, "Tool changes do not restore the obsolete instruction block");
         assert.equal($("big5-info").textContent, "", "Usable panel has no ordinary status text mirror");
         assert.equal(document.activeElement, $("big5-text-input"));

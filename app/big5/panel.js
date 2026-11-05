@@ -27,6 +27,18 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         return value;
     });
     const hoverPreviews = hoverValues.map(value => value.previousSibling), hoverWork = new Set();
+    const eyedropperReadout = make("div", "big5-eyedropper-readout"); eyedropperReadout.hidden = true;
+    for (const [key, name, wellName] of [["code", "Code", "glyph"], ["foreground", "Foreground", "colour"], ["background", "Background", "colour"]]) {
+        const group = make("div", `big5-eyedropper-${key}`, null, eyedropperReadout);
+        group.className = "big5-eyedropper-readout-group";
+        group.title = key === "code" ? "Exact encoded bytes in hexadecimal with no prefix; readout unavailable while Eyedropper integration is pending." : `${name} readout unavailable; Eyedropper readout integration is pending.`;
+        group.setAttribute("aria-label", `${name}: unavailable. Eyedropper readout integration is pending.`);
+        make("span", `big5-eyedropper-${key}-label`, `${name}:`, group);
+        make("output", `big5-eyedropper-${key}-value`, "—", group);
+        const well = make("span", `big5-eyedropper-${key}-${wellName}`, null, group);
+        well.className = `big5-eyedropper-well${key === "code" ? " big5-eyedropper-glyph-well" : " big5-eyedropper-colour-well"}`;
+        well.setAttribute("aria-hidden", "true");
+    }
     let hoverGeneration = 0, hoverKey = null;
     function updateHover(sample) {
         if (disposed) return;
@@ -115,6 +127,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool() || ellipseTool();
         shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
         hoverFields.hidden = getTool() !== "fill";
+        eyedropperReadout.hidden = getTool() !== "eyedropper";
         fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         lineControls.hidden = !lineTool();
@@ -139,7 +152,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     function updateCompactHeight() {
         if (!disposed && root.isConnected && getTool() === "fill") {
-            document.body.style.setProperty("--big5-fill-toolbar-height", `${Math.max(48, Math.ceil(root.getBoundingClientRect().height))}px`);
+            document.body.style.setProperty("--big5-fill-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
+        } else if (!disposed && root.isConnected && getTool() === "eyedropper") {
+            document.body.style.setProperty("--big5-eyedropper-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         } else if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
             document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         }
@@ -463,7 +478,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
              transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();
            document.body.style.removeProperty("--big5-select-toolbar-height");
-           document.body.style.removeProperty("--big5-fill-toolbar-height");
+            document.body.style.removeProperty("--big5-fill-toolbar-height");
+            document.body.style.removeProperty("--big5-eyedropper-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
          typingPalette.dispose(); paletteRoot.remove();
          fallback?.dispose();
