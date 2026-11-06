@@ -112,6 +112,11 @@ Select/Text, not globally:
   The unified menu uses one All characters option and retains Other characters,
   which is not redundant with the drawing/script collections. See the
   [approved follow-up](../superpowers/plans/2026-11-01-upper-bars-design-notes.md#approved-functional-follow-up--unified-picker-collection-menu-2026-11-02).
+- Move/Copy retains the current tool's upper bar and state, without placement
+  buttons. Existing artwork preview, click/Enter placement and Escape paths remain
+  unchanged; Escape retains each active tool's existing return-tool precedence.
+  See the [closeout execution record](../superpowers/plans/2026-11-05-upper-bars-closeout-execution.md)
+  for verification and the separate whole-pass acceptance gate.
 - Remove Choose character buttons; the shared chooser owns Manage banks. Opening
   management closes the browsing chooser first; assignment chooser hides that
   entry to avoid recursive management. Existing artwork/modal guards remain.
@@ -193,7 +198,7 @@ pointer. Native 10×20/20×20 glyph rendering, split-half attributes, the flat
 square 22px wells, 48px Code-to-Foreground group spacing, 24px colour-group
 spacing and 6px internal gaps remain unchanged. Whole fields wrap when constrained;
 the existing panel resize observer propagates Fill's measured height to viewport
-sizing, retaining a 48px minimum and restoring compact height when widened.
+sizing, retaining a 58px minimum and restoring compact height when widened.
 The dedicated wrapped-layout check covers the minimum window at 150% zoom,
 including toolbar/viewport/status-strip boundaries. The scoped implementation and test limits are recorded
 in the [Fill presentation execution record](../superpowers/plans/2026-11-04-fill-presentation-execution.md).

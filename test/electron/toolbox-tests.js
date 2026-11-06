@@ -200,8 +200,10 @@ async function productionGuards(ui) {
             await selectTool(`${family}-character`); assert.equal(activeTool(), `${family}-character`); assert.deepEqual(ui.session.snapshot(), before);
         }
         await selectTool("select");
-        assert.equal($("big5-block-controls").hidden, false);
-        if (mode === "preview") { assert.equal($("big5-cancel-preview").hidden, false); await ok({type: "cancelPreview"}); }
+        assert.equal($("big5-block-controls"), null);
+        assert.equal($("big5-place-preview"), null);
+        assert.equal($("big5-cancel-preview"), null);
+        if (mode === "preview") await ok({type: "cancelPreview"});
         await ok({type: "deselect"});
     }
     openChooser(document);

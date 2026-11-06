@@ -124,15 +124,28 @@ These items must be explicitly resolved and reviewed before closing the UI pass;
 mockup presence alone is not completion. If production work remains, report it
 open rather than claiming sprint completion or silently deferring it.
 
-- [ ] Manage banks lives in the chooser; empty-bank access is retained.
-- [ ] Choose character buttons removed; F-key-label chooser access retained.
-- [ ] Move/Copy retains the previous tool's upper bar without placement buttons;
+Closeout implementation is verified and independently reviewed; see the
+[2026-11-05 execution record](2026-11-05-upper-bars-closeout-execution.md) for the
+15-command final matrix, scoped evidence reuse and acceptance records. Checked
+rows resolve implementation/review, with scoped whole-pass user acceptance now
+recorded: on 2026-11-05 the user replied “looks good; accepted” after the final
+closeout summary. Deferred features remain separately gated.
+
+- [x] Manage banks lives in the chooser; empty-bank access is retained.
+- [x] Choose character buttons removed; F-key-label chooser access retained.
+- [x] Move/Copy retains the previous tool's upper bar without placement buttons;
   artwork preview and placement/cancel interactions remain intact.
-- [ ] Eyedropper has the agreed compact, bank-free readout; distinguish the UI
+- [x] Eyedropper has the agreed compact, bank-free readout; distinguish the UI
   delivery from pending two-half sampling/readout functionality.
-- [ ] Code labels omit `0x`; hexadecimal byte meaning is documented.
-- [ ] Cross-bar layout/state review and scoped user acceptance recorded.
-- [ ] Deferred feature notes and later-P5 tasks match what remains yellow.
+- [x] Code labels omit `0x`; hexadecimal byte meaning is documented.
+- [x] Cross-bar layout/state review and scoped user acceptance recorded.
+- [x] Deferred feature notes and later-P5 tasks match what remains yellow.
+
+Cross-bar automated layout/state review and independent review are complete;
+existing individual-bar acceptance remains intact. The user accepted the Move/Copy
+closeout and whole coordinated UI pass. This is not per-case desktop attestation,
+broader P5 completion, platform/BBS proof, or authorization to wire deferred
+controls or retire Colorize.
 
 ## Later functional work — not part of cosmetic rollout
 

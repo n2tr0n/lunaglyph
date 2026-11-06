@@ -124,7 +124,11 @@ exports.run = async ({scratch}) => {
     await ok({type: 'beginCopyBlock'}); assert.match(graphic.getAttribute('aria-label'), /copy preview/i); assert.equal(graphic.dataset.kind, 'preview');
     assert.equal(graphic.getBoundingClientRect().width, 18, 'preview keeps its established 18px width');
     await ok({type: 'positionPreview', x: snap().state.columns, y: 0}); assert.equal(snap().preview.valid, false);
-    assert.match(graphic.title, /No whole character fits.*reposition or cancel/); assert.match($('big5-selection-detail').textContent, /no fit/i); assert.equal($('big5-place-preview').disabled, true);
+    assert.match(graphic.title, /No whole character fits.*reposition or cancel/); assert.match($('big5-selection-detail').textContent, /no fit/i);
+    assert.equal($('big5-place-preview'), null); assert.equal($('big5-cancel-preview'), null);
+    const noFit = snap(), refusedPlacement = await ui.command({type: 'placePreview'});
+    assert.equal(refusedPlacement.ok, false, 'A preview with no fitting whole character cannot be placed');
+    assert.equal(refusedPlacement.error.code, 'NO_FITTING_CONTENT'); assert.deepEqual(snap(), noFit);
     ui.controls.zoomIn(); await layout();
     { const r = $('big5-selection-detail').getBoundingClientRect(), parent = strip.getBoundingClientRect(); assert.ok(r.right <= parent.right, 'preview detail stays inside the compact strip'); }
     ui.controls.actualSize();

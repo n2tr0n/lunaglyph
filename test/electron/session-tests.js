@@ -14,7 +14,7 @@ async function run() {
     for (const id of ["big5-stamp", "big5-replace", "big5-stamp-character"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     for (const id of ["big5-copy", "big5-cut", "big5-paste", "big5-select-all", "big5-clear"]) assert.equal(document.getElementById(id), null, `${id} is not part of the artist-facing panel`);
     for (const id of ["big5-copy-block", "big5-move-block"]) assert.equal(document.getElementById(id), null, `${id} moved to Selection menu`);
-    for (const id of ["big5-place-preview", "big5-cancel-preview"]) assert.ok(document.getElementById(id), `${id} remains available`);
+    for (const id of ["big5-place-preview", "big5-cancel-preview", "big5-block-controls"]) assert.equal(document.getElementById(id), null, `${id} placement UI is absent`);
     const before = ui.session.snapshot().state;
     const {ipcRenderer} = require("electron");
     for (const channel of ["mirror", "change_font", "get_save_data", "copy", "paste", "insert_row", "new_document", "set_custom_block", "save", "backup"]) {

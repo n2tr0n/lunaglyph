@@ -236,6 +236,12 @@ single-tool chooser option are removed from the mockup now, not from production.
 
 ## Required UI-pass closeout checklist
 
+Implementation/review resolution of this historical checklist is recorded in the
+[rollout checklist](2026-11-01-upper-bars-rollout-checklist.md#required-sprint-closeout)
+and [2026-11-05 execution record](2026-11-05-upper-bars-closeout-execution.md).
+Whole-pass user acceptance was recorded on 2026-11-05 in the execution record;
+original mockup checkboxes below are historical, not implementation evidence.
+
 The user requires the following five items to be explicitly covered and reviewed
 at the end of this UI pass, before closing this sprint. They are already represented
 in the evolving mockup; do not mark them closed solely because a prototype exists.

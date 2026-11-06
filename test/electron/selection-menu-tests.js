@@ -85,7 +85,7 @@ async function run({scratch}) {
     assert.deepEqual(state.selection.map(({id, label, accelerator}) => ({id, label, accelerator})), [
         {id: 'move_block', label: 'Move selection (M)', accelerator: null}, {id: 'copy_block', label: 'Copy selection (C)', accelerator: null}]);
     assert.equal($("big5-copy-block"), null); assert.equal($("big5-move-block"), null);
-    assert.ok($("big5-place-preview")); assert.ok($("big5-cancel-preview"));
+    assert.equal($("big5-place-preview"), null); assert.equal($("big5-cancel-preview"), null); assert.equal($("big5-block-controls"), null);
     await enabled(false);
     faults.takeCommands();
     await native({menuClick: 'copy_block'}); await native({command: {type: 'beginMoveBlock'}});

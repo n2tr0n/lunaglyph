@@ -136,7 +136,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         const sampledColorTool = ["colorize", "fill", "eyedropper"].includes(getTool());
         controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool() || sampledColorTool;
         if (status) {
-            blockControls.hidden = drawingTool() && status.selectionMode === "unit";
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
             toolbox.update({tool: getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
             shapeMode.disabled = disabled;
@@ -367,11 +366,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             root.personalUpdate(personalClient.snapshot());
         }
     }
-    const blockControls = make("div", "big5-block-controls"), blockButtons = {};
-    for (const [id, label, type] of [["place-preview", "Place (Enter)", "placePreview"], ["cancel-preview", "Cancel (Escape)", "cancelPreview"]]) {
-        const button = make("button", `big5-${id}`, label, blockControls);
-        button.onclick = async () => { const result = await command({type}); if (result.ok) focusArtwork(); }; blockButtons[id] = button;
-    }
     const info = make("span", "big5-info");
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     const warnings = make("ul", "big5-source-warnings");
@@ -432,12 +426,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         updateDrawingControls();
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();
-        for (const [id, button] of Object.entries(blockButtons)) {
-            const placement = ["place-preview", "cancel-preview"].includes(id);
-            button.hidden = placement !== previewing;
-            button.disabled = unavailable || (placement ? !previewing || (id === "place-preview" && !next.preview.valid) :
-                previewing || (!["paste", "select-all"].includes(id) && !rectangle));
-        }
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
