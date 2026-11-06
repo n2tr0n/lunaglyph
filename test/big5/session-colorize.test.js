@@ -19,6 +19,23 @@ function setup() {
     return {s, p, options, notifications, saved, exported, begin, extend, end, token};
 }
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
+test("split stroke captures Right colours behind render and commits one exact owner-aware Undo", async t => {
+    const {s,options,begin,extend,end}=setup();
+    await s.dispatch({type:'place',x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    const before=context(s);
+    let release;options.gate=new Promise(r=>{release=r;});t.after(()=>release());
+    const reached=new Promise(r=>{options.started=r;});
+    const cmd=begin({right:{fg:12,bg:5},paintBg:true}),b=s.dispatch(cmd);await reached;
+    cmd.right.fg=1;cmd.right.bg=0;
+    const e=s.dispatch(extend([{x:2,y:0},{x:4,y:0}])),ending=s.dispatch(end());
+    options.gate=null;release();for(const work of [b,e,ending])assert.equal((await work).ok,true);
+    const want=structuredClone(before);
+    want.state.cells[2]={owner:2,bytes:[162,204],fg:6,bg:3};want.state.cells[3]={owner:2,bytes:null,fg:12,bg:5};
+    want.state.cells[4].fg=6;want.state.cells[4].bg=3;
+    assert.deepEqual(context(s),want);
+    await s.dispatch({type:'undo'});assert.deepEqual(context(s),before);
+    await s.dispatch({type:'redo'});assert.deepEqual(context(s),want);
+});
 test("live continuation painting retains literal bytes/halves/context with one complete Undo/Redo", async () => {
     const {s, begin, extend, end} = setup();
     await s.dispatch({type: "place", x: 2, y: 0, bytes: [162, 98], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});

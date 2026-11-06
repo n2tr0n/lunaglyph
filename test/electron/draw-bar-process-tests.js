@@ -71,8 +71,12 @@ app.whenReady().then(async () => {
     await pointer('mouseDown',14); await pointer('mouseUp',14);
     assert.deepEqual((await state()).cells[94],{owner:94,bytes:[65],fg:12,bg:1},'ASCII always uses sidebar colours');
     const pendingBefore=await state();
-    await js("for(const id of ['half-block','blink','replace','colorize','paint-fg','paint-bg']){const b=document.getElementById('big5-draw-'+id);if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'))}true");
+    await js("for(const id of ['half-block','blink','replace']){const b=document.getElementById('big5-draw-'+id);if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),pendingBefore,'pending controls dispatch no unsupported operations');
+    assert.equal(await js("document.getElementById('big5-draw-paint-fg').disabled&&document.getElementById('big5-draw-paint-bg').disabled"),true,'channels unavailable outside Colorize');
+    await click('#big5-draw-colorize');
+    assert.equal(await js("!document.getElementById('big5-draw-paint-fg').disabled&&!document.getElementById('big5-draw-paint-bg').disabled"),true,'Draw Colorize exposes supported channels');
+    await click('#big5-draw-colorize');
     for (const width of [1200,800,533]) {
         win.setContentSize(width+348,900); await frame();
         const layout=await js("(()=>{const p=document.getElementById('big5-panel'),b=document.getElementById('big5-draw-controls').getBoundingClientRect(),t=document.getElementById('toolbar').getBoundingClientRect();return {height:t.height,center:(b.left+b.right)/2,want:(t.left+t.right)/2,overflow:p.scrollWidth>p.clientWidth,glyph:!!document.querySelector('#big5-draw-glyph canvas')}})()");

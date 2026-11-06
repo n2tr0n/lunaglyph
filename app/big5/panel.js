@@ -174,7 +174,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         drawingGeneration++;
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
-        const allowed = () => toolAllowed() && (!["stamp", "freehand"].includes(next) || status.selectionMode === "unit");
+        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize"].includes(next) || status.selectionMode === "unit");
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
         if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
@@ -210,6 +210,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         isAllowed: () => baseToolAllowed() && drawingTool() && status.selectionMode === "unit",
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onColorize: () => requestTool(getTool() === "draw-colorize" ? toolState.snapshot().drawMode : "draw-colorize"),
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
+                () => owner === transitionGeneration && getTool() === 'draw-colorize');
+        },
         onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
         onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onFeedback: message => showError(message, {severity:'warning'})});
@@ -253,7 +259,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         transitionWork.add(task); updateToolControls();
     }
     updatePaletteState();
-    const drawingTool = () => ["stamp", "freehand"].includes(getTool());
+    const drawingTool = () => ["stamp", "freehand", "draw-colorize"].includes(getTool());
     const lineTool = () => ["line-character", "line-colorize"].includes(getTool());
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize"].includes(getTool());
     const ellipseTool = () => ["ellipse-character", "ellipse-colorize"].includes(getTool());
@@ -265,6 +271,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
+            colorize: getTool() === 'draw-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
             split: false, right: {fg:7,bg:0}, colorize: getTool() === 'line-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
@@ -452,7 +459,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         };
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
-        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors()} : null,
+        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors(),
+            ...(getTool() === 'draw-colorize' && drawingSplit ? {right: {...drawingRight}} : {})} : null,
     getStampChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, ...typingColors()} : null,
     getDrawingChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?

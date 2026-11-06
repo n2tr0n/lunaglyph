@@ -143,12 +143,23 @@ ASCII disables the unused right controls. Right indexed palettes retain the
 sidebar order and 16-foreground/8-background limits. Flat 22px swatches and a
 22px black glyph surround retain native one-/two-cell preview widths.
 
-Half Block, Blink, Replace and Draw-specific Colorize integration are pending,
-with short yellow underlines and explanatory tooltips, not yellow pressed fills
-or unsupported artwork operations. The standalone Colorize tool remains usable.
+Half Block, Blink and Replace remain pending, with short yellow underlines and
+explanatory tooltips, not yellow pressed fills or unsupported artwork operations.
+Draw Colorize now uses the existing connected Colorize / fg. / bg. controls:
+Split off paints crossed physical cells with sidebar colours; Split on recolours
+the existing character from either half, sidebar-left and independent Right.
+One-cell characters use sidebar colours only. Right controls in split Colorize
+remain available regardless of selected drawing-glyph width. Unchecked channels
+stay untouched; both unchecked means no edit or history entry. Turning Colorize
+off restores the remembered character-drawing mode, retaining colour settings.
+The standalone Colorize tool remains usable, as do existing shape colour modes;
+their targeting is not changed by Draw's new Split behaviour. See the
+[Draw Colorize execution record](../superpowers/plans/2026-11-05-draw-colorize-execution.md)
+for verification and separate desktop-acceptance status.
 Preview errors belong in the bottom error area, with a truthful accessible
 preview-failure state. Capture, stale-result and modal guards are functional
-requirements, not cosmetic options. Scoped Draw desktop acceptance is pending.
+requirements, not cosmetic options. The upper-bars presentation is accepted;
+the new Draw Colorize interaction has its own pending desktop acceptance.
 
 Evidence: [Draw execution record](../superpowers/plans/2026-11-02-draw-bar-execution.md).
 

@@ -14,7 +14,7 @@ function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
         root.setAttribute("aria-busy", String(busy));
         buttons.forEach(button => { button.disabled = disabled || (button.id === "big5-tool-draw" && drawDisabled); });
         buttons[0].setAttribute("aria-pressed", String(tool === "select"));
-        buttons[1].setAttribute("aria-pressed", String(["stamp", "freehand"].includes(tool)));
+        buttons[1].setAttribute("aria-pressed", String(["stamp", "freehand", "draw-colorize"].includes(tool)));
         for (const id of ["colorize", "fill", "eyedropper"]) root.querySelector(`#big5-tool-${id}`).setAttribute("aria-pressed", String(tool === id));
         for (const id of ["line", "rectangle", "ellipse"]) root.querySelector(`#big5-tool-${id}`).setAttribute("aria-pressed", String(tool.startsWith(`${id}-`)));
         for (const id of ["rectangle", "ellipse"]) {

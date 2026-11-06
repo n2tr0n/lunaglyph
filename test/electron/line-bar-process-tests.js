@@ -84,7 +84,9 @@ app.whenReady().then(async () => {
     await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-line-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Pending control enabled or unexplained: '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before,'Pending controls never dispatch operations');
     await click('#big5-tool-draw');
-    assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true,'Draw Colorize remains pending');
+    await click('#big5-draw-colorize');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize','Draw has its own functional Colorize toggle');
+    await click('#big5-draw-colorize');
     assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),false,'Draw split remains functional');
     await click('#big5-tool-ellipse');
     assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');

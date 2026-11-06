@@ -3,6 +3,14 @@ const {captureColorizeCommand} = require("../../app/big5/colorize-command");
 const {captureStrokeCommand, strokeCommands, captureFreehandCommand} = require("../../app/big5/freehand-command");
 const identity = {strokeId: 1, documentEpoch: 0, profileHash: "a".repeat(64)};
 const begin = () => ({type: "beginColorize", ...identity, origin: {x: 3, y: 2}, paintFg: true, paintBg: false, fg: 6, bg: 3});
+test("captures optional split Right pair without accepting unsafe optional fields", () => {
+    const command = {...begin(), right: {fg: 12, bg: 5}}, captured = captureColorizeCommand(command);
+    command.right.fg = 1;
+    assert.deepEqual(captured.right, {fg: 12, bg: 5});
+    const accessor = begin(); Object.defineProperty(accessor, 'right', {enumerable: true, get() { throw Error('getter ran'); }});
+    for (const bad of [accessor, {...begin(), right: undefined}, {...begin(), right: {fg: 16, bg: 0}}, {...begin(), right: {fg: 1, bg: 8}}, {...begin(), right: {fg: 1, bg: 0, extra: 0}}])
+        assert.throws(() => captureColorizeCommand(bad), e => e.code === 'INVALID_COMMAND');
+});
 test("Colorize capture freezes physical coordinates and both enabled and disabled settings", () => {
     const value = begin(), captured = captureColorizeCommand(value);
     value.origin.x = 40; value.paintFg = false; value.bg = 7;

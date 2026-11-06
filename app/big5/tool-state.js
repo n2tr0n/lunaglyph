@@ -1,5 +1,5 @@
 const tools = new Set([
-    "select", "stamp", "freehand", "colorize", "fill", "eyedropper",
+    "select", "stamp", "freehand", "draw-colorize", "colorize", "fill", "eyedropper",
     "line-character", "line-colorize", "rectangle-character", "rectangle-colorize",
     "ellipse-character", "ellipse-colorize"
 ]);

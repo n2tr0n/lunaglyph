@@ -83,7 +83,9 @@ app.whenReady().then(async () => {
     await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-ellipse-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','rectangle']) { await click('#big5-tool-'+family); assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),true); }
-    await click('#big5-tool-draw'); assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true);
+    await click('#big5-tool-draw'); await click('#big5-draw-colorize');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize');
+    await click('#big5-draw-colorize');
     await click('#big5-tool-ellipse');
     for(const dark of [false,true]) for(const width of [1200,800,533]) {
         await js(`document.body.classList.toggle('dark',${dark})`); win.setContentSize(width+348,900); await frame();

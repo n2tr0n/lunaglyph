@@ -67,7 +67,9 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
     assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
     assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false);
-    await click('#big5-tool-draw'); assert.equal(await js("document.getElementById('big5-draw-colorize').disabled"),true);
+    await click('#big5-tool-draw'); await click('#big5-draw-colorize');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize');
+    await click('#big5-draw-colorize');
     await click('#big5-tool-rectangle');
     for(const dark of [false,true]) for(const width of [1200,800,533]) {
         await js(`document.body.classList.toggle('dark',${dark})`); win.setContentSize(width+348,900); await frame();

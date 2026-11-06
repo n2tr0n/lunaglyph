@@ -3,6 +3,11 @@ const test = require("node:test");
 const {createToolState} = require("../../app/big5/tool-state");
 const nonDrawTools = ["colorize", "fill", "eyedropper", "line-character", "line-colorize",
     "rectangle-character", "rectangle-colorize", "ellipse-character", "ellipse-colorize"];
+test("Draw Colorize never replaces the remembered character mode", () => {
+    const state = createToolState(); state.selectTool('stamp'); state.selectTool('draw-colorize');
+    assert.deepEqual(state.snapshot(), {tool:'draw-colorize', drawMode:'stamp'});
+    assert.deepEqual(state.selectDraw(), {tool:'stamp', drawMode:'stamp'});
+});
 
 test("starts with select and freehand draw mode", () => {
     const state = createToolState();

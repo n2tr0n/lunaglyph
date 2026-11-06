@@ -356,10 +356,14 @@ implementation within the design/HTML-mockup sprint and not as P6 packaging work
 
 - **Split-colour Colorize:** combine Draw's Colorize and Split color settings to
   recolour existing characters without replacing their bytes/glyph identities.
-  Proposed sources are sidebar colours for the left half and dedicated right-half
-  colours; fg./bg. select the channels changed. Agree brush targeting and
-  one-cell/two-cell/split behaviour before implementation, preserving untouched
-  attributes, history, editable save/reopen and PNG output.
+  On 2026-11-05 the user approved a bounded Draw integration: Split off paints
+  crossed physical cells with sidebar colours; Split on targets the existing
+  character from either half, using sidebar colours on the left and Right colours
+  on the right. One-cell characters use sidebar colours only, independent of the
+  selected brush width. FG/BG select changed channels; neither selected means no
+  edit/history. Preserve exact bytes, untouched attributes, stroke Undo/Redo,
+  editable save/reopen and PNG. See the [execution record](../superpowers/plans/2026-11-05-draw-colorize-execution.md)
+  for implementation, verification and separate desktop-acceptance status.
 - **Two-half Eyedropper sampling:** extend sampling of an existing split-colour
   character to capture both halves' foreground/background pairs and populate the
   appropriate Draw controls. Define its interaction with sidebar colours, Split

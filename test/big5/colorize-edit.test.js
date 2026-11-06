@@ -16,6 +16,37 @@ function fixture() {
 }
 const brush = (overrides = {}) => ({paintFg: true, paintBg: false, fg: 6, bg: 3, ...overrides});
 
+test("split recolor follows an existing owner from either half and preserves bytes and disabled channels", () => {
+    const before = fixture();
+    for (const x of [2, 3]) {
+        const result = planColorizeBatch(before, {brush: brush({right: {fg: 12, bg: 5}}), targets: [{x, y: 0}, {x: 0, y: 0}]}, p);
+        const want = structuredClone(before);
+        want.state.cells[2].fg = 6; want.state.cells[3].fg = 12; want.state.cells[0].fg = 6;
+        assert.deepEqual(result.snapshot, want);
+    }
+});
+
+test("split BG-only, both and both-off preserve aliases, geometry and unrelated context", () => {
+    const before = fixture();
+    for (const settings of [{paintFg:false,paintBg:true}, {paintFg:true,paintBg:true}, {paintFg:false,paintBg:false}]) {
+        const result = planColorizeBatch(before, {brush:brush({...settings,right:{fg:12,bg:5}}),targets:[{x:5,y:0},{x:4,y:0},{x:5,y:1}]},p);
+        const want=structuredClone(before);
+        if(settings.paintFg){want.state.cells[4].fg=6;want.state.cells[5].fg=12;want.state.cells[11].fg=6;}
+        if(settings.paintBg){want.state.cells[4].bg=3;want.state.cells[5].bg=5;want.state.cells[11].bg=3;}
+        assert.deepEqual(result.snapshot,want);
+        assert.equal(!!result.transaction,settings.paintFg||settings.paintBg);
+    }
+});
+
+test("optional Right data rejects accessors and malformed disabled colours without executing getters", () => {
+    const before=fixture(), accessor=brush({paintFg:false});
+    Object.defineProperty(accessor,'right',{enumerable:true,get(){throw Error('getter ran');}});
+    const pair={bg:0}; Object.defineProperty(pair,'fg',{enumerable:true,get(){throw Error('getter ran');}});
+    const hidden=brush();Object.defineProperty(hidden,'right',{value:{fg:1,bg:0}});
+    for(const b of [accessor,hidden,brush({right:undefined}),brush({right:pair}),brush({right:{fg:1,bg:8}}),brush({right:{fg:16,bg:0}}),brush({right:{fg:1,bg:0,extra:0}})])
+        assert.throws(()=>planColorizeBatch(before,{brush:b,targets:[{x:3,y:0}]},p),e=>e.code==='INVALID_COMMAND');
+});
+
 test("paints continuation foreground physically without changing its owner or other half", () => {
     const before = fixture(), result = planColorizeBatch(before, {brush: brush(), targets: [{x: 3, y: 0}]}, p);
     const want = structuredClone(before);
