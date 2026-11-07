@@ -122,6 +122,14 @@ Colorize retirement remain separately gated, not implemented here.
 
 ## Scoped Linux desktop check (pending)
 
+**Desktop feedback, 2026-11-06:** the user reports that hitting Colorize changes
+the bar size and explicitly deferred fixing it until tomorrow. Desktop acceptance
+is not granted. Preserve the current implementation; no diagnosis or correction
+was performed for this report. Next requested follow-up is to reproduce the
+off/on size change, identify its cause and agree a scoped correction without
+redesigning the accepted bar. The existing active-Colorize layout coverage gap
+above remains relevant, but is not proof of the cause.
+
 Restart with normal `npm start` using the existing valid local setup. Use a scratch
 copy of artwork; no diagnostic flag or new configuration is needed.
 
