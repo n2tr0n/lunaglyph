@@ -76,6 +76,34 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-draw-paint-fg').disabled&&document.getElementById('big5-draw-paint-bg').disabled"),true,'channels unavailable outside Colorize');
     await click('#big5-draw-colorize');
     assert.equal(await js("!document.getElementById('big5-draw-paint-fg').disabled&&!document.getElementById('big5-draw-paint-bg').disabled"),true,'Draw Colorize exposes supported channels');
+    await click('#big5-drawing-split');
+    const layout = () => js("(()=>{const t=document.getElementById('toolbar').getBoundingClientRect(),a=document.getElementById('canvas_container').getBoundingClientRect();return {toolbar:{x:t.x,y:t.y,width:t.width,height:t.height},artwork:{x:a.x,y:a.y,width:a.width,height:a.height},bank:getComputedStyle(document.querySelector('.big5-bank-strip')).display}})()");
+    await click('#big5-draw-colorize');
+    for (const width of [1200,533]) {
+        win.setContentSize(width+348,900); await frame();
+        for (const dark of [false,true]) {
+            await js(`document.body.classList.toggle('dark',${dark})`); await frame();
+            for (const zoom of [1,1.5]) {
+                win.webContents.setZoomFactor(zoom); await frame();
+                assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'freehand','each layout case starts in Draw');
+                const off = await layout();
+                await click('#big5-draw-colorize');
+                assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize','Colorize toggle enters Draw Colorize');
+                const on = await layout();
+                if(width===1200)assert.equal(on.toolbar.height,58,`Draw Colorize remains compact at width ${width}, dark ${dark}, zoom ${zoom}`);
+                assert.equal(on.bank,'none','Draw Colorize keeps the bank strip hidden');
+                assert.deepEqual(on,off,'Draw OFF to ON leaves toolbar and artwork bounds unchanged');
+                await click('#big5-draw-glyph');
+                assert.equal(await js("document.querySelector('[data-chooser]').hidden"),false,'chooser remains a functional overlay');
+                await click('[data-chooser-cancel]');
+                await click('#big5-draw-colorize');
+                assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'freehand','Colorize toggle restores Draw');
+                assert.deepEqual(await layout(),off,'Draw toggle OFF/ON/OFF leaves toolbar and artwork bounds unchanged');
+            }
+        }
+    }
+    win.webContents.setZoomFactor(1); await frame();
+    await click('#big5-drawing-split');
     await click('#big5-draw-colorize');
     for (const width of [1200,800,533]) {
         win.setContentSize(width+348,900); await frame();

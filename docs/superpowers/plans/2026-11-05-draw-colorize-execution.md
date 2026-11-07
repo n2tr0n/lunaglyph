@@ -122,6 +122,72 @@ Colorize retirement remain separately gated, not implemented here.
 
 ## Scoped Linux desktop check (pending)
 
+### Authorized size-regression correction — 2026-11-06
+
+The user explicitly requested fixing the huge bar when clicking Colorize, keeping
+normal bar size. Starting checkout was clean `p5.1.a`, HEAD `dc63ff6`, following
+user commits `ed8abd7` and `a000748`. Preserve `winstart.bat` and committed work;
+no Git writes are authorized. This restores accepted geometry, not a bar redesign
+or permission for more functional features.
+
+Investigation found the new `draw-colorize` tool omitted from the compact drawing
+CSS selectors while the panel's Draw visibility and measured-height route already
+include it. Hypothesis to confirm with an actual production geometry RED: the
+omission exposes the old sizing/bank layout. Narrow CSS/test work is assigned to
+explicitly resolved latest `openai/gpt-6-luna#medium`, session
+`ses_e4be217e7ffepBXeSauRTwYH1m`, no helpers. Sol owns scoped independent review,
+documentation and final regressions. No product JS/painting changes authorized
+without escalation. Logs: `/tmp/opencode/draw-colorize-size/`.
+
+Correction checklist: [x] production RED; [x] minimal CSS fix and geometry GREEN;
+[x] scoped Sol review; [x] final regressions; [x] renewed desktop feedback.
+
+Confirmed cause: `draw-colorize` lacked all six existing compact drawing CSS
+selectors, falling back to the old toolbar/bank layout. Real production RED in
+`/tmp/opencode/draw-colorize-size/red.log` measured 264px instead of 58px. The
+minimal correction adds that exact tool to the existing selector lists, without
+new dimensions, clipping or product JS changes. Initial layout and feature proofs
+passed (`green-layout.log`, `feature.log`). Scoped Sol review found a test-loop
+state issue: a trailing per-case toggle left the next case starting ON, so some
+labels described inverted states. Luna is correcting that fixture to assert actual
+off/on/off tool identity for each width/theme at both 100% and 150% zoom before
+final verification. This is not a production-code defect or weakened oracle.
+
+Correction review completed: the fixture now explicitly asserts `freehand` →
+`draw-colorize` → `freehand` for every wide/narrow, light/dark and 100%/150% case,
+checks exact toolbar/artwork bounds and hidden bank strip, and opens/cancels the
+chooser. Corrected focused run exited 0 (`green-layout-corrected.log`). Sol reviewed
+all six exact-selector additions: legacy standalone `colorize` remains excluded,
+no height clamp/overflow suppression, JS, resource or painting changes. Fresh
+seven-entry coordinator matrix completed sequentially via
+`/tmp/opencode/draw-colorize-size/final-matrix.py`, with input identities and log
+hashes recorded in `final-verification.json` there.
+
+**Final correction verification:** all seven fresh sequential coordinator entries
+exited 0: public core 1091 passed/one existing optional-resource skip/zero failures
+(48.830s); configured aggregate 1092 passed/no skips/failures plus all aggregate
+Electron/authentic workflow stages (270.855s); corrected layout (24.243s); feature
+proof shipped/local (4.852s/3.851s); standalone Colorize interaction (8.712s); and
+upper-bars closeout (26.682s). No production/test/resource changes during or after
+the matrix. Coordinator freshly rehashed 504 recorded input identities and all
+seven logs with zero mismatches. Manifest SHA-256:
+`27c9c00fb199454c31fc838e483bc1027651a6d44fa87cb8c0599ce7384ea6ab`.
+
+Correction files: `app/css/big5.css`,
+`test/electron/draw-bar-process-tests.js`, and this execution record. No Git writes;
+changes remain unstaged. Please restart and confirm Colorize no longer enlarges
+the bar. Native desktop/Windows acceptance remains pending; Xvfb is Linux-only.
+The earlier active-Colorize geometry coverage gap is now covered for these tested
+width/theme/zoom cases; delayed-render/control-intent coverage remains separate.
+
+**Size correction accepted — 2026-11-06:** after the restart request, the user
+confirmed the bar stays normal-sized: “it does; accepted”. This closes the scoped
+Colorize bar-size regression. It is user-reported desktop acceptance, not automated
+evidence, per-case attestation of all Colorize workflows, whole-P5 acceptance or
+cross-platform validation. Earlier pending desktop language for this correction
+is superseded; broader feature acceptance and remaining coverage limits are not
+silently closed. No next feature or Git action is authorized by this acceptance.
+
 **Desktop feedback, 2026-11-06:** the user reports that hitting Colorize changes
 the bar size and explicitly deferred fixing it until tomorrow. Desktop acceptance
 is not granted. Preserve the current implementation; no diagnosis or correction
