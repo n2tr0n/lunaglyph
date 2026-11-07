@@ -75,8 +75,9 @@ app.whenReady().then(async () => {
     try {
         const identities = [];
         for (const project of [old, expandedProject, old]) {
+            const afterNotificationId = await win.webContents.executeJavaScript("Math.max(0, ...[...document.querySelectorAll('#big5-notification-list > div')].map(node => Number(node.dataset.notificationId)))");
             await currentOpen(project.file);
-            identities.push(await call(win, "exactReopen", {file: project.file, expected: project.state, profileHash: project.state.profileHash}));
+            identities.push(await call(win, "exactReopen", {file: project.file, expected: project.state, profileHash: project.state.profileHash, afterNotificationId}));
         }
         assert.notEqual(identities[0].profileHash, identities[1].profileHash); assert.deepEqual(identities[0], identities[2]);
         // Accepted profiles intentionally share their ten picker entries. Exact
@@ -97,7 +98,7 @@ app.whenReady().then(async () => {
             assert.deepEqual(await snapshot(win), before, `${id} excluded normal Open preserves work, history, selection and paths`);
             assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===window.__p1bResources && document.querySelector('#ice_color_container canvas')===window.__p1bArtwork)`), true,
                 "Excluded candidate cannot replace active resources or artwork");
-            assert.deepEqual(await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('#big5-source-warnings li'),e=>e.textContent)"), before.state.source.diagnostics);
+            assert.deepEqual((await snapshot(win)).state.source, before.state.source, 'failed import preserves source metadata');
             const error = await win.webContents.executeJavaScript("document.getElementById('big5-error').textContent");
             const expected = accepted.fixtures.find(f => f.id === id).diagnostics[0];
             assert.ok(error.includes(expected.code), `${id}: ${error}`);

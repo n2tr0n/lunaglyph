@@ -375,7 +375,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     const info = make("span", "big5-info");
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
-    const warnings = make("ul", "big5-source-warnings");
     document.getElementById("toolbar").appendChild(root);
     const compactObserver = new ResizeObserver(updateCompactHeight);
     compactObserver.observe(root);
@@ -383,9 +382,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
-        warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
-            const item = document.createElement("li"); item.textContent = message; return item;
-        }));
         if (activated || next.closed || next.blockedReasons.length) { paletteGeneration++; pendingPalette = 0; }
         if (!pendingPalette) typingPalette.update({colors: next.typingColors});
         if (activated) {

@@ -94,7 +94,7 @@ async function inspectAuthentic({expected, rawPath, tall = false}) {
     assert.equal(snapshot.sourcePath, rawPath);
     assert.equal(snapshot.state.source.bytesBase64, (await fs.readFile(rawPath)).toString("base64"));
     assert.deepEqual(snapshot.state.source.diagnostics, expected.diagnostics);
-    assert.deepEqual(warnings(), expected.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.diagnostics);
     assert.equal(bundle.profile.fingerprint, expected.profileHash);
     for (const key of ["fontHash", "faceIndex", "baselinePx", "geometryVersion", "runtimeFingerprint"]) {
         assert.equal(bundle.rendering[key], expected[key], key);
@@ -119,7 +119,6 @@ async function inspectAuthentic({expected, rawPath, tall = false}) {
     }
     return snapshot.state;
 }
-function warnings() { return Array.from(document.querySelectorAll("#big5-source-warnings li"), e => e.textContent); }
 async function artworkPng(ui) {
     const before = ui.session.snapshot();
     ui.controls.zoomIn(); document.getElementById("viewport").scrollTop = 120;
@@ -156,12 +155,12 @@ async function editAndSave({file}) {
     assert.deepEqual(ui.session.snapshot().state, before);
     await ui.command({type: "redo"}); await ui.command({type: "redo"});
     assert.deepEqual(ui.session.snapshot().state, edited);
-    assert.deepEqual(warnings(), before.source.diagnostics);
+    assert.deepEqual(ui.session.snapshot().state.source, before.source);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
     assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, edited);
     return edited;
 }
-async function exactReopen({file, expected, profileHash}) {
+async function exactReopen({file, expected, profileHash, afterNotificationId = 0}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     assert.equal(ui.session.snapshot().projectPath, file);
     assert.deepEqual(ui.session.snapshot().state, expected);
@@ -169,13 +168,13 @@ async function exactReopen({file, expected, profileHash}) {
     const bundle = ui.session.activeResources();
     assert.equal(bundle.profile.fingerprint, profileHash);
     assert.deepEqual(bundle.rendering, expected.rendering);
-    assert.deepEqual(warnings(), expected.source.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.source.diagnostics, afterNotificationId);
     const index = expected.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
     await ui.command({type: "colors", x, y, target: "right", bg: (expected.cells[index + 1].bg + 1) % 16});
     assert.equal(ui.session.snapshot().dirty, true);
     await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
     assert.equal(ui.session.snapshot().dirty, false);
-    assert.deepEqual(warnings(), expected.source.diagnostics);
+    assert.deepEqual(ui.session.snapshot().state.source, expected.source);
     const png = await artworkPng(ui);
     return {profileHash: bundle.profile.fingerprint, bankKeys: bundle.profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), width: png.width, height: png.height};
 }

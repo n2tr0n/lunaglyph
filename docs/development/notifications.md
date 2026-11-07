@@ -25,9 +25,18 @@ The UI retains at most **100 messages**, evicting the oldest on overflow. Messag
 longer than **16,384 JavaScript UTF-16 code units** are explicitly truncated. This
 is a transient display, not a durable error log or artwork storage.
 
-Persistent source diagnostics and resource-blocked indicators remain visible in
-their original context. Setup, Settings and personal-bank dialog validation keep
-their contextual UI; they are not all routed into this transient stack.
+Source diagnostics use the same bottom warning stack once per actual document
+open/import/reopen, with normal 30-second expiry and dismissal. Routine edits,
+Undo/Redo and resource-only panel refreshes must not replay them. Dismissal or
+expiry changes only their display: original source bytes and diagnostics remain
+in the document and editable `.mb5` project. A genuine reopen shows them again.
+The legacy top-toolbar source-warning list is retired by this separately approved
+[routing cleanup](../superpowers/plans/2026-11-06-source-warning-routing-execution.md);
+see that record for implementation/verification and desktop-acceptance status.
+
+Persistent resource-blocked indicators remain in their original context. Setup,
+Settings and personal-bank dialog validation keep their contextual UI; they are
+not all routed into this transient stack.
 
 ## Current catalogue: 33 examples
 

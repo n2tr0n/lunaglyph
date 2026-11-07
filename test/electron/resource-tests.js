@@ -38,15 +38,24 @@ async function run({win, scratch}) {
         fontPath: path.resolve(path.dirname(configPath), config.fontPath)}));
     const stored = JSON.parse(await fs.readFile(path.join(scratch, "edited.mb5"), "utf8"));
     stored.state.profileHash = candidateProfile.fingerprint;
+    const warningBytes = Buffer.from([65, 27, 91]);
+    stored.state.source = {bytesBase64: warningBytes.toString('base64'), sha256: require('node:crypto').createHash('sha256').update(warningBytes).digest('hex'),
+        importProfileId: stored.state.profileId, diagnostics: ['INCOMPLETE_ESCAPE_TAIL at byte offset 1: retained incomplete final escape; not rendered']};
     const projectPath = path.join(scratch, "restored.mb5"); await fs.writeFile(projectPath, JSON.stringify(stored));
     const oldPath = path.join(scratch, "edited.mb5");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{window.__task4OldRenderer=ui.session.activeResources().renderer;return true})`);
+    await win.webContents.executeJavaScript("document.getElementById('big5-dismiss-notifications').click(); true");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:${JSON.stringify(projectPath)},kind:'project',confirm:async()=> 'discard'})).then(r=>r.ok)`);
     assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('#preview canvas').length"), 0, "Blocked project clears preview");
-    assert.equal(await win.webContents.executeJavaScript("!!document.getElementById('big5-source-warnings')"), true, "Persistent warnings have their own panel");
+    await win.webContents.executeJavaScript(`(async () => {
+        const ui = await ${controller}.ready;
+        require(${JSON.stringify(path.resolve(__dirname, 'source-warning-assertions'))}).assertSourceArrival(document, ui.session.snapshot().state.source?.diagnostics || []);
+        window.__sourceBeforeRecovery = ui.session.snapshot().state.source;
+    })()`);
     assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-shape-mode').disabled"), true, "Blocked project disables the contextual shape mode");
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===null)`), true);
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'exportPng'})).then(r=>r.error.code)`), "SESSION_BLOCKED");
+    await win.webContents.executeJavaScript("document.getElementById('big5-dismiss-notifications').click(); true");
     const previous = dialog.showOpenDialog;
     try {
         dialog.showOpenDialog = async () => ({canceled: false, filePaths: [candidatePath]});
@@ -57,6 +66,8 @@ async function run({win, scratch}) {
             if (!restored) await new Promise(resolve => setTimeout(resolve, 20));
         }
         assert.equal(restored, true);
+        assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('#big5-notification-list > div').length"), 0, 'resource-only recovery does not replay dismissed source warnings');
+        assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>JSON.stringify(ui.session.snapshot().state.source)===JSON.stringify(window.__sourceBeforeRecovery))`), true, 'dismissal and resource recovery preserve source metadata');
         assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{window.__task4NewRenderer=ui.session.activeResources().renderer;return window.__task4NewRenderer!==window.__task4OldRenderer})`), true);
         assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot().dirty)`), false, "Recovery does not dirty saved source");
         const first = candidateProfile.picker()[0];
@@ -115,7 +126,7 @@ async function warningWorkflow({scratch}) {
             assert.equal((await ui.command({type:'open',kind:'ansi',path:${JSON.stringify(source)}})).ok,true);
             const initial = ui.session.snapshot().state.source;
             assert.equal(initial.diagnostics.length,1);
-            const visible = () => Array.from(document.querySelectorAll('#big5-source-warnings li'), e=>e.textContent);
+            const visible = () => [...document.querySelectorAll('#big5-notification-list [data-severity="warning"] span')].map(e => e.textContent.replace(/^Warning: /, ''));
             assert.deepEqual(visible(),initial.diagnostics);
             await ui.command({type:'select',x:0,y:0}); assert.deepEqual(visible(),initial.diagnostics);
             await ui.command({type:'colors',x:0,y:0,target:'whole',fg:9,bg:0});
@@ -125,7 +136,7 @@ async function warningWorkflow({scratch}) {
             const retained = document.getElementById('big5-error').textContent;
             await ui.command({type:'undo'}); assert.equal(document.getElementById('big5-error').textContent,retained);
             document.getElementById('big5-dismiss-notifications').click(); assert.equal(document.getElementById('big5-error').textContent,'');
-            assert.deepEqual(visible(),initial.diagnostics);
+            assert.deepEqual(visible(),[]); assert.deepEqual(ui.session.snapshot().state.source,initial);
             assert.equal((await ui.command({type:'saveAs',destination:${JSON.stringify(file)}})).ok,true);
             assert.equal((await ui.command({type:'open',kind:'project',path:${JSON.stringify(file)}})).ok,true);
             assert.deepEqual(ui.session.snapshot().state.source,initial);

@@ -14,7 +14,7 @@ async function panel({scratch}) {
     const $ = id => document.getElementById(id);
     const snap = () => ui.session.snapshot();
     const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, snap().editMode];
-    const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
+    const sourceWarnings = () => snap().state.source.diagnostics;
     const inputWarnings = () => [...$("big5-notification-list").querySelectorAll('[data-severity="warning"]')].map(node => node.textContent).join("");
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
     const {selectTool} = require("./tool-controls");
@@ -80,11 +80,13 @@ async function panel({scratch}) {
     value.state.source = {bytesBase64: raw.toString("base64"), sha256: crypto.createHash("sha256").update(raw).digest("hex"),
         importProfileId: ui.session.activeResources().profile.id, diagnostics: ["INCOMPLETE_ESCAPE_TAIL at byte offset 1: retained incomplete final escape; not rendered"]};
     await fs.writeFile(fixture, JSON.stringify(value));
+    $("big5-dismiss-notifications").click();
     openChooser($("big5-bank-host"));
     await ok({type: "open", path: fixture, kind: "project"});
     assert.equal($("big5-bank-host").querySelector("[data-chooser]").hidden, true, "Successful same-profile Open invalidates the chooser");
     assert.equal(ui.nativeContext().authorized, true, "Closed chooser does not strand artwork/native authorization");
     const source = snap().state.source, sourceText = sourceWarnings();
+    require('./source-warning-assertions').assertSourceArrival(document, sourceText);
     await ok({type: "colors", x: 0, y: 0, target: "whole", fg: 12, bg: 3});
     assert.equal($("big5-left-fg").value, "12");
     assert.equal($("big5-left-bg").value, "3");
@@ -155,7 +157,9 @@ async function panel({scratch}) {
     assert.equal(canceled.canceled, true); assert.equal(inputWarnings(), retained);
     assert.deepEqual(settings(), ["6", "2", "insert"]);
     await ok({type: "open", path: fixture, kind: "project", confirm: async () => "discard"});
-    assert.equal(inputWarnings(), retained, "Activation retains already visible notifications"); assert.equal(snap().inputFeedback.length, 0); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
+    assert.ok(inputWarnings().startsWith(retained), "Activation retains already visible notifications");
+    assert.deepEqual(require('./source-warning-assertions').bottomWarnings(document).slice(-sourceText.length), sourceText, 'actual reopen appends source warning');
+    assert.equal(snap().inputFeedback.length, 0); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
     assert.equal($("insert_mode").textContent, "", "Successful activation clears the Insert status indicator");
     const resetMenu = await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false);
     assert.equal(resetMenu.checked, false, "Successful activation clears the menu check state");
@@ -396,7 +400,7 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     const {ipcRenderer} = require("electron");
     const $ = id => document.getElementById(id), snap = () => ui.session.snapshot();
     const context = () => ({state: snap().state, cursor: snap().cursor, selection: snap().selection});
-    const warnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
+    const warnings = () => snap().state.source.diagnostics;
     const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
     const native = async action => { await ipcRenderer.invoke("p2b-test-native", action); await ui.idle(); };
     const key = async keyCode => native({events: [{type: "keyDown", keyCode}, {type: "keyUp", keyCode}]});
@@ -418,6 +422,7 @@ async function authentic({id, rawPath, file, expectedProfile}) {
         await ui.idle();
     };
     const initial = snap().state, raw = await fs.readFile(rawPath), sourceWarnings = warnings();
+    require('./source-warning-assertions').assertSourceArrival(document, sourceWarnings);
     assert.equal(snap().sourcePath, rawPath);
     assert.equal(initial.source.bytesBase64, raw.toString("base64"));
     assert.equal(initial.profileHash, expectedProfile);
@@ -496,7 +501,7 @@ async function authenticReopen({id, file, expected, scratch}) {
     assert.deepEqual(snap().typingColors, {fg: 7, bg: 0}); assert.deepEqual(snap().inputFeedback, []);
     assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    assert.deepEqual(Array.from(document.querySelectorAll("#big5-source-warnings li"), e => e.textContent), expected.source.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.source.diagnostics);
     const nativeRows = id === "B5-0018" ? [99, 100, 199, 200, 265] : [0];
     for (const y of nativeRows) {
         const canvas = document.getElementById("canvas_container"), rect = canvas.getBoundingClientRect();
