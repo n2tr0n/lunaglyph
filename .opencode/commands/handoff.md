@@ -1,33 +1,22 @@
 ---
-description: Save a self-contained next-session handoff and display a concise kickoff
+description: Suggest a commit title and a short next-session kickoff
 subagent: false
 ---
 
-Create one self-contained next-session handoff under docs/superpowers/plans/.
-Work in this session; do not create another. Optional focus: `$ARGUMENTS`.
-If absent, infer only the agreed next action—not new approvals.
+Return only:
+1. A suggested commit title for the completed work.
+2. A copyable next-session kickoff, at most 100 words.
 
-Read AGENTS.md first. Inspect relevant conversation/docs and freshly check
-Git status, staged/unstaged changes, branch, HEAD and recent commits.
+Next task: $ARGUMENTS
+If omitted, use the agreed next action; never invent approval.
 
-Use a unique dated, topic-specific filename; check collisions, never overwrite.
-Respect edit restrictions. If saving is prohibited or fails, report that clearly.
+Use this conversation and existing completion records. Do not create
+files, delegate, run tests, revalidate evidence, or research history.
+Inspect Git only if needed to avoid a misleading commit title.
 
-Include:
-- Goal, authorized scope, accepted outcomes versus pending/proposed work.
-- Checkout/dirty state, work to preserve, constraints and unresolved questions.
-- Concrete next action and approval gates.
-- Historical verification: dates, commands/results, resources, evidence paths
-  and limitations. Distinguish automated proof from user acceptance.
-- Essential documents, local prerequisites and rights/platform restrictions.
+The kickoff must identify /home/me/repo/moeB5ius, direct the next
+session to read AGENTS.md, preserve existing work, and state the
+next task and any essential approval gate. Reference an existing
+execution record only when necessary.
 
-Prefer concise summaries with precise references; retain enough context to
-resume safely. Report unknown or unavailable evidence honestly.
-
-Create only the handoff. No implementation, configuration changes, Git writes,
-secrets, restricted assets or copied artwork.
-
-Verify it was saved. Respond only with a short summary, its path and a copyable
-kickoff directing the next session to /home/me/repo/moeB5ius, read AGENTS.md then
-the handoff, recheck Git status, branch and recent commits, preserve existing
-work and respect authorization. Do not display the full handoff.
+This command replaces the usual file-based handoff; do not write one.
