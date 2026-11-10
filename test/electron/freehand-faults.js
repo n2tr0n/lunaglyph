@@ -2,6 +2,7 @@
 // Test-only boundary instrumentation; successful rendering, I/O and history stay real.
 let installed = false, renderGate = null, failure = false, commands = [];
 let glyphGate = null, glyphFailure = false;
+let sampleRequests = 0;
 function install() {
     if (installed) return;
     installed = true;
@@ -25,7 +26,8 @@ function install() {
     }
     module.createSession = options => {
         const session = create({...options, defaultBundle: wrap(options.defaultBundle), resolveBundle: async state => wrap(await options.resolveBundle(state))});
-        return Object.freeze({...session, dispatch(command) { commands.push(command.type); return session.dispatch(command); }});
+        return Object.freeze({...session, dispatch(command) { commands.push(command.type); return session.dispatch(command); },
+            sampleArtwork(request, accept) { sampleRequests++; return session.sampleArtwork(request, accept); }});
     };
 }
 function gateRender() {
@@ -40,4 +42,4 @@ function gateGlyph() {
     const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
     glyphGate = {enter, wait}; return {entered, release};
 }
-module.exports = {install, gateRender, gateGlyph, failNextGlyph() { glyphFailure = true; }, failNextRender() { failure = true; }, takeCommands() { const result = commands; commands = []; return result; }};
+module.exports = {install, gateRender, gateGlyph, sampleCount: () => sampleRequests, failNextGlyph() { glyphFailure = true; }, failNextRender() { failure = true; }, takeCommands() { const result = commands; commands = []; return result; }};

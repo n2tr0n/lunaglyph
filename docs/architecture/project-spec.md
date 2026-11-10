@@ -366,9 +366,14 @@ implementation within the design/HTML-mockup sprint and not as P6 packaging work
   for implementation, verification and separate desktop-acceptance status.
 - **Two-half Eyedropper sampling:** extend sampling of an existing split-colour
   character to capture both halves' foreground/background pairs and populate the
-  appropriate Draw controls. Define its interaction with sidebar colours, Split
-  color and single-cell sampling before implementation; sampling must not modify
-  artwork or encoded identities.
+  appropriate Draw controls. The bounded design approved 2026-11-07 maps physical
+  left colours to sidebar FG/BG and physical right colours to Draw Right FG/BG,
+  independently of the clicked half. Split is on only for unequal pairs; single-cell
+  sampling duplicates colours and turns Split off. Preserve exact bytes, artwork,
+  history, previous-tool return and Colorize channel masks. See the [execution
+  record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md) for
+  implementation/verification and separate desktop-feedback status. Readout wiring
+  and standalone Colorize retirement remain outside this slice.
 
 - **Retire standalone Colorize:** the user selected full removal as a later-P5
   follow-up after this UI pass and after the replacement Draw colour-editing and

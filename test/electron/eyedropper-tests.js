@@ -1,6 +1,15 @@
 const assert=require("node:assert/strict"),{ipcRenderer}=require("electron");
 const {selectTool, activeTool} = require("./tool-controls");
 const {openChooser} = require("./chooser-controls");
+// Read the real Draw controls, including when Eyedropper temporarily hides them.
+const drawState = (root=document) => {
+    const $=id=>root.querySelector(`#${id}`),pressed=id=>$(id).getAttribute("aria-pressed")==="true";
+    return {split:pressed("big5-drawing-split"),right:{fg:Number($("big5-drawing-right-fg").dataset.colorIndex),bg:Number($("big5-drawing-right-bg").dataset.colorIndex)},
+        paintFg:pressed("big5-draw-paint-fg"),paintBg:pressed("big5-draw-paint-bg")};
+};
+function assertSampled(right,split) {
+    const {split:actualSplit,right:actualRight}=drawState();assert.deepEqual({split:actualSplit,right:actualRight},{split,right});
+}
 async function run(fixtures) {
     const ui=await require("../../app/big5/controller").ready;await ui.idle();
     const $=id=>document.getElementById(id),ok=async cmd=>{const r=await ui.command(cmd);assert.equal(r.ok,true,JSON.stringify(r));return r;};
@@ -9,15 +18,17 @@ async function run(fixtures) {
     const brush=async bytes=>{
         const before=ui.session.snapshot(),previous=activeTool(),entry=ui.session.activeResources().profile.lookup(bytes);
         assert.ok(entry,`Expected brush is in active profile: ${Buffer.from(bytes).toString("hex")}`);
-        const state=before.state;let index=-1;
+        const state=before.state,draw=drawState();let index=-1;
         for(let i=0;i<state.cells.length;i++)if(i%state.columns+entry.width<=state.columns&&state.cells[i].bytes?.length===1&&state.cells[i].bytes[0]===32&&
             (entry.width===1||state.cells[i+1].bytes?.length===1&&state.cells[i+1].bytes[0]===32)){index=i;break;}
         assert.ok(index>=0,"A blank cell span is available for a reversible real drawing check");
         await tool("stamp");await ui.idle();await event("mouseDown",index%state.columns,Math.floor(index/state.columns));await event("mouseUp",index%state.columns,Math.floor(index/state.columns));
         const drawn=ui.session.snapshot().state;assert.deepEqual(drawn.cells[index].bytes,bytes,"Stamp uses the retained exact brush bytes");
-        if(entry.width===2)assert.deepEqual(drawn.cells[index+1],{owner:index,bytes:null,fg:drawn.cells[index].fg,bg:drawn.cells[index].bg});
+        assert.deepEqual({fg:drawn.cells[index].fg,bg:drawn.cells[index].bg},before.typingColors);
+        if(entry.width===2)assert.deepEqual(drawn.cells[index+1],{owner:index,bytes:null,...(draw.split?draw.right:before.typingColors)});
         await ok({type:"undo"});assert.deepEqual(ui.session.snapshot(),{...before,canRedo:true},"Probe Undo restores artwork, cursor, selection, colours and Undo context (probe leaves Redo available)");
-        await tool(previous);await ui.idle();
+        if(previous==="draw-colorize")$("big5-draw-colorize").click();else await tool(previous);
+        await ui.idle();assert.equal(activeTool(),previous,"Drawing probe returns to the exact previous mode");
     };
     const chooseBrush=async bytes=>{
         const profile=ui.session.activeResources().profile,key=Buffer.from(bytes).toString("hex"),index=profile.entries().findIndex(entry=>Buffer.from(entry.bytes).toString("hex")===key);
@@ -33,10 +44,36 @@ async function run(fixtures) {
     tool("eyedropper");await ui.idle();
     await ok({type:"place",x:2,y:0,bytes:[162,98],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     await ok({type:"place",x:10,y:0,bytes:[65]});await ok({type:"undo"});
+    // Either physical half supplies the same complete brush. FG-only and BG-only
+    // differences must each enable Split; equal pairs and ASCII must clear it.
+    for(const {attrs,split} of [{attrs:[{fg:9,bg:4},{fg:14,bg:2}],split:true},{attrs:[{fg:9,bg:4},{fg:14,bg:4}],split:true},
+        {attrs:[{fg:9,bg:4},{fg:9,bg:2}],split:true},{attrs:[{fg:9,bg:4},{fg:9,bg:4}],split:false}]) {
+        await ok({type:"place",x:2,y:2,bytes:[162,98],attrs});
+        for(const half of [0,1]) {
+            await tool("freehand");await tool("eyedropper");const before=ui.session.snapshot(),masks=drawState();
+            await event("mouseDown",2+half,2);await event("mouseUp",2+half,2);
+            unchanged(before,attrs[0]);assertSampled(attrs[1],split);assert.equal(activeTool(),"freehand");
+            assert.equal(drawState().paintFg,masks.paintFg);assert.equal(drawState().paintBg,masks.paintBg);
+            await brush([162,98]);
+        }
+        await ok({type:"undo"});
+    }
+    await tool("freehand");$("big5-draw-colorize").click();await ui.idle();
+    $("big5-draw-paint-fg").click();await ui.idle();$("big5-draw-paint-bg").click();await ui.idle();
+    await tool("eyedropper");let colorizeBefore=ui.session.snapshot();await event("mouseDown",3);await event("mouseUp",3);
+    unchanged(colorizeBefore,{fg:9,bg:4});assertSampled({fg:14,bg:2},true);assert.equal(activeTool(),"draw-colorize");
+    assert.deepEqual(drawState(),{split:true,right:{fg:14,bg:2},paintFg:false,paintBg:true});
+    await ok({type:"place",x:6,y:0,bytes:[65],attrs:[{fg:6,bg:3}]});
+    await tool("eyedropper");colorizeBefore=ui.session.snapshot();await event("mouseDown",6);await event("mouseUp",6);
+    unchanged(colorizeBefore,{fg:6,bg:3});assertSampled({fg:6,bg:3},false);assert.equal(activeTool(),"draw-colorize");
+    assert.deepEqual(drawState(),{split:false,right:{fg:6,bg:3},paintFg:false,paintBg:true});
+    await brush([65]);
+    $("big5-draw-paint-fg").click();await ui.idle();$("big5-draw-paint-bg").click();await ui.idle();
+    console.log("PASS: two-half FG/BG/FG-only/BG-only/equal/ASCII sampling, real subsequent Draw, draw-colorize return and masks");
     for(const previous of ["select","freehand","colorize","fill"]) {
         await tool(previous);await tool("eyedropper");await ui.idle();const before=ui.session.snapshot(),split=controls(),banks=nav(),resources=ui.session.activeResources();
-        await event("mouseDown",3);assert.equal(activeTool(),previous);unchanged(before,{fg:14,bg:2});
-        await event("mouseMove",18,0,true);await event("mouseUp",18);unchanged(before,{fg:14,bg:2});
+        await event("mouseDown",3);assert.equal(activeTool(),previous);unchanged(before,{fg:9,bg:4});assertSampled({fg:14,bg:2},true);
+        await event("mouseMove",18,0,true);await event("mouseUp",18);unchanged(before,{fg:9,bg:4});
         assert.deepEqual(controls(),split);assert.deepEqual(nav(),banks);assert.equal(ui.session.activeResources(),resources);
         tool("eyedropper");await ui.idle();const left=ui.session.snapshot();await event("mouseDown",2);await event("mouseUp",2);unchanged(left,{fg:9,bg:4});
         tool("eyedropper");await ui.idle();const cancel=ui.session.snapshot();
@@ -45,7 +82,7 @@ async function run(fixtures) {
     }
     // Both consumers of the sampled choice must receive the noncanonical alias.
     await tool("stamp");await tool("eyedropper");await ui.idle();await event("mouseDown",3);await event("mouseUp",3);
-    await event("mouseDown",20);await event("mouseUp",20);assert.deepEqual(ui.session.snapshot().state.cells[20],{owner:20,bytes:[162,98],fg:14,bg:2});await ok({type:"undo"});
+    await event("mouseDown",20);await event("mouseUp",20);assert.deepEqual(ui.session.snapshot().state.cells[20],{owner:20,bytes:[162,98],fg:9,bg:4});assert.deepEqual(ui.session.snapshot().state.cells[21],{owner:20,bytes:null,fg:14,bg:2});await ok({type:"undo"});
     await brush([162,98]);
     console.log("PASS: Eyedropper exact sampled bytes through retained Stamp tool, return tools/Escape/held suppression/context+Redo+resources+controls");
     await tool("eyedropper");await ui.idle();await ok({type:"selectAll"});let before=ui.session.snapshot();await event("mouseDown",3);await event("mouseUp",3);unchanged(before);assert.equal(activeTool(),"eyedropper");
@@ -62,8 +99,8 @@ async function run(fixtures) {
     if(ui.session.activeResources().profile.lookup([162,204])) {
         await ok({type:"place",x:50,y:0,bytes:[162,204],attrs:[{fg:10,bg:1},{fg:12,bg:5}]});
         for(const half of [0,1]) {await tool("freehand");await tool("eyedropper");await ui.idle();const before=ui.session.snapshot();
-            await event("mouseDown",50+half);await event("mouseUp",50+half);unchanged(before,{fg:half?12:10,bg:half?5:1});await brush([162,204]);}
-        await event("mouseDown",54);await event("mouseUp",54);assert.deepEqual(ui.session.snapshot().state.cells[54],{owner:54,bytes:[162,204],fg:12,bg:5});await ok({type:"undo"});
+            await event("mouseDown",50+half);await event("mouseUp",50+half);unchanged(before,{fg:10,bg:1});assertSampled({fg:12,bg:5},true);await brush([162,204]);}
+        await event("mouseDown",54);await event("mouseUp",54);assert.deepEqual(ui.session.snapshot().state.cells[54],{owner:54,bytes:[162,204],fg:10,bg:1});assert.deepEqual(ui.session.snapshot().state.cells[55],{owner:54,bytes:null,fg:12,bg:5});await ok({type:"undo"});
         console.log("PASS: Eyedropper noncanonical A2CC alias survives both halves and subsequent Freehand (never A451 reencoding)");
     }
     for(const f of fixtures) {
@@ -72,38 +109,54 @@ async function run(fixtures) {
         const state=ui.session.snapshot().state,i=y*state.columns+x;
         assert.deepEqual(state.cells[i],{owner:i,bytes,fg:ordinary?8:15,bg:0});assert.deepEqual(state.cells[i+1],{owner:i,bytes:null,fg:8,bg:ordinary?0:7});
         for(const half of [0,1]) {await tool("freehand");await tool("eyedropper");await ui.idle();const before=ui.session.snapshot();
-            await event("mouseDown",x+half,y);await event("mouseMove",x+6,y,true);await event("mouseUp",x+6,y);unchanged(before,{fg:ordinary?8:half?8:15,bg:!ordinary&&half?7:0});assert.equal(activeTool(),"freehand");await brush(bytes);}
+            await event("mouseDown",x+half,y);await event("mouseMove",x+6,y,true);await event("mouseUp",x+6,y);unchanged(before,{fg:ordinary?8:15,bg:0});assertSampled({fg:8,bg:ordinary?0:7},!ordinary);assert.equal(activeTool(),"freehand");await brush(bytes);}
         console.log(`PASS: Eyedropper authentic ${f.id} literal owner/continuation bytes+attributes and no artwork/source/history changes`);
     }
 }
 async function gated(ui,ok,event,tool,unchanged,brush,chooseBrush) {
     const faults=require("./freehand-faults"),$=id=>document.getElementById(id);
     // Old stroke drains before sampling, preserving its single history item.
-    tool("colorize");await ok({type:"setTypingColors",fg:6,bg:3});const gate=faults.gateRender();
+    await tool("colorize");
+    if(!$("big5-colorize-fg").checked)$("big5-colorize-fg").click();
+    if($("big5-colorize-bg").checked)$("big5-colorize-bg").click();
+    await ui.idle();await ok({type:"setTypingColors",fg:6,bg:3});const gate=faults.gateRender();
     await event("mouseDown",30,0,false,false);await gate.entered;await event("mouseMove",34,0,true,false);void tool("eyedropper", {requestOnly: true});await event("mouseUp",34,0,false,false);
     await event("mouseDown",3,0,false,false);gate.release();await ui.idle();await event("mouseUp",3);
     assert.equal(activeTool(),"eyedropper", "Clicks during a drain are not admitted as future samples");
     await event("mouseDown",3);await event("mouseUp",3);await brush([162,98]);assert.equal(activeTool(),"colorize");
     for(let x=30;x<=34;x++)assert.equal(ui.session.snapshot().state.cells[x].fg,6);await ok({type:"undo"});
-    // A pending sample must not outlive Escape or a different tool selection.
-    for(const reason of ["escape","tool"]) {
+    // Arm Eyedropper BEFORE gating a queued edit: otherwise the click is blocked
+    // by the tool transition, and never exercises pending sample acceptance.
+    for(const reason of ["accepted","escape","tool","chooser","document"]) {
+        await tool("colorize");await tool("eyedropper");await event("mouseDown",6);await event("mouseUp",6);
         await chooseBrush([65]);
+        await tool("eyedropper");
         const gate=faults.gateRender(),placing=ui.command({type:"place",x:40,y:0,bytes:[66]});await gate.entered;
-        void tool("eyedropper", {requestOnly: true});await event("mouseDown",3,0,false,false);
-        if(reason==="escape")await ipcRenderer.invoke("eyedropper_test_pointer",{type:"keyDown",keyCode:"Escape"});else void tool("stamp", {requestOnly: true});
-        const colors=ui.session.snapshot().typingColors;gate.release();await placing;await ui.idle();await event("mouseUp",3);
-        assert.deepEqual(ui.session.snapshot().typingColors,colors);assert.equal(activeTool(),reason==="escape"?"colorize":"freehand");await brush([65]);await ok({type:"undo"});
+        const count=faults.sampleCount(),before=ui.session.snapshot(),draw=drawState();
+        assert.deepEqual({split:draw.split,right:draw.right},{split:false,right:{fg:6,bg:3}});
+        await event("mouseDown",3,0,false,false);
+        assert.equal(faults.sampleCount(),count+1,`${reason}: real sample entered the session queue before invalidation`);
+        if(reason==="escape")await ipcRenderer.invoke("eyedropper_test_pointer",{type:"keyDown",keyCode:"Escape"});
+        if(reason==="tool")void tool("select", {requestOnly:true});
+        if(reason==="chooser")openChooser(document);
+        if(reason==="document") {
+            await ipcRenderer.invoke("eyedropper_test_native",{type:"open",kind:"project",path:"/tmp/opencode/eyedropper-does-not-exist.mb5"});
+            await event("mouseUp",3,0,false,false);await event("mouseDown",2,0,false,false);await event("mouseUp",2,0,false,false);
+            assert.equal(faults.sampleCount(),count+1,"Pending document replacement also blocks fresh sample admission");
+        }
+        gate.release();await placing;await ui.idle();await event("mouseUp",3);
+        const committed={...before,canRedo:false,state:{...before.state,cells:before.state.cells.map((cell,index)=>index===40?{...cell,bytes:[66]}:cell)}};
+        unchanged(committed,reason==="accepted"?{fg:9,bg:4}:before.typingColors);
+        if(reason==="accepted") {assertSampled({fg:14,bg:2},true);assert.equal(activeTool(),"colorize");await brush([162,98]);}
+        else {
+            assert.deepEqual(drawState(),draw,`${reason}: neither pair, Split nor masks partially apply`);
+            assert.equal(activeTool(),reason==="escape"?"colorize":reason==="tool"?"select":"eyedropper");
+            if(reason==="chooser")document.querySelector("[data-chooser-cancel]").click();
+            await brush([65]);
+        }
+        await ok({type:"undo"});
     }
-    await chooseBrush([65]);
-    const gateReplace=faults.gateRender(),placing=ui.command({type:"place",x:40,y:0,bytes:[66]});await gateReplace.entered;
-    void tool("eyedropper", {requestOnly: true});await event("mouseDown",3,0,false,false);
-    await ipcRenderer.invoke("eyedropper_test_native",{type:"open",kind:"project",path:"/tmp/opencode/eyedropper-does-not-exist.mb5"});
-    await event("mouseUp",3,0,false,false);await event("mouseDown",2,0,false,false);await event("mouseUp",2,0,false,false);
-    const colors=ui.session.snapshot().typingColors,epoch=ui.session.snapshot().documentEpoch;
-    gateReplace.release();await placing;await ui.idle();assert.equal(ui.session.snapshot().documentEpoch,epoch);
-    assert.deepEqual(ui.session.snapshot().typingColors,colors);assert.equal(activeTool(),"eyedropper");await brush([65]);await ok({type:"undo"});
-    console.log("PASS: Eyedropper gated existing-stroke drain and stale Escape/tool admission");
-    console.log("PASS: Eyedropper pending native failed replacement rejects queued and fresh clicks without return or colour/choice changes");
+    console.log("PASS: Eyedropper gated stroke drain plus proven pending accepted/Escape/tool/chooser/document samples and atomic pair/Split/brush ownership");
 }
 module.exports={run};
 
@@ -130,16 +183,19 @@ async function isolated(ui) {
     const bundle=ui.session.activeResources(),panel=createPanel({profile:bundle.profile,rendering:bundle.rendering,renderer:bundle.renderer,command:()=>Promise.resolve({ok:true})});
     const root=[...document.querySelectorAll("#big5-panel")].at(-1),sidebar=[...document.querySelectorAll("#big5-toolbox")].at(-1),status=ui.session.snapshot();
     const arm=async()=>{panel.update(status);sidebar.querySelector("#big5-tool-eyedropper").click();await panel.idle();return panel.captureSample();};
-    const sample={bytes:[162,98],profileHash:bundle.profile.fingerprint,fg:14,bg:2};
-    let apply=await arm();panel.update({...status,documentEpoch:status.documentEpoch+1});assert.equal(apply(sample),false);assert.equal(panel.getTool(),"select");
+    const sample={bytes:[162,98],profileHash:bundle.profile.fingerprint,attrs:[{fg:9,bg:4},{fg:14,bg:2}]};
+    let apply=await arm();panel.update({...status,documentEpoch:status.documentEpoch+1});
+    const activatedDraw=drawState(root),activatedChoice=panel.getDrawingChoice();
+    assert.equal(apply(sample),false);assert.equal(panel.getTool(),"select");
+    assert.deepEqual(drawState(root),activatedDraw);assert.deepEqual(panel.getDrawingChoice(),activatedChoice);
     apply=await arm();panel.dispose();assert.equal(apply(sample),false);
     let renders=0;
     const previewPanel=createPanel({profile:p,rendering:rendering(),renderer:{glyphStatus:()=>({available:true,reason:null}),renderGlyph:()=>{renders++;throw Error("removed preview must not render");}},command:()=>Promise.resolve({ok:true})});
     const previewRoot=[...document.querySelectorAll("#big5-panel")].at(-1),previewSidebar=[...document.querySelectorAll("#big5-toolbox")].at(-1);previewPanel.update(s.snapshot());
     previewSidebar.querySelector("#big5-tool-eyedropper").click();
     await previewPanel.idle(); renders=0;
-    assert.equal(previewPanel.captureSample()({bytes:[162,204],profileHash:p.fingerprint,fg:14,bg:2}),true);
-    assert.deepEqual(previewPanel.getStampChoice(),{bytes:[162,204],profileHash:p.fingerprint,fg:14,bg:2});assert.equal(previewRoot.querySelector("#big5-stamp-character"),null);assert.equal(renders,0);previewPanel.dispose();
+    assert.equal(previewPanel.captureSample()({bytes:[162,204],profileHash:p.fingerprint,attrs:[{fg:9,bg:4},{fg:14,bg:2}]}),true);
+    assert.deepEqual(previewPanel.getStampChoice(),{bytes:[162,204],profileHash:p.fingerprint,fg:9,bg:4});assert.equal(previewRoot.querySelector("#big5-stamp-character"),null);assert.equal(renders,0);previewPanel.dispose();
     console.log("PASS: isolated Eyedropper blocked/missing/refused/composition/quarantine/disposed guards and stale epoch/panel acceptance");
     console.log("PASS: isolated Eyedropper sampled exact brush/colours without a separate preview");
 }

@@ -428,10 +428,11 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             guard();
             const state = history.snapshot().state, unit = unitAt(state, request.x, request.y);
             if (!renderer.glyphStatus?.(unit.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the sampled character");
-            const {fg, bg} = state.cells[request.y * state.columns + request.x];
-            const sample = freeze({bytes: [...unit.bytes], profileHash: profile.fingerprint, fg, bg});
+            const owner = unit.y * state.columns + unit.x;
+            const attrs = state.cells.slice(owner, owner + unit.width).map(({fg, bg}) => ({fg, bg}));
+            const sample = freeze({bytes: [...unit.bytes], profileHash: profile.fingerprint, attrs});
             if (accept(sample) !== true) fail("STALE_INPUT", "Sample input or panel ownership changed");
-            typingColors = freeze({fg, bg}); publish(); return {ok: true, changed: false};
+            typingColors = freeze({...attrs[0]}); publish(); return {ok: true, changed: false};
         });
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }

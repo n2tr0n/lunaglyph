@@ -451,7 +451,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || getTool() !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
             const entry = profile.lookup(sample.bytes); if (!entry) return false;
             // The owning session already checked this exact renderer's glyph.
-            typingPalette.update({colors: {fg: sample.fg, bg: sample.bg}}); cancelEyedropper(); paintBrush(entry, true); return true;
+            const [left, right = left] = sample.attrs;
+            drawingRight = {...right}; drawingSplit = left.fg !== right.fg || left.bg !== right.bg;
+            typingPalette.update({colors: {...left}}); cancelEyedropper(); paintBrush(entry, true); return true;
         };
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?

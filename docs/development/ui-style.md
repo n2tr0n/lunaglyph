@@ -221,7 +221,9 @@ including the 12px Roboto/theme ink, square 22px wells, spacing and whole-group
 wrapping. Its values and wells remain visibly unavailable placeholders until
 readout integration is approved; no mock sample or hover sampling is implied.
 Short theme-appropriate yellow underlines and accessible descriptions identify
-the pending readout integration. Existing click sampling is unchanged.
+the pending readout integration. Click sampling follows the approved two-half
+behavior in the [execution record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md);
+top-bar readout wiring remains a separate task.
 
 ## Shared compact readout height follow-up
 

@@ -53,7 +53,7 @@ async function interactions() {
     await tool("select"); await ok({type: "select", x: 11, y: 0}); assert.deepEqual(controls(), settings);
     await tool("stamp"); await tool("eyedropper"); await event("mouseDown", 11); await event("mouseUp", 11);
     assert.equal(require("./tool-controls").activeTool(), "freehand");
-    assert.deepEqual(controls(), [true, '3', '6', '3', '6']); await checkPreview([162, 98], [{fg:3,bg:6}, {fg:3,bg:6}]);
+    assert.deepEqual(controls(), [true, '12', '1', '3', '6']); await checkPreview([162, 98], pairs);
     await colours();
     await tool("freehand"); const freeBefore = context(ui.session.snapshot());
     await event("mouseDown", 3, 1); await event("mouseMove", 7, 1, true); await event("mouseUp", 7, 1);

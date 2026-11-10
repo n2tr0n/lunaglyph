@@ -74,17 +74,22 @@ and draw on the fixed cell grid. Stamp places a character in eligible spaces;
 Freehand overwrites along a stroke. Fill colours eligible spaces/invisible regions
 and respects visible barriers; it is not general character-replacement flood fill.
 Colorize paints a physical cell, so it can change one half of a two-cell unit.
-Eyedropper samples exact character bytes and the clicked half's colours. Lines,
-rectangles and ellipses retain their existing colour source. Selection, Copy/Paste
+Eyedropper samples the whole exact-byte character and both physical halves' colours,
+regardless of which half is clicked. Lines, rectangles and ellipses retain their
+existing colour source. Selection, Copy/Paste
 and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
 
 ### Typing colours and Split drawing
 
-Typing FG/BG are ordinary typing and shape colours. Split colours are a separate
-left/right pair used by Stamp and Freehand when Split drawing is enabled; they do
-not recolour typing or shapes. Eyedropper samples the clicked physical half into
-Typing colours; it does not promise to populate both Split pairs. Existing artwork
-stores each half's attributes independently.
+Typing FG/BG and shapes continue to use uniform sidebar colours. Draw's independent
+left/right pairs are used by drawing tools, not shapes. Eyedropper sends the physical
+left pair to sidebar typing colours and the right pair to Draw Right; Split is on
+only when the pairs differ. ASCII duplicates its pair and turns Split off. Sampling
+returns to the previous tool, preserving Draw Colorize mode and FG/BG masks. It does
+not change artwork, history, source, save/reopen state or PNG output. Existing artwork
+stores each half's attributes independently. See the
+[two-half Eyedropper execution record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md)
+for implementation and verification status.
 
 ### Personal preferences and artwork
 
