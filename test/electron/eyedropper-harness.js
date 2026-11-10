@@ -13,6 +13,30 @@ app.whenReady().then(async()=>{
     win.webContents.on("console-message",(event,level,message)=>{if(message.startsWith("PASS:")||message.startsWith("FIXTURE:"))console.log(message);});
     ipcMain.handle("eyedropper_test_pointer",async(event,input)=>{assert.equal(event.sender,win.webContents);assert.equal(event.senderFrame,event.sender.mainFrame);assert.equal(win.isFocused(),true);event.sender.sendInputEvent(input);await event.sender.executeJavaScript("void 0");});
     ipcMain.handle("eyedropper_test_native",async(event,command)=>{assert.equal(event.sender,win.webContents);assert.equal(event.senderFrame,event.sender.mainFrame);event.sender.send("big5_command",command);await event.sender.executeJavaScript("void 0");});
+    ipcMain.handle("eyedropper_test_focus",async(event,focused)=>{assert.equal(event.sender,win.webContents);if(focused)win.focus();else win.blur();await event.sender.executeJavaScript("void 0");});
+    ipcMain.handle('eyedropper_test_pixels',async(event,points)=>{
+        assert.equal(event.sender,win.webContents);assert.equal(event.senderFrame,win.webContents.mainFrame);
+        const debuggerClient=win.webContents.debugger;
+        debuggerClient.attach('1.3');
+        try{
+            const captured=await debuggerClient.sendCommand('Page.captureScreenshot',{format:'png',fromSurface:true});
+            const image=require('electron').nativeImage.createFromBuffer(Buffer.from(captured.data,'base64')),size=image.getSize(),bitmap=image.toBitmap();
+            return points.map(({x,y})=>{const i=(Math.round(y)*size.width+Math.round(x))*4;return [bitmap[i+2],bitmap[i+1],bitmap[i]];});
+        }finally{debuggerClient.detach();}
+    });
+    let heldDialog;
+    ipcMain.handle('eyedropper_test_dialog',async(event,action)=>{
+        assert.equal(event.sender,win.webContents);
+        const dialog=require('electron').dialog;
+        if(action==='arm'){
+            assert.equal(heldDialog,undefined);let enter,release;
+            const entered=new Promise(r=>{enter=r;}),wait=new Promise(r=>{release=r;});
+            heldDialog={original:dialog.showSaveDialog,entered,release};
+            dialog.showSaveDialog=async()=>{enter();await wait;return {canceled:true};};
+        }else if(action==='entered')await heldDialog.entered;
+        else if(action==='release'){dialog.showSaveDialog=heldDialog.original;heldDialog.release();heldDialog=undefined;}
+        else assert.fail('unknown dialog action');
+    });
     const identity=await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(ui=>({profileHash:ui.session.snapshot().state.profileHash,rendering:ui.session.snapshot().state.rendering}))`);
     assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(configPath)).profileHash);
     assert.equal(identity.rendering.fontHash,"fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");assert.equal(identity.rendering.faceIndex,0);

@@ -42,28 +42,25 @@ app.whenReady().then(async () => {
             win.webContents.setZoomFactor(zoom); win.setContentSize(width, 900); await frame();
             const details = await readout();
             const message = JSON.stringify({dark,width,zoom,details});
-            assert.ok(details, 'Eyedropper presents its three unavailable readouts: '+message);
+            assert.ok(details, 'Eyedropper presents its three readouts: '+message);
             assert.equal(details.rootTool, 'eyedropper', message);
             assert.equal(details.fields.length, 3, 'only Code, Foreground and Background groups are shown: '+message);
-            assert.deepEqual(details.fields.map(f=>f.text.replace(/\s+/g,' ').trim().replace(/: /g,': ')), ['Code: —','Foreground: —','Background: —'], 'readout values remain honestly unavailable: '+message);
+            assert.deepEqual(details.fields.map(f=>f.text.replace(/\s+/g,' ').trim().replace(/: /g,': ')), ['Code: —','Foreground: —','Background: —'], 'readout honestly has no hovered cell: '+message);
             assert.equal(details.bank, 'none', 'character-bank row is hidden without removing its host: '+message);
             assert.equal(details.bankRowVisible,false,'the direct bank row itself does not leak into the toolbar: '+message);
             assert.equal(details.colors, 'none', 'legacy colour controls do not leak into the Eyedropper bar: '+message);
             assert.equal(details.toolbox, 0, 'no unrelated panel controls leak into the toolbar: '+message);
             for (const field of details.fields) {
-                assert.ok(/pending|not yet|unavailable/i.test(`${field.title} ${field.aria}`), 'read-only field explains pending integration: '+message);
+                assert.ok(/no artwork cell/i.test(field.aria) && !/pending|integration/i.test(`${field.title} ${field.aria}`), 'read-only field honestly explains no-hover state: '+message);
                 assert.ok(field.rect.width>0 && field.parts.every(p=>p.font.includes('MoeB5ius Bank Numerals') && p.size==='12px'), 'captions and values use 12px Roboto theme typography: '+message);
                 assert.equal(field.parts[0].color,field.parts[1].color,'caption and value use matching theme ink: '+message);
-                assert.equal(field.marker.content,'""','readout has a decorative marker: '+message);
-                assert.equal(field.marker.color,dark?'rgb(221, 183, 92)':'rgb(169, 121, 18)','each group has the actual theme marker: '+message);
-                assert.deepEqual([field.marker.width,field.marker.height],['8px','2px'],'each group marker is a short 8×2 underline: '+message);
-                assert.ok(field.marker.rect.left>=field.rect.left-.1&&field.marker.rect.right<=field.rect.right+.1&&field.marker.rect.top>=field.rect.top-.1&&field.marker.rect.bottom<=field.rect.bottom+.1,'underline remains vertically contained within its field: '+message);
+                assert.equal(field.marker.content,'none','functional readout has no pending marker: '+message);
                 assert.ok(field.rect.left>=details.bar.left-.1 && field.rect.right<=details.bar.right+.1, 'whole field stays in toolbar: '+message);
                 const well=field.parts.at(-1).rect;
                 assert.equal(Math.round(well.width),22,'preview/color well is 22px wide: '+message);
                 assert.equal(Math.round(well.height),22,'preview/color well is 22px high: '+message);
             }
-            assert.ok(/encoded bytes.*hexadecimal.*no prefix/i.test(details.fields[0].title),'Code tooltip explains encoded-byte hexadecimal with no prefix and pending wiring: '+message);
+            assert.ok(/encoded bytes.*hexadecimal.*no prefix/i.test(details.fields[0].title),'Code tooltip explains encoded-byte hexadecimal with no prefix: '+message);
             for (const [i,gap] of [[0,48],[1,24]]) if (Math.round(details.fields[i].rect.top)===Math.round(details.fields[i+1].rect.top))
                 assert.ok(Math.abs(details.fields[i+1].rect.left-details.fields[i].rect.right-gap)<.2,'same-row readout groups use the approved 48px/24px spacing: '+message);
             for (const field of details.fields) assert.ok(Math.abs(field.parts[1].rect.left-field.parts[0].rect.right-6)<.2 && Math.abs(field.parts[2].rect.left-field.parts[1].rect.right-6)<.2 && field.parts.every(p=>p.rect.left>=field.rect.left-.1&&p.rect.right<=field.rect.right+.1&&p.rect.top>=field.rect.top-.1&&p.rect.bottom<=field.rect.bottom+.1),'each group keeps 6px internal gaps and contains its children: '+message);
@@ -76,17 +73,18 @@ app.whenReady().then(async () => {
         await verify(false,1548,1,false);
         await verify(false,800,1.5,true);
         await verify(true,1548,1,false);
-        // Trusted native pointer movement must not make the presentation claim to sample.
+        // Trusted native pointer movement reads the blank cell without sampling it.
         const rect=await js(`document.getElementById('canvas_container').getBoundingClientRect().toJSON()`);
         for (const [x,y] of [[rect.x+30,rect.y+30],[rect.x+120,rect.y+80]]) {
             win.webContents.sendInputEvent({type:'mouseMove',x:Math.round(x),y:Math.round(y)});
             await frame();
         }
         const afterHover=await readout();
-        assert.deepEqual(afterHover.fields.map(f=>f.text.replace(/\s+/g,' ').trim()),['Code: —','Foreground: —','Background: —'],'hover does not populate any unavailable readout');
+        assert.deepEqual(afterHover.fields.map(f=>f.text.replace(/\s+/g,' ').trim()),['Code: 20','Foreground: 7','Background: 0'],'hover populates exact blank-cell values');
         assert.equal(afterHover.fields[0].parts.at(-1).background,'rgb(0, 0, 0)','glyph well remains an empty preview surface');
-        assert.ok(afterHover.fields.slice(1).every(f=>f.parts.at(-1).background==='rgba(0, 0, 0, 0)'),'hover does not paint either colour well');
-        assert.ok(afterHover.fields.every(f=>f.wellChildCount===0),'hover does not insert a glyph preview or other sample content');
+        assert.ok(afterHover.fields.slice(1).every(f=>f.parts.at(-1).background!=='rgba(0, 0, 0, 0)'),'hover paints both colour wells');
+        await js(`${controller}.then(ui=>ui.idle())`);
+        assert.equal((await readout()).fields[0].wellChildCount,1,'hover inserts the real glyph preview');
         assert.deepEqual(await js(`${controller}.then(ui=>ui.session.snapshot())`),before,'hovering leaves the complete editable session snapshot unchanged');
         for (const tool of ['fill','freehand','select','eyedropper']) {
             await setTool(tool);
@@ -109,6 +107,6 @@ app.whenReady().then(async () => {
             if(['fill','eyedropper'].includes(layout.tool)) assert.ok(layout.leaves.length&&layout.leaves.every(part=>Math.abs(part.center-layout.toolbarCenter)<1),`${layout.tool} fields and wells remain vertically centred: ${JSON.stringify(layout)}`);
         }
         assert.deepEqual(await js(`${controller}.then(ui=>ui.session.snapshot())`),paritySnapshot,'switching compact toolbar tools leaves the full editable session snapshot unchanged');
-        console.log('PASS: Eyedropper placeholder presentation is isolated across tool switches and pointer hover');
+        console.log('PASS: Eyedropper functional presentation is isolated across tool switches and pointer hover');
     } finally { win.destroy(); clearTimeout(watchdog); app.quit(); }
 }).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

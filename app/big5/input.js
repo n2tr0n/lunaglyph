@@ -30,15 +30,20 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let sampleGeneration = 0, sampleGesture = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
     let hover = null;
+    function hoverAllowed(status) {
+        return !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
+            ["fill", "eyedropper"].includes(getTool()) && !status.closed && !status.blockedReasons.length &&
+            (getTool() !== "eyedropper" || (!status.saving && status.selectionMode === "unit"));
+    }
     function clearHover() { hover = null; if (!disposed) hoverArtwork(null); }
     function refreshHover() {
         if (disposed) return;
         const status = snapshot();
-        if (!hover || artworkInputBlocked() || compositionActive || quarantined || getTool() !== "fill" || status.closed || status.blockedReasons.length || hover.epoch !== status.documentEpoch) { clearHover(); return; }
+        if (!hover || !hoverAllowed(status) || hover.epoch !== status.documentEpoch) { clearHover(); return; }
         hoverArtwork(hover.cell, status);
     }
     function moveHover(event) {
-        if (getTool() !== "fill") return;
+        if (!["fill", "eyedropper"].includes(getTool())) return;
         const status = snapshot(), cell = cellFromPointer(event, element, status.state);
         hover = cell ? {cell, epoch: status.documentEpoch} : null;
         refreshHover();
@@ -457,9 +462,9 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         clear();
         if (authorized && submitted.text) command({type: "commitText", text: submitted.text, documentEpoch: submitted.documentEpoch});
     };
-    const start = () => { clearHover(); cancelLine(); release(); clear(); compositionActive = true; quarantined = true; report("IME_NOT_ENABLED"); };
-    const update = () => { clearHover(); clear(); quarantined = true; };
-    const end = () => { clearHover(); clear(); compositionActive = false; quarantined = true; };
+    const start = () => { compositionActive = true; quarantined = true; clearHover(); cancelLine(); release(); clear(); report("IME_NOT_ENABLED"); };
+    const update = () => { quarantined = true; clearHover(); clear(); };
+    const end = () => { compositionActive = false; quarantined = true; clearHover(); clear(); };
     const disabled = event => { reject(event); report("INPUT_ROUTE_DISABLED"); };
     const paste = event => {
         reject(event);

@@ -79,6 +79,27 @@ regardless of which half is clicked. Lines, rectangles and ellipses retain their
 existing colour source. Selection, Copy/Paste
 and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
 
+### Eyedropper inspection
+
+While Eyedropper is active, hovering either half is approved to show the whole
+character's original uppercase encoded hex bytes (no prefix), native glyph with
+both halves' real attributes, and physical left/right FG/BG values. Unequal channels
+show `left / right` and a vertically divided 22px well; equal channels show one
+value. No-hover shows em dashes and empty wells. Preview failure retains exact
+values/wells, clears the glyph and uses the bottom warning. Hover clears on leave,
+blur, context/blocker/chooser changes, invalid cells, or document/resource replacement;
+stationary hover refreshes after edits and Undo/Redo. It does not alter focus,
+session/settings, artwork, history or overlays. Eyedropper uses the existing Fill
+plus cursor (including its 1x/2x assets and 15,15 hotspot), with no custom
+eyedropper pointer. The plus remains visible in blocked contexts and outside the
+active tool, matching Fill.
+These additions preserve the already accepted two-half click-sampling semantics,
+which still samples the whole exact-byte character and both physical halves. The
+readout/cursor is implemented, independently reviewed and automatically
+verified on Linux; the user accepted this scoped readout/Fill-plus cursor workflow
+on 2026-11-09, as recorded in the
+[readout/cursor execution record](../superpowers/plans/2026-11-09-eyedropper-readout-cursor-execution.md).
+
 ### Typing colours and Split drawing
 
 Typing FG/BG and shapes continue to use uniform sidebar colours. Draw's independent

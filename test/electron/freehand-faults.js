@@ -12,7 +12,7 @@ function install() {
         if (!bundles.has(bundle)) {
             const original = bundle.renderer;
             const renderer = Object.freeze({...original, async renderGlyph(request) {
-                if (glyphGate) { const gate = glyphGate; glyphGate = null; gate.enter(); await gate.wait; }
+                if (glyphGate) { const gate = glyphGate; glyphGate = null; gate.enter(); await gate.wait; if (gate.error) throw gate.error; }
                 if (glyphFailure) { glyphFailure = false; throw Error("Injected glyph preview failure"); }
                 return original.renderGlyph(request);
             }, async render(state) {
@@ -40,6 +40,6 @@ function gateGlyph() {
     if (glyphGate) throw Error("Glyph gate already armed");
     let enter, release;
     const entered = new Promise(r => { enter = r; }), wait = new Promise(r => { release = r; });
-    glyphGate = {enter, wait}; return {entered, release};
+    const gate = glyphGate = {enter, wait}; return {entered, release(error) { gate.error = error; release(); }};
 }
 module.exports = {install, gateRender, gateGlyph, sampleCount: () => sampleRequests, failNextGlyph() { glyphFailure = true; }, failNextRender() { failure = true; }, takeCommands() { const result = commands; commands = []; return result; }};

@@ -118,6 +118,7 @@ async function boot() {
         canOpen: () => alive() && !setupChoosing && !pendingDocumentChanges && (!ui || ui.settingsAllowed()),
         onModalState: async open => {
             const result = await ipcRenderer.invoke('big5_settings_modal', {id: win.id, open});
+            ui?.refreshToolControls();
             if (result.ok) send('big5_form_focus', {focused: open || formFocused(document.activeElement)});
             return result;
         }, focusArtwork: () => ui?.focusArtwork()});
@@ -162,7 +163,7 @@ async function boot() {
             send("big5_ready"); drain(); resolveReady(ui);
         } catch (failure) {
             if (alive()) error.textContent = `${configPath || "Configuration"}: ${failure.message}`;
-        } finally { setupChoosing = false; attempting = false; if (alive()) choose.disabled = false; }
+        } finally { setupChoosing = false; attempting = false; if (alive()) { choose.disabled = false; ui?.refreshToolControls(); } }
     }
     choose.onclick = () => attempt(null, true);
     send("big5_shell_ready");
@@ -200,9 +201,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function nativeDialog(show) {
         nativeDialogPending++;
+        refreshToolControls();
         send('big5_form_focus', {focused: true});
         try { return await show(); } finally {
             nativeDialogPending--;
+            refreshToolControls();
             if (alive()) send('big5_form_focus', {focused: !!nativeDialogPending || ordinaryFormFocused(document.activeElement)});
         }
     }
@@ -247,7 +250,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
-                isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
+                isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     if (settingsShell.isOpen()) return;
@@ -257,6 +260,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                     });
                 },
                 onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
+                onInputStateChanged: () => input?.refreshHover(),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement)})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
@@ -319,10 +323,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (selectionStarts.has(cmd.type)) {
             if (!selectionStartAllowed()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Selection actions are currently unavailable'}});
             selectionStartPending = true;
+            refreshToolControls();
             return artworkCommand(cmd, fillOwned).then(result => {
                 if (result.ok && alive() && !ordinaryFormFocused(document.activeElement)) input?.focus();
                 return result;
-            }).finally(() => { selectionStartPending = false; });
+            }).finally(() => { selectionStartPending = false; refreshToolControls(); });
         }
         if (settingsShell.isOpen()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Close settings before artwork commands'}});
         if (documentChanges.has(cmd.type)) {
@@ -524,7 +529,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 }, emit: report => send("big5_selection_trace", {report})});
             trace.publication(session.snapshot());
         }
-        const focus = () => { if (alive()) send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); };
+        const focus = () => { if (alive()) { refreshToolControls(); send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); } };
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {

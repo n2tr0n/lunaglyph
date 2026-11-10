@@ -112,6 +112,7 @@ async function run(fixtures) {
             await event("mouseDown",x+half,y);await event("mouseMove",x+6,y,true);await event("mouseUp",x+6,y);unchanged(before,{fg:ordinary?8:15,bg:0});assertSampled({fg:8,bg:ordinary?0:7},!ordinary);assert.equal(activeTool(),"freehand");await brush(bytes);}
         console.log(`PASS: Eyedropper authentic ${f.id} literal owner/continuation bytes+attributes and no artwork/source/history changes`);
     }
+    await require('./eyedropper-hover-tests').run(ui);
 }
 async function gated(ui,ok,event,tool,unchanged,brush,chooseBrush) {
     const faults=require("./freehand-faults"),$=id=>document.getElementById(id);
@@ -170,6 +171,7 @@ async function isolated(ui) {
     const element=document.createElement("div");element.style.cssText="position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999";document.body.appendChild(element);
     const input=bindInput({element,snapshot:s.snapshot,command:s.dispatch,getTool:()=>tool,artworkInputBlocked:()=>blocked,
         captureSample:()=>{const epoch=s.snapshot().documentEpoch;return (cell,guard)=>s.sampleArtwork({...cell,documentEpoch:epoch,profileHash:p.fingerprint},sample=>guard()&&accept);},cancelEyedropper:()=>{tool="freehand";return true;}});
+    input.refreshHover();
     const press=async()=>{for(const type of ["mouseDown","mouseUp"]) {await ipcRenderer.invoke("eyedropper_test_pointer",{type,x:35,y:5,button:"left",clickCount:1});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await input.idle();}};
     try {
         for(const reason of ["blocked","missing","refused","composition","quarantine","disposed"]) {

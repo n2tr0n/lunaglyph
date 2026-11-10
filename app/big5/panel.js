@@ -8,7 +8,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -31,8 +31,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     for (const [key, name, wellName] of [["code", "Code", "glyph"], ["foreground", "Foreground", "colour"], ["background", "Background", "colour"]]) {
         const group = make("div", `big5-eyedropper-${key}`, null, eyedropperReadout);
         group.className = "big5-eyedropper-readout-group";
-        group.title = key === "code" ? "Exact encoded bytes in hexadecimal with no prefix; readout unavailable while Eyedropper integration is pending." : `${name} readout unavailable; Eyedropper readout integration is pending.`;
-        group.setAttribute("aria-label", `${name}: unavailable. Eyedropper readout integration is pending.`);
+        group.title = key === "code" ? "Exact encoded bytes in hexadecimal with no prefix." : `${name} in physical left / right order when different.`;
+        group.setAttribute("aria-label", `${name}: no artwork cell hovered.`);
         make("span", `big5-eyedropper-${key}-label`, `${name}:`, group);
         make("output", `big5-eyedropper-${key}-value`, "—", group);
         const well = make("span", `big5-eyedropper-${key}-${wellName}`, null, group);
@@ -42,24 +42,38 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     let hoverGeneration = 0, hoverKey = null;
     function updateHover(sample) {
         if (disposed) return;
-        if (getTool() !== "fill" || !toolAllowed() || transitionWork.size) sample = null;
-        const values = sample ? [Buffer.from(sample.bytes).toString("hex").toUpperCase(), String(sample.fg), String(sample.bg)] : ["—", "—", "—"];
-        hoverValues.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
-        for (const [i, channel] of [[1, "fg"], [2, "bg"]]) hoverPreviews[i].style.backgroundColor = sample ? `#${rendering.palette[sample[channel]]}` : "";
+        const eyedropper = getTool() === "eyedropper";
+        if ((!eyedropper && getTool() !== "fill") || !toolAllowed() || transitionWork.size) sample = null;
+        const pair = channel => {
+            const [left, right = left] = sample.attrs;
+            return left[channel] === right[channel] ? String(left[channel]) : `${left[channel]} / ${right[channel]}`;
+        };
+        const values = sample ? [Buffer.from(sample.bytes).toString("hex").toUpperCase(), eyedropper ? pair("fg") : String(sample.fg), eyedropper ? pair("bg") : String(sample.bg)] : ["—", "—", "—"];
+        const valueNodes = eyedropper ? [...eyedropperReadout.querySelectorAll("output")] : hoverValues;
+        const previews = eyedropper ? [...eyedropperReadout.querySelectorAll(".big5-eyedropper-well")] : hoverPreviews;
+        valueNodes.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
+        if (eyedropper) [...eyedropperReadout.children].forEach((group, i) => group.setAttribute("aria-label", `${["Code", "Foreground", "Background"][i]}: ${sample ? values[i] : "no artwork cell hovered"}.`));
+        for (const [i, channel] of [[1, "fg"], [2, "bg"]]) {
+            const [left, right = left] = sample?.attrs || [];
+            const split = eyedropper && sample && left[channel] !== right[channel];
+            previews[i].style.backgroundColor = sample ? `#${rendering.palette[eyedropper ? left[channel] : sample[channel]]}` : "";
+            previews[i].style.backgroundImage = split ? `linear-gradient(to right, #${rendering.palette[left[channel]]} 50%, #${rendering.palette[right[channel]]} 50%)` : "";
+        }
         // Resource identity is scoped to this panel. Copy the narrow request now,
         // never read a later document or physical half after the async boundary.
         const request = sample && {bytes: [...sample.bytes], attrs: sample.attrs.map(({fg, bg}) => ({fg, bg})), rendering};
-        const key = request && JSON.stringify([request.bytes, request.attrs]);
+        const key = request && JSON.stringify([getTool(), request.bytes, request.attrs]);
         if (key === hoverKey) return;
         hoverKey = key;
         const generation = ++hoverGeneration;
         hoverPreviews[0].replaceChildren();
+        eyedropperReadout.querySelector(".big5-eyedropper-glyph-well").replaceChildren();
         if (!request || !renderer) return;
         const work = Promise.resolve().then(() => renderer.renderGlyph(request)).then(result => {
-            if (!disposed && generation === hoverGeneration) hoverPreviews[0].replaceChildren(result.canvas);
+            if (!disposed && generation === hoverGeneration) previews[0].replaceChildren(result.canvas);
         }).catch(() => {
             if (!disposed && generation === hoverGeneration) {
-                hoverPreviews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.", {severity: 'warning'});
+                previews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.", {severity: 'warning'});
             }
         }).finally(() => hoverWork.delete(work));
         hoverWork.add(work);
@@ -148,6 +162,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         updateCompactHeight();
         root.personalRecoveryState?.();
+        onInputStateChanged();
     }
     function updateCompactHeight() {
         if (!disposed && root.isConnected && getTool() === "fill") {

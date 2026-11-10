@@ -216,14 +216,30 @@ in the [Fill presentation execution record](../superpowers/plans/2026-11-04-fill
 
 ## Eyedropper presentation
 
-Eyedropper uses the same compact Code, Foreground and Background group styling,
-including the 12px Roboto/theme ink, square 22px wells, spacing and whole-group
-wrapping. Its values and wells remain visibly unavailable placeholders until
-readout integration is approved; no mock sample or hover sampling is implied.
-Short theme-appropriate yellow underlines and accessible descriptions identify
-the pending readout integration. Click sampling follows the approved two-half
-behavior in the [execution record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md);
-top-bar readout wiring remains a separate task.
+The approved readout uses the existing three groups, **12px** typography, **58px**
+minimum toolbar height and whole-group wrapping. Hovering either half reports the
+whole character's original uppercase encoded hex bytes without a prefix, native
+glyph with both halves' actual attributes, and physical left/right FG/BG values.
+Unequal channels show `left / right` with a flat, vertically divided **22px** well;
+equal channels show one number and one colour. There is no Split badge. With no
+valid hover, values are em dashes and wells empty. Preview failure preserves exact
+values and colour wells, clears the glyph, and uses the existing bottom warning.
+Integration-pending yellow markers and descriptions retire when wiring is present.
+
+Clear hover on leave, blur, tool/blocker/chooser changes, invalid cells, and document
+or resource replacement; refresh a stationary hover after edits and Undo/Redo.
+Hover does not change session/focus, settings, artwork, history or cursor state, and
+does not add an overlay. Eyedropper reuses the existing Fill plus cursor, including
+its 1x/2x assets and 15,15 hotspot; there is no custom eyedropper pointer. It remains
+the same plus in blocked contexts and outside the active tool, matching Fill.
+Preserve the already accepted two-half click-sampling semantics in the
+[two-half execution record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md);
+this hover readout is additive and does not change click sampling or Fill.
+
+The approved contract is implemented, independently reviewed and automatically
+verified on Linux; the user accepted this scoped readout/Fill-plus cursor slice
+on 2026-11-09, as recorded in the
+[readout/cursor execution record](../superpowers/plans/2026-11-09-eyedropper-readout-cursor-execution.md).
 
 ## Shared compact readout height follow-up
 
