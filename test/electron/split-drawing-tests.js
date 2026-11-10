@@ -32,8 +32,9 @@ async function environment() {
     };
     const checkPreview = async (bytes, attrs) => {
         await ui.idle();
-        if (require('./tool-controls').activeTool() !== 'freehand') return;
-        const actual = $('big5-draw-glyph-preview').firstChild;
+        const tool = require('./tool-controls').activeTool(), family = tool.split('-')[0];
+        if (!['freehand','stamp','line','rectangle','ellipse'].includes(family)) return;
+        const actual = $(`big5-${['freehand','stamp'].includes(family) ? 'draw' : family}-glyph-preview`).firstChild;
         const resources = ui.session.activeResources(), expected = await resources.renderer.renderGlyph({bytes, attrs, rendering: resources.rendering});
         assert.deepEqual([...actual.getContext('2d').getImageData(0,0,actual.width,actual.height).data], [...expected.canvas.getContext('2d').getImageData(0,0,expected.canvas.width,expected.canvas.height).data], 'actual chosen glyph preview uses captured per-cell attributes');
     };
@@ -68,9 +69,9 @@ async function interactions() {
     await choose([162, 98]); await colours();
     await ok({type: 'setTypingColors', fg:9, bg:4});
     for (const [row, name] of [[3, "line-character"], [4, "rectangle-character"], [5, "ellipse-character"]]) {
-        await tool(name); assert.equal($("big5-draw-controls").hidden, true); await checkPreview([162, 98], [{fg: 9, bg: 4}, {fg: 9, bg: 4}]);
+        await tool(name); assert.equal($("big5-draw-controls").hidden, true); await checkPreview([162, 98], [{fg: 9, bg: 4}, {fg: 3, bg: 6}]);
         await event("mouseDown", 3, row); await event("mouseMove", 7, row, true); await event("mouseUp", 7, row);
-        for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + x, row * 80 + x + 2), [{owner: row * 80 + x, bytes: [162, 98], fg: 9, bg: 4}, {owner: row * 80 + x, bytes: null, fg: 9, bg: 4}]);
+        for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + x, row * 80 + x + 2), [{owner: row * 80 + x, bytes: [162, 98], fg: 9, bg: 4}, {owner: row * 80 + x, bytes: null, fg: 3, bg: 6}]);
     }
     await tool("select"); await ok({type: "moveCursor", action: {type: "point", x: 30, y: 0}}); await ok({type: "typeEncoded", bytes: [162, 98], documentEpoch: ui.session.snapshot().documentEpoch, profileHash: ui.session.snapshot().state.profileHash});
     assert.deepEqual(ui.session.snapshot().state.cells.slice(30, 32), [{owner: 30, bytes: [162, 98], fg: 9, bg: 4}, {owner: 30, bytes: null, fg: 9, bg: 4}]);

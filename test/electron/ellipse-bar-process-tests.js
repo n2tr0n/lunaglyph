@@ -65,7 +65,7 @@ app.whenReady().then(async () => {
                 assert.deepEqual(await state(),before,'Held Ellipse is not committed'); await pointer('mouseUp',drag?5:4,drag?3:2);
                 const want=structuredClone(before);
                 // Centre (4,2), radii (1,1): top, left, right, bottom, optional centre.
-                const cells=drag?[84,163,...(style==='filled'?[164]:[]),165,244]:[164];
+                const cells=drag?[83,84,163,...(style==='filled'?[164]:[]),165,244]:[164];
                 for(const i of cells) { if(fg)want.cells[i].fg=12;if(bg)want.cells[i].bg=1; }
                 assert.deepEqual(await state(),want,`${style} ${drag?'drag':'click'} fg=${fg} bg=${bg}`);
                 if(fg||bg) { await command({type:'undo'}); assert.deepEqual(await state(),before); await command({type:'redo'}); assert.deepEqual(await state(),want); await command({type:'undo'}); }
@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
         await pointer('mouseDown',11); await pointer('mouseMove',15,3); await click('#big5-ellipse-'+control);
         if(control==='glyph') await click('[data-chooser-cancel]'); await pointer('mouseUp',15,3); assert.deepEqual(await state(),before,'Control cancels candidate and late release');
     }
-    await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-ellipse-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
+    await js("for(const id of ['half-block','blink','replace']){const n=document.getElementById('big5-ellipse-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','rectangle']) { await click('#big5-tool-'+family); assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),true); }
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');
@@ -94,6 +94,6 @@ app.whenReady().then(async () => {
         console.log(`PASS Ellipse layout ${width} dark=${dark}: ${JSON.stringify(layout)}`);
     }
     win.webContents.setZoomFactor(1.5);await frame();assert.equal(await js("document.getElementById('big5-panel').scrollWidth<=document.getElementById('big5-panel').clientWidth"),true);assert.deepEqual(await state(),before);
-    console.log('PASS Ellipse chooser, both styles physical-cell click/drag, channels/history, cancellation, pending controls and isolation');
+    console.log('PASS Ellipse chooser, both styles whole-owner click/drag, channels/history, cancellation, pending controls and isolation');
     win.destroy();clearTimeout(watchdog);app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

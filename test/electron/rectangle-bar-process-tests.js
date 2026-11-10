@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
         win.webContents.sendInputEvent({type,...p,button:'left',clickCount:1,...(type==='mouseMove'?{modifiers:['leftButtonDown']}:{})}); await frame(); await idle();
     };
     await idle(); await click('#big5-tool-rectangle');
-    // Missing compact chooser, wrong physical-half semantics or revived queued intent must fail this test.
+    // Missing compact chooser, wrong owner semantics or revived queued intent must fail this test.
     await click('#big5-rectangle-glyph'); const initial=await state();
     assert.equal(await js("document.getElementById('big5-tool-draw').disabled"),true);
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'A'}); win.webContents.sendInputEvent({type:'char',keyCode:'a'}); await idle();
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
                 await pointer('mouseDown',4); if(drag) await pointer('mouseMove',6,3);
                 assert.deepEqual(await state(),before,'Held Rectangle is not committed'); await pointer('mouseUp',drag?6:4,drag?3:1);
                 const want=structuredClone(before);
-                const cells=drag?[84,85,86,164,...(style==='filled'?[165]:[]),166,244,245,246]:[84];
+                const cells=drag?[83,84,85,86,164,...(style==='filled'?[165]:[]),166,244,245,246]:[83,84];
                 for(const i of cells) { if(fg)want.cells[i].fg=12;if(bg)want.cells[i].bg=1; }
                 assert.deepEqual(await state(),want,`${style} ${drag?'drag':'click'} fg=${fg} bg=${bg}`);
                 if(fg||bg) { await command({type:'undo'}); assert.deepEqual(await state(),before); await command({type:'redo'}); assert.deepEqual(await state(),want); await command({type:'undo'}); }
@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
         await pointer('mouseDown',11); await pointer('mouseMove',15,3); await click('#big5-rectangle-'+control);
         if(control==='glyph') await click('[data-chooser-cancel]'); await pointer('mouseUp',15,3); assert.deepEqual(await state(),before,'Control cancels candidate and late release');
     }
-    await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-rectangle-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
+    await js("for(const id of ['half-block','blink','replace']){const n=document.getElementById('big5-rectangle-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','ellipse']) { await click('#big5-tool-'+family); assert.equal(await js(`document.getElementById('big5-rectangle-controls').hidden`),true); }
     assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
@@ -78,6 +78,6 @@ app.whenReady().then(async () => {
         console.log(`PASS Rectangle layout ${width} dark=${dark}: ${JSON.stringify(layout)}`);
     }
     win.webContents.setZoomFactor(1.5);await frame();assert.equal(await js("document.getElementById('big5-panel').scrollWidth<=document.getElementById('big5-panel').clientWidth"),true);assert.deepEqual(await state(),before);
-    console.log('PASS Rectangle chooser, both styles physical-cell click/drag, channels/history, cancellation, pending controls and isolation');
+    console.log('PASS Rectangle chooser, both styles whole-owner click/drag, channels/history, cancellation, pending controls and isolation');
     win.destroy();clearTimeout(watchdog);app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

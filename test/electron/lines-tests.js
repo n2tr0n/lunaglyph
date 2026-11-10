@@ -37,12 +37,12 @@ async function interactions(){
         if(reason==="chooser")document.querySelector("[data-chooser-cancel]").click();await ok({type:"setTypingColors",fg:6,bg:3});
     }
     console.log("PASS: Lines Escape/blur/leave/tool/colors/chooser/pointercancel/capture-loss discard previews and late events");
-    tool("line-colorize");await ui.idle();const colorBefore=context(ui.session.snapshot()),cw=structuredClone(colorBefore);for(const x of [3,4,5])cw.state.cells[x].fg=6;
-    await ok({type:"setTypingColors",fg:12,bg:5});for(const x of [3,4,5])cw.state.cells[x].fg=12;
+    tool("line-colorize");await ui.idle();const colorBefore=context(ui.session.snapshot()),cw=structuredClone(colorBefore);for(const x of [3,4,5,6])cw.state.cells[x].fg=6;
+    await ok({type:"setTypingColors",fg:12,bg:5});for(const x of [3,4,5,6])cw.state.cells[x].fg=12;
     await event("mouseDown",3);await event("mouseMove",5,0,true);assert.deepEqual(context(ui.session.snapshot()),colorBefore);await event("mouseUp",5);assert.deepEqual(context(ui.session.snapshot()),cw);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),colorBefore);
-    $("big5-line-paint-fg").click();await ui.idle();$("big5-line-paint-bg").click();await ui.idle();const bgBefore=context(ui.session.snapshot()),bw=structuredClone(bgBefore);bw.state.cells[3].bg=5;
+    $("big5-line-paint-fg").click();await ui.idle();$("big5-line-paint-bg").click();await ui.idle();const bgBefore=context(ui.session.snapshot()),bw=structuredClone(bgBefore);bw.state.cells[3].bg=bw.state.cells[4].bg=5;
     await event("mouseDown",3);await event("mouseUp",3);assert.deepEqual(context(ui.session.snapshot()),bw);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),bgBefore);
-    console.log("PASS: Lines Colorize independent FG/BG flags / physical-half bytes ownership / click one placement");
+    console.log("PASS: Lines Colorize independent FG/BG flags / whole-owner bytes preservation / click one placement");
     tool("line-character");await ui.idle();await ok({type:"selectAll"});let guard=context(ui.session.snapshot());await event("mouseDown",3);await event("mouseUp",3);assert.deepEqual(context(ui.session.snapshot()),guard);
     await ok({type:"beginCopyBlock"});guard=context(ui.session.snapshot());await event("mouseDown",3);await event("mouseUp",3);assert.deepEqual(context(ui.session.snapshot()),guard);await ok({type:"cancelPreview"});await ok({type:"deselect"});
     guard=context(ui.session.snapshot());const rect=$("canvas_container").getBoundingClientRect();$("canvas_container").dispatchEvent(new MouseEvent("mousedown",{button:0,buttons:1,clientX:rect.left+35,clientY:rect.top+5}));await ui.idle();assert.deepEqual(context(ui.session.snapshot()),guard);

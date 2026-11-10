@@ -177,7 +177,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
     const transitionWork = new Set();
     const baseToolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
-    const toolAllowed = () => baseToolAllowed() && !drawView.popupOpen();
+    const drawingPopupOpen = () => [drawView, lineView, rectangleView, ellipseView].some(view => view.popupOpen());
+    const toolAllowed = () => baseToolAllowed() && !drawingPopupOpen();
     const invalidateTools = () => { transitionGeneration++; drawingGeneration++; updateHover(null); onHoverInvalidated(); };
     window.addEventListener("blur", invalidateTools);
     function requestShapeStyle(family, style) {
@@ -220,7 +221,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
-    function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || !!drawView?.popupOpen()}); }
+    function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || drawingPopupOpen()}); }
     const drawView = createDrawBarView({root: drawControls, palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
         isAllowed: () => baseToolAllowed() && drawingTool() && status.selectionMode === "unit",
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
@@ -235,7 +236,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onFeedback: message => showError(message, {severity:'warning'})});
     const lineView = createDrawBarView({root: lineControls, family: 'line', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
-        isAllowed: () => toolAllowed() && lineTool() && status.selectionMode === "unit",
+        isAllowed: () => baseToolAllowed() && lineTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "line-colorize" ? "line-character" : "line-colorize"),
         onChannel: channel => {
@@ -245,7 +249,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         },
         onFeedback: message => showError(message, {severity:'warning'})});
     const rectangleView = createDrawBarView({root: rectangleControls, family: 'rectangle', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
-        isAllowed: () => toolAllowed() && rectangleTool() && status.selectionMode === "unit",
+        isAllowed: () => baseToolAllowed() && rectangleTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "rectangle-colorize" ? "rectangle-character" : "rectangle-colorize"),
         onChannel: channel => {
@@ -255,7 +262,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         },
         onFeedback: message => showError(message, {severity:'warning'})});
     const ellipseView = createDrawBarView({root: ellipseControls, family: 'ellipse', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
-        isAllowed: () => toolAllowed() && ellipseTool() && status.selectionMode === "unit",
+        isAllowed: () => baseToolAllowed() && ellipseTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
         onChannel: channel => {
@@ -265,10 +275,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         },
         onFeedback: message => showError(message, {severity:'warning'})});
     function changeDrawing(change, ownsIntent = () => true) {
-        const generation = ++drawingGeneration, epoch = status?.documentEpoch;
+        const generation = ++drawingGeneration, owner = transitionGeneration, epoch = status?.documentEpoch;
         if (!toolAllowed() || status.selectionMode !== "unit" || !ownsIntent()) return;
         const task = Promise.resolve(finishFreehand()).then(result => {
-            if (disposed || generation !== drawingGeneration || epoch !== status?.documentEpoch || !toolAllowed() || !ownsIntent() || result === false || result?.ok === false) return;
+            if (disposed || generation !== drawingGeneration || owner !== transitionGeneration || epoch !== status?.documentEpoch || !toolAllowed() || !ownsIntent() || result === false || result?.ok === false) return;
             change(); updateToolControls(); focusArtwork();
         }).catch(error => { if (!disposed) showError(error.message); }).finally(() => { transitionWork.delete(task); if (!disposed) updateToolControls(); });
         transitionWork.add(task); updateToolControls();
@@ -282,21 +292,21 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         return drawingSplit ? captureDrawingAttrs([typingColors(), drawingRight].slice(0, entry.width), entry.width) :
             uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
     }
-    const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
+    const previewAttrs = entry => drawingTool() || lineTool() || rectangleTool() || ellipseTool() ? drawingAttrs(entry) : uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
             colorize: getTool() === 'draw-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
-        lineView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
-            split: false, right: {fg:7,bg:0}, colorize: getTool() === 'line-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
-            disabled: !toolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
-        rectangleView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
-            split: false, right: {fg:7,bg:0}, colorize: getTool() === 'rectangle-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
-            disabled: !toolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
-        ellipseView.update({entry: stampChoice, attrs: stampChoice ? uniformDrawingAttrs(typingColors().fg, typingColors().bg, stampChoice.width) : [],
-            split: false, right: {fg:7,bg:0}, colorize: getTool() === 'ellipse-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
-            disabled: !toolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
+        lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
+        rectangleView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
+        ellipseView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
@@ -473,7 +483,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors(),
-            ...(getTool() === 'draw-colorize' && drawingSplit ? {right: {...drawingRight}} : {})} : null,
+            ...((getTool() === 'draw-colorize' || lineTool() || rectangleTool() || ellipseTool()) && drawingSplit ? {right: {...drawingRight}} : {})} : null,
     getStampChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, ...typingColors()} : null,
     getDrawingChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
@@ -482,7 +492,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
     bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
-     chooserOpen: () => modalOpen() || drawView.popupOpen(), error: showError, dispose() {
+     chooserOpen: () => modalOpen() || drawingPopupOpen(), error: showError, dispose() {
            updateHover(null); disposed = true; hoverGeneration++;
              transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();

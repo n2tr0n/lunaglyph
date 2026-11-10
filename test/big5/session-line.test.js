@@ -33,7 +33,7 @@ test("held line previews endpoint candidate only; release is one exact-byte comp
     await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);await s.dispatch({type:"redo"});assert.deepEqual(context(s),want);
     await s.dispatch(end());assert.deepEqual(context(s),want);
 });
-test("color line touches physical halves only and cancellation/noop preserve Redo",async()=>{
+test("color line touches whole owners and cancellation/noop preserve Redo",async()=>{
     const {s,begin,update,end}=setup();await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     await s.dispatch({type:"place",x:20,y:0,bytes:[65]});await s.dispatch({type:"undo"});
     const before=context(s);assert.equal(s.snapshot().canRedo,true);
@@ -42,7 +42,7 @@ test("color line touches physical halves only and cancellation/noop preserve Red
     await s.dispatch(end("cancelLine"));assert.deepEqual(context(s),before);assert.equal(s.snapshot().canRedo,true);
     await s.dispatch({...begin("colorize",{x:3,y:0},2),paintFg:false,paintBg:false});await s.dispatch(end("commitLine",2));assert.deepEqual(context(s),before);assert.equal(s.snapshot().canRedo,true);
     await s.dispatch(begin("colorize",{x:3,y:0},3));await s.dispatch(end("commitLine",3));
-    const want=structuredClone(before);want.state.cells[3].fg=6;assert.deepEqual(context(s),want);assert.deepEqual(want.state.cells[2].bytes,[162,204]);
+    const want=structuredClone(before);want.state.cells[2].fg=want.state.cells[3].fg=6;assert.deepEqual(context(s),want);assert.deepEqual(want.state.cells[2].bytes,[162,204]);
     await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);
 });
 test("cancellation during render and competing Save/PNG discard all pending work",async t=>{

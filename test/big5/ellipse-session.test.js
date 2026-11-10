@@ -25,8 +25,9 @@ test("both styles exact alias split remnants replace from committed base and com
         assert.equal((await s.dispatch(begin("character",fill,{x:5,y:1}))).ok,true);await s.dispatch(update({x:7,y:2}));assert.deepEqual(context(s),before);assert.deepEqual(s.snapshot().line.render.state,want.state);await s.dispatch(update({x:5,y:1}));assert.deepEqual(s.snapshot().line.render.state.cells[87],before.state.cells[87]);await s.dispatch(update({x:7,y:2}));assert.equal((await s.dispatch(end())).changed,true);assert.deepEqual(context(s),want);await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);await s.dispatch({type:"redo"});assert.deepEqual(context(s),want);assert.equal((await s.dispatch(end())).changed,false);assert.equal((await s.dispatch({type:"redo"})).changed,false);
     }
 });
-test("both styles Colorize physical halves all channel combinations preserve bytes context and noop Redo",async()=>{
+test("both styles Colorize whole owners all channel combinations preserve bytes context and noop Redo",async()=>{
     for(const fill of ["outline","filled"])for(const [paintFg,paintBg] of [[true,false],[false,true],[true,true],[false,false]]){const {s,begin,update,end,options}=setup();await s.dispatch({type:"place",x:2,y:1,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});await s.dispatch({type:"place",x:20,y:0,bytes:[65]});await s.dispatch({type:"undo"});options.missing=true;const before=context(s),want=structuredClone(before);for(const [x,y] of cross(fill)){if(paintFg)want.state.cells[y*80+x].fg=6;if(paintBg)want.state.cells[y*80+x].bg=3;}
+        if(paintFg)want.state.cells[82].fg=6;if(paintBg)want.state.cells[82].bg=3;
         assert.equal((await s.dispatch({...begin("colorize",fill,{x:4,y:1}),paintFg,paintBg})).ok,true);await s.dispatch(update({x:5,y:2}));assert.deepEqual(context(s),before);await s.dispatch(end());assert.deepEqual(context(s),want);if(paintFg||paintBg){await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);}else assert.equal(s.snapshot().canRedo,true);
     }
 });

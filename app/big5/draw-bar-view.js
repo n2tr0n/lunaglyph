@@ -21,18 +21,18 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     for (const channel of ['fg', 'bg']) {
         const node = button(`${prefix}-paint-${channel}`, `${channel}.`, colorize);
         node.classList.add('big5-draw-inactive'); channelButtons[channel] = node;
-        node.title = `Paint ${channel === 'fg' ? 'foreground' : 'background'}${shape ? ' on crossed physical cells' : ''}`; node.onclick = () => { if (!node.disabled && isAllowed()) onChannel(channel); };
+        node.title = `Paint ${channel === 'fg' ? 'foreground' : 'background'}${shape ? ' on whole touched characters' : ''}`; node.onclick = () => { if (!node.disabled && isAllowed()) onChannel(channel); };
     }
-    colorizeButton.title = shape ? `Colorize: click to paint one physical cell; drag to paint a ${family}` : 'Colorize existing artwork without changing characters; Split color targets both existing halves';
+    colorizeButton.title = shape ? `Colorize: paint whole touched characters; drag to paint a ${family}` : 'Colorize existing artwork without changing characters; Split color targets both existing halves';
     colorizeButton.onclick = () => { if (!colorizeButton.disabled && isAllowed()) onColorize(); };
     separator(); const splitGroup = group();
-    const split = shape ? deferred(`${prefix}-split`, 'Split color', splitGroup, `split-colour ${name} integration is pending`) : button('big5-drawing-split', 'Split color', splitGroup); if (!shape) split.title = 'Split color: sidebar foreground/background on the left; independent colours on the right';
+    const split = button(shape ? `${prefix}-split` : 'big5-drawing-split', 'Split color', splitGroup); split.title = 'Split color: sidebar foreground/background on the left; independent colours on the right';
     const right = make('span', shape ? `${prefix}-pairs` : 'big5-drawing-pairs', null, splitGroup); right.className = 'big5-drawing-pairs'; make('span', null, 'Right:', right);
     const swatches = {};
     for (const channel of ['fg', 'bg']) {
         const label = make('label', null, `${channel}.`, right);
-        const node = shape ? deferred(`${prefix}-right-${channel}`, '', label, `split-colour ${name} integration is pending`) : button(`big5-drawing-right-${channel}`, '', label); node.classList.add('big5-draw-swatch'); swatches[channel] = node;
-        if (!shape) node.onclick = () => { if (!node.disabled && isAllowed()) openPalette(channel, node); };
+        const node = button(shape ? `${prefix}-right-${channel}` : `big5-drawing-right-${channel}`, '', label); node.classList.add('big5-draw-swatch'); swatches[channel] = node;
+        node.onclick = () => { if (!node.disabled && isAllowed()) openPalette(channel, node); };
     }
     function closePalette(focus = false) {
         if (!popup) return;
@@ -68,7 +68,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         onPopupState(true); popup.querySelector('button:not([disabled])').focus();
     }
     glyph.onclick = () => { if (!glyph.disabled && isAllowed()) onGlyph(); };
-    if (!shape) split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
+    split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
     return {
         popupOpen: () => !!popup,
         update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, paintFg = true, paintBg = false}) {
@@ -87,9 +87,9 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             split.setAttribute('aria-pressed', String(enabled));
             for (const channel of ['fg','bg']) {
                 const node = swatches[channel], index = colors[channel];
-                node.disabled = shape || disabled || !!popup || !enabled || (!coloring && entry?.width !== 2);
+                node.disabled = disabled || !!popup || !enabled || (!coloring && entry?.width !== 2);
                 node.style.backgroundColor = `#${palette[index]}`; node.dataset.colorIndex = String(index);
-                node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${shape ? ` (split-colour ${name} integration pending)` : !coloring && entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
+                node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${!coloring && entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
                 node.setAttribute('aria-label', node.title);
             }
             const nextKey = active && entry && JSON.stringify([entry.bytes, attrs]);

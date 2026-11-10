@@ -45,16 +45,16 @@ app.whenReady().then(async () => {
     await click('#big5-line-colorize');
     assert.equal(await js("document.querySelector('#big5-panel').dataset.activeTool"),'line-colorize');
     assert.deepEqual(await js("['fg','bg'].map(c=>document.getElementById('big5-line-paint-'+c).getAttribute('aria-pressed'))"),['true','false']);
-    // No movement must paint just the clicked physical half, not the selected unit or its partner.
+    // Either clicked half targets the whole existing character, including an outside partner.
     await pointer('mouseDown',4); await pointer('mouseUp',4);
-    const fgWant = structuredClone(before); fgWant.cells[84].fg=12;
-    assert.deepEqual(await state(),fgWant,'Colorize click paints only clicked physical half foreground');
+    const fgWant = structuredClone(before); fgWant.cells[83].fg=fgWant.cells[84].fg=12;
+    assert.deepEqual(await state(),fgWant,'Colorize click paints whole owner foreground');
     await command({type:'undo'}); assert.deepEqual(await state(),before);
     await command({type:'redo'}); assert.deepEqual(await state(),fgWant); await command({type:'undo'});
     await click('#big5-line-paint-fg'); await click('#big5-line-paint-bg');
     await pointer('mouseDown',3); await pointer('mouseUp',3);
-    const bgWant = structuredClone(before); bgWant.cells[83].bg=1;
-    assert.deepEqual(await state(),bgWant,'BG-only click preserves exact bytes and other half'); await command({type:'undo'});
+    const bgWant = structuredClone(before); bgWant.cells[83].bg=bgWant.cells[84].bg=1;
+    assert.deepEqual(await state(),bgWant,'BG-only click preserves exact bytes and foregrounds'); await command({type:'undo'});
     await click('#big5-line-paint-bg');
     const historyBefore=await js(`${controller}.then(ui=>{const s=ui.session.snapshot();return [s.canUndo,s.canRedo,s.dirty]})`);
     await pointer('mouseDown',3); await pointer('mouseMove',6); await pointer('mouseUp',6);
@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
     await pointer('mouseDown',11); await pointer('mouseMove',15);
     await click('#big5-line-colorize'); await pointer('mouseUp',15);
     assert.deepEqual(await state(),before,'Mode change cancels held candidate and late release');
-    await js("for(const id of ['half-block','blink','replace','split','right-fg','right-bg']){const n=document.getElementById('big5-line-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Pending control enabled or unexplained: '+id);n.dispatchEvent(new MouseEvent('click'))}true");
+    await js("for(const id of ['half-block','blink','replace']){const n=document.getElementById('big5-line-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Pending control enabled or unexplained: '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before,'Pending controls never dispatch operations');
     await click('#big5-tool-draw');
     await click('#big5-draw-colorize');
@@ -105,6 +105,6 @@ app.whenReady().then(async () => {
     win.webContents.setZoomFactor(1.5); await frame();
     assert.equal(await js("document.getElementById('big5-panel').scrollWidth<=document.getElementById('big5-panel').clientWidth"),true);
     assert.deepEqual(await state(),before,'Navigation, themes and zoom do not mutate artwork');
-    console.log('PASS Line production chooser/Cancel/Manage, physical-cell click/drag channels, pending controls, cancellation and tool isolation');
+    console.log('PASS Line production chooser/Cancel/Manage, whole-owner click/drag channels, pending controls, cancellation and tool isolation');
     win.destroy(); clearTimeout(watchdog); app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

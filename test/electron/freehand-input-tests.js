@@ -99,12 +99,17 @@ async function splitRouting() {
         for (const x of [7, 9, 11]) assert.deepEqual(s.snapshot().state.cells.slice(x, x + 2), [{owner: x, bytes: [162, 204], fg: 12, bg: 1}, {owner: x, bytes: null, fg: 3, bg: 6}]);
         for (const [row, shape] of [[1, "line-character"], [2, "rectangle-character"], [3, "ellipse-character"]]) {
             tool = shape; pointer("pointerdown", 3, row); pointer("pointermove", 7, row); await input.idle(); pointer("pointerup", 7, row); await input.idle();
-            for (const cell of s.snapshot().state.cells.slice(row * 80, (row + 1) * 80).filter(c => c.bytes?.length === 2 || c.bytes === null)) assert.deepEqual({fg: cell.fg, bg: cell.bg}, {fg: 9, bg: 4}, `${shape} remains uniform`);
+            const cells = s.snapshot().state.cells.slice(row * 80, (row + 1) * 80);
+            for (let x = 0; x < cells.length; x++) {
+                if (cells[x].bytes?.length !== 2) continue;
+                assert.deepEqual({fg: cells[x].fg, bg: cells[x].bg}, {fg: 12, bg: 7}, `${shape} left cell at ${x} uses captured drawing attrs`);
+                assert.deepEqual(cells[x + 1], {owner: cells[x].owner, bytes: null, fg: 3, bg: 6}, `${shape} right cell at ${x + 1} uses captured drawing attrs`);
+            }
             assert.deepEqual(s.snapshot().state.cells[row * 80 + 3].bytes, [162, 204]);
         }
         tool = "colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
         assert.deepEqual(s.snapshot().state.cells[4], {owner: 3, bytes: null, fg: 14, bg: 6});
-        console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/uniform shape and Colorize isolation");
+        console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/split shape attrs and Colorize isolation");
     } finally { input.dispose(); element.remove(); }
 }
 module.exports = {run};

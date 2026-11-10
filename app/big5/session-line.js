@@ -66,8 +66,11 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
             if (!line.base) line.base = getHistory().snapshot();
             if (line.paintedVersion !== line.version) {
                 const version = line.version, brush = line.command.mode === "character" ?
-                    {bytes: line.command.bytes, fg: line.command.fg, bg: line.command.bg} :
-                    {paintFg: line.command.paintFg, paintBg: line.command.paintBg, fg: line.command.fg, bg: line.command.bg};
+                    {bytes: line.command.bytes, ...(line.command.attrs ? {attrs: line.command.attrs} : {fg: line.command.fg, bg: line.command.bg})} :
+                    {paintFg: line.command.paintFg, paintBg: line.command.paintBg, fg: line.command.fg, bg: line.command.bg,
+                        // Shapes always target whole owners. OFF supplies uniform Right;
+                        // Draw/standalone Colorize retain their absent-Right cell semantics.
+                        right: line.command.right || {fg: line.command.fg, bg: line.command.bg}};
                 const shape = family(line.command);
                 const targets = (shape === "Ellipse" ? createEllipseTargets : shape === "Rectangle" ? createRectangleTargets : createLineTargets)({...line.base.state,
                     width: line.command.mode === "character" ? brush.bytes.length : 1, origin: line.command.origin, endpoint: line.endpoint, fill: line.command.fill});

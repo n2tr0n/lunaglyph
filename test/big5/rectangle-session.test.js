@@ -25,10 +25,11 @@ test("both rectangle styles replace held candidate then commit exact bytes and c
         await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);await s.dispatch({type:"redo"});assert.deepEqual(context(s),want);await s.dispatch(end());assert.deepEqual(context(s),want);assert.equal((await s.dispatch({type:"redo"})).changed,false);
     }
 });
-test("both styles Colorize literal halves FG-only BG-only both and noop preserve identity/context/Redo",async()=>{
+test("both styles Colorize whole owners FG-only BG-only both and noop preserve identity/context/Redo",async()=>{
     for(const fill of ["outline","filled"])for(const [paintFg,paintBg] of [[true,false],[false,true],[true,true],[false,false]]){
         const {s,begin,update,end,options}=setup();await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});await s.dispatch({type:"place",x:20,y:0,bytes:[65]});await s.dispatch({type:"undo"});options.missing=true;
         const before=context(s),want=structuredClone(before);for(const [x,y] of [[3,0],[4,0],[5,0],[3,1],...(fill==="filled"?[[4,1]]:[]),[5,1],[3,2],[4,2],[5,2]]){if(paintFg)want.state.cells[y*80+x].fg=6;if(paintBg)want.state.cells[y*80+x].bg=3;}
+        if(paintFg)want.state.cells[2].fg=6;if(paintBg)want.state.cells[2].bg=3;
         assert.equal((await s.dispatch({...begin("colorize",fill),paintFg,paintBg})).ok,true);await s.dispatch(update({x:5,y:2}));assert.deepEqual(context(s),before);await s.dispatch(end());assert.deepEqual(context(s),want);
         if(paintFg||paintBg){await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);}else assert.equal(s.snapshot().canRedo,true);
     }
@@ -51,7 +52,7 @@ test("rectangle immutable queued capture coalesces latest endpoint and freezes r
 });
 test("queued Colorize captures mode fill colours and channel flags without glyph substitution",async t=>{
     const {s,begin,update,end,options}=setup();await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});const before=context(s),want=structuredClone(before);options.missing=true;let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r);
-    const cmd={...begin("colorize","filled"),paintFg:false,paintBg:true},b=s.dispatch(cmd);await reached;const u=s.dispatch(update({x:5,y:2}));cmd.mode="character";cmd.fill="outline";cmd.paintFg=true;cmd.paintBg=false;cmd.fg=1;cmd.bg=0;const c=s.dispatch(end());options.gate=null;release();for(const p of [b,u,c])assert.equal((await p).ok,true);for(const y of [0,1,2])for(const x of [3,4,5])want.state.cells[y*80+x].bg=3;assert.deepEqual(context(s),want);await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);
+    const cmd={...begin("colorize","filled"),paintFg:false,paintBg:true},b=s.dispatch(cmd);await reached;const u=s.dispatch(update({x:5,y:2}));cmd.mode="character";cmd.fill="outline";cmd.paintFg=true;cmd.paintBg=false;cmd.fg=1;cmd.bg=0;const c=s.dispatch(end());options.gate=null;release();for(const p of [b,u,c])assert.equal((await p).ok,true);for(const y of [0,1,2])for(const x of [3,4,5])want.state.cells[y*80+x].bg=3;want.state.cells[2].bg=3;assert.deepEqual(context(s),want);await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);
 });
 test("cancel competing commands and ownership revocation during rendering exclude all previews from history Save PNG",async t=>{
     for(const mode of ["character","colorize"])for(const fill of ["outline","filled"])for(const type of ["cancelRectangle","save","exportPng","setTypingColors","close","revoked"]){const {s,begin,update,end,options,saved,exported,published}=setup(),before=context(s);let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r);

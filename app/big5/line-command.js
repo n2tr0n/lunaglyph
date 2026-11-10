@@ -2,6 +2,7 @@
 const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
 const {types: {isProxy}} = require("node:util");
+const {captureDrawingAttrs} = require("./drawing-attributes");
 const lineCommands = Object.freeze(["beginLine", "updateLine", "commitLine", "cancelLine"]);
 const rectangleCommands = Object.freeze(["beginRectangle", "updateRectangle", "commitRectangle", "cancelRectangle"]);
 const ellipseCommands = Object.freeze(["beginEllipse", "updateEllipse", "commitEllipse", "cancelEllipse"]);
@@ -31,18 +32,22 @@ function captureCandidateCommand(command) {
     if (type.value.startsWith("begin")) {
         const mode = Object.getOwnPropertyDescriptor(command, "mode");
         if (!mode?.enumerable || !Object.hasOwn(mode, "value") || !["character", "colorize"].includes(mode.value)) fail("INVALID_COMMAND", "Invalid line mode");
-        extras = ["mode", ...(styled ? ["fill"] : []), "origin", "fg", "bg", ...(mode.value === "character" ? ["bytes"] : ["paintFg", "paintBg"])];
+        const attrs = Object.hasOwn(command, "attrs"), right = Object.hasOwn(command, "right");
+        extras = ["mode", ...(styled ? ["fill"] : []), "origin", ...(mode.value === "character" ?
+            ["bytes", ...(attrs ? ["attrs"] : ["fg", "bg"])] : ["fg", "bg", "paintFg", "paintBg", ...(right ? ["right"] : [])])];
     }
     const value = record(command, ["type", "lineId", "documentEpoch", "profileHash", ...extras]);
     if (!Number.isSafeInteger(value.lineId) || value.lineId < 1 || !Number.isSafeInteger(value.documentEpoch) || value.documentEpoch < 0 || typeof value.profileHash !== "string" || !/^[0-9a-f]{64}$/.test(value.profileHash)) fail("INVALID_COMMAND", "Invalid line identity");
     if (value.type.startsWith("begin")) {
         if (styled && !["outline", "filled"].includes(value.fill)) fail("INVALID_COMMAND", "Invalid shape fill");
         value.origin = point(value.origin);
-        if (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7) fail("INVALID_COMMAND", "Invalid line colours");
+        if (!Object.hasOwn(value, "attrs") && (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7)) fail("INVALID_COMMAND", "Invalid line colours");
         if (value.mode === "character") {
             if (isProxy(value.bytes)) fail("INVALID_COMMAND", "Proxy shape bytes");
             value.bytes = captureEncodedInput({type: "typeEncoded", bytes: value.bytes, documentEpoch: value.documentEpoch, profileHash: value.profileHash}).bytes;
+            if (Object.hasOwn(value, "attrs")) value.attrs = captureDrawingAttrs(value.attrs, value.bytes.length);
         } else if (typeof value.paintFg !== "boolean" || typeof value.paintBg !== "boolean") fail("INVALID_COMMAND", "Invalid line colour flags");
+        if (Object.hasOwn(value, "right")) value.right = captureDrawingAttrs([value.right], 1)[0];
     } else if (value.type.startsWith("update")) value.endpoint = point(value.endpoint);
     return freeze(value);
 }

@@ -62,16 +62,19 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return command({type: `cancel${stroke.family}`, ...stroke.token});
     }
     function lineOwned(stroke) {
-        const status = snapshot(), choice = stroke.mode === "colorize" ? getColorizeChoice() : getStampChoice();
+        const status = snapshot(), choice = stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
             (stroke.family !== "Rectangle" || getRectangleFill() === stroke.fill) &&
             (stroke.family !== "Ellipse" || getEllipseFill() === stroke.fill) &&
             getTool() === stroke.tool && status.documentEpoch === stroke.token.documentEpoch && status.selectionMode === "unit" &&
             !status.closed && !status.blockedReasons.length && choice && choice.profileHash === stroke.token.profileHash &&
-            choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg && (stroke.mode === "colorize" ?
-                choice.paintFg === stroke.brush.paintFg && choice.paintBg === stroke.brush.paintBg :
-                choice.bytes.length === stroke.brush.bytes.length && choice.bytes.every((b, i) => b === stroke.brush.bytes[i]));
+             (stroke.mode === "colorize" ?
+                 choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg &&
+                 JSON.stringify(choice.right) === JSON.stringify(stroke.brush.right) &&
+                 choice.paintFg === stroke.brush.paintFg && choice.paintBg === stroke.brush.paintBg :
+                 JSON.stringify(choice.attrs) === JSON.stringify(stroke.brush.attrs) &&
+                 choice.bytes.length === stroke.brush.bytes.length && choice.bytes.every((b, i) => b === stroke.brush.bytes[i]));
     }
     function pumpLine(stroke) {
         if (stroke.pump) return stroke.pump;
@@ -99,7 +102,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         event.preventDefault();
         if (event.shiftKey || line || lineWork || freehand || freehandWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
         const tool = getTool(), mode = tool.endsWith("-colorize") ? "colorize" : "character";
-        const choice = mode === "colorize" ? getColorizeChoice() : getStampChoice();
+        const choice = mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
         if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (mode === "colorize" && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
@@ -108,8 +111,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             fill: tool.startsWith("ellipse-") ? getEllipseFill() : getRectangleFill(),
             owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
             token: {lineId: ++lineId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
-            brush: mode === "character" ? {bytes: [...choice.bytes], fg: choice.fg, bg: choice.bg} :
-                {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg}};
+            brush: mode === "character" ? {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)} :
+                {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg, ...(choice.right ? {right: {...choice.right}} : {})}};
         line = stroke;
         if (event.isTrusted) element.setPointerCapture(event.pointerId);
         pumpLine(stroke);

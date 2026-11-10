@@ -152,8 +152,24 @@ One-cell characters use sidebar colours only. Right controls in split Colorize
 remain available regardless of selected drawing-glyph width. Unchecked channels
 stay untouched; both unchecked means no edit or history entry. Turning Colorize
 off restores the remembered character-drawing mode, retaining colour settings.
-The standalone Colorize tool remains usable, as do existing shape colour modes;
-their targeting is not changed by Draw's new Split behaviour. See the
+The standalone Colorize tool remains usable. Line, Rectangle and Ellipse now share
+Draw's transient Split/Right FG/BG settings in Character and Colorize modes.
+Character mode uses uniform sidebar colours when Split is off and physical
+left/sidebar, right/Right colours when on; ASCII uses sidebar colours. Shape
+Colorize with Split off applies enabled channels uniformly to each touched
+character; with Split on it uses physical left/sidebar and right/Right colours,
+even if the outline touches only one half. Disabled channels are preserved; both
+disabled means no edit/history. It retains the physical-cell shape path, expanding
+touched owners to full characters (including a partner outside the outline), with
+unchanged geometry. Setting changes cancel pending shape previews. Draw's
+Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
+Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
+Half Block, Blink and Replace remain pending; no other pending controls are included.
+Implementation, independent review and scoped Linux automated verification are
+complete; the user accepted this scoped workflow on 2026-11-10. Two separately run baseline Fill
+failures remain documented. See the
+[shape Split execution record](../superpowers/plans/2026-11-09-shape-split-execution.md).
+See the
 [Draw Colorize execution record](../superpowers/plans/2026-11-05-draw-colorize-execution.md)
 for verification and separate desktop-acceptance status.
 Preview errors belong in the bottom error area, with a truthful accessible
@@ -168,15 +184,18 @@ Evidence: [Draw execution record](../superpowers/plans/2026-11-02-draw-bar-execu
 Line uses the same centred three-group presentation and 58px minimum height,
 wrapping whole groups at narrow widths. The rendered glyph button opens the
 unified chooser instead of showing Line's full bank. Its Colorize toggle and
-fg./bg. buttons are functional: a click paints the physical cell under the mouse;
-a drag paints the existing line path. Channel choices persist when Colorize is
+fg./bg. buttons are functional: a click recolours the whole character under the
+mouse; a drag recolours whole characters touched by the existing physical-cell
+line path. Channel choices persist when Colorize is
 off, while its channel buttons are disabled. Neither mode changes encoded bytes
-through colour painting. Half Block, Blink, Replace and Split color/right swatches
-remain disabled with pending-integration markers; no split-colour line algorithm
-is implied. The old Line selected-unit Apply controls are intentionally removed
-with user approval, not treated as equivalent to physical-cell Colorize.
+through colour painting. Half Block, Blink and Replace remain disabled with
+pending-integration markers. Line Split/Right controls are implemented as
+described above; scoped automated verification is complete and the user accepted
+the shape Split workflow on 2026-11-10.
+The old Line selected-unit Apply controls are intentionally removed
+with user approval; this does not restore a selected-unit Apply operation.
 
-Draw, standalone Colorize and other tool bars retain their existing behaviour.
+Draw's described Colorize behaviour and standalone Colorize remain unchanged.
 Line verification and acceptance are tracked separately in the
 [Line execution record](../superpowers/plans/2026-11-03-line-bar-execution.md).
 
@@ -184,15 +203,18 @@ Line verification and acceptance are tracked separately in the
 
 Ellipse reuses the centred three-group drawing bar at 58px minimum height, with
 whole-group narrow wrapping and the renderer-backed exact-byte chooser. Colorize
-and fg./bg. use the existing physical-cell painting route; channel choices persist
-while Colorize is off, and neither channel means no edit. Half Block, Blink,
-Replace and Split color/right swatches stay disabled and marked pending.
+and fg./bg. use the existing physical-cell path with whole-owner recolouring;
+channel choices persist
+while Colorize is off, and neither channel means no edit. Half Block, Blink and
+Replace stay disabled and marked pending. Ellipse Split/Right controls are
+implemented and automatically verified as described above; the user accepted
+the shape Split workflow on 2026-11-10.
 
 The full bank and upper mode/style dropdowns are no longer shown. Sidebar
 right-click Outline/Filled, its style indication/tooltip and **centre-out geometry**
 remain unchanged. The user explicitly approved retiring Ellipse's sampled
-selected-character Apply controls, including independent two-half Apply; physical-cell
-Colorize is not an equivalent replacement. Shared colour operations and standalone
+selected-character Apply controls, including independent two-half Apply; this
+gesture-based Colorize does not restore selected-character Apply. Shared colour operations and standalone
 Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).

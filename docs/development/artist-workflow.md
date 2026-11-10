@@ -75,8 +75,22 @@ Freehand overwrites along a stroke. Fill colours eligible spaces/invisible regio
 and respects visible barriers; it is not general character-replacement flood fill.
 Colorize paints a physical cell, so it can change one half of a two-cell unit.
 Eyedropper samples the whole exact-byte character and both physical halves' colours,
-regardless of which half is clicked. Lines, rectangles and ellipses retain their
-existing colour source. Selection, Copy/Paste
+regardless of which half is clicked. Lines, rectangles and ellipses share Draw's
+transient Split/Right FG/BG settings in Character and Colorize modes. In Character
+mode, Split off uses sidebar colours uniformly; Split on uses sidebar colours on
+the physical left and Right colours on the physical right (ASCII uses sidebar
+colours). In shape Colorize, Split off applies enabled channels uniformly to each
+touched character; Split on uses physical left/sidebar and right/Right colours,
+even when the outline touches only one half. Disabled channels are preserved, and
+both disabled means no edit or history. Shape Colorize remains a physical-cell
+path that expands each touched owner to its full character, so its partner may be
+affected outside the outline; geometry is unchanged. A setting change cancels the
+pending shape. Draw's Split-off physical-cell Colorize and standalone Colorize
+remain unchanged. These shape controls are implemented, independently reviewed
+and automatically verified on Linux, with scoped user acceptance on 2026-11-10. Two
+separately run baseline Fill failures remain documented; see the
+[shape Split execution record](../superpowers/plans/2026-11-09-shape-split-execution.md).
+Selection, Copy/Paste
 and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
 
 ### Eyedropper inspection
@@ -102,9 +116,10 @@ on 2026-11-09, as recorded in the
 
 ### Typing colours and Split drawing
 
-Typing FG/BG and shapes continue to use uniform sidebar colours. Draw's independent
-left/right pairs are used by drawing tools, not shapes. Eyedropper sends the physical
-left pair to sidebar typing colours and the right pair to Draw Right; Split is on
+Typing FG/BG remain uniform sidebar colours. Draw and the three shape families
+share independent left/right drawing pairs and the transient Split choice.
+Eyedropper sends the physical left pair to sidebar typing colours and the right
+pair to the shared Right colours; Split is on
 only when the pairs differ. ASCII duplicates its pair and turns Split off. Sampling
 returns to the previous tool, preserving Draw Colorize mode and FG/BG masks. It does
 not change artwork, history, source, save/reopen state or PNG output. Existing artwork
