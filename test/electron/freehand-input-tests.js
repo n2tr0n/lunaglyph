@@ -21,10 +21,10 @@ async function run() {
     try {
         const before = s.snapshot().state;
         await event("mouseDown", 3); await input.idle();
-        assert.deepEqual(s.snapshot().state.cells[3], {owner: 3, bytes: [162, 204], fg: 6, bg: 3}, "Held Freehand paints at physical press before release");
+        assert.deepEqual(s.snapshot().state.cells[3], {blink: false, owner: 3, bytes: [162, 204], fg: 6, bg: 3}, "Held Freehand paints at physical press before release");
         choice.bytes[0] = 164; choice.bytes[1] = 81; choice.fg = 1;
         await event("mouseMove", 7, true); await input.idle();
-        for (const x of [3, 5, 7]) assert.deepEqual(s.snapshot().state.cells[x], {owner: x, bytes: [162, 204], fg: 6, bg: 3});
+        for (const x of [3, 5, 7]) assert.deepEqual(s.snapshot().state.cells[x], {blink: false, owner: x, bytes: [162, 204], fg: 6, bg: 3});
         await event("mouseUp", 7); await input.idle();
         await s.dispatch({type: "undo"}); assert.deepEqual(s.snapshot().state, before);
         choice.bytes = [65]; choice.fg = 6;
@@ -36,7 +36,7 @@ async function run() {
         const finishing = input.finishFreehand();
         options.gate = null; release(); await finishing;
         await s.dispatch({type: "save", destination: "/input.mb5"});
-        for (let x = 3; x <= 10; x++) assert.deepEqual(saved[0].cells[x], {owner: x, bytes: [65], fg: 6, bg: 3}, "Blocked termination drains previously admitted bent path");
+        for (let x = 3; x <= 10; x++) assert.deepEqual(saved[0].cells[x], {blink: false, owner: x, bytes: [65], fg: 6, bg: 3}, "Blocked termination drains previously admitted bent path");
         await event("mouseUp", 5); await input.idle();
         blocked = false;
         await event("mouseDown", 15); await input.idle();
@@ -53,7 +53,7 @@ async function run() {
         await event("mouseDown", 35);
         const saving = (input.freehandBusy() ? input.finishFreehand().then(() => s.dispatch({type: "save", destination: "/rapid.mb5"})) : s.dispatch({type: "save", destination: "/rapid.mb5"}));
         options.gate = null; releaseRapid(); await saving; await input.idle();
-        for (let x = 25; x <= 29; x++) assert.deepEqual(saved.at(-1).cells[x], {owner: x, bytes: [65], fg: 6, bg: 3}, "Rapid fresh press cannot steal the pending terminal drain from Save");
+        for (let x = 25; x <= 29; x++) assert.deepEqual(saved.at(-1).cells[x], {blink: false, owner: x, bytes: [65], fg: 6, bg: 3}, "Rapid fresh press cannot steal the pending terminal drain from Save");
         await event("mouseUp", 35);
         // Explicitly exercise the guarded held-mouse fallback and duplicate route.
         element.dispatchEvent(new PointerEvent("pointerdown", {button: 0, buttons: 1, pointerId: 17, pointerType: "mouse", clientX: 405, clientY: 25})); await input.idle();
@@ -90,25 +90,25 @@ async function splitRouting() {
     const pointer = (type, x, y = 0) => element.dispatchEvent(new PointerEvent(type, {button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 71, pointerType: "mouse", clientX: x * 10 + 5, clientY: y * 20 + 5}));
     try {
         pointer("pointerdown", 3); drawing.attrs[0].fg = 2; drawing.attrs[1].bg = 0; await input.idle(); pointer("pointerup", 3); await input.idle();
-        assert.deepEqual(s.snapshot().state.cells.slice(3, 5), [{owner: 3, bytes: [162, 204], fg: 12, bg: 1}, {owner: 3, bytes: null, fg: 3, bg: 6}], "Stamp captures nested drawing pairs before pointer queue");
+        assert.deepEqual(s.snapshot().state.cells.slice(3, 5), [{blink: false, owner: 3, bytes: [162, 204], fg: 12, bg: 1}, {blink: false, owner: 3, bytes: null, fg: 3, bg: 6}], "Stamp captures nested drawing pairs before pointer queue");
         drawing.attrs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}]; tool = "freehand";
         pointer("pointerdown", 7); await input.idle(); drawing.attrs[0].bg = 7;
         element.dispatchEvent(new MouseEvent("mousemove", {buttons: 1, clientX: 115, clientY: 5})); await input.idle();
         const prefix = s.snapshot().state; pointer("pointermove", 11); await input.idle(); assert.deepEqual(s.snapshot().state, prefix);
         pointer("pointerup", 11); await input.idle();
-        for (const x of [7, 9, 11]) assert.deepEqual(s.snapshot().state.cells.slice(x, x + 2), [{owner: x, bytes: [162, 204], fg: 12, bg: 1}, {owner: x, bytes: null, fg: 3, bg: 6}]);
+        for (const x of [7, 9, 11]) assert.deepEqual(s.snapshot().state.cells.slice(x, x + 2), [{blink: false, owner: x, bytes: [162, 204], fg: 12, bg: 1}, {blink: false, owner: x, bytes: null, fg: 3, bg: 6}]);
         for (const [row, shape] of [[1, "line-character"], [2, "rectangle-character"], [3, "ellipse-character"]]) {
             tool = shape; pointer("pointerdown", 3, row); pointer("pointermove", 7, row); await input.idle(); pointer("pointerup", 7, row); await input.idle();
             const cells = s.snapshot().state.cells.slice(row * 80, (row + 1) * 80);
             for (let x = 0; x < cells.length; x++) {
                 if (cells[x].bytes?.length !== 2) continue;
                 assert.deepEqual({fg: cells[x].fg, bg: cells[x].bg}, {fg: 12, bg: 7}, `${shape} left cell at ${x} uses captured drawing attrs`);
-                assert.deepEqual(cells[x + 1], {owner: cells[x].owner, bytes: null, fg: 3, bg: 6}, `${shape} right cell at ${x + 1} uses captured drawing attrs`);
+                assert.deepEqual(cells[x + 1], {blink: false, owner: cells[x].owner, bytes: null, fg: 3, bg: 6}, `${shape} right cell at ${x + 1} uses captured drawing attrs`);
             }
             assert.deepEqual(s.snapshot().state.cells[row * 80 + 3].bytes, [162, 204]);
         }
         tool = "colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
-        assert.deepEqual(s.snapshot().state.cells[4], {owner: 3, bytes: null, fg: 14, bg: 6});
+        assert.deepEqual(s.snapshot().state.cells[4], {blink: false, owner: 3, bytes: null, fg: 14, bg: 6});
         console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/split shape attrs and Colorize isolation");
     } finally { input.dispose(); element.remove(); }
 }

@@ -48,7 +48,7 @@ async function interactions() {
     await choose([162, 98]); await tool("stamp"); await colours(); await checkPreview([162, 98], pairs);
     assert.equal($("big5-draw-controls").hidden, false); const settings = controls(), before = context(ui.session.snapshot());
     await event("mouseDown", 10); await event("mouseUp", 10);
-    const want = structuredClone(before); want.state.cells[10] = {owner: 10, bytes: [162, 98], fg: 12, bg: 1}; want.state.cells[11] = {owner: 10, bytes: null, fg: 3, bg: 6};
+    const want = structuredClone(before); want.state.cells[10] = {blink: false, owner: 10, bytes: [162, 98], fg: 12, bg: 1}; want.state.cells[11] = {blink: false, owner: 10, bytes: null, fg: 3, bg: 6};
     assert.deepEqual(context(ui.session.snapshot()), want, "Unified Draw click uses both split pairs exactly once");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
     await tool("select"); await ok({type: "select", x: 11, y: 0}); assert.deepEqual(controls(), settings);
@@ -58,24 +58,24 @@ async function interactions() {
     await colours();
     await tool("freehand"); const freeBefore = context(ui.session.snapshot());
     await event("mouseDown", 3, 1); await event("mouseMove", 7, 1, true); await event("mouseUp", 7, 1);
-    for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(80 + x, 82 + x), [{owner: 80 + x, bytes: [162, 98], fg: 12, bg: 1}, {owner: 80 + x, bytes: null, fg: 3, bg: 6}]);
+    for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(80 + x, 82 + x), [{blink: false, owner: 80 + x, bytes: [162, 98], fg: 12, bg: 1}, {blink: false, owner: 80 + x, bytes: null, fg: 3, bg: 6}]);
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), freeBefore); await ok({type: "redo"});
     console.log("PASS: Split controls/preview/Draw click+drag literal halves/one Undo/sidebar Eyedropper sampling");
     await choose([65]); assert.match($("big5-drawing-right-fg").title, /unused/); assert.equal($("big5-drawing-right-fg").disabled, true);
     await checkPreview([65], [pairs[0]]); await tool("stamp"); await event("mouseDown", 20); await event("mouseUp", 20);
-    assert.deepEqual(ui.session.snapshot().state.cells[20], {owner: 20, bytes: [65], fg: 12, bg: 1}); assert.deepEqual(controls(), settings);
+    assert.deepEqual(ui.session.snapshot().state.cells[20], {blink: false, owner: 20, bytes: [65], fg: 12, bg: 1}); assert.deepEqual(controls(), settings);
     await change("big5-drawing-split", false); await ok({type: "setTypingColors", fg: 9, bg: 4}); await checkPreview([65], [{fg: 9, bg: 4}]);
-    await event("mouseDown", 22); await event("mouseUp", 22); assert.deepEqual(ui.session.snapshot().state.cells[22], {owner: 22, bytes: [65], fg: 9, bg: 4});
+    await event("mouseDown", 22); await event("mouseUp", 22); assert.deepEqual(ui.session.snapshot().state.cells[22], {blink: false, owner: 22, bytes: [65], fg: 9, bg: 4});
     await choose([162, 98]); await colours();
     await ok({type: 'setTypingColors', fg:9, bg:4});
     for (const [row, name] of [[3, "line-character"], [4, "rectangle-character"], [5, "ellipse-character"]]) {
         await tool(name); assert.equal($("big5-draw-controls").hidden, true); await checkPreview([162, 98], [{fg: 9, bg: 4}, {fg: 3, bg: 6}]);
         await event("mouseDown", 3, row); await event("mouseMove", 7, row, true); await event("mouseUp", 7, row);
-        for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + x, row * 80 + x + 2), [{owner: row * 80 + x, bytes: [162, 98], fg: 9, bg: 4}, {owner: row * 80 + x, bytes: null, fg: 3, bg: 6}]);
+        for (const x of [3, 5, 7]) assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + x, row * 80 + x + 2), [{blink: false, owner: row * 80 + x, bytes: [162, 98], fg: 9, bg: 4}, {blink: false, owner: row * 80 + x, bytes: null, fg: 3, bg: 6}]);
     }
     await tool("select"); await ok({type: "moveCursor", action: {type: "point", x: 30, y: 0}}); await ok({type: "typeEncoded", bytes: [162, 98], documentEpoch: ui.session.snapshot().documentEpoch, profileHash: ui.session.snapshot().state.profileHash});
-    assert.deepEqual(ui.session.snapshot().state.cells.slice(30, 32), [{owner: 30, bytes: [162, 98], fg: 9, bg: 4}, {owner: 30, bytes: null, fg: 9, bg: 4}]);
-    await tool("colorize"); await event("mouseDown", 11); await event("mouseUp", 11); assert.deepEqual(ui.session.snapshot().state.cells[11], {owner: 10, bytes: null, fg: 9, bg: 6});
+    assert.deepEqual(ui.session.snapshot().state.cells.slice(30, 32), [{blink: false, owner: 30, bytes: [162, 98], fg: 9, bg: 4}, {blink: false, owner: 30, bytes: null, fg: 9, bg: 4}]);
+    await tool("colorize"); await event("mouseDown", 11); await event("mouseUp", 11); assert.deepEqual(ui.session.snapshot().state.cells[11], {blink: false, owner: 10, bytes: null, fg: 9, bg: 6});
     await tool("fill"); await event("mouseDown", 60, 0); await event("mouseUp", 60, 0); assert.equal(ui.session.snapshot().state.cells[60].bg, 4);
     await tool("freehand"); assert.deepEqual(controls(), [true,'9','4','3','6']); await checkPreview([162, 98], [{fg:9,bg:4},pairs[1]]);
     await ok({type: "selectAll"}); for (const id of ["big5-drawing-split", "big5-drawing-right-fg"]) assert.equal($(id).disabled, true);
@@ -94,13 +94,13 @@ async function controlChanges({ui, $, ok, event, change, tool, choose, colours})
         await event("mouseDown", 25, row, false, false); await gate.entered; await event("mouseMove", 29, row, true, false);
         await change("big5-drawing-" + suffix, value, false); await event("mouseMove", 35, row, true, false); gate.release(); await ui.idle(); await event("mouseUp", 35, row);
         const want = structuredClone(before);
-        for (const x of [25, 27, 29]) { want.state.cells[row * 80 + x] = {owner: row * 80 + x, bytes: [162, 98], fg: 12, bg: 1}; want.state.cells[row * 80 + x + 1] = {owner: row * 80 + x, bytes: null, fg: 3, bg: 6}; }
+        for (const x of [25, 27, 29]) { want.state.cells[row * 80 + x] = {blink: false, owner: row * 80 + x, bytes: [162, 98], fg: 12, bg: 1}; want.state.cells[row * 80 + x + 1] = {blink: false, owner: row * 80 + x, bytes: null, fg: 3, bg: 6}; }
         assert.deepEqual(context(ui.session.snapshot()), want, "Control change drains only admitted old-colour path"); assert.equal(ui.session.snapshot().freehand, null);
         await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"});
         const a = suffix === "split" ? [ui.session.snapshot().typingColors, ui.session.snapshot().typingColors] : pairs.map(p => ({...p}));
         if (suffix !== "split") a[suffix.startsWith("left") ? 0 : 1][suffix.endsWith("fg") ? "fg" : "bg"] = value;
         await event("mouseDown", 40, row); await event("mouseUp", 40, row);
-        assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + 40, row * 80 + 42), [{owner: row * 80 + 40, bytes: [162, 98], ...a[0]}, {owner: row * 80 + 40, bytes: null, ...a[1]}]);
+        assert.deepEqual(ui.session.snapshot().state.cells.slice(row * 80 + 40, row * 80 + 42), [{blink: false, owner: row * 80 + 40, bytes: [162, 98], ...a[0]}, {blink: false, owner: row * 80 + 40, bytes: null, ...a[1]}]);
     }
     console.log("PASS: All four split colour controls and toggle finalize gated immutable strokes; next stroke uses new choice");
 }
@@ -156,7 +156,7 @@ async function controllerReceipt({ui, ok, event, tool, choose, colours}) {
     const stamping = ui.command(command);
     command.bytes[0] = 164; command.bytes[1] = 64; command.attrs[0].fg = 2; command.attrs[1].bg = 0; command.x = 60;
     gate.release(); await ui.idle(); assert.equal((await stamping).ok, true); await event("mouseUp", 25, 12);
-    assert.deepEqual(ui.session.snapshot().state.cells.slice(1010, 1012), [{owner: 1010, bytes: [162, 98], fg: 12, bg: 1}, {owner: 1010, bytes: null, fg: 3, bg: 6}], "Controller captures exact Stamp bytes/colours/target before Freehand wait");
+    assert.deepEqual(ui.session.snapshot().state.cells.slice(1010, 1012), [{blink: false, owner: 1010, bytes: [162, 98], fg: 12, bg: 1}, {blink: false, owner: 1010, bytes: null, fg: 3, bg: 6}], "Controller captures exact Stamp bytes/colours/target before Freehand wait");
     let reads = 0; const invalid = {type: "stampEncoded", bytes: [65], x: 55, y: 12, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash};
     Object.defineProperty(invalid, "attrs", {enumerable: true, get() { reads++; return [{fg: 7, bg: 0}]; }});
     const before = ui.session.snapshot().state, refused = await ui.command(invalid);
@@ -179,7 +179,7 @@ async function authentic({rawPath, file, id, expected, continued = false}) {
     assert.ok(blank >= 0, "Authentic consecutive spaces exist for Stamp");
     const beforeStamp = context(ui.session.snapshot()); await event("mouseDown", blank % base.columns, Math.floor(blank / base.columns)); await event("mouseUp", blank % base.columns, Math.floor(blank / base.columns));
     const stamped = structuredClone(beforeStamp);
-    stamped.state.cells[blank] = {owner: blank, bytes: [162, 98], ...a[0]}; stamped.state.cells[blank + 1] = {owner: blank, bytes: null, ...a[1]};
+    stamped.state.cells[blank] = {blink: false, owner: blank, bytes: [162, 98], ...a[0]}; stamped.state.cells[blank + 1] = {blink: false, owner: blank, bytes: null, ...a[1]};
     assert.deepEqual(context(ui.session.snapshot()), stamped, "Authentic exact split Stamp oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), beforeStamp); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), stamped);
     const drawingSettings = controls();
@@ -195,9 +195,9 @@ async function authentic({rawPath, file, id, expected, continued = false}) {
         const owners = new Set([want.state.cells[start].owner, want.state.cells[start + 1].owner]);
         for (const oldOwner of owners) {
             const width = want.state.cells[oldOwner].bytes.length;
-            for (let i = oldOwner; i < oldOwner + width; i++) { const cell = want.state.cells[i]; want.state.cells[i] = {owner: i, bytes: [32], fg: cell.fg, bg: cell.bg}; }
+            for (let i = oldOwner; i < oldOwner + width; i++) { const cell = want.state.cells[i]; want.state.cells[i] = {blink: false, owner: i, bytes: [32], fg: cell.fg, bg: cell.bg}; }
         }
-        want.state.cells[start] = {owner: start, bytes: [162, 98], ...a[0]}; want.state.cells[start + 1] = {owner: start, bytes: null, ...a[1]};
+        want.state.cells[start] = {blink: false, owner: start, bytes: [162, 98], ...a[0]}; want.state.cells[start + 1] = {blink: false, owner: start, bytes: null, ...a[1]};
     }
     await tool("freehand"); await event("mouseDown", x + 1, row); await event("mouseMove", x + 3, row, true); await event("mouseUp", x + 3, row);
     assert.deepEqual(context(ui.session.snapshot()), want, "Authentic overwrite preserves bytes, colours, collateral halves and context");

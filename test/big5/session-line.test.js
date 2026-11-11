@@ -19,13 +19,13 @@ function setup() {
 const context=s=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};};
 test("held line previews endpoint candidate only; release is one exact-byte complete-context Undo",async()=>{
     const {s,begin,update,end}=setup();
-    await s.dispatch({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    await s.dispatch({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
     const before=context(s),dirty=s.snapshot().dirty;
     assert.equal((await s.dispatch(begin())).ok,true,"Line start is supported");
     await s.dispatch(update({x:7,y:0}));
     assert.deepEqual(context(s),before);assert.equal(s.snapshot().dirty,dirty);
-    const want=structuredClone(before);want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4};
-    for(const x of [3,5,7]) {want.state.cells[x]={owner:x,bytes:[162,204],fg:6,bg:3};want.state.cells[x+1]={owner:x,bytes:null,fg:6,bg:3};}
+    const want=structuredClone(before);want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4, blink: false};
+    for(const x of [3,5,7]) {want.state.cells[x]={owner:x,bytes:[162,204],fg:6,bg:3, blink: false};want.state.cells[x+1]={owner:x,bytes:null,fg:6,bg:3, blink: false};}
     assert.deepEqual(s.snapshot().line.render.state,want.state);
     // Endpoint changes replace the candidate, not accumulate previous bends.
     await s.dispatch(update({x:3,y:2}));assert.deepEqual(s.snapshot().line.render.state.cells[5],before.state.cells[5]);
@@ -34,7 +34,7 @@ test("held line previews endpoint candidate only; release is one exact-byte comp
     await s.dispatch(end());assert.deepEqual(context(s),want);
 });
 test("color line touches whole owners and cancellation/noop preserve Redo",async()=>{
-    const {s,begin,update,end}=setup();await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    const {s,begin,update,end}=setup();await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
     await s.dispatch({type:"place",x:20,y:0,bytes:[65]});await s.dispatch({type:"undo"});
     const before=context(s);assert.equal(s.snapshot().canRedo,true);
     assert.equal((await s.dispatch(begin("colorize"))).ok,true);
@@ -88,15 +88,15 @@ test("queued line captures immutable bytes/colours and coalesces many endpoint r
     command.bytes[1]=81;command.fg=1;command.origin.x=40;move.endpoint.x=60;
     for(let i=0;i<1000;i++)await s.dispatch(update({x:i%2?7:9,y:0}));
     const c=s.dispatch(end());options.gate=null;release();for(const pending of [b,u,c])assert.equal((await pending).ok,true);
-    const want=structuredClone(before);for(const x of [3,5,7]){want.state.cells[x]={owner:x,bytes:[162,204],fg:6,bg:3};want.state.cells[x+1]={owner:x,bytes:null,fg:6,bg:3};}
+    const want=structuredClone(before);for(const x of [3,5,7]){want.state.cells[x]={owner:x,bytes:[162,204],fg:6,bg:3, blink: false};want.state.cells[x+1]={owner:x,bytes:null,fg:6,bg:3, blink: false};}
     assert.deepEqual(context(s),want);assert.equal(renders.length,2,"One in-flight render plus one latest endpoint, not an event backlog");
     assert.equal(notifications.some(n=>n.line?.render?.state.cells[9].bytes?.[0]===162),false,"Superseded endpoint never publishes");
 });
 test("two-old-unit overlap preserves literal outer split remnants and repaired context through history",async()=>{
     const {s,begin,end}=setup();
-    await s.dispatch({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});await s.dispatch({type:"place",x:4,y:0,bytes:[162,98],attrs:[{fg:12,bg:1},{fg:11,bg:5}]});
+    await s.dispatch({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});await s.dispatch({type:"place",x:4,y:0,bytes:[162,98],attrs:[{fg:12,bg:1, blink: false},{fg:11,bg:5, blink: false}]});
     await s.dispatch({type:"moveCursor",action:{type:"point",x:3,y:0}});await s.dispatch({type:"select",x:5,y:0});const before=context(s),want=structuredClone(before);
-    want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4};want.state.cells[3]={owner:3,bytes:[162,204],fg:6,bg:3};want.state.cells[4]={owner:3,bytes:null,fg:6,bg:3};want.state.cells[5]={owner:5,bytes:[32],fg:11,bg:5};
+    want.state.cells[2]={owner:2,bytes:[32],fg:9,bg:4, blink: false};want.state.cells[3]={owner:3,bytes:[162,204],fg:6,bg:3, blink: false};want.state.cells[4]={owner:3,bytes:null,fg:6,bg:3, blink: false};want.state.cells[5]={owner:5,bytes:[32],fg:11,bg:5, blink: false};
     want.cursor.x=3;want.selection={x:3,y:0,half:0};
     // select moved the cursor to old owner 4; after overwrite it resolves new owner 3.
     assert.equal(before.cursor.x,4);await s.dispatch(begin());await s.dispatch(end());assert.deepEqual(context(s),want);
@@ -108,7 +108,7 @@ test("ASCII and Big5 no-op lines and both no-fit edges preserve clean state and 
     await s.dispatch(begin("character",{x:79,y:0},2));await s.dispatch(end("commitLine",2));assert.deepEqual(context(s),before);assert.equal(s.snapshot().canRedo,true);assert.equal(s.snapshot().inputFeedback.at(-1).diagnostics[0].code,"LINE_NO_FIT");
     await s.dispatch(begin("character",{x:1,y:0},3));await s.dispatch(update({x:0,y:1},3));await s.dispatch(end("commitLine",3));assert.deepEqual(s.snapshot().state.cells[80],before.state.cells[80]);assert.deepEqual(s.snapshot().state.cells[0],before.state.cells[0]);
     await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);
-    await s.dispatch({type:"place",x:3,y:0,bytes:[162,204],attrs:[{fg:6,bg:3},{fg:6,bg:3}]});await s.dispatch({type:"save",destination:"/noop.mb5"});const pair=context(s);
+    await s.dispatch({type:"place",x:3,y:0,bytes:[162,204],attrs:[{fg:6,bg:3, blink: false},{fg:6,bg:3, blink: false}]});await s.dispatch({type:"save",destination:"/noop.mb5"});const pair=context(s);
     await s.dispatch(begin("character",{x:3,y:0},4));await s.dispatch(end("commitLine",4));assert.deepEqual(context(s),pair);assert.equal(s.snapshot().dirty,false);
 });
 test("direct preparation and blocked/replaced/closed sessions cannot receive a stale line",async()=>{

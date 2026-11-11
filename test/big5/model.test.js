@@ -8,8 +8,8 @@ test("blank grid owns every cell independently and copies rendering metadata", (
     const r = rendering();
     const state = createBlank({columns: 80, rows: 23, profile: profile(), rendering: r});
     assert.equal(state.cells.length, 1840);
-    assert.deepEqual(state.cells[0], {owner: 0, bytes: [32], fg: 7, bg: 0});
-    assert.deepEqual(state.cells[1839], {owner: 1839, bytes: [32], fg: 7, bg: 0});
+    assert.deepEqual(state.cells[0], {owner: 0, bytes: [32], fg: 7, bg: 0, blink: false});
+    assert.deepEqual(state.cells[1839], {owner: 1839, bytes: [32], fg: 7, bg: 0, blink: false});
     assert.notEqual(state.cells[0], state.cells[1]);
     r.palette[0] = "ffffff";
     assert.equal(state.rendering.palette[0], "000000");
@@ -20,11 +20,11 @@ test("blank grid owns every cell independently and copies rendering metadata", (
 test("unit lookup resolves continuation ownership with independent immutable attributes", () => {
     const p = profile();
     const state = structuredClone(createBlank({columns: 3, rows: 1, profile: p, rendering: rendering()}));
-    state.cells[0] = {owner: 0, bytes: [0xa2, 0x69], fg: 7, bg: 0};
-    state.cells[1] = {owner: 0, bytes: null, fg: 1, bg: 4};
+    state.cells[0] = {owner: 0, bytes: [0xa2, 0x69], fg: 7, bg: 0, blink: false};
+    state.cells[1] = {owner: 0, bytes: null, fg: 1, bg: 4, blink: false};
     validateState(state, p);
     const unit = unitAt(state, 1, 0);
-    assert.deepEqual(unit, {x: 0, y: 0, width: 2, bytes: [0xa2, 0x69], attrs: [{fg: 7, bg: 0}, {fg: 1, bg: 4}]});
+    assert.deepEqual(unit, {x: 0, y: 0, width: 2, bytes: [0xa2, 0x69], attrs: [{fg: 7, bg: 0, blink: false}, {fg: 1, bg: 4, blink: false}]});
     assert.throws(() => { unit.attrs[1].bg = 0; }, TypeError);
     assert.throws(() => unitAt(state, -1, 0), {code: "OUT_OF_BOUNDS"});
     assert.throws(() => unitAt(state, 0.5, 0), {code: "OUT_OF_BOUNDS"});
@@ -35,8 +35,8 @@ test("invalid occupancy, colours and mapping identities cannot enter the grid", 
     const blank = createBlank({columns: 2, rows: 2, profile: p, rendering: rendering()});
     for (const corrupt of [
         s => { s.cells[0].bytes = [0xa2, 0x69]; },
-        s => { s.cells[1] = {owner: 0, bytes: null, fg: 7, bg: 0}; },
-        s => { s.cells[1].bytes = [0xa2, 0x69]; s.cells[2] = {owner: 1, bytes: null, fg: 7, bg: 0}; },
+        s => { s.cells[1] = {owner: 0, bytes: null, fg: 7, bg: 0, blink: false}; },
+        s => { s.cells[1].bytes = [0xa2, 0x69]; s.cells[2] = {owner: 1, bytes: null, fg: 7, bg: 0, blink: false}; },
         s => { s.cells[0].fg = 16; }, s => { s.cells[0].bg = 8; },
         s => { s.cells[0].bytes = [0x81, 0x40]; },
         s => { s.cells[0].bytes = [31]; },

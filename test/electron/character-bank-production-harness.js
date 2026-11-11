@@ -66,7 +66,7 @@ async function run({stage, configPath}) {
                     const glyph=document.querySelector('[data-glyph][data-key="21"]');
                     glyph.click(); await ui.idle();
                     assert.ok(document.querySelector('[data-glyph][data-key="21"]').classList.contains('chosen'));
-                    assert.deepEqual(ui.session.snapshot().state.cells[0],{owner:0,bytes:[33],fg:12,bg:3});
+                    assert.deepEqual(ui.session.snapshot().state.cells[0],{owner:0,bytes:[33],fg:12,bg:3,blink:false});
                     assert.equal(ui.session.snapshot().cursor.x,1);
                     assert.equal(ui.session.snapshot().editMode,'insert');
                     assert.equal(document.activeElement.id,'big5-text-input');

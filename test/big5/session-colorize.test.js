@@ -21,7 +21,7 @@ function setup() {
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 test("split stroke captures Right colours behind render and commits one exact owner-aware Undo", async t => {
     const {s,options,begin,extend,end}=setup();
-    await s.dispatch({type:'place',x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    await s.dispatch({type:'place',x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
     const before=context(s);
     let release;options.gate=new Promise(r=>{release=r;});t.after(()=>release());
     const reached=new Promise(r=>{options.started=r;});
@@ -30,7 +30,7 @@ test("split stroke captures Right colours behind render and commits one exact ow
     const e=s.dispatch(extend([{x:2,y:0},{x:4,y:0}])),ending=s.dispatch(end());
     options.gate=null;release();for(const work of [b,e,ending])assert.equal((await work).ok,true);
     const want=structuredClone(before);
-    want.state.cells[2]={owner:2,bytes:[162,204],fg:6,bg:3};want.state.cells[3]={owner:2,bytes:null,fg:12,bg:5};
+    want.state.cells[2]={owner:2,bytes:[162,204],fg:6,bg:3, blink: false};want.state.cells[3]={owner:2,bytes:null,fg:12,bg:5, blink: false};
     want.state.cells[4].fg=6;want.state.cells[4].bg=3;
     assert.deepEqual(context(s),want);
     await s.dispatch({type:'undo'});assert.deepEqual(context(s),before);
@@ -38,12 +38,12 @@ test("split stroke captures Right colours behind render and commits one exact ow
 });
 test("live continuation painting retains literal bytes/halves/context with one complete Undo/Redo", async () => {
     const {s, begin, extend, end} = setup();
-    await s.dispatch({type: "place", x: 2, y: 0, bytes: [162, 98], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
+    await s.dispatch({type: "place", x: 2, y: 0, bytes: [162, 98], attrs: [{fg: 9, bg: 4, blink: false}, {fg: 14, bg: 2, blink: false}]});
     await s.dispatch({type: "select", x: 3, y: 0}); const before = context(s);
     assert.equal((await s.dispatch(begin())).ok, true);
     assert.equal((await s.dispatch(extend([{x: 4, y: 0}, {x: 5, y: 0}]))).ok, true);
     const want = structuredClone(before);
-    want.state.cells[3] = {owner: 2, bytes: null, fg: 6, bg: 2};
+    want.state.cells[3] = {owner: 2, bytes: null, fg: 6, bg: 2, blink: false};
     for (const x of [4, 5]) want.state.cells[x].fg = 6;
     assert.deepEqual(context(s), want); assert.equal(s.snapshot().dirty, true); assert.equal(s.snapshot().freehand.changed, true);
     await s.dispatch(end()); assert.equal(s.snapshot().freehand, null);
@@ -83,7 +83,7 @@ test("captured settings/points freeze behind render; duplicate receipt settles i
     assert.equal(s.snapshot().state.cells[3].fg, 7); assert.equal(notifications.some(n => n.state.cells[3].fg === 6), false);
     options.gate = null; release();
     for (const pending of [b, e, ending]) assert.equal((await pending).ok, true);
-    for (const x of [3, 5]) assert.deepEqual(s.snapshot().state.cells[x], {owner: x, bytes: [32], fg: 6, bg: 0});
+    for (const x of [3, 5]) assert.deepEqual(s.snapshot().state.cells[x], {owner: x, bytes: [32], fg: 6, bg: 0, blink: false});
 });
 test("render failure retains only displayed prefix and discards later admitted work, including begin failure", async t => {
     const {s, options, begin, extend, end} = setup(), before = context(s);

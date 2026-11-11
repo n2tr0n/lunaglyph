@@ -440,8 +440,8 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     const edit = async action => { const before = context(); await action(); const after = context(); assert.notDeepEqual(after.state, before.state); transactions.push({before, after}); };
     await edit(() => type("A"));
     const ascii = structuredClone(initial);
-    ascii.cells[index] = {owner: index, bytes: [65], fg: 6, bg: 3};
-    ascii.cells[index + 1] = {owner: index + 1, bytes: [32], fg: initial.cells[index + 1].fg, bg: initial.cells[index + 1].bg};
+    ascii.cells[index] = {blink: false, owner: index, bytes: [65], fg: 6, bg: 3};
+    ascii.cells[index + 1] = {blink: false, owner: index + 1, bytes: [32], fg: initial.cells[index + 1].fg, bg: initial.cells[index + 1].bg};
     assert.deepEqual(snap().state, ascii, "ASCII overwrite preserves exact untouched cells and residual half attributes");
     await ok({type: "undo"}); assert.deepEqual(context(), transactions[0].before);
     await ok({type: "redo"}); assert.deepEqual(context(), transactions[0].after);
@@ -450,11 +450,11 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     await edit(() => type("一"));
     const inserted = structuredClone(beforeInsert), rowEnd = (y + 1) * initial.columns;
     // Independently shift captured original cells; never decode/re-encode aliases.
-    inserted.cells[index] = {owner: index, bytes: [0xa4, 0x40], fg: 6, bg: 3};
-    inserted.cells[index + 1] = {owner: index, bytes: null, fg: 6, bg: 3};
+    inserted.cells[index] = {blink: false, owner: index, bytes: [0xa4, 0x40], fg: 6, bg: 3};
+    inserted.cells[index + 1] = {blink: false, owner: index, bytes: null, fg: 6, bg: 3};
     for (let i = index; i < rowEnd - 2; i++) {
         const c = beforeInsert.cells[i], owner = beforeInsert.cells[c.owner];
-        inserted.cells[i + 2] = c.owner + owner.bytes.length <= rowEnd - 2 ? {...c, owner: c.owner + 2} : {owner: i + 2, bytes: [32], fg: 6, bg: 3};
+        inserted.cells[i + 2] = c.owner + owner.bytes.length <= rowEnd - 2 ? {...c, owner: c.owner + 2} : {blink: false, owner: i + 2, bytes: [32], fg: 6, bg: 3};
     }
     assert.deepEqual(snap().state, inserted, "Insert retains shifted aliases/half attributes, removes overflowing whole units, never wraps");
     await point(x, y); $("big5-split").click();
@@ -466,13 +466,13 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     await edit(() => key("Delete"));
     const deleted = structuredClone(split);
     for (let i = index; i < rowEnd - 2; i++) deleted.cells[i] = {...split.cells[i + 2], owner: split.cells[i + 2].owner - 2};
-    for (let i = rowEnd - 2; i < rowEnd; i++) deleted.cells[i] = {owner: i, bytes: [32], fg: 6, bg: 3};
+    for (let i = rowEnd - 2; i < rowEnd; i++) deleted.cells[i] = {blink: false, owner: i, bytes: [32], fg: 6, bg: 3};
     assert.deepEqual(snap().state, deleted, "Delete removes complete pair, shifts exact bytes and attrs, fills typing-colour tail");
-    await key("Right"); assert.equal(snap().cursor.x, x + 1, "Native Right must move to the next owner before Backspace");
+    await key("Right"); assert.equal(snap().cursor.x, x + 1, `Native Right must move to the next owner before Backspace: ${JSON.stringify({actual:snap().cursor,x,want:x+1,focus:document.activeElement?.id})}`);
     await edit(() => key("Backspace"));
     const backspaced = structuredClone(deleted);
     for (let i = index; i < rowEnd - 1; i++) backspaced.cells[i] = {...deleted.cells[i + 1], owner: deleted.cells[i + 1].owner - 1};
-    backspaced.cells[rowEnd - 1] = {owner: rowEnd - 1, bytes: [32], fg: 6, bg: 3};
+    backspaced.cells[rowEnd - 1] = {blink: false, owner: rowEnd - 1, bytes: [32], fg: 6, bg: 3};
     assert.deepEqual(snap().state, backspaced);
     const beforeEnter = snap().state; await key("Enter");
     assert.deepEqual(snap().state, beforeEnter); assert.deepEqual(snap().cursor, {x: 0, y: y + 1, preferredX: 0});

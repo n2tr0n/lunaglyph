@@ -37,7 +37,7 @@ app.whenReady().then(async()=>{
         assert.equal(await js(`${controller}.then(ui=>!!ui.session.snapshot().line?.render)`),true,'Held candidate renders');
         assert.equal(await js(`(()=>{const glyph=document.querySelector('#big5-${family}-glyph canvas'),art=document.querySelector('#ice_color_container canvas');return JSON.stringify([...glyph.getContext('2d').getImageData(0,0,20,20).data])===JSON.stringify([...art.getContext('2d').getImageData(110,20,20,20).data])})()`),true,'Held split artwork matches the two-half glyph preview pixels');
         const want=structuredClone(before);
-        for(const x of (family==='ellipse'?[7,9,11,13,15]:[11,13,15])){want.cells[80+x]={owner:80+x,bytes:[164,64],fg:6,bg:3};want.cells[81+x]={owner:80+x,bytes:null,fg:12,bg:1};}
+        for(const x of (family==='ellipse'?[7,9,11,13,15]:[11,13,15])){want.cells[80+x]={blink: false, owner:80+x,bytes:[164,64],fg:6,bg:3};want.cells[81+x]={blink: false, owner:80+x,bytes:null,fg:12,bg:1};}
         await pointer('mouseUp',15);const drawn=await state();assert.deepEqual(drawn,want);
         await command({type:'undo'});assert.deepEqual(await state(),before);await command({type:'redo'});assert.deepEqual(await state(),drawn);await command({type:'undo'});
         await command({type:'place',x:3,y:1,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});const ownerBefore=await state();
@@ -60,7 +60,7 @@ app.whenReady().then(async()=>{
         assert.equal(await js(`document.getElementById('big5-${family}-split').getAttribute('aria-pressed')`),'true');
         assert.deepEqual(await js(`['fg','bg'].map(c=>Number(document.getElementById('big5-${family}-right-'+c).dataset.colorIndex))`),[14,2]);
         await pointer('mouseDown',21);await pointer('mouseUp',21);
-        const sampled=structuredClone(ownerBefore);sampled.cells[101]={owner:101,bytes:[164,64],fg:9,bg:4};sampled.cells[102]={owner:101,bytes:null,fg:14,bg:2};
+        const sampled=structuredClone(ownerBefore);sampled.cells[101]={blink: false, owner:101,bytes:[164,64],fg:9,bg:4};sampled.cells[102]={blink: false, owner:101,bytes:null,fg:14,bg:2};
         assert.deepEqual(await state(),sampled,'Eyedropper both halves feed shape Character drawing');
         const file=path.join(app.getPath('userData'),`${family}-split.mb5`);
         await command({type:'saveAs',destination:file});assert.deepEqual(JSON.parse(fs.readFileSync(file)).state,sampled);

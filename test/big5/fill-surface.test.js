@@ -12,7 +12,7 @@ const p = createProfile(data);
 const point = (x = 0, y = 0, pixelX = 5, pixelY = 5) => ({x, y, pixelX, pixelY});
 function blank(columns, rows = 1) { return structuredClone(createBlank({columns, rows, profile: p, rendering: rendering()})); }
 function glyph(s, index, bytes, attrs = [{fg: 2, bg: 0}, {fg: 2, bg: 0}]) {
-    for (let half = 0; half < bytes.length; half++) s.cells[index + half] = {owner: index, bytes: half ? null : bytes, ...attrs[half]};
+    for (let half = 0; half < bytes.length; half++) s.cells[index + half] = {owner: index, bytes: half ? null : bytes, blink: false, ...attrs[half]};
     return s;
 }
 function region(state, seed) {
@@ -99,14 +99,14 @@ test("hidden non-block halves and visible unsupported units are whole barriers",
 
 test("diagonal islands, holes and physical row edges never become connecting edges", () => {
     const s = blank(3, 2);
-    for (let i = 0; i < 6; i++) s.cells[i] = {owner: i, bytes: [35], fg: 7, bg: 0};
-    for (const i of [2, 3, 4]) s.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 2};
+    for (let i = 0; i < 6; i++) s.cells[i] = {owner: i, bytes: [35], fg: 7, bg: 0, blink: false};
+    for (const i of [2, 3, 4]) s.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 2, blink: false};
     assert.deepEqual(region(s, point(2)), {color: 2, writes: [{index: 2, channels: ["bg"]}]});
     assert.deepEqual(region(s, point(0, 1)), {color: 2, writes: [{index: 3, channels: ["bg"]}, {index: 4, channels: ["bg"]}]});
 });
 
 test("bright foreground-only fill succeeds while unrepresentable partial BG at the far edge stays exact", () => {
-    const s = glyph(blank(3), 0, [0xa2, 0x69]); s.cells[2] = {owner: 2, bytes: [35], fg: 7, bg: 0};
+    const s = glyph(blank(3), 0, [0xa2, 0x69]); s.cells[2] = {owner: 2, bytes: [35], fg: 7, bg: 0, blink: false};
     const expected = structuredClone(s); expected.cells[0].fg = expected.cells[1].fg = 10;
     assert.deepEqual(fill(s, point(), 10).snapshot.state, expected);
     assert.equal(fill(expected, point(), 10).transaction, null, "same bright source is a noop");

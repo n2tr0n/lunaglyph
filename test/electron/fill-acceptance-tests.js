@@ -9,7 +9,7 @@ async function run({artifacts}){
     const notices=()=>[...document.getElementById("big5-notification-list").children];
     const expectedPixels=async state=>rgba((await ui.session.activeResources().renderer.render(state)).canvases);
     const sheet=buildFillAcceptance(ui.session.activeResources().profile,ui.session.snapshot().state.rendering);
-    const file=path.join(artifacts,"fill-acceptance.mb5"),data=Buffer.from(JSON.stringify({format:"moeB5ius-experiment",version:1,state:sheet.state}));
+    const file=path.join(artifacts,"fill-acceptance.mb5"),data=Buffer.from(JSON.stringify({format:"moeB5ius-experiment",version:2,state:sheet.state}));
     fs.writeFileSync(file,data,{flag:"wx"});
     fs.writeFileSync(path.join(artifacts,"fill-acceptance.cases.json"),JSON.stringify({version:sheet.version,artworkSha256:crypto.createHash("sha256").update(data).digest("hex"),cases:sheet.cases},null,2),{flag:"wx"});
     await ok({type:"open",kind:"project",path:file});await ui.handleCommand({type:"actualSize"});

@@ -42,8 +42,8 @@ async function interactions() {
     await choose([162, 98]); await tool("stamp");
     await ok({type: "setTypingColors", fg: 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before);
-    want.state.cells[2] = {owner: 2, bytes: [162, 98], fg: 6, bg: 3};
-    want.state.cells[3] = {owner: 2, bytes: null, fg: 6, bg: 3};
+    want.state.cells[2] = {blink: false, owner: 2, bytes: [162, 98], fg: 6, bg: 3};
+    want.state.cells[3] = {blink: false, owner: 2, bytes: null, fg: 6, bg: 3};
     const events = [];
     const observe = e => events.push([e.type, e.isTrusted]);
     const artwork = document.getElementById("canvas_container");
@@ -106,7 +106,7 @@ async function interactions() {
     ipcRenderer.emit("big5_command", {}, ingress);
     ingress.bytes[0] = 66; ingress.x = 26; ingress.fg = 1;
     await ui.idle();
-    assert.deepEqual(ui.session.snapshot().state.cells[25], {owner: 25, bytes: [65], fg: 6, bg: 3}, "Native controller ingress must capture caller-owned data before delivery");
+    assert.deepEqual(ui.session.snapshot().state.cells[25], {blink: false, owner: 25, bytes: [65], fg: 6, bg: 3}, "Native controller ingress must capture caller-owned data before delivery");
     await ok({type: "selectAll"}); guarded = ui.session.snapshot().state;
     ipcRenderer.emit("big5_command", {}, {type: "deselect"});
     ipcRenderer.emit("big5_command", {}, {...ingress, bytes: [65], x: 27});
@@ -127,8 +127,8 @@ async function authentic({rawPath, file, expected, continued = false}) {
     assert.ok(index >= 0, "Authentic fixture has consecutive spaces in visible rows");
     await choose([162, 98]); await tool("stamp"); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before);
-    want.state.cells[index] = {owner: index, bytes: [162, 98], fg: continued ? 14 : 6, bg: 3};
-    want.state.cells[index + 1] = {owner: index, bytes: null, fg: continued ? 14 : 6, bg: 3};
+    want.state.cells[index] = {blink: false, owner: index, bytes: [162, 98], fg: continued ? 14 : 6, bg: 3};
+    want.state.cells[index + 1] = {blink: false, owner: index, bytes: null, fg: continued ? 14 : 6, bg: 3};
     await click(index % 80, Math.floor(index / 80)); assert.deepEqual(context(ui.session.snapshot()), want, "Independent full-state authentic stamp oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before);
     await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);

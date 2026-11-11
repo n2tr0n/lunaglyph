@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
     await click('#big5-draw-paint-bg');
     const splitBefore = await state(); await stroke(3,5);
     const split = structuredClone(splitBefore);
-    split.cells[82]={owner:82,bytes:[162,98],fg:6,bg:3}; split.cells[83]={owner:82,bytes:null,fg:12,bg:5};
+    split.cells[82]={blink: false, owner:82,bytes:[162,98],fg:6,bg:3}; split.cells[83]={blink: false, owner:82,bytes:null,fg:12,bg:5};
     for(const i of [84,85]){split.cells[i].fg=6;split.cells[i].bg=3;}
     assert.deepEqual(await state(),split,'continuation drag uses owner pair and sidebar-only ASCII');
     await command({type:'undo'}); assert.deepEqual(await state(),splitBefore,'one changed drag is one Undo');

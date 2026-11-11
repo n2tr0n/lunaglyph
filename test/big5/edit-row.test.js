@@ -12,21 +12,21 @@ function row(state, y = 0) { return state.cells.slice(y * state.columns, (y + 1)
 test("insert clips whole units, fills the vacated cell, and preserves split colours and source bytes", () => {
     const profile = makeProfile();
     const state = structuredClone(createBlank({columns: 6, rows: 2, profile, rendering: rendering()}));
-    for (let i = 0; i < 4; i++) state.cells[i] = {owner: i, bytes: [65 + i], fg: i, bg: 0};
-    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 3, bg: 0};
-    state.cells[5] = {owner: 4, bytes: null, fg: 4, bg: 1};
+    for (let i = 0; i < 4; i++) state.cells[i] = {owner: i, bytes: [65 + i], fg: i, bg: 0, blink: false};
+    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false};
+    state.cells[5] = {owner: 4, bytes: null, fg: 4, bg: 1, blink: false};
     const source = structuredClone(state);
     const result = editRow(state, {type: "insert", x: 0, y: 0, bytes: [65], fg: 6, bg: 3}, profile);
     assert.deepEqual(row(result.state).map(c => c.bytes), [[65], [65], [66], [67], [68], [32]]);
     assert.deepEqual(row(result.state), [
-        {owner: 0, bytes: [65], fg: 6, bg: 3},
-        {owner: 1, bytes: [65], fg: 0, bg: 0},
-        {owner: 2, bytes: [66], fg: 1, bg: 0},
-        {owner: 3, bytes: [67], fg: 2, bg: 0},
-        {owner: 4, bytes: [68], fg: 3, bg: 0},
-        {owner: 5, bytes: [32], fg: 6, bg: 3}
+        {owner: 0, bytes: [65], fg: 6, bg: 3, blink: false},
+        {owner: 1, bytes: [65], fg: 0, bg: 0, blink: false},
+        {owner: 2, bytes: [66], fg: 1, bg: 0, blink: false},
+        {owner: 3, bytes: [67], fg: 2, bg: 0, blink: false},
+        {owner: 4, bytes: [68], fg: 3, bg: 0, blink: false},
+        {owner: 5, bytes: [32], fg: 6, bg: 3, blink: false}
     ]);
-    assert.deepEqual(result.removed, [{x: 4, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0}, {fg: 4, bg: 1}], reason: "edge"}]);
+    assert.deepEqual(result.removed, [{x: 4, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0, blink: false}, {fg: 4, bg: 1, blink: false}], reason: "edge"}]);
     assert.deepEqual(row(result.state, 1), row(state, 1));
     assert.deepEqual(state, source);
     validateState(result.state, profile);
@@ -36,40 +36,40 @@ test("overwrite clears whole overlaps and preserves uncovered cell attributes", 
     const {state, profile} = editingFixture();
     const result = editRow(state, {type: "overwrite", x: 1, y: 0, bytes: [65], fg: 6, bg: 3}, profile);
     assert.deepEqual(row(result.state).map(c => c.bytes), [[32], [65], [32], [32], [32], [32]]);
-    assert.deepEqual(result.state.cells[0], {owner: 0, bytes: [32], fg: 7, bg: 0});
-    assert.deepEqual(result.state.cells[2], {owner: 2, bytes: [32], fg: 4, bg: 1});
-    assert.deepEqual(result.removed, [{x: 1, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0}, {fg: 4, bg: 1}], reason: "overlap"}]);
+    assert.deepEqual(result.state.cells[0], {owner: 0, bytes: [32], fg: 7, bg: 0, blink: false});
+    assert.deepEqual(result.state.cells[2], {owner: 2, bytes: [32], fg: 4, bg: 1, blink: false});
+    assert.deepEqual(result.removed, [{x: 1, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0, blink: false}, {fg: 4, bg: 1, blink: false}], reason: "overlap"}]);
     validateState(result.state, profile);
 });
 
 test("overwrite ASCII at pair owner zero preserves the uncovered half's attributes", () => {
     const {state, profile} = editingFixture();
-    state.cells[0] = {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0};
-    state.cells[1] = {owner: 0, bytes: null, fg: 4, bg: 1};
-    state.cells[2] = {owner: 2, bytes: [32], fg: 7, bg: 0};
+    state.cells[0] = {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false};
+    state.cells[1] = {owner: 0, bytes: null, fg: 4, bg: 1, blink: false};
+    state.cells[2] = {owner: 2, bytes: [32], fg: 7, bg: 0, blink: false};
     const result = editRow(state, {type: "overwrite", x: 0, y: 0, bytes: [65], fg: 6, bg: 3}, profile);
     assert.deepEqual(row(result.state).slice(0, 2), [
-        {owner: 0, bytes: [65], fg: 6, bg: 3}, {owner: 1, bytes: [32], fg: 4, bg: 1}
+        {owner: 0, bytes: [65], fg: 6, bg: 3, blink: false}, {owner: 1, bytes: [32], fg: 4, bg: 1, blink: false}
     ]);
-    assert.deepEqual(result.removed, [{x: 0, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0}, {fg: 4, bg: 1}], reason: "overlap"}]);
+    assert.deepEqual(result.removed, [{x: 0, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0, blink: false}, {fg: 4, bg: 1, blink: false}], reason: "overlap"}]);
     assert.deepEqual(row(result.state, 1), row(state, 1));
     validateState(result.state, profile);
 });
 
 test("overwrite pair over ASCII and old pair's left half clears the whole old pair", () => {
     const {state, profile} = editingFixture();
-    state.cells[0] = {owner: 0, bytes: [66], fg: 1, bg: 2};
+    state.cells[0] = {owner: 0, bytes: [66], fg: 1, bg: 2, blink: false};
     const before = structuredClone(state);
     const result = editRow(state, {type: "overwrite", x: 0, y: 0, bytes: [0xa4, 0x51], fg: 6, bg: 3}, profile);
     assert.deepEqual(row(result.state).slice(0, 3), [
-        {owner: 0, bytes: [0xa4, 0x51], fg: 6, bg: 3},
-        {owner: 0, bytes: null, fg: 6, bg: 3},
-        {owner: 2, bytes: [32], fg: 4, bg: 1}
+        {owner: 0, bytes: [0xa4, 0x51], fg: 6, bg: 3, blink: false},
+        {owner: 0, bytes: null, fg: 6, bg: 3, blink: false},
+        {owner: 2, bytes: [32], fg: 4, bg: 1, blink: false}
     ]);
     // Removal order is unspecified; coordinates and complete original units are not.
     assert.deepEqual([...result.removed].sort((a, b) => a.x - b.x), [
-        {x: 0, y: 0, bytes: [66], attrs: [{fg: 1, bg: 2}], reason: "overlap"},
-        {x: 1, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0}, {fg: 4, bg: 1}], reason: "overlap"}
+        {x: 0, y: 0, bytes: [66], attrs: [{fg: 1, bg: 2, blink: false}], reason: "overlap"},
+        {x: 1, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 3, bg: 0, blink: false}, {fg: 4, bg: 1, blink: false}], reason: "overlap"}
     ]);
     assert.deepEqual(row(result.state, 1), row(state, 1));
     assert.deepEqual(state, before);
@@ -79,12 +79,12 @@ test("overwrite pair over ASCII and old pair's left half clears the whole old pa
 test("retained alias and split attributes survive insert and delete on the second row", () => {
     for (const type of ["insert", "delete"]) {
         const {state, profile} = editingFixture();
-        state.cells[6] = {owner: 6, bytes: [65], fg: 7, bg: 0};
-        state.cells[7] = {owner: 7, bytes: [0xa4, 0x51], fg: 2, bg: 3};
-        state.cells[8] = {owner: 7, bytes: null, fg: 5, bg: 1};
+        state.cells[6] = {owner: 6, bytes: [65], fg: 7, bg: 0, blink: false};
+        state.cells[7] = {owner: 7, bytes: [0xa4, 0x51], fg: 2, bg: 3, blink: false};
+        state.cells[8] = {owner: 7, bytes: null, fg: 5, bg: 1, blink: false};
         const result = editRow(state, {type, x: 0, y: 1, ...(type === "insert" ? {bytes: [66]} : {}), fg: 9, bg: 5}, profile);
         const x = type === "insert" ? 2 : 0;
-        assert.deepEqual(unitAt(result.state, x, 1), {x, y: 1, width: 2, bytes: [0xa4, 0x51], attrs: [{fg: 2, bg: 3}, {fg: 5, bg: 1}]});
+        assert.deepEqual(unitAt(result.state, x, 1), {x, y: 1, width: 2, bytes: [0xa4, 0x51], attrs: [{fg: 2, bg: 3, blink: false}, {fg: 5, bg: 1, blink: false}]});
         assert.equal(result.state.cells[6 + x].owner, 6 + x);
         assert.equal(result.state.cells[7 + x].owner, 6 + x);
         assert.deepEqual(row(result.state), row(state));
@@ -172,16 +172,16 @@ test("successful and no-fit results are isolated and deeply frozen without freez
 
 test("delete shifts whole units and fills tail with brush-coloured spaces without alias normalization", () => {
     const {state, profile} = editingFixture();
-    state.cells[0] = {owner: 0, bytes: [0xa4, 0x51], fg: 1, bg: 2};
-    state.cells[1] = {owner: 0, bytes: null, fg: 2, bg: 3};
-    state.cells[2] = {owner: 2, bytes: [0xa2, 0x69], fg: 3, bg: 0};
-    state.cells[3] = {owner: 2, bytes: null, fg: 4, bg: 1};
+    state.cells[0] = {owner: 0, bytes: [0xa4, 0x51], fg: 1, bg: 2, blink: false};
+    state.cells[1] = {owner: 0, bytes: null, fg: 2, bg: 3, blink: false};
+    state.cells[2] = {owner: 2, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false};
+    state.cells[3] = {owner: 2, bytes: null, fg: 4, bg: 1, blink: false};
     const result = editRow(state, {type: "delete", x: 0, y: 0, fg: 9, bg: 5}, profile);
     assert.deepEqual(unitAt(result.state, 0, 0).bytes, [0xa2, 0x69]);
     assert.deepEqual(row(result.state).slice(-2), [
-        {owner: 4, bytes: [32], fg: 9, bg: 5}, {owner: 5, bytes: [32], fg: 9, bg: 5}
+        {owner: 4, bytes: [32], fg: 9, bg: 5, blink: false}, {owner: 5, bytes: [32], fg: 9, bg: 5, blink: false}
     ]);
-    assert.deepEqual(result.removed[0], {x: 0, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 1, bg: 2}, {fg: 2, bg: 3}], reason: "delete"});
+    assert.deepEqual(result.removed[0], {x: 0, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 1, bg: 2, blink: false}, {fg: 2, bg: 3, blink: false}], reason: "delete"});
     validateState(result.state, profile);
 });
 

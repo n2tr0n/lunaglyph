@@ -22,11 +22,11 @@ async function setup(t, options = {}) {
         font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint})});
     let state = createBlank({columns: 6, rows: 2, profile: p, rendering: r});
     for (const command of [
-        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0}]},
-        {type: "place", x: 1, y: 0, bytes: [0xa4, 0x40], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]},
-        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4}]},
-        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5}, {fg: 9, bg: 6}]},
-        {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1}]}
+        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0, blink: false}]},
+        {type: "place", x: 1, y: 0, bytes: [0xa4, 0x40], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]},
+        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4, blink: false}]},
+        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: false}]},
+        {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1, blink: false}]}
     ]) state = applyOperation(state, command, p).state;
     const file = path.join(dir, "fixture.mb5");
     await realIO.save({state, profile: p, destination: file});

@@ -29,10 +29,10 @@ test("authentic ordinary and split fixtures retain inventory identities, source 
         if (id === "B5-0021") {
             // Independently inspected opening: reset, two spaces, SGR 1;30,
             // first pairs at offsets 12/14, then 17 spaces and SGR ;30;47 at 33.
-            assert.deepEqual(unitAt(state, 0, 0), {x: 0, y: 0, width: 1, bytes: [32], attrs: [{fg: 7, bg: 0}]});
-            assert.deepEqual(unitAt(state, 2, 0), {x: 2, y: 0, width: 2, bytes: [0xf9, 0xdd], attrs: [{fg: 8, bg: 0}, {fg: 8, bg: 0}]});
+            assert.deepEqual(unitAt(state, 0, 0), {x: 0, y: 0, width: 1, bytes: [32], attrs: [{fg: 7, bg: 0, blink: false}]});
+            assert.deepEqual(unitAt(state, 2, 0), {x: 2, y: 0, width: 2, bytes: [0xf9, 0xdd], attrs: [{fg: 8, bg: 0, blink: false}, {fg: 8, bg: 0, blink: false}]});
             assert.deepEqual(unitAt(state, 4, 0).bytes, [0xa1, 0x4b]);
-            assert.deepEqual(unitAt(state, 23, 0), {x: 23, y: 0, width: 2, bytes: [0xa2, 0xab], attrs: [{fg: 0, bg: 7}, {fg: 0, bg: 7}]});
+            assert.deepEqual(unitAt(state, 23, 0), {x: 23, y: 0, width: 2, bytes: [0xa2, 0xab], attrs: [{fg: 0, bg: 7, blink: false}, {fg: 0, bg: 7, blink: false}]});
             for (let y = 0; y < 23; y++) for (let x = 0; x < 80; x++) {
                 const unit = unitAt(state, x, y);
                 if (unit.width === 2) assert.deepEqual(unit.attrs[0], unit.attrs[1]);
@@ -40,7 +40,7 @@ test("authentic ordinary and split fixtures retain inventory identities, source 
         } else {
             // Existing intake example: lead offset 87, trail 96, row 2 / byte slot 12.
             // Context resets then enables brightness before the lead; interbyte 30;47.
-            assert.deepEqual(unitAt(state, 11, 1), {x: 11, y: 1, width: 2, bytes: [0xa2, 0xab], attrs: [{fg: 15, bg: 0}, {fg: 8, bg: 7}]});
+            assert.deepEqual(unitAt(state, 11, 1), {x: 11, y: 1, width: 2, bytes: [0xa2, 0xab], attrs: [{fg: 15, bg: 0, blink: false}, {fg: 8, bg: 7, blink: false}]});
         }
     }
 });

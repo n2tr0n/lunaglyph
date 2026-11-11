@@ -75,7 +75,7 @@ for (const [reason, freshTool] of [["window blur", "fill"], ["sink blur", "stamp
             f.choose(freshTool, 5);
             const fresh = structuredClone(filled);
             if (freshTool === "fill") for (const cell of fresh.state.cells) cell.bg = 5;
-            else fresh.state.cells[4] = {owner: 4, bytes: [65], fg: 7, bg: 0};
+            else fresh.state.cells[4] = {owner: 4, bytes: [65], fg: 7, bg: 0, blink: false};
             event(element, "pointerdown", 29, 4); event(element, "pointerup", 29, 4);
             await input.idle();
             assert.deepEqual(context(session), fresh,
@@ -86,7 +86,7 @@ for (const [reason, freshTool] of [["window blur", "fill"], ["sink blur", "stamp
             f.choose("stamp"); event(element, "mousedown", 29, 6); await input.idle();
             assert.deepEqual(context(session), fresh, "one following legacy mousedown remains suppressed");
             event(element, "mousedown", 29, 6); await input.idle();
-            const later = structuredClone(fresh); later.state.cells[6] = {owner: 6, bytes: [65], fg: 7, bg: 0};
+            const later = structuredClone(fresh); later.state.cells[6] = {owner: 6, bytes: [65], fg: 7, bg: 0, blink: false};
             assert.deepEqual(context(session), later, "later legacy Stamp compatibility still edits exact bytes/colours");
             await session.dispatch({type: "undo"}); assert.deepEqual(context(session), fresh);
             await session.dispatch({type: "undo"}); assert.deepEqual(context(session), filled);

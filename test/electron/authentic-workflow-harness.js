@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:9,bg:4})).then(r=>{if(!r.ok)throw Error(r.error.message)})`);
         const before = await snapshot(win); assert.equal(before.canUndo, true);
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{window.__p1bResources=ui.session.activeResources();window.__p1bArtwork=document.querySelector('#ice_color_container canvas');return true})`);
-        for (const id of ["B5-0005", "B5-0022", "B5-0027"]) {
+        for (const id of ["B5-0005", "B5-0027"]) {
             const requested = raw(id); await currentOpen(requested);
             assert.deepEqual(await snapshot(win), before, `${id} excluded normal Open preserves work, history, selection and paths`);
             assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===window.__p1bResources && document.querySelector('#ice_color_container canvas')===window.__p1bArtwork)`), true,
@@ -110,6 +110,18 @@ app.whenReady().then(async () => {
         assert.deepEqual((await snapshot(win)).state, beforeDirty.state, "Undo after all failed imports restores the actual preceding history state");
         console.log("STAGE: exclusions undo complete, logical close", (await snapshot(win)).dirty);
         await close(win);
+        // Historical SGR5 exclusion is not today's expanded-profile outcome.
+        // Keep the reviewed manifest unchanged; inspect supported blink separately.
+        const blinkRaw = raw("B5-0022");
+        win = await main.open_file(blinkRaw); await idle(win);
+        const blink = await snapshot(win), blinkBytes = fs.readFileSync(blinkRaw);
+        assert.equal(blink.blockedReasons.length, 0);
+        assert.ok(blink.state.cells.some(cell => cell.blink === true), "B5-0022 retains imported SGR5 blink");
+        assert.equal(blink.state.source.bytesBase64, blinkBytes.toString("base64"));
+        assert.equal(blink.state.source.sha256, hash(blinkBytes));
+        assert.equal(blink.state.profileHash, expandedProject.state.profileHash);
+        await close(win);
+        console.log("PASS: B5-0022 expanded-profile normal Open supports blink with exact source retained; historical reviewed exclusion unchanged");
     } finally { dialog.showOpenDialogSync = previousOpen; }
     // Real supported Help route, not window.static called directly by a test.
     const menu = require("../../app/menu");

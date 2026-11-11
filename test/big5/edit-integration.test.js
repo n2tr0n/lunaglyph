@@ -22,11 +22,11 @@ test("new edit/history survives existing project codec without alias, split colo
     h.commit(planTextEdit(h.snapshot(), {type: "type", mode: "insert", bytes: [63], fg: 15, bg: 4}, p));
     const edited = h.snapshot();
     assert.deepEqual(edited.state.cells.slice(0, 5), [
-        {owner: 0, bytes: [63], fg: 15, bg: 4},
-        {owner: 1, bytes: [65], fg: 7, bg: 0},
-        {owner: 2, bytes: [0xa2, 0xcc], fg: 7, bg: 0},
-        {owner: 2, bytes: null, fg: 1, bg: 0},
-        {owner: 4, bytes: [66], fg: 1, bg: 0}
+        {owner: 0, bytes: [63], fg: 15, bg: 4, blink: false},
+        {owner: 1, bytes: [65], fg: 7, bg: 0, blink: false},
+        {owner: 2, bytes: [0xa2, 0xcc], fg: 7, bg: 0, blink: false},
+        {owner: 2, bytes: null, fg: 1, bg: 0, blink: false},
+        {owner: 4, bytes: [66], fg: 1, bg: 0, blink: false}
     ]);
     assert.deepEqual(h.undo(), initial); assert.equal(h.isDirty(), false);
     assert.deepEqual(h.redo(), edited);
@@ -45,7 +45,7 @@ test("new edit/history survives existing project codec without alias, split colo
     const continued = createEditHistory(createEditorSnapshot(reopened.state, {x: 2, y: 0}, p), p);
     assert.equal(continued.isDirty(), false);
     continued.commit(planTextEdit(continued.snapshot(), {type: "delete", fg: 9, bg: 2}, p));
-    assert.deepEqual(continued.snapshot().state.cells[2], {owner: 2, bytes: [66], fg: 1, bg: 0});
+    assert.deepEqual(continued.snapshot().state.cells[2], {owner: 2, bytes: [66], fg: 1, bg: 0, blink: false});
     assert.deepEqual(continued.snapshot().state.source, original.source);
     assert.deepEqual(continued.undo().state, edited.state);
     assert.equal(continued.isDirty(), false);
@@ -56,9 +56,9 @@ test("encoded batch is one undo unit across existing storage and continued editi
     const initial = createEditorSnapshot(original, {}, p), h = createEditHistory(initial, p);
     const result = planTextEdit(initial, {type: "paste", tokens: [{bytes: [67]}, {break: true}, {bytes: [0xa4, 0x40]}], fg: 10, bg: 1}, p);
     h.commit(result);
-    assert.deepEqual(h.snapshot().state.cells[0], {owner: 0, bytes: [67], fg: 10, bg: 1});
+    assert.deepEqual(h.snapshot().state.cells[0], {owner: 0, bytes: [67], fg: 10, bg: 1, blink: false});
     assert.deepEqual(h.snapshot().state.cells.slice(80, 82), [
-        {owner: 80, bytes: [0xa4, 0x40], fg: 10, bg: 1}, {owner: 80, bytes: null, fg: 10, bg: 1}
+        {owner: 80, bytes: [0xa4, 0x40], fg: 10, bg: 1, blink: false}, {owner: 80, bytes: null, fg: 10, bg: 1, blink: false}
     ]);
     assert.deepEqual(h.undo(), initial); assert.equal(h.canUndo(), false);
     assert.deepEqual(h.redo(), result.snapshot);
@@ -73,6 +73,6 @@ test("existing applyOperation still rejects general deletion; new API alone prov
     const p = profile(), original = importAnsi(raw, p, rendering());
     assert.throws(() => applyOperation(original, {type: "delete", x: 1, y: 0, fg: 7, bg: 0}, p), {code: "UNSUPPORTED_OPERATION"});
     const result = planTextEdit(createEditorSnapshot(original, {x: 1, y: 0}, p), {type: "delete", fg: 7, bg: 0}, p);
-    assert.deepEqual(result.snapshot.state.cells[1], {owner: 1, bytes: [66], fg: 1, bg: 0});
+    assert.deepEqual(result.snapshot.state.cells[1], {owner: 1, bytes: [66], fg: 1, bg: 0, blink: false});
     assert.deepEqual(result.transaction.before.state, original);
 });

@@ -24,7 +24,7 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     $('#big5-text-input').focus();
     await require('electron').ipcRenderer.invoke('personal_bank_input', {type: 'keyDown', keyCode: 'F1'});
     await require('electron').ipcRenderer.invoke('personal_bank_input', {type: 'keyUp', keyCode: 'F1'}); await idle();
-    const typed = structuredClone(base); typed.cells[index] = {owner: index, bytes, fg, bg}; typed.cells[index + 1] = {owner: index, bytes: null, fg, bg};
+    const typed = structuredClone(base); typed.cells[index] = {blink: false, owner: index, bytes, fg, bg}; typed.cells[index + 1] = {blink: false, owner: index, bytes: null, fg, bg};
     // Test-only sensitivity calibration changes the independent expected bytes, never product behaviour or originals.
     if (calibration) typed.cells[index].bytes = [164, 64];
     assert.deepEqual(ui.session.snapshot().state, typed, 'Authentic personal F1 exact encoded unit and both Typing attributes');
@@ -35,7 +35,7 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     const space = typed.cells.findIndex((cell, i) => i % typed.columns < typed.columns - 2 && cell.bytes?.[0] === 32 && cell.bytes.length === 1 && typed.cells[i + 1].bytes?.length === 1 && typed.cells[i + 1].bytes[0] === 32);
     assert.ok(space >= 0); const sx = space % typed.columns, sy = Math.floor(space / typed.columns), stampBefore = context(ui.session.snapshot());
     await event('mouseDown', sx, sy); await event('mouseUp', sx, sy);
-    const stamped = structuredClone(typed); stamped.cells[space] = {owner: space, bytes, fg: 12, bg: 1}; stamped.cells[space + 1] = {owner: space, bytes: null, fg: 3, bg: 6};
+    const stamped = structuredClone(typed); stamped.cells[space] = {blink: false, owner: space, bytes, fg: 12, bg: 1}; stamped.cells[space + 1] = {blink: false, owner: space, bytes: null, fg: 3, bg: 6};
     assert.deepEqual(ui.session.snapshot().state, stamped, 'Authentic personal brush Split Stamp independent full-state oracle');
     const stampAfter = context(ui.session.snapshot()); await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), stampBefore); await ok({type: 'redo'}); assert.deepEqual(context(ui.session.snapshot()), stampAfter);
     await require("./tool-controls").selectTool("freehand"); await idle();

@@ -21,7 +21,7 @@ const point = (s, x) => s.dispatch({type: "moveCursor", action: {type: "point", 
 
 for (const mode of ["overwrite", "insert"]) test(`encoded aliases retain exact bytes, typing colours and one complete Undo in ${mode}`, async () => {
     const {s, encoded} = setup();
-    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]});
     await s.dispatch({type: "setTypingColors", fg: 6, bg: 3});
     await s.dispatch({type: "setEditMode", mode});
     const before = context(s);
@@ -38,7 +38,7 @@ for (const mode of ["overwrite", "insert"]) test(`encoded aliases retain exact b
 
 test("encoded ASCII clears split continuation with original attrs; edge refusal and no-op retain redo", async () => {
     const {s, encoded} = setup();
-    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]});
     const before = context(s);
     assert.equal((await s.dispatch(encoded([65]))).ok, true);
     assert.deepEqual(s.snapshot().state.cells.slice(0, 2).map(c => [c.bytes, c.fg, c.bg]), [[[65], 7, 0], [[32], 4, 1]]);

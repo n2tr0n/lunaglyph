@@ -11,10 +11,10 @@ async function setup() {
     const p = profile(), r = rendering();
     let state = createBlank({columns: 6, rows: 2, profile: p, rendering: r});
     for (const command of [
-        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0}]},
-        {type: "place", x: 1, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]},
-        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4}]},
-        {type: "place", x: 4, y: 0, bytes: [164, 81], attrs: [{fg: 8, bg: 5}, {fg: 9, bg: 6}]}
+        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0, blink: false}]},
+        {type: "place", x: 1, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]},
+        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4, blink: false}]},
+        {type: "place", x: 4, y: 0, bytes: [164, 81], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: false}]}
     ]) state = applyOperation(state, command, p).state;
     const options = {}, calls = [], clipboard = {value: {text: "A", html: ""}, async read() {
         calls.push("read"); if (options.readFailure) throw Error("read failure");
@@ -307,15 +307,15 @@ test("revision session requested shape/reference extraction, black clearing and 
     assert.deepEqual(shape.footprint, {x: 1, y: 0, columns: 2, rows: 2, mask: [true, true, false, true]});
     await expectOk(s.dispatch({type: "copySelection"}));
     const envelope = require("../../app/big5/clipboard-envelope").parseEnvelope(clipboard.value.html);
-    assert.equal(envelope.version, 2); assert.deepEqual(envelope.block.reference, {x: 1, y: 0});
+    assert.equal(envelope.version, 3); assert.deepEqual(envelope.block.reference, {x: 1, y: 0});
     assert.equal(envelope.block.cells[2], null);
     await expectOk(s.dispatch({type: "beginCopyBlock"}));
     assert.deepEqual(s.snapshot().preview.position, {x: 2, y: 0});
     assert.deepEqual(s.snapshot().preview.block, envelope.block);
-    assert.deepEqual(s.snapshot().preview.display.blockRender.state.cells[2], {owner: 2, bytes: [32], fg: 7, bg: 0});
+    assert.deepEqual(s.snapshot().preview.display.blockRender.state.cells[2], {owner: 2, bytes: [32], fg: 7, bg: 0, blink: false});
     await expectOk(s.dispatch({type: "cancelPreview"}));
     await expectOk(s.dispatch({type: "cutSelection"}));
-    for (const i of [1, 2, 8]) assert.deepEqual(s.snapshot().state.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0});
+    for (const i of [1, 2, 8]) assert.deepEqual(s.snapshot().state.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0, blink: false});
     assert.deepEqual(s.snapshot().state.cells[7], before.state.cells[7]);
     assert.deepEqual(s.snapshot().rectangle, shape);
     await expectOk(s.dispatch({type: "undo"})); assert.deepEqual(context(s), before);
@@ -328,9 +328,9 @@ for (const kind of ["copy", "move"]) test(`revision ${kind} partial clipping and
     await expectOk(s.dispatch({type: "positionPreview", x: 5, y: 0}));
     assert.equal(s.snapshot().preview.valid, true);
     const candidate = s.snapshot().preview.display.candidateRender.state;
-    assert.deepEqual(candidate.cells[5], {owner: 5, bytes: [88], fg: 2, bg: 0});
-    assert.deepEqual(candidate.cells[4], {owner: 4, bytes: [32], fg: 8, bg: 5});
-    if (kind === "move") for (const i of [0, 1, 2]) assert.deepEqual(candidate.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0});
+    assert.deepEqual(candidate.cells[5], {owner: 5, bytes: [88], fg: 2, bg: 0, blink: false});
+    assert.deepEqual(candidate.cells[4], {owner: 4, bytes: [32], fg: 8, bg: 5, blink: false});
+    if (kind === "move") for (const i of [0, 1, 2]) assert.deepEqual(candidate.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0, blink: false});
     else assert.deepEqual(candidate.cells.slice(0, 3), before.state.cells.slice(0, 3));
     const retained = s.snapshot(); options.renderFailure = true;
     assert.equal((await s.dispatch({type: "placePreview"})).ok, false); assert.deepEqual(s.snapshot(), retained);
@@ -354,7 +354,7 @@ for (const kind of ["copy", "move"]) test(`revision ${kind} partial clipping and
     } else {
         await expectOk(s.dispatch({type: "placePreview"}));
         assert.equal(s.snapshot().rectangle, null); assert.equal(s.snapshot().preview, null);
-        for (const i of [0, 1, 2]) assert.deepEqual(s.snapshot().state.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0});
+        for (const i of [0, 1, 2]) assert.deepEqual(s.snapshot().state.cells[i], {owner: i, bytes: [32], fg: 7, bg: 0, blink: false});
         await expectOk(s.dispatch({type: "undo"})); assert.deepEqual(context(s), before);
     }
 });
@@ -365,14 +365,14 @@ for (const kind of ["copy", "move"]) for (const edge of ["left", "right", "top",
     await expectOk(rect(s, 2, 0, 2, 1)); const before = context(s);
     assert.deepEqual(before.rectangle.footprint.mask, [true,true,false,false,true,true]);
     const expected = structuredClone(before.state);
-    if (kind === "move") for (const owner of [1,2,8,9]) expected.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+    if (kind === "move") for (const owner of [1,2,8,9]) expected.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0, blink: false};
     const positions = {left: [0,0], right: [5,0], top: [2,-1], bottom: [2,1]};
     const target = {left: 6, right: 4, top: 2, bottom: 7}[edge];
     const row0 = edge === "right" || edge === "bottom";
-    if (kind === "copy" && edge === "top") expected.cells[1] = {owner: 1, bytes: [32], fg: 3, bg: 2};
-    if (kind === "copy" && edge === "bottom") expected.cells[9] = {owner: 9, bytes: [32], fg: 7, bg: 0};
-    expected.cells[target] = {owner: target, bytes: [164,64], fg: row0 ? 3 : 7, bg: row0 ? 2 : 0};
-    expected.cells[target + 1] = {owner: target, bytes: null, fg: row0 ? 4 : 7, bg: row0 ? 1 : 0};
+    if (kind === "copy" && edge === "top") expected.cells[1] = {owner: 1, bytes: [32], fg: 3, bg: 2, blink: false};
+    if (kind === "copy" && edge === "bottom") expected.cells[9] = {owner: 9, bytes: [32], fg: 7, bg: 0, blink: false};
+    expected.cells[target] = {owner: target, bytes: [164,64], fg: row0 ? 3 : 7, bg: row0 ? 2 : 0, blink: false};
+    expected.cells[target + 1] = {owner: target, bytes: null, fg: row0 ? 4 : 7, bg: row0 ? 1 : 0, blink: false};
     await expectOk(s.dispatch({type: kind === "move" ? "beginMoveBlock" : "beginCopyBlock"}));
     const [x,y] = positions[edge]; await expectOk(s.dispatch({type: "positionPreview", x, y}));
     assert.equal(s.snapshot().preview.valid, true); assert.deepEqual(s.snapshot().preview.block.reference, {x: 1, y: 0});

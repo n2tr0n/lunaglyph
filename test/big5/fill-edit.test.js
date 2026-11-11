@@ -23,7 +23,7 @@ test("literal four-way region retains holes, barriers, diagonal islands and diff
     const b = before(["  #  ", " x#2 ", "###  ", " #   ", "# ###"]), w = structuredClone(b);
     for (const i of [0, 1, 5]) w.state.cells[i].bg = 3;
     const r = fill(b, 0, 0); assert.deepEqual(r.snapshot, w); assert.deepEqual(r.transaction.before, b);
-    assert.deepEqual(b.state.cells[6], {owner: 6, bytes: [65], fg: 0, bg: 0});
+    assert.deepEqual(b.state.cells[6], {owner: 6, bytes: [65], fg: 0, bg: 0, blink: false});
     const edge = before(["## ", " ##"]), expected = structuredClone(edge); expected.state.cells[2].bg = 3;
     assert.deepEqual(fill(edge, 2, 0).snapshot, expected);
     const ring = before(["     ", " ### ", " # # ", " ### ", "     "]), rw = structuredClone(ring);
@@ -33,8 +33,8 @@ test("literal four-way region retains holes, barriers, diagonal islands and diff
 // Break caught: invisible aliases becoming a fill bridge or losing byte/context identity.
 test("hidden alias Big5 is a whole-unit barrier from either half and never connects neighbouring spaces", () => {
     const b = structuredClone(before(["# ##", "#  #", "## #"]));
-    b.state.cells[5] = {owner: 5, bytes: [162,204], fg: 0, bg: 0};
-    b.state.cells[6] = {owner: 5, bytes: null, fg: 0, bg: 0};
+    b.state.cells[5] = {owner: 5, bytes: [162,204], fg: 0, bg: 0, blink: false};
+    b.state.cells[6] = {owner: 5, bytes: null, fg: 0, bg: 0, blink: false};
     b.cursor = {x:1,y:1,preferredX:2}; b.selection = {x:1,y:1,half:1};
     b.state.source = {rawBytes: [162,204,27,91], diagnostics: ["retained source"]};
     for (const attrs of [[0,0,0,0],[2,2,4,4],[0,0,7,0],[7,0,0,0],[7,0,7,0]]) {
@@ -50,10 +50,10 @@ test("space FG retained, invisible nonspace protected, destination equality noop
     const r=fill(max,79,299);assert.equal(r.snapshot.state.cells.length,24000);assert.ok(r.snapshot.state.cells.every(c=>c.bg===3&&c.fg===7));assert.ok(Object.isFrozen(r.snapshot.state.cells));
 });
 test("nonzero space seed matches BG while hidden ASCII identities and Big5 aliases remain barriers", () => {
-    const b=structuredClone(before(["   ","###"]));b.state.cells[0].fg=15;b.state.cells[0].bg=2;b.state.cells[1]={owner:1,bytes:[126],fg:2,bg:2};b.state.cells[2].bg=0;
+    const b=structuredClone(before(["   ","###"]));b.state.cells[0].fg=15;b.state.cells[0].bg=2;b.state.cells[1]={owner:1,bytes:[126],fg:2,bg:2, blink: false};b.state.cells[2].bg=0;
     const w=structuredClone(b);w.state.cells[0].bg=6;assert.deepEqual(fill(b,0,0,6).snapshot,w);
     const blocked=fill(b,1,0,6);assert.equal(blocked.refused,true);assert.equal(blocked.transaction,null);assert.deepEqual(blocked.snapshot,b);
-    const pair=structuredClone(before(["  "]));pair.state.cells[0]={owner:0,bytes:[162,204],fg:7,bg:0};pair.state.cells[1]={owner:0,bytes:null,fg:7,bg:0};assert.equal(fill(pair,0,0).refused,true);assert.equal(fill(pair,1,0).refused,true,"A2CC is not a Unicode/fullwidth-space exception");
+    const pair=structuredClone(before(["  "]));pair.state.cells[0]={owner:0,bytes:[162,204],fg:7,bg:0, blink: false};pair.state.cells[1]={owner:0,bytes:null,fg:7,bg:0, blink: false};assert.equal(fill(pair,0,0).refused,true);assert.equal(fill(pair,1,0).refused,true,"A2CC is not a Unicode/fullwidth-space exception");
 });
 test("pure planner rejects invalid model/context, selection and strict malformed request",()=>{
     const b=before(["  "]),api=require("../../app/big5/fill-edit"),request={type:"fillColor",x:0,y:0,pixelX:5,pixelY:5,color:3,documentEpoch:0,profileHash:p.fingerprint};

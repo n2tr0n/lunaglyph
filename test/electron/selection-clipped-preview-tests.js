@@ -9,14 +9,14 @@ async function run({scratch}) {
     const original = snap().state, restore = path.join(scratch, "finalfix-preview-original.mb5"), scene = path.join(scratch, "finalfix-preview-scene.mb5");
     await ok({type: "saveAs", destination: restore});
     const project = JSON.parse(await fs.readFile(restore, "utf8"));
-    project.state.cells = project.state.cells.map((_, owner) => ({owner, bytes: [32], fg: 7, bg: 2}));
+    project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
     await fs.writeFile(scene, JSON.stringify(project), {flag: "wx"}); await ok({type: "open", path: scene, kind: "project"});
     const identity = {profileId: snap().state.profileId, profileHash: snap().state.profileHash};
     const left = {...identity, columns: 3, rows: 2, reference: {x: 1, y: 0}, cells: [
-        {owner: 0, bytes: [164,64], fg: 15, bg: 4}, {owner: 0, bytes: null, fg: 15, bg: 4}, {owner: 2, bytes: [65], fg: 15, bg: 0},
-        null, {owner: 4, bytes: [32], fg: 7, bg: 3}, {owner: 5, bytes: [66], fg: 15, bg: 0}]};
-    const right = {...left, cells: [{owner: 0, bytes: [65], fg: 15, bg: 0}, {owner: 1, bytes: [164,64], fg: 15, bg: 4}, {owner: 1, bytes: null, fg: 15, bg: 4},
-        null, {owner: 4, bytes: [32], fg: 7, bg: 3}, {owner: 5, bytes: [66], fg: 15, bg: 0}]};
+        {blink: false, owner: 0, bytes: [164,64], fg: 15, bg: 4}, {blink: false, owner: 0, bytes: null, fg: 15, bg: 4}, {blink: false, owner: 2, bytes: [65], fg: 15, bg: 0},
+        null, {blink: false, owner: 4, bytes: [32], fg: 7, bg: 3}, {blink: false, owner: 5, bytes: [66], fg: 15, bg: 0}]};
+    const right = {...left, cells: [{blink: false, owner: 0, bytes: [65], fg: 15, bg: 0}, {blink: false, owner: 1, bytes: [164,64], fg: 15, bg: 4}, {blink: false, owner: 1, bytes: null, fg: 15, bg: 4},
+        null, {blink: false, owner: 4, bytes: [32], fg: 7, bg: 3}, {blink: false, owner: 5, bytes: [66], fg: 15, bg: 0}]};
     const pair = {...identity, columns: 2, rows: 1, reference: {x: 1, y: 0}, cells: left.cells.slice(0,2)};
     const failures = [];
     function check(label, fn) {
@@ -73,14 +73,14 @@ async function run({scratch}) {
     // make omitted pairs at rows99/100 visible in either canvas chunk.
     const chunkFile = path.join(scratch, "finalfix-preview-chunks.mb5");
     project.state.rows = 103;
-    project.state.cells = Array.from({length: 80 * 103}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 2}));
+    project.state.cells = Array.from({length: 80 * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
     await fs.writeFile(chunkFile, JSON.stringify(project), {flag: "wx"});
     await ok({type: "open", path: chunkFile, kind: "project", confirm: async () => "discard"});
     const chunkBlock = {...identity, columns: 2, rows: 103, reference: {x: 1, y: 0}, cells:
-        Array.from({length: 206}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 3}))};
+        Array.from({length: 206}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 3}))};
     for (const y of [99,100]) {
-        chunkBlock.cells[y * 2] = {owner: y * 2, bytes: [164,64], fg: 15, bg: 4};
-        chunkBlock.cells[y * 2 + 1] = {owner: y * 2, bytes: null, fg: 15, bg: 4};
+        chunkBlock.cells[y * 2] = {blink: false, owner: y * 2, bytes: [164,64], fg: 15, bg: 4};
+        chunkBlock.cells[y * 2 + 1] = {blink: false, owner: y * 2, bytes: null, fg: 15, bg: 4};
     }
     await begin(chunkBlock,80); assert.equal(snap().preview.valid, true);
     $("viewport").scrollTop = 1800; await frames();

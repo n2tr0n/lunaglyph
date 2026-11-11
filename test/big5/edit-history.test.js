@@ -56,8 +56,8 @@ test("task2_fix1_empty_move_clears_source_restores_full_half_preferred_context_t
     const block = extractBlock(state, source, profile);
     const result = planBlockEdit(initial, {type: "moveRectangle", source, block, x: 0, y: 20}, profile);
     const expectedState = structuredClone(state);
-    expectedState.cells[1] = {owner: 1, bytes: [32], fg: 7, bg: 0};
-    expectedState.cells[2] = {owner: 2, bytes: [32], fg: 7, bg: 0};
+    expectedState.cells[1] = {owner: 1, bytes: [32], fg: 7, bg: 0, blink: false};
+    expectedState.cells[2] = {owner: 2, bytes: [32], fg: 7, bg: 0, blink: false};
     const expected = {state: expectedState, cursor: {x: 0, y: 1, preferredX: 0}, selection: {x: 0, y: 1, half: 0}, rectangle: null};
     assert.deepEqual(initial.cursor, {x: 0, y: 1, preferredX: 1});
     assert.deepEqual(initial.selection, {x: 0, y: 1, half: 1});
@@ -96,7 +96,7 @@ test("shaped_history_restores_exact_cleared_and_postplacement_masks_half_and_pre
     const cleared = structuredClone(before);
     for (let row = 0; row < 2; row++) for (let col = 0; col < 3; col++) if (rectangle.footprint.mask[row * 3 + col]) {
         const i = row * 6 + col;
-        cleared.state.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 0};
+        cleared.state.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 0, blink: false};
     }
     cleared.selection.half = 0;
     const history = createEditHistory(before, profile);
@@ -233,8 +233,8 @@ for (const bottom of [false, true]) test(`dropped_fallback_${bottom ? "bottom" :
 test("undo_restores_edge_loss_bytes_attrs_and_context", () => {
     const {profile, initial} = setup();
     const state = structuredClone(initial.state);
-    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 2, bg: 5};
-    state.cells[5] = {owner: 4, bytes: null, fg: 6, bg: 1};
+    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 2, bg: 5, blink: false};
+    state.cells[5] = {owner: 4, bytes: null, fg: 6, bg: 1, blink: false};
     const before = createEditorSnapshot(state, {x: 1, y: 0}, profile);
     const history = createEditHistory(before, profile);
     const result = edit(before, profile, {type: "type", mode: "insert", bytes: [0xa2, 0x69], fg: 7, bg: 3});

@@ -1,6 +1,7 @@
 const {validateState} = require("./model");
 const {fail, freeze, hash, parseJson} = require("./util");
 const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
+const PROJECT_VERSION = 2;
 const digest = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const identifier = value => typeof value === "string" && /^[a-z0-9-]{1,80}$/.test(value);
 
@@ -9,11 +10,14 @@ function objectKeys(value, expected) {
         Object.keys(value).length !== expected.length || expected.some(key => !Object.hasOwn(value, key))) fail("INVALID_PROJECT", "Unexpected or incomplete object fields");
 }
 
-function validateProjectState(state, profile) {
+function validateProjectState(state, profile, version = PROJECT_VERSION) {
     objectKeys(state, ["columns", "rows", "cells", "profileId", "profileHash", "rendering", "source"]);
     if (!identifier(state.profileId) || !digest(state.profileHash)) fail("INVALID_PROJECT", "Invalid mapping metadata");
+    if (!Array.isArray(state.cells)) fail("INVALID_PROJECT", "Invalid cell grid");
+    for (const cell of state.cells) objectKeys(cell, ["owner", "bytes", "fg", "bg", ...(version === 2 ? ["blink"] : [])]);
+    // Validate the exact old shape before adding any canonical fields.
+    if (version === 1) state = {...state, cells: state.cells.map(cell => ({...cell, blink: false}))};
     validateState(state, profile);
-    for (const cell of state.cells) objectKeys(cell, ["owner", "bytes", "fg", "bg"]);
     const r = state.rendering;
     objectKeys(r, ["id", "fontHash", "faceIndex", "cellWidth", "cellHeight", "fontSize", "baselinePx", "palette", "geometryVersion", "runtimeFingerprint"]);
     if (!identifier(r.id) || !identifier(r.geometryVersion) || !digest(r.fontHash) || !Number.isInteger(r.faceIndex) || r.faceIndex < 0 || r.faceIndex > 255 ||
@@ -35,7 +39,7 @@ function validateProjectState(state, profile) {
 function encodeProject(state, profile) {
     if (!profile || typeof profile.lookup !== "function") fail("INVALID_PROJECT", "Encoding requires the exact mapping profile");
     validateProjectState(state, profile);
-    const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state}), "utf8");
+    const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: PROJECT_VERSION, state}), "utf8");
     if (bytes.length > MAX_PROJECT_BYTES) fail("RESOURCE_LIMIT", "Project exceeds 16 MiB");
     return bytes;
 }
@@ -44,10 +48,11 @@ function decodeProject(bytes, profileResolver = () => null) {
     if (!(bytes instanceof Uint8Array)) fail("INVALID_PROJECT", "Project requires UTF-8 bytes");
     const envelope = parseJson(bytes, MAX_PROJECT_BYTES);
     objectKeys(envelope, ["format", "version", "state"]);
-    if (envelope.version !== 1) fail("UNSUPPORTED_VERSION", "Unsupported editable project version");
+    if (![1, PROJECT_VERSION].includes(envelope.version)) fail("UNSUPPORTED_VERSION", "Unsupported editable project version");
     if (envelope.format !== "moeB5ius-experiment") fail("INVALID_PROJECT", "Not a MoeB5ius experiment project");
-    const state = envelope.state;
-    validateProjectState(state);
+    let state = envelope.state;
+    validateProjectState(state, undefined, envelope.version);
+    if (envelope.version === 1) state = {...state, cells: state.cells.map(cell => ({...cell, blink: false}))};
     // Resource availability never substitutes for structural/source validation.
     const resources = profileResolver(freeze(structuredClone(state))) || {};
     if (typeof resources !== "object" || resources.then) fail("INVALID_PROJECT", "Codec resolver must return synchronous resources");
@@ -64,4 +69,4 @@ function decodeProject(bytes, profileResolver = () => null) {
     if (r.id !== "converter-canvas-v1" || r.geometryVersion !== "converter-shapes-v1" || r.cellWidth !== 10 || r.cellHeight !== 20 || r.fontSize !== 20 || r.baselinePx !== 17 || r.palette.some((c, i) => c.toLowerCase() !== palette[i])) blockedReasons.push("RENDERING_UNSUPPORTED");
     return {state: freeze(state), blockedReasons: freeze(blockedReasons)};
 }
-module.exports = {encodeProject, decodeProject};
+module.exports = {encodeProject, decodeProject, PROJECT_VERSION};

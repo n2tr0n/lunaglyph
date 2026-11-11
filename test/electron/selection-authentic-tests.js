@@ -18,12 +18,12 @@ async function shapedEdges(id, initial) {
     // Row0 starts with an ASCII space; row1 starts at a continuation, extending
     // left one cell. Move to79 translates the envelope to78: only the row0 space
     // at79 and row1 pair at78/79 fit. Every later selected unit is dropped.
-    const ascii = {owner: y * 80 + x, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
-    const pair = {owner: (y + 1) * 80 + envelopeX, bytes: is503 ? [162,120] : [162,121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
+    const ascii = {blink: false, owner: y * 80 + x, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
+    const pair = {blink: false, owner: (y + 1) * 80 + envelopeX, bytes: is503 ? [162,120] : [162,121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
     const continuation = {...pair, bytes: null};
     const droppedIndex = is503 ? 153 : 91;
-    const dropped = is503 ? [{owner: 153, bytes: [162,105], fg: 7, bg: 7}, {owner: 153, bytes: null, fg: 7, bg: 7}] :
-        [{owner: 91, bytes: [162,171], fg: 15, bg: 0}, {owner: 91, bytes: null, fg: 8, bg: 7}];
+    const dropped = is503 ? [{blink: false, owner: 153, bytes: [162,105], fg: 7, bg: 7}, {blink: false, owner: 153, bytes: null, fg: 7, bg: 7}] :
+        [{blink: false, owner: 91, bytes: [162,171], fg: 15, bg: 0}, {blink: false, owner: 91, bytes: null, fg: 8, bg: 7}];
     assert.deepEqual(initial.cells[y * 80 + x], ascii);
     assert.deepEqual(initial.cells.slice(pair.owner, pair.owner + 2), [pair, continuation]);
     assert.deepEqual(initial.cells.slice(droppedIndex, droppedIndex + 2), dropped);
@@ -34,7 +34,7 @@ async function shapedEdges(id, initial) {
         mask: [false, ...Array(columns - 1).fill(true), ...Array(columns).fill(true)]});
     const copied = clone(initial), moved = clone(initial), cleared = clone(initial);
     for (const row of [y, y + 1]) for (let px = row === y ? x : envelopeX; px < 80; px++) {
-        const owner = row * 80 + px; cleared.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+        const owner = row * 80 + px; cleared.cells[owner] = {blink: false, owner, bytes: [32], fg: 7, bg: 0};
     }
     moved.cells = clone(cleared.cells);
     const targetAscii = y * 80 + 79, targetPair = (y + 1) * 80 + 78;
@@ -64,7 +64,7 @@ async function shapedEdges(id, initial) {
     await ok({type: "placePreview"}); assert.deepEqual(snap().state, moved);
     const after = context(snap());
     assert.deepEqual(snap().state.cells.slice(droppedIndex, droppedIndex + 2),
-        [droppedIndex, droppedIndex + 1].map(owner => ({owner, bytes: [32], fg: 7, bg: 0})));
+        [droppedIndex, droppedIndex + 1].map(owner => ({blink: false, owner, bytes: [32], fg: 7, bg: 0})));
     await ok({type: "undo"}); assert.deepEqual(context(snap()), selected);
     assert.deepEqual(snap().state.cells.slice(droppedIndex, droppedIndex + 2), dropped, "Undo recovers omitted authentic split glyph exactly");
     await ok({type: "redo"}); assert.deepEqual(context(snap()), after);
@@ -116,7 +116,7 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
     const moved = clone(internal);
     // Move down one row overlaps. Capture BOTH rows before clearing, then write
     // the captured 160 literal cells with +80 owners; source-only row is spaces.
-    for (let i = (row + 2) * width; i < (row + 4) * width; i++) moved.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 0};
+    for (let i = (row + 2) * width; i < (row + 4) * width; i++) moved.cells[i] = {blink: false, owner: i, bytes: [32], fg: 7, bg: 0};
     for (let i = 0; i < 160; i++) moved.cells[(row + 3) * width + i] = {...clone(copied.cells[(row + 2) * width + i]), owner: copied.cells[(row + 2) * width + i].owner + 80};
     await transact(async () => { await ok({type: "beginMoveBlock"}); await ok({type: "positionPreview", x: 0, y: row + 3}); await ok({type: "placePreview"}); }, moved);
     await ok({type: "setTypingColors", fg: 6, bg: 3});
@@ -125,7 +125,7 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
     // row. '?' substitution and all padding are explicitly authored below.
     for (let y = 0; y < 3; y++) for (let x = 0; x < 80; x++) {
         const i = (externalRow + y) * width + x;
-        pasted.cells[i] = {owner: i, bytes: [y === 0 ? (x === 0 ? 63 : 88) : (y === 1 && x === 0 ? 65 : 32)], fg: 6, bg: 3};
+        pasted.cells[i] = {blink: false, owner: i, bytes: [y === 0 ? (x === 0 ? 63 : 88) : (y === 1 && x === 0 ? 65 : 32)], fg: 6, bg: 3};
     }
     clipboard.writeText("😀" + "X".repeat(79) + "\nA\n");
     await transact(async () => {
@@ -160,7 +160,7 @@ async function reopen({id, file, expected, scratch}) {
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
     const before = context(snap()), edited = clone(expected);
     // Full first-row external continuation has a literal independent ASCII oracle.
-    for (let x = 0; x < 80; x++) edited.cells[x] = {owner: x, bytes: [67], fg: 7, bg: 0};
+    for (let x = 0; x < 80; x++) edited.cells[x] = {blink: false, owner: x, bytes: [67], fg: 7, bg: 0};
     clipboard.writeText("C".repeat(80)); await ok({type: "beginPaste"});
     await ok({type: "positionPreview", x: 0, y: 0}); await ok({type: "placePreview"});
     assert.deepEqual(snap().state, edited); await ok({type: "undo"}); assert.deepEqual(context(snap()), before); assert.equal(snap().dirty, false);

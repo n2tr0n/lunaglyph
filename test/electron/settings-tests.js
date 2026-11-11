@@ -313,7 +313,7 @@ async function pendingResourceLoss() {
     const state = structuredClone(ui.session.snapshot().state); state.rendering.fontHash = '0'.repeat(64);
     const fs = require('node:fs'), path = require('node:path');
     const file = path.join(require('@electron/remote').app.getPath('userData'), 'settings-missing-resource.mb5');
-    fs.writeFileSync(file, JSON.stringify({format: 'moeB5ius-experiment', version: 1, state}));
+    fs.writeFileSync(file, JSON.stringify({format: 'moeB5ius-experiment', version: 2, state}));
     // Test-owned resource invalidation only: public commands are already proven
     // locked by the modal. Exercise the real session/registry/publication path.
     const result = await ui.session.dispatch({type: 'open', kind: 'project', path: file});

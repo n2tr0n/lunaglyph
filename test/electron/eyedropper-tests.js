@@ -25,7 +25,7 @@ async function run(fixtures) {
         await tool("stamp");await ui.idle();await event("mouseDown",index%state.columns,Math.floor(index/state.columns));await event("mouseUp",index%state.columns,Math.floor(index/state.columns));
         const drawn=ui.session.snapshot().state;assert.deepEqual(drawn.cells[index].bytes,bytes,"Stamp uses the retained exact brush bytes");
         assert.deepEqual({fg:drawn.cells[index].fg,bg:drawn.cells[index].bg},before.typingColors);
-        if(entry.width===2)assert.deepEqual(drawn.cells[index+1],{owner:index,bytes:null,...(draw.split?draw.right:before.typingColors)});
+        if(entry.width===2)assert.deepEqual(drawn.cells[index+1],{blink: false, owner:index,bytes:null,...(draw.split?draw.right:before.typingColors)});
         await ok({type:"undo"});assert.deepEqual(ui.session.snapshot(),{...before,canRedo:true},"Probe Undo restores artwork, cursor, selection, colours and Undo context (probe leaves Redo available)");
         if(previous==="draw-colorize")$("big5-draw-colorize").click();else await tool(previous);
         await ui.idle();assert.equal(activeTool(),previous,"Drawing probe returns to the exact previous mode");
@@ -82,7 +82,7 @@ async function run(fixtures) {
     }
     // Both consumers of the sampled choice must receive the noncanonical alias.
     await tool("stamp");await tool("eyedropper");await ui.idle();await event("mouseDown",3);await event("mouseUp",3);
-    await event("mouseDown",20);await event("mouseUp",20);assert.deepEqual(ui.session.snapshot().state.cells[20],{owner:20,bytes:[162,98],fg:9,bg:4});assert.deepEqual(ui.session.snapshot().state.cells[21],{owner:20,bytes:null,fg:14,bg:2});await ok({type:"undo"});
+    await event("mouseDown",20);await event("mouseUp",20);assert.deepEqual(ui.session.snapshot().state.cells[20],{blink: false, owner:20,bytes:[162,98],fg:9,bg:4});assert.deepEqual(ui.session.snapshot().state.cells[21],{blink: false, owner:20,bytes:null,fg:14,bg:2});await ok({type:"undo"});
     await brush([162,98]);
     console.log("PASS: Eyedropper exact sampled bytes through retained Stamp tool, return tools/Escape/held suppression/context+Redo+resources+controls");
     await tool("eyedropper");await ui.idle();await ok({type:"selectAll"});let before=ui.session.snapshot();await event("mouseDown",3);await event("mouseUp",3);unchanged(before);assert.equal(activeTool(),"eyedropper");
@@ -100,14 +100,14 @@ async function run(fixtures) {
         await ok({type:"place",x:50,y:0,bytes:[162,204],attrs:[{fg:10,bg:1},{fg:12,bg:5}]});
         for(const half of [0,1]) {await tool("freehand");await tool("eyedropper");await ui.idle();const before=ui.session.snapshot();
             await event("mouseDown",50+half);await event("mouseUp",50+half);unchanged(before,{fg:10,bg:1});assertSampled({fg:12,bg:5},true);await brush([162,204]);}
-        await event("mouseDown",54);await event("mouseUp",54);assert.deepEqual(ui.session.snapshot().state.cells[54],{owner:54,bytes:[162,204],fg:10,bg:1});assert.deepEqual(ui.session.snapshot().state.cells[55],{owner:54,bytes:null,fg:12,bg:5});await ok({type:"undo"});
+        await event("mouseDown",54);await event("mouseUp",54);assert.deepEqual(ui.session.snapshot().state.cells[54],{blink: false, owner:54,bytes:[162,204],fg:10,bg:1});assert.deepEqual(ui.session.snapshot().state.cells[55],{blink: false, owner:54,bytes:null,fg:12,bg:5});await ok({type:"undo"});
         console.log("PASS: Eyedropper noncanonical A2CC alias survives both halves and subsequent Freehand (never A451 reencoding)");
     }
     for(const f of fixtures) {
         await ok({type:"open",kind:"ansi",path:f.path,confirm:async()=>"discard"});assert.equal(activeTool(),"select");
         const ordinary=f.id==="B5-0021",x=ordinary?2:11,y=ordinary?0:1,bytes=ordinary?[249,221]:[162,171];
         const state=ui.session.snapshot().state,i=y*state.columns+x;
-        assert.deepEqual(state.cells[i],{owner:i,bytes,fg:ordinary?8:15,bg:0});assert.deepEqual(state.cells[i+1],{owner:i,bytes:null,fg:8,bg:ordinary?0:7});
+        assert.deepEqual(state.cells[i],{blink: false, owner:i,bytes,fg:ordinary?8:15,bg:0});assert.deepEqual(state.cells[i+1],{blink: false, owner:i,bytes:null,fg:8,bg:ordinary?0:7});
         for(const half of [0,1]) {await tool("freehand");await tool("eyedropper");await ui.idle();const before=ui.session.snapshot();
             await event("mouseDown",x+half,y);await event("mouseMove",x+6,y,true);await event("mouseUp",x+6,y);unchanged(before,{fg:ordinary?8:15,bg:0});assertSampled({fg:8,bg:ordinary?0:7},!ordinary);assert.equal(activeTool(),"freehand");await brush(bytes);}
         console.log(`PASS: Eyedropper authentic ${f.id} literal owner/continuation bytes+attributes and no artwork/source/history changes`);

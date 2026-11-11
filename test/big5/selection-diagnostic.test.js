@@ -72,7 +72,7 @@ test('normal launch installs no observer or frame loop and emits nothing', () =>
 test('unit publication geometry preserves two-cell glyph width without exporting identity', async () => {
     const f = fixture(); f.event('pointerdown');
     f.trace.publication({documentEpoch: 0, selectionMode: 'unit', cursor: {x: 0, y: 0},
-        state: {columns: 2, rows: 1, cells: [{owner: 0, bytes: [164, 64], fg: 7, bg: 0}, {owner: 0, bytes: null, fg: 7, bg: 0}]}});
+        state: {columns: 2, rows: 1, cells: [{owner: 0, bytes: [164, 64], fg: 7, bg: 0, blink: false}, {owner: 0, bytes: null, fg: 7, bg: 0, blink: false}]}});
     f.event('pointerup'); await reportTurn();
     const sample = f.reports[0].samples.find(s => s.kind === 'publication');
     assert.equal(sample.width, 20); assert.equal(sample.height, 20);

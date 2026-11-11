@@ -93,6 +93,36 @@ separately run baseline Fill failures remain documented; see the
 Selection, Copy/Paste
 and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
 
+### Draw-only Blink
+
+Draw's **Blink** toggle is a separate painting mode: left click/drag applies
+blink, right click/drag removes it, one physical cell at a time. Either half of
+a Big5 character can blink independently. One changed stroke is one Undo.
+Bytes, characters and colours are not replaced. Split/Right colours and FG/BG
+channel settings are retained but inactive for Blink. Eyedropper can return to
+Blink; it still samples colours, not a blink brush setting.
+
+The editor alternates 500 ms visible / 500 ms hidden. Hidden marked cells show
+their own background, not transparency or bright backgrounds. Animation pauses
+while the window is inactive/hidden; resuming starts visible. PNG and glyph
+previews always show the static visible phase.
+
+Editable saves now write `.mb5` version 2; strict version-1 projects open with
+blink false without becoming dirty from migration alone. Internal clipboard
+version 3 preserves blink and continues reading strict old v1/v2 payloads.
+New character placement and structural clearing start nonblinking; colour edits,
+movement, Copy/Paste and Undo/Redo preserve retained flags. ANSI import accepts
+SGR 5/25/reset; genuine ANSI output is still deferred.
+
+Implementation, automated verification and independent review are recorded. The
+user confirmed the scoped Linux Blink desktop checks passed on 2026-11-10;
+this is user-reported acceptance, separate from automation. See the
+[Blink execution ledger](../superpowers/plans/2026-11-10-draw-blink-execution.md)
+for independent review, the earlier unreproduced native-key assertion and two
+unchanged baseline Fill fixture failures. This is not an all-tests-green claim.
+Shape Blink, Half Block, colour Replace, Windows/macOS and BBS/export compatibility
+are not completed by this slice.
+
 ### Eyedropper inspection
 
 While Eyedropper is active, hovering either half is approved to show the whole

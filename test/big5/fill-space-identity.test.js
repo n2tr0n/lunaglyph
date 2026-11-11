@@ -8,7 +8,7 @@ const p=createProfile(data),blank=(columns,rows=1)=>structuredClone(createBlank(
 const point=(x=0,y=0)=>({x,y,pixelX:5,pixelY:5});
 const request=(state,x=0,y=0,color=3)=>({type:"fillColor",...point(x,y),color,documentEpoch:0,profileHash:state.profileHash});
 const fill=(s,x=0,y=0,color=3)=>planFill(createEditorSnapshot(s,{},p),request(s,x,y,color),p);
-function unit(s,owner,bytes,attrs){bytes.forEach((_,half)=>{s.cells[owner+half]={owner,bytes:half?null:bytes,...attrs[half]};});return s;}
+function unit(s,owner,bytes,attrs){bytes.forEach((_,half)=>{s.cells[owner+half]={owner,bytes:half?null:bytes,blink:false,...attrs[half]};});return s;}
 const blocks=Array.from({length:15},(_,i)=>[0xa2,0x62+i]);
 
 // Break caught: treating equal attributes as empty, or checking equality before space identity.
@@ -18,7 +18,7 @@ test("genuine spaces match BG independently of FG, including equal attributes in
         const expected=structuredClone(s),color=(bg+1)%8;expected.cells.forEach(c=>{c.bg=color;});
         assert.deepEqual(fill(s,0,0,color).snapshot.state,expected);
         const bright=fill(s,0,0,10);assert.equal(bright.refused,false);
-        assert.deepEqual(bright.snapshot.state.cells,[{owner:0,bytes:[0xa2,0x69],fg:10,bg},{owner:0,bytes:null,fg:10,bg}]);
+        assert.deepEqual(bright.snapshot.state.cells,[{owner:0,bytes:[0xa2,0x69],fg:10,bg,blink:false},{owner:0,bytes:null,fg:10,bg,blink:false}]);
     }
 });
 
@@ -41,9 +41,9 @@ test("hidden units cannot bridge matching spaces horizontally or across either B
         assert.deepEqual(findFillRegion(s,point(),p),{color:2,writes:[{index:0,channels:["bg"]}]});
         const expected=structuredClone(s);expected.cells[0].bg=3;assert.deepEqual(fill(s).snapshot.state,expected);
     }
-    const s=blank(4,3);for(let i=0;i<s.cells.length;i++)s.cells[i]={owner:i,bytes:[35],fg:7,bg:0};
+    const s=blank(4,3);for(let i=0;i<s.cells.length;i++)s.cells[i]={owner:i,bytes:[35],fg:7,bg:0, blink: false};
     unit(s,5,[0xa2,0xcc],[{fg:0,bg:0},{fg:0,bg:0}]);
-    for(const i of [1,2,9,10])s.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+    for(const i of [1,2,9,10])s.cells[i]={owner:i,bytes:[32],fg:7,bg:0, blink: false};
     for(const x of [1,2])assert.deepEqual(findFillRegion(s,point(x),p),{color:0,writes:[{index:1,channels:["bg"]},{index:2,channels:["bg"]}]});
 });
 

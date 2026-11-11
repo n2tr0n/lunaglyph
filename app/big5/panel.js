@@ -190,7 +190,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         drawingGeneration++;
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
-        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize"].includes(next) || status.selectionMode === "unit");
+        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize", "draw-blink"].includes(next) || status.selectionMode === "unit");
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
         if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
@@ -227,6 +227,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
         onColorize: () => requestTool(getTool() === "draw-colorize" ? toolState.snapshot().drawMode : "draw-colorize"),
+        onBlink: () => requestTool(getTool() === "draw-blink" ? toolState.snapshot().drawMode : "draw-blink"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -284,7 +285,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         transitionWork.add(task); updateToolControls();
     }
     updatePaletteState();
-    const drawingTool = () => ["stamp", "freehand", "draw-colorize"].includes(getTool());
+    const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink"].includes(getTool());
     const lineTool = () => ["line-character", "line-colorize"].includes(getTool());
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize"].includes(getTool());
     const ellipseTool = () => ["ellipse-character", "ellipse-colorize"].includes(getTool());
@@ -296,7 +297,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
-            colorize: getTool() === 'draw-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            colorize: getTool() === 'draw-colorize', blink: getTool() === 'draw-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
             split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,

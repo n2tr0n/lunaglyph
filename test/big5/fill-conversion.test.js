@@ -17,14 +17,14 @@ function conversions(s, selected, active = p) {
     assert.equal(typeof api.planSpaceFillConversions, "function", "space/full-block conversion planner exists");
     return api.planSpaceFillConversions(s, {color: 2, writes: selected.map(index => ({index, channels: ["bg"]}))}, 10, active);
 }
-const text = (s, index) => { s.cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0}; };
+const text = (s, index) => { s.cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false}; };
 
 // Break caught: blanket bright-BG refusal instead of exact foreground representation.
 test("two green spaces become a split-capable full block with bright FG and original ordinary BG", () => {
     const s = blank(2); s.cells[0].bg = s.cells[1].bg = 2; s.cells[0].fg = 14; s.cells[1].fg = 9;
     s.source = {bytes: [32,32], note: "original bytes retained"};
     const before = snapshot(s), expected = structuredClone(before);
-    expected.state.cells = [{owner: 0, bytes: [0xa2,0x69], fg: 10, bg: 2}, {owner: 0, bytes: null, fg: 10, bg: 2}];
+    expected.state.cells = [{owner: 0, bytes: [0xa2,0x69], fg: 10, bg: 2, blink: false}, {owner: 0, bytes: null, fg: 10, bg: 2, blink: false}];
     const r = planFill(before, request(s), p);
     assert.equal(r.refused, false); assert.deepEqual(r.snapshot, expected); assert.deepEqual(r.transaction.before, before);
     assert.deepEqual(s.cells.map(c => c.bytes), [[32],[32]], "input bytes are never mutated");
@@ -42,7 +42,7 @@ test("normal colour edits and same-colour clicks never convert or normalize spac
 test("unselected blue helper retains every visible colour while its representation changes", () => {
     const s = blank(2); s.cells[0].bg = 2; s.cells[1].bg = 4;
     const expected = structuredClone(s);
-    expected.cells = [{owner: 0, bytes: [0xa2,0x69], fg: 10, bg: 2}, {owner: 0, bytes: null, fg: 4, bg: 4}];
+    expected.cells = [{owner: 0, bytes: [0xa2,0x69], fg: 10, bg: 2, blink: false}, {owner: 0, bytes: null, fg: 4, bg: 4, blink: false}];
     assert.deepEqual(fill(s).snapshot.state, expected);
 });
 
@@ -63,20 +63,20 @@ test("row matching minimizes helpers before lexicographic tie breaks and conside
         for (const pair of r.pairs) for (let half = 0; half < 2; half++) {
             const i = pair.owner + half;
             assert.deepEqual(pair.bytes, [0xa2,0x69]);
-            assert.deepEqual(pair.attrs[half], {fg: selected.includes(i) ? 10 : s.cells[i].bg, bg: s.cells[i].bg});
+            assert.deepEqual(pair.attrs[half], {fg: selected.includes(i) ? 10 : s.cells[i].bg, bg: s.cells[i].bg, blink: false});
         }
     }
 });
 
 test("matching never overlaps, crosses row boundaries or consumes existing non-space units", () => {
     const overlap = blank(3); overlap.cells[0].bg = overlap.cells[2].bg = 2;
-    assert.deepEqual(conversions(overlap, [0,2]), {pairs: [{owner:0,bytes:[0xa2,0x69],attrs:[{fg:10,bg:2},{fg:0,bg:0}]}], refused:null, skipped:[2]});
+    assert.deepEqual(conversions(overlap, [0,2]), {pairs: [{owner:0,bytes:[0xa2,0x69],attrs:[{fg:10,bg:2, blink: false},{fg:0,bg:0, blink: false}]}], refused:null, skipped:[2]});
     const rows = blank(3,2); for (const i of [2,3]) rows.cells[i].bg = 2;
     text(rows,1);text(rows,4);
     assert.deepEqual(conversions(rows,[2,3]), {pairs: [], refused:null, skipped:[2,3]}, "row-adjacent flat indices are not partners");
     for (const bytes of [[65],[0xa2,0x69],[0xa4,0x40]]) {
         const s = blank(bytes.length + 1); s.cells[0].bg = 2;
-        for (let half = 0; half < bytes.length; half++) s.cells[1 + half] = {owner: 1, bytes: half ? null : bytes, fg: 0, bg: 0};
+        for (let half = 0; half < bytes.length; half++) s.cells[1 + half] = {owner: 1, bytes: half ? null : bytes, fg: 0, bg: 0, blink: false};
         assert.deepEqual(conversions(s,[0]), {pairs: [], refused:null, skipped:[0]});
     }
 });
@@ -102,12 +102,12 @@ test("context inside either converted cell or helper snaps owner and preserves p
 test("hidden nonspace stays outside the region while safe spaces and foregrounds fill", () => {
     for (const bytes of [[0xa4,0x40]]) {
         const s=blank(5);s.cells[0].bg=s.cells[1].bg=2;
-        s.cells[2]={owner:2,bytes:[0xa2,0x69],fg:2,bg:0};s.cells[3]={owner:2,bytes:null,fg:2,bg:0};
+        s.cells[2]={owner:2,bytes:[0xa2,0x69],fg:2,bg:0, blink: false};s.cells[3]={owner:2,bytes:null,fg:2,bg:0, blink: false};
         // Put the unrepresentable cell on another row, touching the same green component.
         const tall=blank(5,2);tall.cells.splice(0,5,...s.cells);
-        tall.cells[5]={owner:5,bytes,fg:2,bg:2};tall.cells[6]={owner:5,bytes:null,fg:2,bg:2};
+        tall.cells[5]={owner:5,bytes,fg:2,bg:2,blink:false};tall.cells[6]={owner:5,bytes:null,fg:2,bg:2, blink: false};
         const b=structuredClone(tall),r=fill(tall);
-        const expected=structuredClone(b);expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:2};expected.cells[1]={owner:0,bytes:null,fg:10,bg:2};expected.cells[2].fg=expected.cells[3].fg=10;
+        const expected=structuredClone(b);expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:2, blink: false};expected.cells[1]={owner:0,bytes:null,fg:10,bg:2, blink: false};expected.cells[2].fg=expected.cells[3].fg=10;
         assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);assert.deepEqual(r.transaction.before.state,b);
         assert.deepEqual(r.diagnostics,[]);assert.deepEqual(tall,b);
     }
@@ -118,7 +118,7 @@ test("missing full block is explicit, while existing full-block alias FG edits k
     const s=blank(2,1,missing);s.cells[0].bg=s.cells[1].bg=2;
     const r=fill(s,0,0,10,missing);assert.equal(r.refused,true);assert.deepEqual(r.diagnostics,[{code:"FILL_BLOCK_UNAVAILABLE",x:0,y:0}]);
     const aliasData=profileData();aliasData.pairs.a140="█";const aliases=createProfile(aliasData),b=blank(2,1,aliases);
-    b.cells[0]={owner:0,bytes:[0xa2,0x69],fg:2,bg:0};b.cells[1]={owner:0,bytes:null,fg:2,bg:4};
+    b.cells[0]={owner:0,bytes:[0xa2,0x69],fg:2,bg:0, blink: false};b.cells[1]={owner:0,bytes:null,fg:2,bg:4, blink: false};
     const w=structuredClone(b);w.cells[0].fg=w.cells[1].fg=10;
     assert.deepEqual(fill(b,0,0,10,aliases).snapshot.state,w,"do not canonicalize existing A269 to new-placement A140");
 });

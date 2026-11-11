@@ -67,7 +67,7 @@ app.whenReady().then(async () => {
         assert.equal(hash(original), record.sha256_before);
         expected = await invoke(win, "artist-workflow-tests.js", "reviseAuthentic", {file, rawPath, id, calibration});
     }
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 1, state: expected});
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: expected});
     await close(win);
     if (stage !== "comparison") {
         const second = await create(); expected = await invoke(second, "artist-workflow-lifecycle.js", "resume", {file, expected, calibration}); await close(second);

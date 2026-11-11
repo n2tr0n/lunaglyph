@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {createBlank} = require("./model");
-const {encodeProject, decodeProject} = require("./project");
+const {encodeProject, decodeProject, PROJECT_VERSION} = require("./project");
 const {fail, freeze} = require("./util");
 
 function codecResources(bundle) {
@@ -106,7 +106,7 @@ function createResourceRegistry({defaultConfigPath, loadBundle, canonicalize = f
             if (!bundle || state?.profileId !== bundle.profile.id || state?.profileHash !== bundle.profile.fingerprint) continue;
             // The codec checks all saved supported rendering fields (including
             // case-insensitive palette), source integrity and byte identities.
-            const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state}));
+            const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: PROJECT_VERSION, state}));
             const decoded = decodeProject(bytes, () => codecResources(bundle));
             if (!decoded.blockedReasons.length) return bundle;
         }

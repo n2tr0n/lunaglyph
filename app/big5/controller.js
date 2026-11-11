@@ -287,14 +287,40 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         }
         input?.refreshHover();
     }
+    let displayedArtwork = null, phaseVisible = true;
+    function showPhase(visible) {
+        phaseVisible = visible;
+        elements.ice_color_container.style.display = visible ? "block" : "none";
+        elements.blink_off_container.style.display = visible ? "none" : "block";
+        elements.blink_on_container.style.display = "none";
+    }
+    const blinkClock = require("./blink-clock").createBlinkClock({now: () => performance.now(),
+        schedule: (callback, delay) => setTimeout(callback, delay), cancel: clearTimeout,
+        onPhase: showPhase, onError: () => notifier.push({message: "Blink animation unavailable; showing visible artwork.", severity: "warning", key: "blink-animation"})});
+    function updateBlinkClock() {
+        const status = session.snapshot();
+        blinkClock.update({epoch: status.documentEpoch, hasBlink: !!displayedArtwork?.hasBlink,
+            active: alive() && !status.closed && !status.blockedReasons.length && !document.hidden && document.hasFocus()});
+    }
+    window.addEventListener("focus", updateBlinkClock);
+    window.addEventListener("blur", updateBlinkClock);
+    document.addEventListener("visibilitychange", updateBlinkClock);
+    function disposeBlink() {
+        blinkClock.dispose();
+        window.removeEventListener("focus", updateBlinkClock); window.removeEventListener("blur", updateBlinkClock);
+        document.removeEventListener("visibilitychange", updateBlinkClock);
+    }
     function showArtwork(render) {
+        displayedArtwork = render;
         if (!render) {
             const state = session.snapshot().state;
-            view.setArtwork({width: state.columns * 10, height: state.rows * 20, ice_color_collection: [], preview_collection: []});
+            view.setArtwork({width: state.columns * 10, height: state.rows * 20, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], preview_collection: []});
+            updateBlinkClock(); showPhase(true);
             outline.hidden = true; return;
         }
         const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
-        view.setArtwork({...render, ice_color_collection: render.canvases, preview_collection: previews});
+        view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [], blink_on_collection: [], preview_collection: previews});
+        updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
@@ -304,6 +330,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         statusView.update(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
+        if (status.closed) disposeBlink(); else updateBlinkClock();
         $("insert_mode").textContent = status.editMode === "insert" ? "Ins" : "";
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
@@ -373,7 +400,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             try { cmd = require("./stamp-input").captureStampInput(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
         }
-        if (["beginFreehand", "beginColorize"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
+        if (["beginFreehand", "beginColorize", "beginBlink"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
@@ -533,7 +560,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+            disposeBlink(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: () => input.finishFreehand(),
             settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),

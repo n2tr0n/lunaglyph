@@ -28,8 +28,8 @@ async function interactions() {
     await choose([162, 98]); await tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "place", x: 2, y: 0, bytes: [164, 64], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     const before = context(ui.session.snapshot()), beforePixels = pixels(), want = structuredClone(before);
-    want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4};
-    for (const x of [3, 5, 7]) { want.state.cells[x] = {owner: x, bytes: [162, 98], fg: 6, bg: 3}; want.state.cells[x + 1] = {owner: x, bytes: null, fg: 6, bg: 3}; }
+    want.state.cells[2] = {blink: false, owner: 2, bytes: [32], fg: 9, bg: 4};
+    for (const x of [3, 5, 7]) { want.state.cells[x] = {blink: false, owner: x, bytes: [162, 98], fg: 6, bg: 3}; want.state.cells[x + 1] = {blink: false, owner: x, bytes: null, fg: 6, bg: 3}; }
     await event("mouseDown", 3); await event("mouseMove", 7, 0, true);
     assert.deepEqual(context(ui.session.snapshot()), want); assert.equal(ui.session.snapshot().freehand.changed, true);
     assert.notDeepEqual(pixels(), beforePixels, "Artwork pixels paint while held");
@@ -53,7 +53,7 @@ async function interactions() {
     assert.deepEqual(ui.session.snapshot().state.cells[80],oddBefore.state.cells[80],"Odd-origin left no-fit slot is not clamped");
     assert.deepEqual(ui.session.snapshot().state.cells[81].bytes,[162,98]);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),oddBefore);
     await choose([65]);const diagonalBefore=context(ui.session.snapshot()),diagonalWant=structuredClone(diagonalBefore);
-    for(const [x,y] of [[60,1],[59,1],[58,2],[57,2],[56,3]])diagonalWant.state.cells[y*80+x]={owner:y*80+x,bytes:[65],fg:6,bg:3};
+    for(const [x,y] of [[60,1],[59,1],[58,2],[57,2],[56,3]])diagonalWant.state.cells[y*80+x]={blink: false, owner:y*80+x,bytes:[65],fg:6,bg:3};
     await event("mouseDown",60,1);await event("mouseMove",56,3,true);await event("mouseUp",56,3);
     assert.deepEqual(context(ui.session.snapshot()),diagonalWant,"Trusted reverse diagonal follows literal grid path");await ok({type:"undo"});
     await queuedAndFailure({ui, ok, event, tool, choose, pixels});
@@ -67,7 +67,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     for (const type of ["save", "undo", "open"]) {
         const before = context(ui.session.snapshot()), epoch = ui.session.snapshot().documentEpoch, want = structuredClone(before), gate = faults.gateRender(); faults.takeCommands();
         const y = type === "save" ? 2 : type === "undo" ? 3 : 4;
-        for (const [x, row] of [[25,y],[26,y],[27,y],[28,y],[29,y],[29,y+1],[29,y+2]]) want.state.cells[row*80+x] = {owner:row*80+x,bytes:[65],fg:6,bg:3};
+        for (const [x, row] of [[25,y],[26,y],[27,y],[28,y],[29,y],[29,y+1],[29,y+2]]) want.state.cells[row*80+x] = {blink: false, owner:row*80+x,bytes:[65],fg:6,bg:3};
         await event("mouseDown", 25, y, false, false); await gate.entered;
         await event("mouseMove", 29, y, true, false); await event("mouseMove", 29, y+2, true, false);
         let received;
@@ -93,7 +93,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         }
         await event("mouseMove",40,row,true,false); gate.release(); await ui.idle();
         if (change === "chooser") { await require('./chooser-controls').chooseCollection('all', document, '42'); await ui.idle(); }
-        const want=structuredClone(before);for(let x=25;x<=29;x++)want.state.cells[row*80+x]={owner:row*80+x,bytes:[65],fg:6,bg:3};
+        const want=structuredClone(before);for(let x=25;x<=29;x++)want.state.cells[row*80+x]={blink: false, owner:row*80+x,bytes:[65],fg:6,bg:3};
         assert.deepEqual(context(ui.session.snapshot()),want,"Control change drains the old immutable brush, rejects later held movement");
         assert.equal(ui.session.snapshot().freehand,null);await event("mouseUp",40,row);
         await choose([65]);await ok({type:"setTypingColors",fg:6,bg:3});
@@ -108,7 +108,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     secondBatch.release(); await ui.idle(); await event("mouseUp", 29, 11);
     assert.deepEqual(ui.session.snapshot().typingColors, {fg: 14, bg: 5}, "queued FG survives intermediate stroke publications before BG selection");
     const paletteWant = structuredClone(paletteBefore);
-    for (let x = 25; x <= 29; x++) paletteWant.state.cells[11 * 80 + x] = {owner: 11 * 80 + x, bytes: [65], fg: 6, bg: 3};
+    for (let x = 25; x <= 29; x++) paletteWant.state.cells[11 * 80 + x] = {blink: false, owner: 11 * 80 + x, bytes: [65], fg: 6, bg: 3};
     assert.deepEqual(context(ui.session.snapshot()), paletteWant, "pending palette changes do not recolour the admitted stroke");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), paletteBefore);
     await ok({type: "setTypingColors", fg: 6, bg: 3});
@@ -145,11 +145,11 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
     if (expectSplit) assert.ok(base.cells[i].fg !== base.cells[i + 1].fg || base.cells[i].bg !== base.cells[i + 1].bg, "Authentic split workflow must overwrite a genuinely split-colour pair");
     await choose([65]); await tool(); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before), attrs = base.cells[i];
-    want.state.cells[i] = {owner: i, bytes: [32], fg: attrs.fg, bg: attrs.bg};
+    want.state.cells[i] = {blink: false, owner: i, bytes: [32], fg: attrs.fg, bg: attrs.bg};
     for (let k = i + 1; k <= i + 3; k++) {
         const oldOwner = base.cells[k].owner, old = base.cells[oldOwner];
-        if (old.bytes.length === 2) for (let j = oldOwner; j < oldOwner + 2; j++) if (j < i + 1 || j > i + 3) want.state.cells[j] = {owner: j, bytes: [32], fg: base.cells[j].fg, bg: base.cells[j].bg};
-        want.state.cells[k] = {owner: k, bytes: [65], fg: continued ? 14 : 6, bg: 3};
+        if (old.bytes.length === 2) for (let j = oldOwner; j < oldOwner + 2; j++) if (j < i + 1 || j > i + 3) want.state.cells[j] = {blink: false, owner: j, bytes: [32], fg: base.cells[j].fg, bg: base.cells[j].bg};
+        want.state.cells[k] = {blink: false, owner: k, bytes: [65], fg: continued ? 14 : 6, bg: 3};
     }
     await event("mouseDown", i % base.columns + 1, Math.floor(i / base.columns));
     await event("mouseMove", i % base.columns + 3, Math.floor(i / base.columns), true); await event("mouseUp", i % base.columns + 3, Math.floor(i / base.columns));

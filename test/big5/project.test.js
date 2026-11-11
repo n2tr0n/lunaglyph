@@ -23,7 +23,7 @@ test("warning_survives_edit_save_reopen", () => {
         h.undo(); assert.deepEqual(h.snapshot(), imported);
         h.redo(); assert.deepEqual(h.snapshot(), edited);
         const encoded = encodeProject(edited, p);
-        assert.equal(JSON.parse(encoded).version, 1);
+        assert.equal(JSON.parse(encoded).version, 2);
         const reopened = decodeProject(encoded, resources);
         assert.deepEqual(reopened.blockedReasons, []);
         assert.deepEqual(reopened.state, edited);
@@ -47,13 +47,13 @@ test("editable project preserves aliases, split attrs, source and rendering acro
     h.commit(applyOperation(h.snapshot(), {type: "replace", x: 1, y: 0, bytes: [0xa4, 0x51]}, p));
     assert.deepEqual(h.snapshot().cells[0].bytes, [0xa4, 0x51]);
     h.undo(); assert.deepEqual(h.snapshot(), original);
-    assert.equal(JSON.parse(encoded).version, 1);
+    assert.equal(JSON.parse(encoded).version, 2);
 });
 
 test("invalid envelope, encoding, source, cell and rendering schema reject without resource resolution", () => {
     const original = JSON.parse(encodeProject(state(), p));
     for (const corrupt of [
-        s => { s.version = 2; }, s => { s.format = "ansi"; }, s => { s.state.rows = 301; },
+        s => { s.version = 99; }, s => { s.format = "ansi"; }, s => { s.state.rows = 301; },
         s => { s.state.cells[0].owner = 1; }, s => { s.state.cells[0].bytes = [0x80, 0x40]; },
         s => { s.state.cells[0].fg = 16; }, s => { s.state.source.bytesBase64 = "%%%"; },
         s => { s.state.source.bytesBase64 = "YQ"; }, s => { s.state.source.sha256 = "f".repeat(64); },

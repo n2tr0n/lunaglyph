@@ -118,8 +118,8 @@ app.whenReady().then(async () => {
         const preserved = inventory();
         // Reuse the established read-only verifier; no assets or candidates copied.
         console.log("STAGE: mandatory accepted corpus/resource verification");
-        const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("scripts/big5-corpus.js"))}).verifyCorpus({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
-        assert.equal(verified, 31); console.log("PASS: 31 immutable accepted corpus outcomes/resources");
+        const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
+        assert.equal(verified, 31); console.log("PASS: 31 immutable corpus identities; 28 frozen exact renders, 2 retained exclusions, B5-0022 newly supported Blink without a frozen-pixel approval claim");
         function registryConfig(name, root, auxiliary) {
             const config = JSON.parse(fs.readFileSync(root));
             for (const key of ["profilePath", "fontPath"]) config[key] = path.resolve(path.dirname(root), config[key]);

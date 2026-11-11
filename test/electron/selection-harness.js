@@ -163,9 +163,9 @@ app.whenReady().then(async () => {
             fs.writeFileSync(file, JSON.stringify(config), {flag: "wx"}); return file;
         }
         const originals = registry("original.json", original, expanded), expandedConfig = registry("expanded.json", expanded, original);
-        const counts = await windows[0].webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("scripts/big5-corpus.js"))}).verifyCorpus({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return {outcomes:report.fixtures.length,renders:report.fixtures.filter(f=>f.visualStatus==="reviewed-exact-match").length,exclusions:report.fixtures.filter(f=>f.status==="blocked").length}})()`);
-        assert.deepEqual(counts, {outcomes: 31, renders: 28, exclusions: 3});
-        console.log("PASS: P2c 31 immutable accepted corpus outcomes/resources; revision 28 exact renders/3 exclusions");
+        const counts = await windows[0].webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return {outcomes:report.fixtures.length,renders:report.fixtures.filter(f=>f.visualStatus==="reviewed-exact-match").length,exclusions:report.fixtures.filter(f=>f.status==="blocked").length,blinkAdditions:report.fixtures.filter(f=>f.visualStatus==="new-blink-supported-not-frozen").length}})()`);
+        assert.deepEqual(counts, {outcomes: 31, renders: 28, exclusions: 2, blinkAdditions: 1});
+        console.log("PASS: P2c 31 immutable corpus identities/resources; 28 frozen exact renders/2 exclusions/1 newly supported Blink case (no new frozen-pixel approval)");
         const authenticModule = path.resolve(__dirname, "selection-authentic-tests.js");
         const run = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(authenticModule)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
         const idle = win => win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller"))}).ready.then(ui=>ui.idle())`);

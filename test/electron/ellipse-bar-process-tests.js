@@ -44,8 +44,8 @@ app.whenReady().then(async () => {
             const want=structuredClone(before);
             // Two-cell brush, centre (5,2): radii one brush/two cells and one row.
             for(const i of drag?[85,163,...(style==='filled'?[165]:[]),167,245]:[165]) {
-                want.cells[i]={owner:i,bytes:[162,204],fg:12,bg:1};
-                want.cells[i+1]={owner:i,bytes:null,fg:12,bg:1};
+                want.cells[i]={blink: false, owner:i,bytes:[162,204],fg:12,bg:1};
+                want.cells[i+1]={blink: false, owner:i,bytes:null,fg:12,bg:1};
             }
             assert.deepEqual(await state(),want,`${style} exact alias character ${drag?'drag':'click'}`);
             await command({type:'undo'});assert.deepEqual(await state(),before);

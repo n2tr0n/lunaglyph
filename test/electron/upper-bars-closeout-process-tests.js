@@ -85,9 +85,9 @@ app.whenReady().then(async () => {
             const placed = await snapshot();
             assert.equal(placed.preview,null,`${placement} places ${kind}`);
             const expected = structuredClone(before.state), columns = expected.columns;
-            if (kind === 'Move') for (const owner of [0,1]) expected.cells[owner] = {owner,bytes:[32],fg:7,bg:0};
-            expected.cells[columns] = {owner:columns,bytes:[164,64],fg:9,bg:4};
-            expected.cells[columns+1] = {owner:columns,bytes:null,fg:14,bg:2};
+            if (kind === 'Move') for (const owner of [0,1]) expected.cells[owner] = {blink: false, owner,bytes:[32],fg:7,bg:0};
+            expected.cells[columns] = {blink: false, owner:columns,bytes:[164,64],fg:9,bg:4};
+            expected.cells[columns+1] = {blink: false, owner:columns,bytes:null,fg:14,bg:2};
             assert.deepEqual(placed.state,expected,`${placement} ${kind} preserves exact split bytes/attributes`);
             await command({type:'undo'}); assert.deepEqual((await snapshot()).state,before.state,'Undo restores exact source/destination');
             await command({type:'redo'}); assert.deepEqual((await snapshot()).state,expected,'Redo restores exact placement');

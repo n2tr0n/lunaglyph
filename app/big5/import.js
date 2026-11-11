@@ -8,8 +8,8 @@ function importAnsi(input, profile, rendering) {
     const bytes = Buffer.from(input);
     const units = [];
     const diagnostics = [];
-    let x = 0, y = 0, fg = 7, bg = 0, bright = false, pending = null;
-    const attrs = () => ({fg: fg + (bright ? 8 : 0), bg});
+    let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
+    const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
     function put(pair, colors, offset) {
         if (x + pair.length > 80) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
         units.push({x, y, bytes: pair, attrs: colors});
@@ -34,8 +34,10 @@ function importAnsi(input, profile, rendering) {
             if (bytes[offset] !== 109 || !/^[0-9;]*$/.test(text)) fail("UNSUPPORTED_CONTROL", "Unsupported control sequence", start);
             for (const parameter of text.split(";")) {
                 const value = parameter === "" ? 0 : Number(parameter);
-                if (value === 0) { fg = 7; bg = 0; bright = false; }
+                if (value === 0) { fg = 7; bg = 0; bright = false; blink = false; }
                 else if (value === 1) bright = true;
+                else if (value === 5) blink = true;
+                else if (value === 25) blink = false;
                 else if (value >= 30 && value <= 37) fg = value - 30;
                 else if (value >= 40 && value <= 47) bg = value - 40;
                 else fail("UNSUPPORTED_SGR", "Unsupported SGR parameter", start);

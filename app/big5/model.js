@@ -1,4 +1,5 @@
 const {fail, freeze} = require("./util");
+const {isProxy} = require("node:util").types;
 
 function dimensions(columns, rows) {
     if (!Number.isInteger(columns) || columns < 1 || columns > 80 || !Number.isInteger(rows) || rows < 1 || rows > 300 || columns * rows > 24000) fail("INVALID_STATE", "Invalid grid dimensions");
@@ -11,8 +12,11 @@ function validateState(state, profile) {
     if (profile && (state.profileId !== profile.id || state.profileHash !== profile.fingerprint)) fail("RESOURCE_MISMATCH", "State mapping profile differs");
     for (let i = 0; i < state.cells.length; i++) {
         const cell = state.cells[i];
+        const keys = ["owner", "bytes", "fg", "bg", "blink"];
+        if (!cell || isProxy(cell) || ![Object.prototype, null].includes(Object.getPrototypeOf(cell)) || Reflect.ownKeys(cell).length !== keys.length ||
+            keys.some(key => { const descriptor = Object.getOwnPropertyDescriptor(cell, key); return !descriptor?.enumerable || !Object.hasOwn(descriptor, "value"); })) fail("INVALID_STATE", "Invalid cell schema");
         if (!cell || !Number.isInteger(cell.owner) || cell.owner < 0 || cell.owner > i ||
-            !Number.isInteger(cell.fg) || cell.fg < 0 || cell.fg > 15 || !Number.isInteger(cell.bg) || cell.bg < 0 || cell.bg > 7) fail("INVALID_STATE", "Invalid cell or attributes");
+            !Number.isInteger(cell.fg) || cell.fg < 0 || cell.fg > 15 || !Number.isInteger(cell.bg) || cell.bg < 0 || cell.bg > 7 || typeof cell.blink !== "boolean") fail("INVALID_STATE", "Invalid cell or attributes");
         if (cell.owner === i) {
             if (!Array.isArray(cell.bytes) || ![1, 2].includes(cell.bytes.length) || cell.bytes.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail("INVALID_STATE", "Invalid unit bytes");
             const bytes = cell.bytes;
@@ -29,7 +33,7 @@ function validateState(state, profile) {
 function createBlank({columns, rows, profile, rendering}) {
     dimensions(columns, rows);
     const state = {
-        columns, rows, cells: Array.from({length: columns * rows}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 0})),
+        columns, rows, cells: Array.from({length: columns * rows}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 0, blink: false})),
         profileId: profile.id, profileHash: profile.fingerprint, rendering: structuredClone(rendering), source: null
     };
     validateState(state, profile);
@@ -41,7 +45,7 @@ function unitAt(state, x, y) {
     const i = state.cells[y * state.columns + x].owner;
     const cell = state.cells[i];
     return freeze({x: i % state.columns, y: Math.floor(i / state.columns), width: cell.bytes.length,
-        bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg}))});
+        bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
 }
 
 module.exports = {createBlank, validateState, unitAt};

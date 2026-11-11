@@ -5,8 +5,8 @@ const {createBlank,validateState}=require("../../app/big5/model");
 // construct the sheet or its expected outcomes.
 function buildFillAcceptance(profile,rendering){
     const state=structuredClone(createBlank({columns:80,rows:80,profile,rendering})),cases=[];
-    const put=(x,y,byte=32,fg=7,bg=0)=>{const owner=y*80+x;state.cells[owner]={owner,bytes:[byte],fg,bg};};
-    const glyph=(x,y,bytes,attrs)=>{const owner=y*80+x;bytes.forEach((_,half)=>{state.cells[owner+half]={owner,bytes:half?null:[...bytes],...attrs[half]};});};
+    const put=(x,y,byte=32,fg=7,bg=0)=>{const owner=y*80+x;state.cells[owner]={owner,bytes:[byte],fg,bg,blink:false};};
+    const glyph=(x,y,bytes,attrs)=>{const owner=y*80+x;bytes.forEach((_,half)=>{state.cells[owner+half]={owner,bytes:half?null:[...bytes],blink:false,...attrs[half]};});};
     const text=(x,y,value)=>{for(const ch of value)put(x++,y,ch.charCodeAt(0));};
     const point=(x,y)=>({x,y,pixelX:5,pixelY:5});
     function panel(title){
@@ -162,8 +162,8 @@ function authorExpectedCells(state,cases){
             for(const position of ops.fg)cell(idx(position)).fg=color;
             for(const {position,fg}of [...ops.full.map(position=>({position,fg:[color,color]})),...ops.pairs]){
                 const owner=idx(position);
-                changes.set(owner,{owner,bytes:[0xa2,0x69],fg:fg[0],bg:state.cells[owner].bg});
-                changes.set(owner+1,{owner,bytes:null,fg:fg[1],bg:state.cells[owner+1].bg});
+                changes.set(owner,{owner,bytes:[0xa2,0x69],fg:fg[0],bg:state.cells[owner].bg,blink:false});
+                changes.set(owner+1,{owner,bytes:null,fg:fg[1],bg:state.cells[owner+1].bg,blink:false});
             }
             c[mode].expectedCells=[...changes].sort(([a],[b])=>a-b).map(([index,cell])=>({index,cell}));
         }

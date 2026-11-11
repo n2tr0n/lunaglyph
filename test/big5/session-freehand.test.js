@@ -35,13 +35,13 @@ test("duplicate session movements settle without queuing behind a gated renderer
 });
 test("held overwrite is live and dirty, keeps cursor context, and one Undo/Redo covers the whole stroke", async () => {
     const {s, begin, extend, end} = setup();
-    await s.dispatch({type: "place", x: 2, y: 0, bytes: [164, 64], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
+    await s.dispatch({type: "place", x: 2, y: 0, bytes: [164, 64], attrs: [{fg: 9, bg: 4, blink: false}, {fg: 14, bg: 2, blink: false}]});
     const before = context(s);
     assert.equal((await s.dispatch(begin())).ok, true);
     assert.equal((await s.dispatch(extend([{x: 5, y: 0}]))).ok, true);
     const want = structuredClone(before);
-    want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4};
-    for (const x of [3, 5]) want.state.cells[x] = {owner: x, bytes: [65], fg: 6, bg: 3};
+    want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4, blink: false};
+    for (const x of [3, 5]) want.state.cells[x] = {owner: x, bytes: [65], fg: 6, bg: 3, blink: false};
     assert.deepEqual(context(s), want);
     assert.equal(s.snapshot().freehand.changed, true); assert.equal(s.snapshot().dirty, true); assert.equal(s.snapshot().canUndo, true);
     assert.equal((await s.dispatch(end())).ok, true); assert.equal(s.snapshot().freehand, null);
@@ -71,7 +71,7 @@ test("mutable queued commands freeze at ingress and no unrendered state publishe
     assert.equal(notifications.some(n => n.state.cells[3].bytes[0] === 65), false);
     options.gate = null; release();
     for (const pending of [opening, moving, ending]) assert.equal((await pending).ok, true);
-    for (const x of [3, 5]) assert.deepEqual(s.snapshot().state.cells[x], {owner: x, bytes: [65], fg: 6, bg: 3});
+    for (const x of [3, 5]) assert.deepEqual(s.snapshot().state.cells[x], {owner: x, bytes: [65], fg: 6, bg: 3, blink: false});
 });
 test("a failed live batch retains only the rendered prefix as one undoable stroke", async () => {
     const {s, options, begin, extend, end} = setup(), before = context(s);

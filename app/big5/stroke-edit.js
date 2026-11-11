@@ -48,11 +48,11 @@ function planFreehandBatch(before, plan, profile) {
             const oldWidth = state.cells[owner].bytes.length;
             for (let i = owner; i < owner + oldWidth; i++) {
                 const {fg, bg} = state.cells[i];
-                state.cells[i] = {owner: i, bytes: [32], fg, bg};
+                state.cells[i] = {owner: i, bytes: [32], fg, bg, blink: false};
             }
         }
-        state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};
-        if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, ...brush.attrs[1]};
+        state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0], blink: false};
+        if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, ...brush.attrs[1], blink: false};
     }
     validateState(state, profile);
     const cursorUnit = unitAt(state, before.cursor.x, before.cursor.y), selectionUnit = unitAt(state, before.selection.x, before.selection.y);

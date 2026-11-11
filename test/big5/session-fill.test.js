@@ -13,7 +13,7 @@ test("local Fill click commits whole region once and full context Undo Redo with
     await s.dispatch({type:"redo"});assert.deepEqual(context(s),w);assert.equal((await s.dispatch({type:"redo"})).changed,false);
 });
 test("hidden Big5 continuation is a barrier; surrounding spaces fill while exact alias and selected half survive Undo Redo",async()=>{
-    const {s,request}=setup();await s.dispatch({type:"place",x:2,y:1,bytes:[162,204],attrs:[{fg:0,bg:0},{fg:0,bg:0}]});await s.dispatch({type:"moveCursor",action:{type:"point",x:3,y:1}});await s.dispatch({type:"select",x:3,y:1});
+    const {s,request}=setup();await s.dispatch({type:"place",x:2,y:1,bytes:[162,204],attrs:[{fg:0,bg:0, blink: false},{fg:0,bg:0, blink: false}]});await s.dispatch({type:"moveCursor",action:{type:"point",x:3,y:1}});await s.dispatch({type:"select",x:3,y:1});
     const b=context(s),w=structuredClone(b);for(let i=0;i<w.state.cells.length;i++)if(![82,83].includes(i))w.state.cells[i].bg=3;
     const blocked=await s.fillArtwork(request(3,1),()=>true);assert.equal(blocked.refused,true);assert.deepEqual(context(s),b);
     assert.equal((await s.fillArtwork(request(0,0),()=>true)).changed,true);assert.deepEqual(context(s),w);await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);await s.dispatch({type:"redo"});assert.deepEqual(context(s),w);
@@ -55,7 +55,7 @@ test("receipt and execution selection preview closed blocked pending lifecycle a
 });
 test("queued Fill receipt never targets artwork or context changed by an earlier edit",async t=>{
     const {s,request,options}=setup(),b=context(s);let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r),place=s.dispatch({type:"place",x:2,y:0,bytes:[65]});await reached;
-    const click=request(),fill=s.fillArtwork(click,()=>true);options.gate=null;release();assert.equal((await place).ok,true);assert.equal((await fill).ok,false);const want=structuredClone(b);want.state.cells[2]={owner:2,bytes:[65],fg:7,bg:0};assert.deepEqual(context(s),want);await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
+    const click=request(),fill=s.fillArtwork(click,()=>true);options.gate=null;release();assert.equal((await place).ok,true);assert.equal((await fill).ok,false);const want=structuredClone(b);want.state.cells[2]={owner:2,bytes:[65],fg:7,bg:0, blink: false};assert.deepEqual(context(s),want);await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
 });
 test("Fill refuses live Freehand and every accepted shape owner without finalizing or cancelling it",async()=>{
     for(const family of ["Freehand","Colorize","Line","Rectangle","Ellipse"]){const {s,request,p,options}=setup();options.available=true;const shape=["Line","Rectangle","Ellipse"].includes(family),cmd={type:`begin${family}`,documentEpoch:0,profileHash:p.fingerprint,origin:{x:10,y:0},fg:7,bg:0,...(shape?{lineId:1,mode:"colorize",paintFg:true,paintBg:false,...(family==="Line"?{}:{fill:"outline"})}:{strokeId:1,...(family==="Colorize"?{paintFg:true,paintBg:false}:{bytes:[65]})})};
@@ -68,7 +68,7 @@ test("Fill refuses live Freehand and every accepted shape owner without finalizi
 test("bright mixed-region skips isolated spaces, publishes once and restores the saved checkpoint on Undo", async () => {
     const {s,request,renders}=setup();
     await s.dispatch({type:"place",x:2,y:0,bytes:[65]});
-    await s.dispatch({type:"place",x:10,y:0,bytes:[162,101],attrs:[{fg:4,bg:0},{fg:4,bg:0}]});
+    await s.dispatch({type:"place",x:10,y:0,bytes:[162,101],attrs:[{fg:4,bg:0, blink: false},{fg:4,bg:0, blink: false}]});
     await s.dispatch({type:"save",destination:"/work.mb5"});
     await s.dispatch({type:"place",x:4,y:0,bytes:[66]}); await s.dispatch({type:"undo"});
     const b=context(s), count=renders.length, r=await s.fillArtwork(request(0,0,10),()=>true);

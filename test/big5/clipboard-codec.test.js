@@ -5,7 +5,7 @@ const {encodeClipboard, decodeClipboard} = require("../../app/big5/clipboard-cod
 const {extractBlock} = require("../../app/big5/block-edit");
 const {editingFixture} = require("./edit-helpers");
 const {parseEnvelope, VERSION} = require("../../app/big5/clipboard-envelope");
-const {shapedFixture, htmlFor, envelope} = require("./clipboard-shape-helpers");
+const {shapedFixture, htmlFor, envelope, legacyBlock} = require("./clipboard-shape-helpers");
 
 const rect = {x:1,y:0,columns:2,rows:1};
 test("clipboard codec exposes the approved API and round trips detached exact block metadata", () => {
@@ -39,8 +39,9 @@ test("external text uses fixed-cell rows and typing-colour padding", () => {
 test("tagged payload rejects version, field, ownership, mismatch, and base64 violations", () => {
     const {state,profile}=editingFixture();
     // Pin the original v1 transport regression independently of today's encoder.
-    const legacy=extractBlock(state,rect,profile);
-    const encoded={text:encodeClipboard(legacy,profile).text,html:htmlFor(envelope(legacy,1))};
+    const canonical=extractBlock(state,rect,profile),legacy=legacyBlock(canonical);
+    const encoded={text:encodeClipboard(canonical,profile).text,html:htmlFor(envelope(legacy,1))};
+    assert.deepEqual(decodeClipboard(encoded,profile,{fg:7,bg:0}).block,{...canonical,reference:{x:0,y:0}});
     const getPayload=()=>envelope(structuredClone(legacy),1);
     const payload=getPayload(); payload.version=99;
     assert.throws(()=>decodeClipboard({text:encoded.text,html:htmlFor(payload)},profile,{fg:7,bg:0}),{code:"INCOMPATIBLE_CLIPBOARD"});
@@ -98,10 +99,10 @@ test("R2 unchecked deep fields and oversize arrays fail before traversal or look
 test("R3 only exact HTML attributes recognize internal metadata", () => {
     const {state,profile}=editingFixture();const reps=encodeClipboard(extractBlock(state,rect,profile),profile);
     const ordinary=["<p>Documentation: data-moeb5-clipboard</p>","<!-- <div data-moeb5-clipboard='bad'> -->",'<p title="data-moeb5-clipboard=bad">A</p>','<p title="<div data-moeb5-clipboard=bad>">A</p>',"<script><div data-moeb5-clipboard='bad'></script>","<textarea><div data-moeb5-clipboard='bad'></textarea>",reps.html.replace("data-moeb5-clipboard","xdata-moeb5-clipboard"),reps.html.replace("data-moeb5-clipboard","data-moeb5-clipboard-x")];
-    for(const html of ordinary) assert.deepEqual(decodeClipboard({text:"A",html},profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[65],fg:7,bg:0}]);
+    for(const html of ordinary) assert.deepEqual(decodeClipboard({text:"A",html},profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[65],fg:7,bg:0, blink: false}]);
     for(const html of ['<div data-moeb5-clipboard>','<div data-moeb5-clipboard="unterminated','<div data-moeb5-clipboard="bad">','<div data-moeb5-clipboard="" data-moeb5-clipboard="">',reps.html+reps.html,reps.html.replace("div","span")])
         assert.throws(()=>decodeClipboard({text:"A",html},profile,{fg:7,bg:0}),{code:"INVALID_CLIPBOARD"});
-    assert.deepEqual(decodeClipboard({text:reps.text,html:'<meta charset="utf-8"><!--StartFragment-->'+reps.html+'<!--EndFragment-->'},profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[0xa2,0x69],fg:3,bg:0},{owner:0,bytes:null,fg:4,bg:1}]);
+    assert.deepEqual(decodeClipboard({text:reps.text,html:'<meta charset="utf-8"><!--StartFragment-->'+reps.html+'<!--EndFragment-->'},profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[0xa2,0x69],fg:3,bg:0, blink: false},{owner:0,bytes:null,fg:4,bg:1, blink: false}]);
 });
 
 for (const name of ["xmp", "iframe", "noembed", "noframes", "plaintext"]) {
@@ -110,24 +111,24 @@ for (const name of ["xmp", "iframe", "noembed", "noframes", "plaintext"]) {
         const apparent = '<div data-moeb5-clipboard="bad"></div>';
         const html = `<${name}>${apparent}</${name}>` + (name === "plaintext" ? apparent : "");
         const decoded = decodeClipboard({text: "A", html}, profile, {fg: 7, bg: 0});
-        assert.deepEqual(decoded.block.cells, [{owner: 0, bytes: [65], fg: 7, bg: 0}]);
+        assert.deepEqual(decoded.block.cells, [{owner: 0, bytes: [65], fg: 7, bg: 0, blink: false}]);
         assert.deepEqual(decoded.diagnostics, []);
         assert.equal(decoded.originalText, "A");
         assert.throws(() => decodeClipboard({text: "A", html: `<${name} data-moeb5-clipboard="bad">`}, profile, {fg: 7, bg: 0}), {code: "INVALID_CLIPBOARD"});
         if (name !== "plaintext") {
             assert.throws(() => decodeClipboard({text: "A", html: html + apparent}, profile, {fg: 7, bg: 0}), {code: "INVALID_CLIPBOARD"});
-            assert.deepEqual(decodeClipboard({text: "A", html: `<${name.toUpperCase()}>${apparent}</${name.toUpperCase()}>`}, profile, {fg: 7, bg: 0}).block.cells, [{owner: 0, bytes: [65], fg: 7, bg: 0}]);
+            assert.deepEqual(decodeClipboard({text: "A", html: `<${name.toUpperCase()}>${apparent}</${name.toUpperCase()}>`}, profile, {fg: 7, bg: 0}).block.cells, [{owner: 0, bytes: [65], fg: 7, bg: 0, blink: false}]);
         }
     });
 }
 
 test("strict tagged bounds, aliases, profile and malformed JSON use precise codes",()=>{
     const {profile}=editingFixture();
-    const block={columns:4,rows:1,profileId:profile.id,profileHash:profile.fingerprint,cells:[{owner:0,bytes:[0xa4,0x51],fg:2,bg:1},{owner:0,bytes:null,fg:4,bg:3},{owner:2,bytes:[0xa2,0xcc],fg:6,bg:5},{owner:2,bytes:null,fg:8,bg:7}]};
+    const block={columns:4,rows:1,profileId:profile.id,profileHash:profile.fingerprint,cells:[{owner:0,bytes:[0xa4,0x51],fg:2,bg:1, blink: false},{owner:0,bytes:null,fg:4,bg:3, blink: false},{owner:2,bytes:[0xa2,0xcc],fg:6,bg:5, blink: false},{owner:2,bytes:null,fg:8,bg:7, blink: false}]};
     const reps=encodeClipboard(block,profile);
     assert.equal(reps.text,"十十");
-    assert.deepEqual(decodeClipboard(reps,profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[0xa4,0x51],fg:2,bg:1},{owner:0,bytes:null,fg:4,bg:3},{owner:2,bytes:[0xa2,0xcc],fg:6,bg:5},{owner:2,bytes:null,fg:8,bg:7}]);
-    const legacyReps={text:"十十",html:htmlFor(envelope(block,1))};
+    assert.deepEqual(decodeClipboard(reps,profile,{fg:7,bg:0}).block.cells,[{owner:0,bytes:[0xa4,0x51],fg:2,bg:1, blink: false},{owner:0,bytes:null,fg:4,bg:3, blink: false},{owner:2,bytes:[0xa2,0xcc],fg:6,bg:5, blink: false},{owner:2,bytes:null,fg:8,bg:7, blink: false}]);
+    const legacyReps={text:"十十",html:htmlFor(envelope(legacyBlock(block),1))};
     assert.deepEqual(decodeClipboard(legacyReps,profile,{fg:7,bg:0}).block,{...block,reference:{x:0,y:0}});
     assert.throws(()=>decodeClipboard(reps,{...profile,id:"other"},{fg:7,bg:0}),{code:"INVALID_CLIPBOARD"});
     assert.throws(()=>decodeClipboard(legacyReps,{...profile,id:"other"},{fg:7,bg:0}),{code:"INVALID_CLIPBOARD"});
@@ -138,14 +139,14 @@ test("strict tagged bounds, aliases, profile and malformed JSON use precise code
     assert.throws(()=>decodeClipboard({text:"A",html:" ".repeat(4*1024*1024+1)},profile,{fg:7,bg:0}),{code:"CLIPBOARD_TOO_LARGE"});
     const max=decodeClipboard({text:Array(300).fill("A".repeat(80)).join("\n"),html:""},profile,{fg:15,bg:7});
     assert.deepEqual([max.block.columns,max.block.rows,max.block.cells.length],[80,300,24000]);
-    assert.deepEqual(max.block.cells[23999],{owner:23999,bytes:[65],fg:15,bg:7});
+    assert.deepEqual(max.block.cells[23999],{owner:23999,bytes:[65],fg:15,bg:7, blink: false});
 });
 
 test("R5 codec and planner reject array decorations and shared mutable byte records", async t => {
     const {planBlockEdit}=require("../../app/big5/block-edit");const {state,profile}=editingFixture();
     const snapshot={state,cursor:{x:0,y:0,preferredX:0},selection:{x:0,y:0,half:0},rectangle:null};
     for(const decorate of [b=>{b.cells["4294967295"]=0;},b=>{b.cells[1].bytes=b.cells[0].bytes;},b=>{b.cells[0].bytes["4294967295"]=0;},b=>{b.cells[0].extra={};},b=>{b.cells[0].bytes[0]=256;},b=>{delete b.cells[0];}]){
-        const block={columns:2,rows:1,profileId:profile.id,profileHash:profile.fingerprint,cells:[{owner:0,bytes:[65],fg:7,bg:0},{owner:1,bytes:[66],fg:7,bg:0}]};decorate(block);
+        const block={columns:2,rows:1,profileId:profile.id,profileHash:profile.fingerprint,cells:[{owner:0,bytes:[65],fg:7,bg:0, blink: false},{owner:1,bytes:[66],fg:7,bg:0, blink: false}]};decorate(block);
         await t.test(decorate.toString(),()=>{
             assert.throws(()=>encodeClipboard(block,profile),{code:"INVALID_CLIPBOARD"});
             assert.throws(()=>planBlockEdit(snapshot,{type:"placeBlock",block,x:0,y:0},profile),{code:"INVALID_BLOCK"});
@@ -169,10 +170,10 @@ test("mutable hostile caller values are rejected without invoking getters or fre
     assert.equal(representationReads,0);
 });
 
-test("v2 emits literal shape, alignment text, exact aliases/half attributes and detached reference", () => {
+test("v3 emits literal shape, alignment text, exact aliases/half attributes and detached reference", () => {
     const {block,profile,text}=shapedFixture(),expected=structuredClone(block);
     const reps=encodeClipboard(block,profile);
-    assert.equal(VERSION,2);
+    assert.equal(VERSION,3);
     assert.equal(reps.text,text);
     assert.deepEqual(parseEnvelope(reps.html),envelope(expected));
     const result=decodeClipboard(reps,profile,{fg:0,bg:0});
@@ -186,14 +187,14 @@ test("v2 emits literal shape, alignment text, exact aliases/half attributes and 
     const external=decodeClipboard({text,html:""},profile,{fg:9,bg:4});
     assert.deepEqual(external.block.reference,{x:0,y:0});
     assert.equal(external.block.cells.every(c=>c!==null),true);
-    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4});
+    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4, blink: false});
 });
 
-test("encoder canonicalizes legacy dense to explicit v2 zero reference", () => {
+test("encoder canonicalizes dense blocks to explicit v3 zero reference", () => {
     const {state,profile}=editingFixture(),block=extractBlock(state,rect,profile);
     assert.equal(Object.hasOwn(block,"reference"),false);
     const payload=parseEnvelope(encodeClipboard(block,profile).html,profile);
-    assert.equal(payload.version,2);
+    assert.equal(payload.version,3);
     assert.deepEqual(payload.block,{...block,reference:{x:0,y:0}});
     assert.equal(Object.hasOwn(block,"reference"),false);
 });
@@ -201,7 +202,7 @@ test("encoder canonicalizes legacy dense to explicit v2 zero reference", () => {
 test("v1 genuine dense legacy payload normalizes reference while preserving semantic version", () => {
     const {state,profile}=editingFixture(),block=extractBlock(state,rect,profile);
     assert.deepEqual(Reflect.ownKeys(block).sort(),["cells","columns","profileHash","profileId","rows"]);
-    const html=htmlFor(envelope(block,1)),text=encodeClipboard(block,profile).text;
+    const html=htmlFor(envelope(legacyBlock(block),1)),text=encodeClipboard(block,profile).text;
     const expected={...block,reference:{x:0,y:0}};
     assert.deepEqual(parseEnvelope(html),envelope(expected,1));
     assert.deepEqual(decodeClipboard({text,html},profile,{fg:0,bg:0}),{block:expected,diagnostics:[]});
@@ -209,7 +210,7 @@ test("v1 genuine dense legacy payload normalizes reference while preserving sema
 });
 
 test("v1 never infers shape and v2 never infers a missing reference", async t => {
-    const {state,profile}=editingFixture(),dense=extractBlock(state,rect,profile);
+    const {state,profile}=editingFixture(),dense=legacyBlock(extractBlock(state,rect,profile));
     const cases=[
         ["v1 explicit zero",{...dense,reference:{x:0,y:0}},1],
         ["v1 offset",{...dense,reference:{x:1,y:0}},1],
@@ -239,8 +240,8 @@ test("v2 parser malformed shape/reference matrix fails structurally without prof
         ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=301]
     ];
     for(const [name,mutate] of cases) await t.test(name,()=>{
-        const changed=structuredClone(block);mutate(changed);lookups=0;
-        const html=htmlFor(envelope(changed));
+        const changed=legacyBlock(block);mutate(changed);lookups=0;
+        const html=htmlFor(envelope(changed,2));
         assert.throws(()=>parseEnvelope(html,counted),{code:"INVALID_CLIPBOARD"});
         assert.equal(lookups,0);
         assert.throws(()=>parseEnvelope(html),{code:"INVALID_CLIPBOARD"});
@@ -249,7 +250,7 @@ test("v2 parser malformed shape/reference matrix fails structurally without prof
 
 test("v2 unsupported versions/profiles and text mismatch fail without fallback", () => {
     const {block,profile,text}=shapedFixture();
-    for(const version of [0,3,99,"2",null]) assert.throws(()=>decodeClipboard({text:"A",html:htmlFor(envelope(block,version))},profile,{fg:7,bg:0}),{code:"INCOMPATIBLE_CLIPBOARD"});
+    for(const version of [0,4,99,"3",null]) assert.throws(()=>decodeClipboard({text:"A",html:htmlFor(envelope(block,version))},profile,{fg:7,bg:0}),{code:"INCOMPATIBLE_CLIPBOARD"});
     for(const changed of [{...profile,id:"other"},{...profile,fingerprint:"0".repeat(64)}])
         assert.throws(()=>decodeClipboard({text,html:htmlFor(envelope(block))},changed,{fg:7,bg:0}),{code:"INVALID_CLIPBOARD"});
     assert.throws(()=>decodeClipboard({text:text.trim(),html:htmlFor(envelope(block))},profile,{fg:7,bg:0}),{code:"INVALID_CLIPBOARD"});
@@ -283,8 +284,8 @@ test("external emoji warning and trailing empty rows retain dense canonical padd
     assert.deepEqual(result.block.reference,{x:0,y:0});
     assert.deepEqual([result.block.columns,result.block.rows],[3,3]);
     assert.deepEqual(result.block.cells.slice(3),[
-        {owner:3,bytes:[66],fg:6,bg:2},{owner:4,bytes:[63],fg:6,bg:2},{owner:5,bytes:[32],fg:6,bg:2},
-        {owner:6,bytes:[32],fg:6,bg:2},{owner:7,bytes:[32],fg:6,bg:2},{owner:8,bytes:[32],fg:6,bg:2}
+        {owner:3,bytes:[66],fg:6,bg:2, blink: false},{owner:4,bytes:[63],fg:6,bg:2, blink: false},{owner:5,bytes:[32],fg:6,bg:2, blink: false},
+        {owner:6,bytes:[32],fg:6,bg:2, blink: false},{owner:7,bytes:[32],fg:6,bg:2, blink: false},{owner:8,bytes:[32],fg:6,bg:2, blink: false}
     ]);
     assert.deepEqual(result.diagnostics,[{code:"UNSUPPORTED_TEXT_SCALAR",row:1,column:1,tokenIndex:1,original:"😀",substitute:"?"}]);
     assert.equal(result.originalText,"A十\r\nB😀\r\n");

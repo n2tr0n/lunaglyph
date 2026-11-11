@@ -53,7 +53,11 @@ function planSpaceFillConversions(state, region, color, profile, partialOwners =
         const covered = new Set();
         for (const owner of dp[0].starts) {
             covered.add(owner); covered.add(owner + 1);
-            pairs.push({owner, bytes: [...bytes], attrs: [owner, owner + 1].map(index => ({fg: selected.has(index) ? color : cells[index].bg, bg: cells[index].bg}))});
+            // Each physical cell retains BG and blink. Hidden blinking pixels
+            // are therefore unchanged own-BG; nonblinking hidden pixels equal
+            // visible pixels. Helpers use FG=BG, preserving their entire tile
+            // in both phases, even when the original space carried blink.
+            pairs.push({owner, bytes: [...bytes], attrs: [owner, owner + 1].map(index => ({fg: selected.has(index) ? color : cells[index].bg, bg: cells[index].bg, blink: cells[index].blink}))});
         }
         for (let index=start;index<start+length;index++) if (selected.has(index) && !covered.has(index)) skipped.add(index);
     }

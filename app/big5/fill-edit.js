@@ -56,7 +56,9 @@ function planFill(before, request, profile) {
             const index=owner+half,cell=state.cells[index],channels=writes.get(index)||[];
             const fg=channels.includes("fg")?click.color:cell.fg,bg=channels.includes("bg")?click.color:cell.bg;
             if(visible.fg&&visible.bg&&fg!==bg)return null;
-            return {fg:visible.fg?fg:bg,bg:cell.bg};
+            // Exact visible flattening above plus retained own BG/blink also
+            // preserves every unselected pixel in the hidden phase.
+            return {fg:visible.fg?fg:bg,bg:cell.bg,blink:cell.blink};
         });
         const bytes=attrs.every(Boolean)&&profile.encodeExact("█"),entry=bytes&&profile.lookup(bytes);
         if(!entry||entry.width!==2||entry.unicode!=="█"){skippedOwners.add(owner);continue;}

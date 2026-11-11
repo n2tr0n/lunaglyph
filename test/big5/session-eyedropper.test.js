@@ -8,7 +8,7 @@ function setup() {
 }
 test("eyedropper takes exact owner alias bytes and physical left/right colours from either half without touching history/context", async () => {
     const {s,sample} = setup();
-    await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
     await s.dispatch({type:"place",x:10,y:0,bytes:[65]});await s.dispatch({type:"undo"});
     for(const x of [2,3]) {
         const before=s.snapshot(), resources=s.activeResources(); let picked;
@@ -22,7 +22,7 @@ test("eyedropper takes exact owner alias bytes and physical left/right colours f
 });
 test("sampling captures requests and checks acceptance only after queued work; stale request and resource blocks are inert", async () => {
     const {s,options}=setup(),p=profile();
-    await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
+    await s.dispatch({type:"place",x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
     let release;options.gate=new Promise(r=>{release=r;});const reached=new Promise(r=>{options.started=r;});
     const placing=s.dispatch({type:"place",x:10,y:0,bytes:[65]});await reached;
     const request={x:3,y:0,documentEpoch:0,profileHash:p.fingerprint};let picked;
@@ -38,8 +38,8 @@ test("sampling captures requests and checks acceptance only after queued work; s
 });
 test("ASCII sampling carries its one physical colour pair, not an adjacent cell", async () => {
     const {s,sample}=setup();
-    await s.dispatch({type:"place",x:2,y:0,bytes:[65],attrs:[{fg:6,bg:3}]});
-    await s.dispatch({type:"place",x:3,y:0,bytes:[66],attrs:[{fg:12,bg:5}]});
+    await s.dispatch({type:"place",x:2,y:0,bytes:[65],attrs:[{fg:6,bg:3, blink: false}]});
+    await s.dispatch({type:"place",x:3,y:0,bytes:[66],attrs:[{fg:12,bg:5, blink: false}]});
     const before=s.snapshot();let picked;
     assert.equal((await sample(2,value=>{picked=value;return true;})).ok,true);
     assert.deepEqual(picked,{bytes:[65],profileHash:before.state.profileHash,attrs:[{fg:6,bg:3}]});

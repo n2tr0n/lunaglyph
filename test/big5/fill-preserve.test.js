@@ -5,7 +5,7 @@ const {planFill}=require("../../app/big5/fill-edit"),{createSession}=require("..
 const data=profileData();Array.from("▁▂▃▄▅▆▇█▏▎▍▌▋▊▉").forEach((ch,i)=>{data.pairs[(0xa262+i).toString(16)]=ch;});
 const p=createProfile(data),trails=[0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x6a,0x6b,0x6c,0x6d,0x6e,0x6f,0x70];
 const blank=(columns,active=p)=>structuredClone(createBlank({columns,rows:1,profile:active,rendering:rendering()}));
-function glyph(s,owner,trail,attrs=[{fg:2,bg:0},{fg:4,bg:5}]){for(let h=0;h<2;h++)s.cells[owner+h]={owner,bytes:h?null:[0xa2,trail],...attrs[h]};return s;}
+function glyph(s,owner,trail,attrs=[{fg:2,bg:0},{fg:4,bg:5}]){for(let h=0;h<2;h++)s.cells[owner+h]={owner,bytes:h?null:[0xa2,trail],blink:false,...attrs[h]};return s;}
 const req=(s,color=14,x=0,pixelX=0,pixelY=19)=>({type:"fillColor",x,y:0,pixelX,pixelY,color,documentEpoch:0,profileHash:s.profileHash});
 const fill=(s,r=req(s),active=p)=>planFill(createEditorSnapshot(s,{},active),r,active);
 
@@ -36,8 +36,8 @@ test("unrepresentable BG skips all selected channels of that block, while joined
 });
 
 test("a skipped partial does not cut original connectivity to safely fillable spaces on its other side",()=>{
-    const s=glyph(blank(6),1,0x65,[{fg:2,bg:0},{fg:4,bg:0}]);s.cells[5]={owner:5,bytes:[65],fg:7,bg:0};
-    const expected=structuredClone(s);expected.cells[3]={owner:3,bytes:[0xa2,0x69],fg:14,bg:0};expected.cells[4]={owner:3,bytes:null,fg:14,bg:0};
+    const s=glyph(blank(6),1,0x65,[{fg:2,bg:0},{fg:4,bg:0}]);s.cells[5]={owner:5,bytes:[65],fg:7,bg:0, blink: false};
+    const expected=structuredClone(s);expected.cells[3]={owner:3,bytes:[0xa2,0x69],fg:14,bg:0, blink: false};expected.cells[4]={owner:3,bytes:null,fg:14,bg:0, blink: false};
     const r=fill(s,req(s,14,0,5,5));assert.deepEqual(r.snapshot.state,expected);assert.equal(r.refused,false);
     assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:3}]);
 });
@@ -50,7 +50,7 @@ test("an exact split full-block representation may change only the selected flat
 
 test("only an exact all-source-colour flattening may participate in cross-boundary bright space pairing",()=>{
     const s=glyph(blank(4),1,0x6d,[{fg:0,bg:0},{fg:4,bg:0}]);
-    const expected=structuredClone(s);for(const owner of [0,2]){expected.cells[owner]={owner,bytes:[0xa2,0x69],fg:14,bg:0};expected.cells[owner+1]={owner,bytes:null,fg:14,bg:0};}
+    const expected=structuredClone(s);for(const owner of [0,2]){expected.cells[owner]={owner,bytes:[0xa2,0x69],fg:14,bg:0,blink:false};expected.cells[owner+1]={owner,bytes:null,fg:14,bg:0,blink:false};}
     const r=fill(s,req(s,14,0,5,5));assert.deepEqual(r.snapshot.state,expected);assert.deepEqual(r.diagnostics,[]);
 });
 
@@ -63,7 +63,7 @@ test("attribute-only partial editing does not require a full block; unavailable 
 });
 
 test("preserved/skipped partial identity and selected-half context restore exactly with the single mixed Fill Undo Redo",async()=>{
-    const state=glyph(blank(6),1,0x65,[{fg:2,bg:0},{fg:4,bg:0}]);state.cells[5]={owner:5,bytes:[65],fg:7,bg:0};
+    const state=glyph(blank(6),1,0x65,[{fg:2,bg:0},{fg:4,bg:0}]);state.cells[5]={owner:5,bytes:[65],fg:7,bg:0, blink: false};
     const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
     await s.dispatch({type:"open",kind:"project",path:"/preserve.mb5"});await s.dispatch({type:"select",x:2,y:0});
     const context=()=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};},before=context();

@@ -25,7 +25,7 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     for (const field of ["cursor", "selection", "rectangle"]) assert.deepEqual(ui.session.snapshot()[field], before[field]);
     await ok({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, want); assert.equal(ui.session.snapshot().dirty, true);
     if (calibration !== "save") await ok({type: "save"});
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 1, state: want}, "Continued second save disk state");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: want}, "Continued second save disk state");
     assert.equal(ui.session.snapshot().dirty, false);
     console.log("PASS: artist genuine reopen/continued BG/history/second durable save"); return want;
 }
@@ -87,7 +87,7 @@ async function comparison({file}) {
             for (const [suffix, value] of [["left-fg", 12], ["left-bg", 1], ["right-fg", 3], ["right-bg", 6]]) await change("#big5-drawing-" + suffix, value);
         }
         const x = 2 + 6 * (n % 4), y = 2 + 3 * Math.floor(n / 4), i = y * want.columns + x;
-        want.cells[i] = {owner: i, bytes, ...attrs[0]}; want.cells[i + 1] = {owner: i, bytes: null, ...attrs[1]};
+        want.cells[i] = {blink: false, owner: i, bytes, ...attrs[0]}; want.cells[i + 1] = {blink: false, owner: i, bytes: null, ...attrs[1]};
         await pointer("mouseDown", x, y); await pointer("mouseUp", x, y);
         assert.deepEqual(ui.session.snapshot().state, want, `Comparison literal encoded cells ${n + 1}`);
         examples.push({number: n + 1, hex, unicode, x, y, width: 2, attrs, available: true, userResult: "pending", drawerSettings: "unknown"});

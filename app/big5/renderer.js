@@ -58,13 +58,15 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
         if (!Array.isArray(originalAttrs) || ![1, 2].includes(originalAttrs.length) ||
             Array.from({length: originalAttrs.length}, (_, i) => Object.getOwnPropertyDescriptor(originalAttrs, String(i))).some(d => !d || !Object.hasOwn(d, "value"))) fail("INVALID_INPUT", "Invalid glyph preview attributes");
         for (const a of originalAttrs) {
-            if (!a || typeof a !== "object" || Reflect.ownKeys(a).length !== 2 ||
-                !["fg", "bg"].every(key => { const d = Object.getOwnPropertyDescriptor(a, key); return d && Object.hasOwn(d, "value"); })) fail("INVALID_INPUT", "Invalid glyph preview attributes");
+            const keys = ["fg", "bg", ...(a && Object.hasOwn(a, "blink") ? ["blink"] : [])];
+            if (!a || typeof a !== "object" || Reflect.ownKeys(a).length !== keys.length ||
+                !keys.every(key => { const d = Object.getOwnPropertyDescriptor(a, key); return d?.enumerable && Object.hasOwn(d, "value"); }) ||
+                (keys.length === 3 && typeof a.blink !== "boolean")) fail("INVALID_INPUT", "Invalid glyph preview attributes");
         }
         const {bytes, rendering: r, attrs} = structuredClone(request);
         const entry = profile.lookup(bytes);
         if (!entry || !Array.isArray(attrs) || attrs.length !== entry.width ||
-            Array.from({length: attrs.length}, (_, i) => attrs[i]).some(a => !a || Reflect.ownKeys(a).length !== 2 || !Object.hasOwn(a, "fg") || !Object.hasOwn(a, "bg") || !Number.isInteger(a.fg) || a.fg < 0 || a.fg > 15 || !Number.isInteger(a.bg) || a.bg < 0 || a.bg > 7)) fail("INVALID_INPUT", "Invalid glyph preview attributes");
+            Array.from({length: attrs.length}, (_, i) => attrs[i]).some(a => !a || !Object.hasOwn(a, "fg") || !Object.hasOwn(a, "bg") || !Number.isInteger(a.fg) || a.fg < 0 || a.fg > 15 || !Number.isInteger(a.bg) || a.bg < 0 || a.bg > 7)) fail("INVALID_INPUT", "Invalid glyph preview attributes");
         validateRendering(r);
         // This yield and painting share masks, never artwork's request revision.
         await Promise.resolve();
@@ -83,7 +85,8 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
         if (requested !== revision) fail("STALE_RENDER", "A newer render superseded this revision");
         const r = state.rendering, width = state.columns * 10, height = state.rows * 20;
         const colors = colorsFor(r);
-        const canvases = [];
+        const hasBlink = state.cells.some(cell => cell.blink);
+        const canvases = [], hiddenCanvases = hasBlink ? [] : null;
         for (let rowStart = 0; rowStart < state.rows; rowStart += 100) {
             const rowCount = Math.min(100, state.rows - rowStart);
             const c = canvas(width, rowCount * 20), ctx = c.getContext("2d");
@@ -97,8 +100,24 @@ function createRenderer({profile, font, canvasFactory = () => document.createEle
                 }
             }
             ctx.putImageData(image, 0, 0); canvases.push(c);
+            if (hasBlink) {
+                // Copy the completed visible pixels; masks are shared, never
+                // rasterized a second time or on a phase tick.
+                const hidden = canvas(width, rowCount * 20), hctx = hidden.getContext("2d");
+                for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = 0; x < state.columns; x++) {
+                    const cell = state.cells[y * state.columns + x];
+                    if (!cell.blink) continue;
+                    const bg = colors[cell.bg];
+                    for (let py = 0; py < 20; py++) for (let px = 0; px < 10; px++) {
+                        const offset = (((y - rowStart) * 20 + py) * width + x * 10 + px) * 4;
+                        for (let channel = 0; channel < 3; channel++) image.data[offset + channel] = bg[channel];
+                        image.data[offset + 3] = 255;
+                    }
+                }
+                hctx.putImageData(image, 0, 0); hiddenCanvases.push(hidden);
+            }
         }
-        return {revision: requested, canvases, width, height};
+        return {revision: requested, canvases, hiddenCanvases, hasBlink, width, height};
     }
     async function exportPng(state) {
         const result = await render(state);

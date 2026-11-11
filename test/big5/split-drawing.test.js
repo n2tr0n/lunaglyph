@@ -25,14 +25,14 @@ function setup() {
 test("split Freehand overwrites two owners without recolouring collateral halves", () => {
     const p = profile(), state = structuredClone(createBlank({columns: 8, rows: 1, profile: p, rendering: rendering()}));
     for (const i of [2, 4]) {
-        state.cells[i] = {owner: i, bytes: [164, 64], fg: 9, bg: 4};
-        state.cells[i + 1] = {owner: i, bytes: null, fg: 14, bg: 2};
+        state.cells[i] = {owner: i, bytes: [164, 64], fg: 9, bg: 4, blink: false};
+        state.cells[i + 1] = {owner: i, bytes: null, fg: 14, bg: 2, blink: false};
     }
     const before = createEditorSnapshot(state, {x: 4, y: 0}, p);
     const result = planFreehandBatch(before, {brush: {bytes: [162, 204], attrs: attrs()}, targets: [{x: -1, y: 0}, {x: 3, y: 0}, {x: 7, y: 0}]}, p);
     const want = structuredClone(before);
-    want.state.cells.splice(2, 4, {owner: 2, bytes: [32], fg: 9, bg: 4}, {owner: 3, bytes: [162, 204], fg: 12, bg: 1},
-        {owner: 3, bytes: null, fg: 3, bg: 6}, {owner: 5, bytes: [32], fg: 14, bg: 2});
+    want.state.cells.splice(2, 4, {owner: 2, bytes: [32], fg: 9, bg: 4, blink: false}, {owner: 3, bytes: [162, 204], fg: 12, bg: 1, blink: false},
+        {owner: 3, bytes: null, fg: 3, bg: 6, blink: false}, {owner: 5, bytes: [32], fg: 14, bg: 2, blink: false});
     want.cursor.x = want.selection.x = 3; want.selection.half = 0;
     assert.deepEqual(result.snapshot, want); assert.deepEqual(result.skipped, [{x: -1, y: 0}, {x: 7, y: 0}]);
     assert.equal(planFreehandBatch(result.snapshot, {brush: {bytes: [162, 204], attrs: attrs()}, targets: [{x: 3, y: 0}]}, p).transaction, null);
@@ -45,8 +45,8 @@ test("split Stamp retains exact aliases and complete-context Undo/Redo, refuses 
     await s.dispatch({type: "moveCursor", action: {type: "point", x: 30, y: 2}});
     const before = context(s); assert.equal((await s.dispatch(stamp())).ok, true);
     const want = structuredClone(before);
-    want.state.cells[10] = {owner: 10, bytes: [162, 204], fg: 12, bg: 1};
-    want.state.cells[11] = {owner: 10, bytes: null, fg: 3, bg: 6};
+    want.state.cells[10] = {owner: 10, bytes: [162, 204], fg: 12, bg: 1, blink: false};
+    want.state.cells[11] = {owner: 10, bytes: null, fg: 3, bg: 6, blink: false};
     assert.deepEqual(context(s), want);
     assert.equal((await s.dispatch(stamp([65], 11, [{fg: 12, bg: 1}]))).error?.code, "OCCUPIED_CELL");
     assert.equal((await s.dispatch(stamp(undefined, 79))).error?.code, "OUT_OF_BOUNDS");
@@ -63,8 +63,8 @@ test("split Freehand holds captured halves across batches and one full-context U
     await s.dispatch({type: "endFreehand", ...token(1)});
     const want = structuredClone(before);
     for (const x of [3, 5]) {
-        want.state.cells[x] = {owner: x, bytes: [162, 204], fg: 12, bg: 1};
-        want.state.cells[x + 1] = {owner: x, bytes: null, fg: 3, bg: 6};
+        want.state.cells[x] = {owner: x, bytes: [162, 204], fg: 12, bg: 1, blink: false};
+        want.state.cells[x + 1] = {owner: x, bytes: null, fg: 3, bg: 6, blink: false};
     }
     assert.deepEqual(context(s), want);
     await s.dispatch({type: "undo"}); assert.deepEqual(context(s), before); assert.equal(s.snapshot().canUndo, false);
@@ -78,8 +78,8 @@ test("ASCII split commands use their single pair and preserve old uniform brush 
     assert.equal((await s.dispatch(stamp([65], 10, [{fg: 12, bg: 1}]))).ok, true);
     assert.equal((await s.dispatch(begin(1, [66], [{fg: 3, bg: 6}]))).ok, true);
     await s.dispatch({type: "endFreehand", ...token(1)});
-    assert.deepEqual(s.snapshot().state.cells[10], {owner: 10, bytes: [65], fg: 12, bg: 1});
-    assert.deepEqual(s.snapshot().state.cells[3], {owner: 3, bytes: [66], fg: 3, bg: 6});
+    assert.deepEqual(s.snapshot().state.cells[10], {owner: 10, bytes: [65], fg: 12, bg: 1, blink: false});
+    assert.deepEqual(s.snapshot().state.cells[3], {owner: 3, bytes: [66], fg: 3, bg: 6, blink: false});
     const p = profile(), before = createEditorSnapshot(createBlank({columns: 8, rows: 1, profile: p, rendering: rendering()}), {}, p);
     const targets = [{x: 0, y: 0}];
     assert.deepEqual(planFreehandBatch(before, {brush: {bytes: [164, 64], attrs: [{fg: 9, bg: 4}, {fg: 9, bg: 4}]}, targets}, p),
@@ -94,7 +94,7 @@ test("queued split colours freeze at receipt and no unrendered Stamp commits", a
     const cmd = stamp(), queued = s.dispatch(cmd); cmd.attrs[0].fg = 1; cmd.attrs[1].bg = 0; cmd.bytes[0] = 164;
     options.gate = null; release(); await blocking;
     assert.equal((await queued).ok, true);
-    assert.deepEqual(s.snapshot().state.cells.slice(10, 12), [{owner: 10, bytes: [162, 204], fg: 12, bg: 1}, {owner: 10, bytes: null, fg: 3, bg: 6}]);
+    assert.deepEqual(s.snapshot().state.cells.slice(10, 12), [{owner: 10, bytes: [162, 204], fg: 12, bg: 1, blink: false}, {owner: 10, bytes: null, fg: 3, bg: 6, blink: false}]);
     options.fail = true; const before = s.snapshot();
     assert.equal((await s.dispatch(stamp(undefined, 20))).ok, false); assert.deepEqual(s.snapshot(), before);
 });
@@ -110,7 +110,7 @@ test("split Freehand render failure keeps only the rendered prefix, frozen throu
     options.gate = null; release(); assert.equal((await pending).ok, true);
     options.fail = true;
     assert.equal((await s.dispatch({type: "extendFreehand", ...token(1), targets: [{x: 5, y: 0}]})).ok, false);
-    assert.deepEqual(s.snapshot().state.cells.slice(3, 5), [{owner: 3, bytes: [162, 204], fg: 12, bg: 1}, {owner: 3, bytes: null, fg: 3, bg: 6}]);
+    assert.deepEqual(s.snapshot().state.cells.slice(3, 5), [{owner: 3, bytes: [162, 204], fg: 12, bg: 1, blink: false}, {owner: 3, bytes: null, fg: 3, bg: 6, blink: false}]);
     assert.deepEqual(s.snapshot().state.cells[5], before.state.cells[5]);
     options.fail = false; await s.dispatch({type: "undo"}); assert.deepEqual(context(s), before); assert.equal(s.snapshot().canUndo, false);
 });

@@ -17,10 +17,10 @@ async function interactions(){
     const file=path.join(require("@electron/remote").app.getPath("userData"),"region.mb5"),state=structuredClone(ui.session.snapshot().state);
     // Literal ring encloses nine physical cells; top/left connect only via
     // different halves of the hidden Big5 bridge. Outside is disconnected.
-    for(const [x,y] of [[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[4,1],[0,2],[4,2],[0,3],[4,3],[0,4],[1,4],[2,4],[3,4],[4,4]]){const i=y*80+x;state.cells[i]={owner:i,bytes:[35],fg:7,bg:0};}
-    state.cells[81]={owner:81,bytes:[65],fg:0,bg:0};state.cells[82]={owner:82,bytes:[32],fg:14,bg:0};
-    const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];state.cells[161]={owner:161,bytes,fg:0,bg:0};state.cells[162]={owner:161,bytes:null,fg:0,bg:0};
-    fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));await ok({type:"open",path:file,kind:"project"});
+    for(const [x,y] of [[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[4,1],[0,2],[4,2],[0,3],[4,3],[0,4],[1,4],[2,4],[3,4],[4,4]]){const i=y*80+x;state.cells[i]={blink: false, owner:i,bytes:[35],fg:7,bg:0};}
+    state.cells[81]={blink: false, owner:81,bytes:[65],fg:0,bg:0};state.cells[82]={blink: false, owner:82,bytes:[32],fg:14,bg:0};
+    const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];state.cells[161]={blink: false, owner:161,bytes,fg:0,bg:0};state.cells[162]={blink: false, owner:161,bytes:null,fg:0,bg:0};
+    fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:2,state}));await ok({type:"open",path:file,kind:"project"});
     await ok({type:"setTypingColors",fg:12,bg:3});tool("fill");$("big5-colorize-fg").checked=true;$("big5-colorize-bg").checked=false;await ui.idle();
     const b=context(ui.session.snapshot()),w=structuredClone(b);for(const i of [81,82,83,161,162,163,241,242,243]){w.state.cells[i].bg=3;if([81,161,162].includes(i))w.state.cells[i].fg=3;}
     await event("mouseDown",2,2);assert.deepEqual(context(ui.session.snapshot()),w);assert.deepEqual(pixels(),await renderedPixels(w.state));await event("mouseMove",10,0,true);await event("mouseMove",20,1,true);await event("mouseUp",20,1);assert.deepEqual(context(ui.session.snapshot()),w,"held move never refills outside region");
@@ -65,16 +65,16 @@ async function authentic({rawPath,file,id,expected,continued=false}){
     const {ui,$,ok,event,tool,pixels,renderedPixels}=await environment();await ok({type:"open",kind:expected?"project":"ansi",path:expected?file:rawPath});if(expected)assert.deepEqual(ui.session.snapshot().state,expected);
     const bg=continued?5:3;await ok({type:"setTypingColors",fg:14,bg});tool("fill");await ui.idle();const b=context(ui.session.snapshot()),w=structuredClone(b);let seed;
     if(id==="B5-0021"){
-        assert.deepEqual(b.state.cells[2],{owner:2,bytes:[249,221],fg:8,bg:0});assert.deepEqual(b.state.cells[3],{owner:2,bytes:null,fg:8,bg:0});
-        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{owner:i,bytes:[32],fg:0,bg:7});w.state.cells[i].bg=bg;}seed=[27,0];}
+        assert.deepEqual(b.state.cells[2],{blink: false, owner:2,bytes:[249,221],fg:8,bg:0});assert.deepEqual(b.state.cells[3],{blink: false, owner:2,bytes:null,fg:8,bg:0});
+        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{blink: false, owner:i,bytes:[32],fg:0,bg:7});w.state.cells[i].bg=bg;}seed=[27,0];}
         else {
             // Manually inspected isolated row-17 component: space 72, hidden
             // A269 at 73/74. Visible neighbours at 71, row16 and row18, BG0 at75.
-            assert.deepEqual(b.state.cells[1433],{owner:1433,bytes:[162,105],fg:7,bg:7});assert.deepEqual(b.state.cells[1434],{owner:1433,bytes:null,fg:7,bg:7});assert.deepEqual(b.state.cells[1432],{owner:1432,bytes:[32],fg:0,bg:7});
+            assert.deepEqual(b.state.cells[1433],{blink: false, owner:1433,bytes:[162,105],fg:7,bg:7});assert.deepEqual(b.state.cells[1434],{blink: false, owner:1433,bytes:null,fg:7,bg:7});assert.deepEqual(b.state.cells[1432],{blink: false, owner:1432,bytes:[32],fg:0,bg:7});
             for(const i of [1432,1433,1434]){w.state.cells[i].bg=bg;if(i!==1432)w.state.cells[i].fg=bg;}seed=[74,17];
         }
     }else{
-        assert.deepEqual(b.state.cells[91],{owner:91,bytes:[162,171],fg:15,bg:0});assert.deepEqual(b.state.cells[92],{owner:91,bytes:null,fg:8,bg:7});
+        assert.deepEqual(b.state.cells[91],{blink: false, owner:91,bytes:[162,171],fg:15,bg:0});assert.deepEqual(b.state.cells[92],{blink: false, owner:91,bytes:null,fg:8,bg:7});
         // Literal left exterior: eleven spaces on cap rows, nine on all 21
         // middle rows. The fully visible body separates it from right exterior.
         for(let y=0;y<23;y++)for(let x=0;x<(y===0||y===22?11:9);x++){const i=y*80+x;assert.deepEqual(b.state.cells[i].bytes,[32]);assert.equal(b.state.cells[i].bg,continued?3:0);w.state.cells[i].bg=bg;}seed=[0,0];
@@ -89,15 +89,15 @@ async function reopen({file,expected}){const {ui,ok}=await environment();await o
 async function visibleProof({artifacts,userDemo=null}) {
     const {ui,$,ok,tool,pixels,renderedPixels}=await environment();
     const state=structuredClone(ui.session.snapshot().state);
-    for(let i=0;i<state.cells.length;i++)state.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+    for(let i=0;i<state.cells.length;i++)state.cells[i]={blink: false, owner:i,bytes:[32],fg:7,bg:0};
     state.source=null;
-    function text(x,y,value){for(const ch of value){const i=y*80+x++;state.cells[i]={owner:i,bytes:[ch.charCodeAt(0)],fg:7,bg:0};}}
-    function block(x,y,bytes,left={fg:2,bg:0},right=left){const i=y*80+x;state.cells[i]={owner:i,bytes, ...left};state.cells[i+1]={owner:i,bytes:null,...right};}
+    function text(x,y,value){for(const ch of value){const i=y*80+x++;state.cells[i]={blink: false, owner:i,bytes:[ch.charCodeAt(0)],fg:7,bg:0};}}
+    function block(x,y,bytes,left={fg:2,bg:0},right=left){const i=y*80+x;state.cells[i]={blink: false, owner:i,bytes, ...left};state.cells[i+1]={blink: false, owner:i,bytes:null,...right};}
     text(4,1,"A: green space + solid block");state.cells[2*80+4].bg=2;block(5,2,[0xa2,0x69]);
     text(4,5,"B: green left, blue right");state.cells[6*80+4].bg=2;block(5,6,[0xa2,0x69],{fg:2,bg:0},{fg:4,bg:0});
     text(4,9,"C/D: partial block; right green is separate");state.cells[10*80+4].bg=2;block(5,10,[0xa2,0x6d]);state.cells[10*80+7].bg=2;
     text(4,13,"E: lower green, upper blue");block(5,14,[0xa2,0x65],{fg:2,bg:4});
-    const file=path.join(artifacts,"visible-fill-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));
+    const file=path.join(artifacts,"visible-fill-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:2,state}));
     await ok({type:"open",path:file,kind:"project"});await ok({type:"setTypingColors",fg:1,bg:5});tool("fill");await ui.idle();
     const before=context(ui.session),click=async(x,y,pixelX=5,pixelY=5)=>{
         const r=$("canvas_container").getBoundingClientRect(),s=ui.session.snapshot().state;
@@ -123,8 +123,8 @@ async function visibleProof({artifacts,userDemo=null}) {
         console.log(`PASS: visible Fill proof ${label}; literal attributes, original partial shape/other colours and native pixels`);
     }
     await ok({type:"setTypingColors",fg:10,bg:5});const oldPixels=pixels(),bright=structuredClone(before);
-    bright.state.cells[163]={owner:163,bytes:[0xa2,0x69],fg:0,bg:0};
-    bright.state.cells[164]={owner:163,bytes:null,fg:10,bg:2};bright.state.cells[165].fg=bright.state.cells[166].fg=10;
+    bright.state.cells[163]={blink: false, owner:163,bytes:[0xa2,0x69],fg:0,bg:0};
+    bright.state.cells[164]={blink: false, owner:163,bytes:null,fg:10,bg:2};bright.state.cells[165].fg=bright.state.cells[166].fg=10;
     await click(4,2);assert.deepEqual(context(ui.session),bright,"bright Fill converts a left helper/space pair and retains existing block identity");
     const brightPixels=pixels();assert.deepEqual(brightPixels,await renderedPixels(bright.state));
     fs.writeFileSync(path.join(artifacts,"visible-fill-bright.png"),Buffer.from(document.querySelector("#ice_color_container canvas").toDataURL("image/png").split(",")[1],"base64"));
@@ -139,7 +139,7 @@ async function visibleProof({artifacts,userDemo=null}) {
     await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),partial);await ok({type:"undo"});
     console.log("PASS: visible Fill unrepresentable partial BG stays exact; selected FG fills with original glyph/other colour and Undo/Redo");
     await click(0,0);const safeBlack=context(ui.session);assert.notDeepEqual(safeBlack,before);
-    assert.deepEqual(safeBlack.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
+    assert.deepEqual(safeBlack.state.cells[0],{blink: false, owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
     for(const i of [85,86,87,165,166,805,806,1125,1126])assert.deepEqual(safeBlack.state.cells[i],before.state.cells[i],`protected or skipped cell${i}`);
     assert.match($("big5-error").textContent,/Fill applied.*left unchanged/);
     assert.deepEqual(pixels(),await renderedPixels(safeBlack.state));
@@ -158,14 +158,14 @@ async function visibleProof({artifacts,userDemo=null}) {
     // A label-free demo isolates the approved black-background workflow from
     // unrelated unpairable one-cell spaces embedded in the explanatory labels.
     const blockDemo=structuredClone(state);
-    for(let i=0;i<blockDemo.cells.length;i++)blockDemo.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+    for(let i=0;i<blockDemo.cells.length;i++)blockDemo.cells[i]={blink: false, owner:i,bytes:[32],fg:7,bg:0};
     const trails=[0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x6a,0x6b,0x6c,0x6d,0x6e,0x6f,0x70];
-    trails.forEach((trail,n)=>{const owner=2*80+5+4*n+(n%2);blockDemo.cells[owner]={owner,bytes:[0xa2,trail],fg:7,bg:0};blockDemo.cells[owner+1]={owner,bytes:null,fg:8,bg:0};});
-    const blockFile=path.join(artifacts,"block-fill-demo.mb5");fs.writeFileSync(blockFile,JSON.stringify({format:"moeB5ius-experiment",version:1,state:blockDemo}));
+    trails.forEach((trail,n)=>{const owner=2*80+5+4*n+(n%2);blockDemo.cells[owner]={blink: false, owner,bytes:[0xa2,trail],fg:7,bg:0};blockDemo.cells[owner+1]={blink: false, owner,bytes:null,fg:8,bg:0};});
+    const blockFile=path.join(artifacts,"block-fill-demo.mb5");fs.writeFileSync(blockFile,JSON.stringify({format:"moeB5ius-experiment",version:2,state:blockDemo}));
     await ok({type:"open",kind:"project",path:blockFile});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
     await ok({type:"moveCursor",action:{type:"point",x:6,y:2}});await ok({type:"select",x:6,y:2});
     const blockBefore=context(ui.session),blockWant=structuredClone(blockBefore);
-    const solid=owner=>{blockWant.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:0};blockWant.state.cells[owner+1]={owner,bytes:null,fg:10,bg:0};};
+    const solid=owner=>{blockWant.state.cells[owner]={blink: false, owner,bytes:[0xa2,0x69],fg:10,bg:0};blockWant.state.cells[owner+1]={blink: false, owner,bytes:null,fg:10,bg:0};};
     for(let row=0;row<blockWant.state.rows;row++)if(row!==2)for(let x=0;x<80;x+=2)solid(row*80+x);
     for(const x of [0,2,7,15,23,31,39,47,55,60,62,64,66,68,70,72,74,76,78])solid(2*80+x);
     await click(0,0);assert.deepEqual(context(ui.session),blockWant);assert.deepEqual(pixels(),await renderedPixels(blockWant.state));
@@ -192,19 +192,19 @@ async function visibleProof({artifacts,userDemo=null}) {
 }
 async function spaceIdentityProof({artifacts}){
     const {ui,$,ok,event,tool,pixels,renderedPixels}=await environment(),state=structuredClone(ui.session.snapshot().state);
-    for(let i=0;i<state.cells.length;i++)state.cells[i]={owner:i,bytes:[35],fg:7,bg:0};state.source=null;
+    for(let i=0;i<state.cells.length;i++)state.cells[i]={blink: false, owner:i,bytes:[35],fg:7,bg:0};state.source=null;
     const seeds=[],protectedIndices=[];
     const put=(x,y,bytes,attrs,protect=true)=>{const owner=y*80+x;for(let half=0;half<bytes.length;half++){
-        state.cells[owner+half]={owner,bytes:half?null:bytes,...attrs[half]};if(protect){seeds.push([x+half,y]);protectedIndices.push(owner+half);}
+        state.cells[owner+half]={blink: false, owner,bytes:half?null:bytes,...attrs[half]};if(protect){seeds.push([x+half,y]);protectedIndices.push(owner+half);}
     }};
     for(const [color,y] of [[0,2],[2,4]]){
-        for(const x of [4,5,7,8,11,12])state.cells[y*80+x]={owner:y*80+x,bytes:[32],fg:x===5?15:color,bg:color};
+        for(const x of [4,5,7,8,11,12])state.cells[y*80+x]={blink: false, owner:y*80+x,bytes:[32],fg:x===5?15:color,bg:color};
         put(6,y,[65],[{fg:color,bg:color}]);
         for(const [x,bytes]of [[9,[0xa2,0xcc]],[15,[0xa2,0x69]],[18,[0xa2,0x65]]])put(x,y,bytes,[{fg:color,bg:color},{fg:color,bg:color}]);
         put(21,y,[0xa2,0xcc],[{fg:0,bg:0},{fg:2,bg:2}]);
         put(25,y,[0xa2,0x65],[{fg:color,bg:color},{fg:4,bg:color}],false);
     }
-    const file=path.join(artifacts,"space-identity-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));
+    const file=path.join(artifacts,"space-identity-demo.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:2,state}));
     await ok({type:"open",kind:"project",path:file});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
     await ok({type:"colors",x:30,y:10,target:"whole",fg:6});await ok({type:"undo"});
     const before=context(ui.session),oldPixels=pixels(),canvases=[...document.querySelectorAll("#ice_color_container canvas")];
@@ -218,7 +218,7 @@ async function spaceIdentityProof({artifacts}){
     for(const [color,y]of [[0,2],[2,4]]){
         $("big5-dismiss-notifications").click();document.getElementById("big5-text-input").focus();assert.equal($("big5-error").textContent,"");
         const expected=structuredClone(before),owner=y*80+4;
-        expected.state.cells[owner]={owner,bytes:[0xa2,0x69],fg:10,bg:color};expected.state.cells[owner+1]={owner,bytes:null,fg:10,bg:color};
+        expected.state.cells[owner]={blink: false, owner,bytes:[0xa2,0x69],fg:10,bg:color};expected.state.cells[owner+1]={blink: false, owner,bytes:null,fg:10,bg:color};
         await click(4,y);assert.deepEqual(context(ui.session),expected,"actual spaces fill but hidden glyphs never bridge to other space islands");
         assert.equal($("big5-error").textContent,"");assert.deepEqual(pixels(),await renderedPixels(expected.state));
         await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),expected);await ok({type:"undo"});
@@ -245,7 +245,7 @@ async function userDemoProof({file,artifacts}){
     assert.equal(hash,"3c21a754c27fac47205917d3a512bcb8ee751bf278befb0a70c54cea3f454b27","exact supplied demo2 fixture, not a replacement demo");
     await ok({type:"open",kind:"project",path:file});await ok({type:"setTypingColors",fg:10,bg:5});tool("fill");await ui.idle();
     const before=context(ui.session);await event("mouseDown",0,0);await event("mouseUp",0,0);const after=context(ui.session);
-    assert.deepEqual(after.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
+    assert.deepEqual(after.state.cells[0],{blink: false, owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
     for(const owner of [1564,1566,1568,1570,1572]){
         assert.deepEqual(after.state.cells[owner],before.state.cells[owner]);
         assert.deepEqual(after.state.cells[owner+1],before.state.cells[owner+1]);
@@ -380,9 +380,9 @@ async function hover(){
     tool("select");await ui.idle();openChooser(document);tool("fill");await ui.idle();assert.equal(visible(document.querySelector("[data-chooser-cancel]")),true,"modal recovery remains visible");assert.deepEqual(read(),["—","—","—"]);document.querySelector("[data-chooser-cancel]").click();await ui.idle();
     // Restore blank document through genuine open so existing fill oracles remain independent.
     tool("fill");await ui.idle();await move(-1);const epochGate=faults.gateGlyph();await move(0);await epochGate.entered;
-    const state=require("../../app/big5/model").createBlank({columns:80,rows:23,profile,rendering:ui.session.snapshot().state.rendering}),file=path.join(require("@electron/remote").app.getPath("userData"),"hover-reset.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:1,state}));await ok({type:"open",path:file,kind:"project",confirm:async()=>"discard"});epochGate.release();await ui.idle();assert.deepEqual(read(),["—","—","—"]);assert.equal(glyph(),null,"pending old epoch cannot revive preview");
+    const state=require("../../app/big5/model").createBlank({columns:80,rows:23,profile,rendering:ui.session.snapshot().state.rendering}),file=path.join(require("@electron/remote").app.getPath("userData"),"hover-reset.mb5");fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:2,state}));await ok({type:"open",path:file,kind:"project",confirm:async()=>"discard"});epochGate.release();await ui.idle();assert.deepEqual(read(),["—","—","—"]);assert.equal(glyph(),null,"pending old epoch cannot revive preview");
     tool("fill");await ui.idle();const retiredPreview=$("big5-fill-hover-code-preview"),retireGate=faults.gateGlyph();await move(0);await retireGate.entered;
-    const retiredBank=$("big5-bank-host"),blocked=structuredClone(state);blocked.rendering.fontHash="0".repeat(64);const blockedFile=file.replace(".mb5","-blocked.mb5");fs.writeFileSync(blockedFile,JSON.stringify({format:"moeB5ius-experiment",version:1,state:blocked}));await ok({type:"open",path:blockedFile,kind:"project"});retireGate.release();await ui.idle();assert.equal(retiredPreview.querySelector("canvas"),null,"late resource completion cannot paint retired panel");assert.ok(ui.session.snapshot().blockedReasons.length);await move(0);assert.deepEqual(read(),["—","—","—"]);assert.ok(visible($("big5-info")),"blocked resource warning remains accessible");assert.equal(retiredBank.isConnected,false,"resource retirement removes old panel");await ok({type:"open",path:file,kind:"project"});assert.deepEqual(read(),["—","—","—"]);
+    const retiredBank=$("big5-bank-host"),blocked=structuredClone(state);blocked.rendering.fontHash="0".repeat(64);const blockedFile=file.replace(".mb5","-blocked.mb5");fs.writeFileSync(blockedFile,JSON.stringify({format:"moeB5ius-experiment",version:2,state:blocked}));await ok({type:"open",path:blockedFile,kind:"project"});retireGate.release();await ui.idle();assert.equal(retiredPreview.querySelector("canvas"),null,"late resource completion cannot paint retired panel");assert.ok(ui.session.snapshot().blockedReasons.length);await move(0);assert.deepEqual(read(),["—","—","—"]);assert.ok(visible($("big5-info")),"blocked resource warning remains accessible");assert.equal(retiredBank.isConnected,false,"resource retirement removes old panel");await ok({type:"open",path:file,kind:"project"});assert.deepEqual(read(),["—","—","—"]);
      tool("fill");await ui.idle();await move(0);assert.equal(read()[0],"20");
     // A trusted composition start is unsupported input, not an IME support claim.
     // Chromium does not emit compositionend after our guarded sink rejects this

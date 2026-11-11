@@ -60,7 +60,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         runtimeFingerprint: bundle.rendering.runtimeFingerprint});
     function validateResources(state, bundle, legacyResources) {
         if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
-        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state})), () => legacyResources || codecResources(bundle));
+        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").PROJECT_VERSION, state})), () => legacyResources || codecResources(bundle));
         const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
         if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
         validateState(state, bundle.profile);
@@ -204,7 +204,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         if (lineCommands.includes(command.type)) return lineCoordinator.execute(command);
         if (strokeCommands.includes(command.type)) {
             requireUsable();
-            if (["beginFreehand", "beginColorize"].includes(command.type)) {
+            if (["beginFreehand", "beginColorize", "beginBlink"].includes(command.type)) {
                 selectionCoordinator.guard("stampEncoded");
                 if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             }
@@ -311,7 +311,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (strokeCommands.includes(type.value)) {
                 command = captureStrokeCommand(command);
                 requireUsable();
-                if (["beginFreehand", "beginColorize"].includes(command.type)) {
+                if (["beginFreehand", "beginColorize", "beginBlink"].includes(command.type)) {
                     if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
                     selectionCoordinator.guard("stampEncoded");
                     if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");

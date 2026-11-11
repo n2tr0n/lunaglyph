@@ -50,13 +50,13 @@ app.whenReady().then(async () => {
     };
     await pointer('mouseDown', 3); await pointer('mouseMove', 7); await pointer('mouseUp', 7);
     let painted = await state();
-    for (const x of [3,5,7]) assert.deepEqual(painted.cells.slice(80+x,82+x), [{owner:80+x,bytes:[162,204],fg:12,bg:1},{owner:80+x,bytes:null,fg:3,bg:6}], 'sidebar owns LEFT, independent palette owns RIGHT');
+    for (const x of [3,5,7]) assert.deepEqual(painted.cells.slice(80+x,82+x), [{blink: false, owner:80+x,bytes:[162,204],fg:12,bg:1},{blink: false, owner:80+x,bytes:null,fg:3,bg:6}], 'sidebar owns LEFT, independent palette owns RIGHT');
     assert.equal(await js("(()=>{const p=document.querySelector('#big5-draw-glyph canvas'),a=document.querySelector('#ice_color_container canvas');const x=[...p.getContext('2d').getImageData(0,0,20,20).data],y=[...a.getContext('2d').getImageData(30,20,20,20).data];return JSON.stringify(x)===JSON.stringify(y)})()"),true,'preview pixels exactly match placed split glyph');
     await command({type:'undo'}); assert.deepEqual(await state(),before,'one Undo removes entire gesture');
     await command({type:'redo'}); assert.deepEqual(await state(),painted);
     await click('#big5-drawing-split');
     await pointer('mouseDown',3); await pointer('mouseUp',3);
-    assert.deepEqual((await state()).cells.slice(83,85),[{owner:83,bytes:[162,204],fg:12,bg:1},{owner:83,bytes:null,fg:12,bg:1}], 'click overwrites existing artwork with uniform sidebar colours');
+    assert.deepEqual((await state()).cells.slice(83,85),[{blink: false, owner:83,bytes:[162,204],fg:12,bg:1},{blink: false, owner:83,bytes:null,fg:12,bg:1}], 'click overwrites existing artwork with uniform sidebar colours');
     const chosen = await js("document.getElementById('big5-draw-glyph').getAttribute('aria-label')");
     await click('#big5-draw-glyph'); await click('[data-chooser-cancel]');
     assert.equal(await js("document.getElementById('big5-draw-glyph').getAttribute('aria-label')"),chosen,'Cancel retains exact brush identity');
@@ -69,9 +69,10 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-drawing-right-fg').disabled && document.getElementById('big5-drawing-right-bg').disabled"),true,'ASCII has no right-half controls');
     assert.deepEqual(await js("(()=>{const c=document.querySelector('#big5-draw-glyph canvas'),w=document.getElementById('big5-draw-glyph-preview');return [c.width,c.height,w.getBoundingClientRect().width,w.getBoundingClientRect().height]})()"),[10,20,22,22]);
     await pointer('mouseDown',14); await pointer('mouseUp',14);
-    assert.deepEqual((await state()).cells[94],{owner:94,bytes:[65],fg:12,bg:1},'ASCII always uses sidebar colours');
+    assert.deepEqual((await state()).cells[94],{blink: false, owner:94,bytes:[65],fg:12,bg:1},'ASCII always uses sidebar colours');
     const pendingBefore=await state();
-    await js("for(const id of ['half-block','blink','replace']){const b=document.getElementById('big5-draw-'+id);if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'))}true");
+    assert.equal(await js("document.getElementById('big5-draw-blink').disabled"),false,'Draw Blink is implemented; shape Blink remains separately pending');
+    await js("for(const id of ['half-block','replace']){const b=document.getElementById('big5-draw-'+id);if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),pendingBefore,'pending controls dispatch no unsupported operations');
     assert.equal(await js("document.getElementById('big5-draw-paint-fg').disabled&&document.getElementById('big5-draw-paint-bg').disabled"),true,'channels unavailable outside Colorize');
     await click('#big5-draw-colorize');

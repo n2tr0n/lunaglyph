@@ -26,13 +26,13 @@ function editRow(state, plan, profile) {
     const units = [];
     for (let i = 0; i < source.length;) {
         const w = source[i].bytes.length;
-        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg}))});
+        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
         i += w;
     }
     const removed = [];
     const record = (u, reason) => removed.push({x: u.x, y, bytes: u.bytes, attrs: u.attrs, reason});
     const fresh = Array(state.columns);
-    const space = (i, attrs) => { fresh[i] = {owner: start + i, bytes: [32], ...attrs}; };
+    const space = (i, attrs) => { fresh[i] = {owner: start + i, bytes: [32], ...attrs, blink: false}; };
     const at = state.cells[start + x].owner - start;
     if (type === "delete") {
         const target = units.find(u => u.x === at);
@@ -52,7 +52,7 @@ function editRow(state, plan, profile) {
                 for (let i = u.x; i < u.x + u.bytes.length; i++) if (i < x || i >= end) space(i, u.attrs[i - u.x]);
             } else put(u, u.x, fresh, start);
         }
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg}))}, x, fresh, start);
+        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink: false}))}, x, fresh, start);
     } else {
         for (const u of [...units].reverse()) {
             if (u.x < x) put(u, u.x, fresh, start);
@@ -60,7 +60,7 @@ function editRow(state, plan, profile) {
             else record(u, "edge");
         }
         for (let i = 0; i < state.columns; i++) if (!fresh[i]) space(i, {fg, bg});
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg}))}, x, fresh, start);
+        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink: false}))}, x, fresh, start);
     }
     const next = structuredClone(state);
     next.cells.splice(start, state.columns, ...fresh);

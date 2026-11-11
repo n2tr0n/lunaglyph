@@ -305,7 +305,7 @@ async function interaction({scratch}) {
     clipboard.write({text: "A", html: '<div data-moeb5-clipboard="!">not plain text fallback</div>'});
     const malformed = await ui.handleCommand({type: "beginPaste"}); assert.equal(malformed.ok, false); assert.equal(snap().preview, null);
     const incompatible = {...capturedBlock, profileHash: "f".repeat(64)};
-    const metadata = Buffer.from(JSON.stringify({format: "moeb5ius-clipboard", version: 1, block: incompatible})).toString("base64");
+    const metadata = Buffer.from(JSON.stringify({format: "moeb5ius-clipboard", version: 3, block: incompatible})).toString("base64");
     clipboard.write({text: "A", html: `<div data-moeb5-clipboard="${metadata}"></div>`});
     assert.equal((await ui.handleCommand({type: "beginPaste"})).ok, false); assert.equal(snap().preview, null, "Profile mismatch cannot silently fall back to text");
     clipboard.write({text: "D", html: "<b>ordinary external HTML</b>"}); await ok({type: "beginPaste"});
@@ -347,7 +347,7 @@ async function interaction({scratch}) {
     const fs = require("node:fs/promises"), path = require("node:path"), fixture = path.join(scratch, "selection-tall.mb5");
     await ok({type: "saveAs", destination: fixture});
     const project = JSON.parse(await fs.readFile(fixture, "utf8")); project.state.rows = 103;
-    project.state.cells = Array.from({length: project.state.columns * 103}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 0}));
+    project.state.cells = Array.from({length: project.state.columns * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
     await fs.writeFile(fixture, JSON.stringify(project)); await ok({type: "open", path: fixture, kind: "project"});
     await ok({type: "place", x: 2, y: 99, bytes: [0xa4, 0x40], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     await ok({type: "place", x: 2, y: 100, bytes: [0xa4, 0x40]});
@@ -379,9 +379,9 @@ async function copySource() {
     const before = snap(); assert.deepEqual(await native("C"), {writes: 1, reads: 1}, "One verified native clipboard Copy"); assert.deepEqual(snap().state, before.state); assert.deepEqual(snap().rectangle, before.rectangle);
     assert.equal($("big5-error").textContent, "");
     const envelope = require("../../app/big5/clipboard-envelope").parseEnvelope(clipboard.readHTML());
-    assert.equal(envelope.version, 2); assert.deepEqual(envelope.block.reference, {x: 1, y: 0});
-    assert.deepEqual(envelope.block.cells, [{owner: 0, bytes: [164,64], fg: 9, bg: 4}, {owner: 0, bytes: null, fg: 14, bg: 2}, null,
-        null, {owner: 4, bytes: [164,64], fg: 2, bg: 3}, {owner: 4, bytes: null, fg: 6, bg: 1}]);
+    assert.equal(envelope.version, 3); assert.deepEqual(envelope.block.reference, {x: 1, y: 0});
+    assert.deepEqual(envelope.block.cells, [{blink: false, owner: 0, bytes: [164,64], fg: 9, bg: 4}, {blink: false, owner: 0, bytes: null, fg: 14, bg: 2}, null,
+        null, {blink: false, owner: 4, bytes: [164,64], fg: 2, bg: 3}, {blink: false, owner: 4, bytes: null, fg: 6, bg: 1}]);
     return {text: clipboard.readText(), block: envelope.block};
 }
 async function crossWindow({block}) {
@@ -396,8 +396,8 @@ async function crossWindow({block}) {
     await key("Enter"); const after = snap().state;
     assert.deepEqual(after.cells.slice(0, 2).map(c => [c.bytes, c.fg, c.bg]), block.cells.slice(0, 2).map(c => [c.bytes, c.fg, c.bg]));
     assert.deepEqual(after.cells[2], before.cells[2]); assert.deepEqual(after.cells[80], before.cells[80]);
-    assert.deepEqual(after.cells[81], {owner: 81, bytes: [164,64], fg: 2, bg: 3});
-    assert.deepEqual(after.cells[82], {owner: 81, bytes: null, fg: 6, bg: 1});
+    assert.deepEqual(after.cells[81], {blink: false, owner: 81, bytes: [164,64], fg: 2, bg: 3});
+    assert.deepEqual(after.cells[82], {blink: false, owner: 81, bytes: null, fg: 6, bg: 1});
     await native("Z"); assert.deepEqual(snap().state, before); assert.equal(snap().canUndo, false, "Exactly one paste transaction");
     await native("Z", ["control", "shift"]); assert.deepEqual(snap().state, after); assert.equal(snap().canRedo, false);
     await key("Escape"); await ok({type: "colors", x: 0, y: 0, target: "left", fg: 6});

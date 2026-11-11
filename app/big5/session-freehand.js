@@ -3,11 +3,15 @@ const {isDeepStrictEqual} = require("node:util");
 const {fail} = require("./util");
 const {planFreehandBatch} = require("./stroke-edit");
 const {planColorizeBatch} = require("./colorize-edit");
+const {planBlinkBatch} = require("./blink-edit");
 
 // Admission is synchronous; artwork and history mutate only inside the session queue.
 function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoch, publish, feedback}) {
     let admission = null, active = null, lastId = 0, ended = null;
-    const family = command => command.type.endsWith("Colorize") ? "Colorize" : "Freehand";
+    const family = command => {
+        for (const name of ["Freehand", "Colorize", "Blink"]) if ([`begin${name}`, `extend${name}`, `end${name}`].includes(command.type)) return name;
+        fail("INVALID_COMMAND", "Unknown stroke family");
+    };
     const begins = command => command.type === `begin${family(command)}`;
     const extendsStroke = command => command.type === `extend${family(command)}`;
     const same = (a, b) => a && b && family(a) === family(b) && a.strokeId === b.strokeId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
@@ -17,7 +21,7 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
     function checkTargets(command, brush) {
         const {columns, rows} = getHistory().snapshot().state;
         const targets = begins(command) ? [command.origin] : command.targets;
-        const width = family(brush) === "Colorize" ? 1 : brush.bytes.length;
+        const width = family(brush) === "Freehand" ? brush.bytes.length : 1;
         for (const {x, y} of targets) if (x < -1 || (x === -1 && width !== 2) || x >= columns || y >= rows || (x - brush.origin.x) % width !== 0) fail("INVALID_COMMAND", "Target outside anchored stroke grid");
     }
     function admit(command) {
@@ -79,11 +83,12 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
         try {
             const targets = (begins(command) ? [command.origin] : command.targets).filter(p => !stroke.visited.has(`${p.x},${p.y}`));
             if (!targets.length) return {ok: true, changed: false};
-            const colorize = family(stroke.command) === "Colorize";
+            const colorize = family(stroke.command) === "Colorize", blink = family(stroke.command) === "Blink";
             const brush = colorize ? {paintFg: stroke.command.paintFg, paintBg: stroke.command.paintBg, fg: stroke.command.fg, bg: stroke.command.bg,
                 ...(stroke.command.right ? {right: stroke.command.right} : {})} :
-                {bytes: stroke.command.bytes, ...(stroke.command.attrs ? {attrs: stroke.command.attrs} : {fg: stroke.command.fg, bg: stroke.command.bg})};
-            const result = (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
+                blink ? null : {bytes: stroke.command.bytes, ...(stroke.command.attrs ? {attrs: stroke.command.attrs} : {fg: stroke.command.fg, bg: stroke.command.bg})};
+            const result = blink ? planBlinkBatch(stroke.working, {blink: stroke.command.blink, targets}, getProfile()) :
+                (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
             const render = result.transaction ? await getRenderer().render(result.snapshot.state) : stroke.render;
             for (const p of targets) stroke.visited.add(`${p.x},${p.y}`);
             stroke.working = result.snapshot; stroke.render = render;
@@ -91,7 +96,7 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
             publish();
             return {ok: true, changed: !!result.transaction};
         } catch (error) {
-            feedback([{code: family(stroke.command) === "Colorize" ? "COLORIZE_FAILED" : "FREEHAND_FAILED"}]); finish(); throw error;
+            feedback([{code: `${family(stroke.command).toUpperCase()}_FAILED`}]); finish(); throw error;
         }
     }
     return {admit, execute, finish, stopAdmission, snapshot, effectiveSnapshot,

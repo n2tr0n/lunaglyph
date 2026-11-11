@@ -1,5 +1,5 @@
 // Draw presentation only: supported glyph/split choices use the existing stroke route.
-function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel}) {
+function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel, onBlink}) {
     const shape = family !== 'draw', name = family[0].toUpperCase() + family.slice(1), prefix = `big5-${family}`;
     root.classList.add('big5-drawing-bar');
     let disposed = false, generation = 0, key = null, popup = null;
@@ -13,7 +13,11 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated Big5 half-block drawing is pending');
     const glyph = button(`${prefix}-glyph`, '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
     const well = make('span', `${prefix}-glyph-preview`, null, glyph); well.className = 'big5-drawing-glyph-preview';
-    deferred(`${prefix}-blink`, 'Blink', first, 'blink research and integration are pending');
+    const blinkButton = shape ? deferred(`${prefix}-blink`, 'Blink', first, 'shape Blink integration is pending') : button(`${prefix}-blink`, 'Blink', first);
+    if (!shape) {
+        blinkButton.title = 'Blink: left drag applies; right drag removes on physical cells';
+        blinkButton.onclick = () => { if (!blinkButton.disabled && isAllowed()) onBlink(); };
+    }
     deferred(`${prefix}-replace`, 'Replace', first, 'colour replacement integration is pending');
     separator(); const colorize = group();
     const colorizeButton = button(`${prefix}-colorize`, 'Colorize', colorize);
@@ -71,12 +75,14 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
     return {
         popupOpen: () => !!popup,
-        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, paintFg = true, paintBg = false}) {
+        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, paintFg = true, paintBg = false}) {
             if (disposed) return;
             if (!active || disabled) closePalette();
             popup?.querySelectorAll('[data-draw-color]').forEach(node => { node.disabled = popup.dataset.channel === 'bg' && Number(node.dataset.drawColor) > 7; });
             glyph.disabled = split.disabled = disabled || !!popup;
+            split.disabled ||= blinking;
             pending.forEach(node => { node.disabled = true; });
+            if (!shape) { blinkButton.disabled = disabled || !!popup; blinkButton.setAttribute('aria-pressed', String(blinking)); }
             colorizeButton.disabled = disabled || !!popup;
             colorizeButton.setAttribute('aria-pressed', String(coloring));
             for (const channel of ['fg', 'bg']) {
@@ -87,7 +93,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             split.setAttribute('aria-pressed', String(enabled));
             for (const channel of ['fg','bg']) {
                 const node = swatches[channel], index = colors[channel];
-                node.disabled = disabled || !!popup || !enabled || (!coloring && entry?.width !== 2);
+                node.disabled = disabled || !!popup || blinking || !enabled || (!coloring && entry?.width !== 2);
                 node.style.backgroundColor = `#${palette[index]}`; node.dataset.colorIndex = String(index);
                 node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${!coloring && entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
                 node.setAttribute('aria-label', node.title);

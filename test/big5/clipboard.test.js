@@ -5,7 +5,7 @@ const {createClipboardAdapter} = require("../../app/big5/clipboard");
 const {encodeClipboard}=require("../../app/big5/clipboard-codec");
 const {extractBlock}=require("../../app/big5/block-edit");
 const {editingFixture}=require("./edit-helpers");
-const {shapedFixture,htmlFor,envelope}=require("./clipboard-shape-helpers");
+const {shapedFixture,htmlFor,envelope,legacyBlock}=require("./clipboard-shape-helpers");
 function representations(){const {state,profile}=editingFixture();return encodeClipboard(extractBlock(state,{x:1,y:0,columns:2,rows:1},profile),profile);}
 
 test("clipboard adapter writes text and HTML once and verifies semantic readback", async () => {
@@ -27,7 +27,8 @@ test("clipboard adapter propagates failed write/readback", async () => {
 test("R4 malformed strict readback cannot certify a clipboard write",async()=>{
     // Keep this original regression pinned to genuine v1 legacy fields.
     const {state,profile}=editingFixture();
-    const payload={format:"moeb5ius-clipboard",version:1,block:extractBlock(state,{x:1,y:0,columns:2,rows:1},profile)};
+    const source=extractBlock(state,{x:1,y:0,columns:2,rows:1},profile);
+    const payload={format:"moeb5ius-clipboard",version:1,block:{...source,cells:source.cells.map(({blink,...cell})=>cell)}};
     const json=JSON.stringify(payload),reps={text:representations().text,html:`<div data-moeb5-clipboard="${Buffer.from(json).toString("base64")}"></div>`};
     const malformed=[json.replace('"version":1','"version":99,"version":1'),json.replace('"version":1','"version":1,"__proto__":{}'),json.replace('"version":1','"version":99'),json.replace('"version":1','"version":1,"extra":0'),Buffer.from([0xff])];
     for(const value of malformed){let writes=0;
@@ -79,10 +80,10 @@ test("native write errors propagate, read errors fail verification, expected val
     assert.equal(await adapter.write(reps),true);assert.notEqual(stored.text,reps.text);
 });
 
-test("adapter independently certifies v1 normalized and v2 shaped semantics under Chromium wrappers", async t => {
+test("adapter independently certifies v1/v2 legacy and v3 shaped semantics under Chromium wrappers", async t => {
     const {block,text}=shapedFixture();
     const {state,profile}=editingFixture(),dense=extractBlock(state,{x:1,y:0,columns:2,rows:1},profile);
-    for(const [version,value,plain] of [[1,dense,representations().text],[2,block,text]]) await t.test(`version ${version}`,async()=>{
+    for(const [version,value,plain] of [[1,legacyBlock(dense),representations().text],[2,legacyBlock(block),text],[3,block,text]]) await t.test(`version ${version}`,async()=>{
         let writes=0,stored;
         const reps={text:plain,html:htmlFor(envelope(value,version))};
         const adapter=createClipboardAdapter({write(v){writes++;stored=v;},readText:()=>stored.text,
@@ -103,11 +104,11 @@ test("adapter v1/v2 strict invalid expected metadata fails before every native s
     const cases=[
         ["v1 reference",envelope({...dense,reference:{x:0,y:0}},1)],
         ["v1 holes",envelope({...dense,cells:[null]},1)],
-        ["v2 absent reference",envelope(dense)],
-        ["v2 null reference",envelope({...block,reference:null})],
-        ["v2 out of bounds",envelope({...block,reference:{x:5,y:0}})],
-        ["v2 half unit",envelope({...block,cells:block.cells.map((c,i)=>i===2?null:c)})],
-        ["unsupported version",envelope(block,3)]
+        ["v2 absent reference",envelope(dense,2)],
+        ["v2 null reference",envelope({...legacyBlock(block),reference:null},2)],
+        ["v2 out of bounds",envelope({...legacyBlock(block),reference:{x:5,y:0}},2)],
+        ["v2 half unit",envelope({...legacyBlock(block),cells:legacyBlock(block).cells.map((c,i)=>i===2?null:c)},2)],
+        ["unsupported version",envelope(block,4)]
     ];
     for(const [name,payload] of cases) await t.test(name,async()=>{
         let writes=0,reads=0;
@@ -125,11 +126,11 @@ test("v2 adapter rejects malformed and semantically changed readback after exact
         ["half hole",p=>p.block.cells[1]=null],
         ["extra shape field",p=>p.block.mask=[]],
         ["valid changed reference",p=>p.block.reference.x=0],
-        ["valid changed hole/space",p=>p.block.cells[0]={owner:0,bytes:[32],fg:7,bg:0}],
+        ["valid changed hole/space",p=>p.block.cells[0]={owner:0,bytes:[32],fg:7,bg:0, blink: false}],
         ["same Unicode different bytes",p=>p.block.cells[1].bytes=[0xa2,0xcc]],
         ["independent continuation attrs",p=>p.block.cells[2].fg=5],
         ["profile hash",p=>p.block.profileHash="0".repeat(64)],
-        ["unknown version",p=>p.version=3]
+        ["unknown version",p=>p.version=4]
     ];
     for(const [name,mutate] of cases) await t.test(name,async()=>{
         const payload=envelope(structuredClone(block));mutate(payload);let writes=0;
@@ -137,7 +138,7 @@ test("v2 adapter rejects malformed and semantically changed readback after exact
         await assert.rejects(adapter.write(reps),{code:"CLIPBOARD_VERIFY_FAILED"});assert.equal(writes,1);
     });
     for(const [name,html,plain] of [["duplicate marker",reps.html+reps.html,text],["mismatch text",reps.html,"changed"],
-        ["duplicate version",reps.html.replace(/data-moeb5-clipboard="[^"]+"/,`data-moeb5-clipboard="${Buffer.from(JSON.stringify(envelope(block)).replace('"version":2','"version":2,"version":2')).toString("base64")}"`),text]])
+        ["duplicate version",reps.html.replace(/data-moeb5-clipboard="[^"]+"/,`data-moeb5-clipboard="${Buffer.from(JSON.stringify(envelope(block)).replace('"version":3','"version":3,"version":3')).toString("base64")}"`),text]])
         await t.test(name,async()=>{
             let writes=0;const adapter=createClipboardAdapter({write(){writes++;},readText:()=>plain,readHTML:()=>html});
             await assert.rejects(adapter.write(reps),{code:"CLIPBOARD_VERIFY_FAILED"});assert.equal(writes,1);
@@ -146,8 +147,8 @@ test("v2 adapter rejects malformed and semantically changed readback after exact
 
 test("adapter keeps versions distinct even for identical canonical dense semantics", async () => {
     const {state,profile}=editingFixture(),dense=extractBlock(state,{x:1,y:0,columns:2,rows:1},profile),text=representations().text;
-    for(const [expected,actual] of [[1,2],[2,1]]) {
-        const blockFor=v=>v===1?dense:{...dense,reference:{x:0,y:0}};
+    for(const [expected,actual] of [[1,2],[2,1],[1,3],[3,1],[2,3],[3,2]]) {
+        const blockFor=v=>v===1?legacyBlock(dense):{...(v===2?legacyBlock(dense):dense),reference:{x:0,y:0}};
         let writes=0;const adapter=createClipboardAdapter({write(){writes++;},readText:()=>text,readHTML:()=>htmlFor(envelope(blockFor(actual),actual))});
         await assert.rejects(adapter.write({text,html:htmlFor(envelope(blockFor(expected),expected))}),{code:"CLIPBOARD_VERIFY_FAILED"});
         assert.equal(writes,1);

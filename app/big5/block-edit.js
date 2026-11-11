@@ -16,7 +16,7 @@ function keys(value, expected, code = "INVALID_BLOCK") {
     if (expected.some(key => !Object.hasOwn(value, key))) fail(code, "Missing block field");
 }
 function detached(value, code) { try { return structuredClone(value); } catch { fail(code, "Block data cannot be cloned"); } }
-function sameCells(a,b) { return a.every((c,i)=>c.owner===b[i].owner&&c.fg===b[i].fg&&c.bg===b[i].bg&&(c.bytes===null?b[i].bytes===null:Array.isArray(b[i].bytes)&&c.bytes.length===b[i].bytes.length&&c.bytes.every((v,j)=>v===b[i].bytes[j]))); }
+function sameCells(a,b) { return a.every((c,i)=>c.owner===b[i].owner&&c.fg===b[i].fg&&c.bg===b[i].bg&&c.blink===b[i].blink&&(c.bytes===null?b[i].bytes===null:Array.isArray(b[i].bytes)&&c.bytes.length===b[i].bytes.length&&c.bytes.every((v,j)=>v===b[i].bytes[j]))); }
 
 function contextFor(state, selection, profile) {
     // Classify by own field presence only. The shared authority must validate
@@ -46,7 +46,7 @@ function extractBlock(state, selection, profile) {
         const absolute=(f.y+y)*state.columns+f.x+x, source=state.cells[absolute];
         const ownerY=Math.floor(source.owner/state.columns), ownerX=source.owner%state.columns;
         const owner=(ownerY-f.y)*f.columns+ownerX-f.x;
-        cells.push({owner,bytes:source.bytes===null?null:[...source.bytes],fg:source.fg,bg:source.bg});
+        cells.push({owner,bytes:source.bytes===null?null:[...source.bytes],fg:source.fg,bg:source.bg,blink:source.blink});
     }
     const shaped=Object.hasOwn(selection,"footprint");
     const data={columns:f.columns,rows:f.rows,profileId:profile.id,profileHash:profile.fingerprint,cells};
@@ -56,7 +56,7 @@ function extractBlock(state, selection, profile) {
 function clear(state, footprint) {
     for(let y=0;y<footprint.rows;y++) for(let x=0;x<footprint.columns;x++) if(footprint.mask[y*footprint.columns+x]) {
         const i=(footprint.y+y)*state.columns+footprint.x+x;
-        state.cells[i]={owner:i,bytes:[32],fg:7,bg:0};
+        state.cells[i]={owner:i,bytes:[32],fg:7,bg:0,blink:false};
     }
 }
 function ownerUnits(block) {
@@ -104,13 +104,13 @@ function planBlockEdit(snapshot, command, profile) {
         for(let dx=0;dx<width;dx++) {
             const i=owner+dx,x=i%state.columns;
             if(!touched.has(i)) spill.set(`${x},${y}`,{x,y});
-            state.cells[i]={owner:i,bytes:[32],fg:state.cells[i].fg,bg:state.cells[i].bg};
+            state.cells[i]={owner:i,bytes:[32],fg:state.cells[i].fg,bg:state.cells[i].bg,blink:false};
         }
     }
     for(const unit of fitting) {
         const bi=unit.by*block.columns+unit.bx, target=unit.y*state.columns+unit.x;
         const cell=block.cells[bi];
-        for(let dx=0;dx<unit.width;dx++) { const src=block.cells[bi+dx],i=target+dx; state.cells[i]={owner:target,bytes:dx===0?[...cell.bytes]:null,fg:src.fg,bg:src.bg}; }
+        for(let dx=0;dx<unit.width;dx++) { const src=block.cells[bi+dx],i=target+dx; state.cells[i]={owner:target,bytes:dx===0?[...cell.bytes]:null,fg:src.fg,bg:src.bg,blink:src.blink}; }
     }
     let placed=null, rect=null;
     if(fitting.length) {

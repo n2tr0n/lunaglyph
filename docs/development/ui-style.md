@@ -143,8 +143,17 @@ ASCII disables the unused right controls. Right indexed palettes retain the
 sidebar order and 16-foreground/8-background limits. Flat 22px swatches and a
 22px black glyph surround retain native one-/two-cell preview widths.
 
-Half Block, Blink and Replace remain pending, with short yellow underlines and
+Half Block and Replace remain pending, with short yellow underlines and
 explanatory tooltips, not yellow pressed fills or unsupported artwork operations.
+Draw Blink is enabled as a mutually exclusive mode with `aria-pressed` and a
+left-apply/right-remove tooltip. It retains the same compact bar/wrapping. Split
+and Right controls are inactive without changing their stored values; FG/BG
+channel controls remain inactive outside Colorize. Shape Blink stays pending.
+Scoped Draw-only Blink has automated verification, independent review and
+user-reported Linux desktop acceptance (2026-11-10); see the
+[execution ledger](../superpowers/plans/2026-11-10-draw-blink-execution.md) for
+evidence limits and unchanged baseline failures. This does not approve shape
+Blink or cross-platform/BBS behavior.
 Draw Colorize now uses the existing connected Colorize / fg. / bg. controls:
 Split off paints crossed physical cells with sidebar colours; Split on recolours
 the existing character from either half, sidebar-left and independent Right.
@@ -164,7 +173,7 @@ touched owners to full characters (including a partner outside the outline), wit
 unchanged geometry. Setting changes cancel pending shape previews. Draw's
 Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
 Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
-Half Block, Blink and Replace remain pending; no other pending controls are included.
+Half Block and Replace remain pending in Draw; shape Blink also stays pending.
 Implementation, independent review and scoped Linux automated verification are
 complete; the user accepted this scoped workflow on 2026-11-10. Two separately run baseline Fill
 failures remain documented. See the

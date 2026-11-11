@@ -83,11 +83,11 @@ async function exactInput({bankId}) {
     await toggleFavourite(keys[0]); assert.deepEqual(context(ui.session.snapshot()), before);
     await event('mouseDown', 10, 4); await event('mouseUp', 10, 4);
     const attrs = [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
-    assert.deepEqual(ui.session.snapshot().state.cells.slice(330, 332), [{owner: 330, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 330, bytes: null, ...attrs[1]}]);
+    assert.deepEqual(ui.session.snapshot().state.cells.slice(330, 332), [{blink: false, owner: 330, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {blink: false, owner: 330, bytes: null, ...attrs[1]}]);
     await ok({type: 'undo'}); assert.deepEqual(ui.session.snapshot().state, before.state); await ok({type: 'redo'});
     await require("./tool-controls").selectTool("freehand"); await idle(); const freeBefore = context(ui.session.snapshot());
     await event('mouseDown', 10, 5); await event('mouseMove', 14, 5, true); await event('mouseUp', 14, 5);
-    for (const x of [10, 12, 14]) assert.deepEqual(ui.session.snapshot().state.cells.slice(400 + x, 402 + x), [{owner: 400 + x, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {owner: 400 + x, bytes: null, ...attrs[1]}]);
+    for (const x of [10, 12, 14]) assert.deepEqual(ui.session.snapshot().state.cells.slice(400 + x, 402 + x), [{blink: false, owner: 400 + x, bytes: [...Buffer.from(keys[0], 'hex')], ...attrs[0]}, {blink: false, owner: 400 + x, bytes: null, ...attrs[1]}]);
     await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), {...freeBefore, canRedo: true}); await ok({type: 'redo'});
     console.log(`PASS: personal all twelve trusted F keys/glyph insert/empty slots/exact pair aliases ${keys.join(',')}/Split Draw click+drag/history`);
     return {keys};

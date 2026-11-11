@@ -5,12 +5,12 @@ const {createSession}=require("../../app/big5/session");
 const p=profile(),blank=columns=>structuredClone(createBlank({columns,rows:1,profile:p,rendering:rendering()}));
 const request=s=>({type:"fillColor",x:0,y:0,pixelX:5,pixelY:5,color:10,documentEpoch:0,profileHash:s.profileHash});
 const fill=s=>planFill(createEditorSnapshot(s,{},p),request(s),p);
-const letter=(s,i)=>{s.cells[i]={owner:i,bytes:[65],fg:7,bg:0};};
+const letter=(s,i)=>{s.cells[i]={owner:i,bytes:[65],fg:7,bg:0, blink: false};};
 
 // Break caught: cancelling representable cells because one selected space cannot pair.
 test("bright fill covers maximum safe spaces and skips only the unmatched cell in an odd run",()=>{
     const s=blank(3),expected=structuredClone(s);
-    expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:0};expected.cells[1]={owner:0,bytes:null,fg:10,bg:0};
+    expected.cells[0]={owner:0,bytes:[0xa2,0x69],fg:10,bg:0, blink: false};expected.cells[1]={owner:0,bytes:null,fg:10,bg:0, blink: false};
     const r=fill(s);assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);
     assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:1}]);assert.deepEqual(r.transaction.before.state,s);
 });
@@ -23,16 +23,16 @@ test("an entirely unrepresentable fill is an unchanged non-refusal with skipped 
 
 test("bright fill protects hidden nonspace as a barrier without counting it as skipped work",()=>{
     const s=blank(4);
-    s.cells=[{owner:0,bytes:[0xa2,0x69],fg:2,bg:0},{owner:0,bytes:null,fg:2,bg:0},
-        {owner:2,bytes:[0xa4,0x40],fg:2,bg:2},{owner:2,bytes:null,fg:2,bg:2}];
+    s.cells=[{owner:0,bytes:[0xa2,0x69],fg:2,bg:0, blink: false},{owner:0,bytes:null,fg:2,bg:0, blink: false},
+        {owner:2,bytes:[0xa4,0x40],fg:2,bg:2, blink: false},{owner:2,bytes:null,fg:2,bg:2, blink: false}];
     const expected=structuredClone(s);expected.cells[0].fg=expected.cells[1].fg=10;
     const r=fill(s);assert.equal(r.refused,false);assert.deepEqual(r.snapshot.state,expected);
     assert.deepEqual(r.diagnostics,[]);
 });
 
 test("skipping an unrepresentable partial and unmatched space preserves ownership and text",()=>{
-    const s=blank(4);s.cells=[{owner:0,bytes:[0xa2,0x65],fg:7,bg:0},{owner:0,bytes:null,fg:8,bg:0},
-        {owner:2,bytes:[32],fg:7,bg:0},{owner:3,bytes:[65],fg:7,bg:0}];
+    const s=blank(4);s.cells=[{owner:0,bytes:[0xa2,0x65],fg:7,bg:0, blink: false},{owner:0,bytes:null,fg:8,bg:0, blink: false},
+        {owner:2,bytes:[32],fg:7,bg:0, blink: false},{owner:3,bytes:[65],fg:7,bg:0, blink: false}];
     const r=fill(s);assert.equal(r.refused,false);assert.equal(r.transaction,null);assert.deepEqual(r.snapshot.state,s);
     assert.deepEqual(r.diagnostics,[{code:"FILL_SKIPPED",x:0,y:0,count:3}]);
 });
@@ -67,9 +67,10 @@ test("partial-fill warning and artwork publish only after successful rendering a
 const demo=".superpowers/sdd/2026-10-28-visible-colour-fill/proof-green/visible-fill-demo2.mb5";
 test("actual user demo2 fills safe background while preserving grey partials, label spaces and text",{skip:!fs.existsSync(demo)},()=>{
     const {createProfile}=require("../../app/big5/profile"),active=createProfile(JSON.parse(fs.readFileSync("app/big5/data/ruby-uao-v1.json")));
-    const s=JSON.parse(fs.readFileSync(demo)).state,before=createEditorSnapshot(s,{},active),r=planFill(before,request(s),active);
+    const {decodeProject}=require("../../app/big5/project");
+    const s=decodeProject(fs.readFileSync(demo),()=>({profile:active})).state,before=createEditorSnapshot(s,{},active),r=planFill(before,request(s),active);
     assert.equal(r.refused,false);assert.ok(r.transaction);assert.equal(r.diagnostics[0].code,"FILL_SKIPPED");
-    assert.deepEqual(r.snapshot.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0});
+    assert.deepEqual(r.snapshot.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0, blink: false});
     for(const owner of [1564,1566,1568,1570,1572]){
         assert.deepEqual(r.snapshot.state.cells[owner],s.cells[owner]);
         assert.deepEqual(r.snapshot.state.cells[owner+1],s.cells[owner+1]);
