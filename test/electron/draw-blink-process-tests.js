@@ -63,7 +63,7 @@ app.whenReady().then(async()=>{
     await click("#big5-draw-glyph");const guarded=await state();await stroke(2);assert.deepEqual(await state(),guarded);await click("[data-chooser-cancel]");
     await pointer("mouseDown",6);await click("#big5-draw-blink");const finished=await state();await pointer("mouseMove",7);await pointer("mouseUp",7);assert.deepEqual(await state(),finished,"mode transition retires held stroke");
     assert.equal(await js("(()=>{const e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});document.getElementById('canvas_container').dispatchEvent(e);return e.defaultPrevented})()"),false);
-    for(const family of ["line","rectangle","ellipse"]){await click(`#big5-tool-${family}`);assert.equal(await js(`document.getElementById('big5-${family}-blink').disabled`),true);}
+    for(const family of ["line","rectangle","ellipse"]){await click(`#big5-tool-${family}`);assert.equal(await js(`document.getElementById('big5-${family}-blink').disabled`),false);}
     console.log(`PASS trusted Draw Blink physical-half apply/remove, drag Undo/Redo, contextmenu scope, Eyedropper return, chooser and tool-transition guards ${process.env.MOEB5_LOCAL_CONFIG}`);
     win.destroy();clearTimeout(watchdog);app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

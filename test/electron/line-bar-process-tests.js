@@ -81,7 +81,8 @@ app.whenReady().then(async () => {
     await pointer('mouseDown',11); await pointer('mouseMove',15);
     await click('#big5-line-colorize'); await pointer('mouseUp',15);
     assert.deepEqual(await state(),before,'Mode change cancels held candidate and late release');
-    await js("for(const id of ['half-block','blink','replace']){const n=document.getElementById('big5-line-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Pending control enabled or unexplained: '+id);n.dispatchEvent(new MouseEvent('click'))}true");
+    assert.equal(await js("document.getElementById('big5-line-blink').disabled"),false);
+    await js("for(const id of ['half-block','replace']){const n=document.getElementById('big5-line-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Pending control enabled or unexplained: '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before,'Pending controls never dispatch operations');
     await click('#big5-tool-draw');
     await click('#big5-draw-colorize');

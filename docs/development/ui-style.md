@@ -148,7 +148,8 @@ explanatory tooltips, not yellow pressed fills or unsupported artwork operations
 Draw Blink is enabled as a mutually exclusive mode with `aria-pressed` and a
 left-apply/right-remove tooltip. It retains the same compact bar/wrapping. Split
 and Right controls are inactive without changing their stored values; FG/BG
-channel controls remain inactive outside Colorize. Shape Blink stays pending.
+channel controls remain inactive outside Colorize. Shape Blink uses the same
+mode presentation, with separate verification/acceptance tracked below.
 Scoped Draw-only Blink has automated verification, independent review and
 user-reported Linux desktop acceptance (2026-11-10); see the
 [execution ledger](../superpowers/plans/2026-11-10-draw-blink-execution.md) for
@@ -173,7 +174,7 @@ touched owners to full characters (including a partner outside the outline), wit
 unchanged geometry. Setting changes cancel pending shape previews. Draw's
 Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
 Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
-Half Block and Replace remain pending in Draw; shape Blink also stays pending.
+Half Block and Replace remain pending in Draw and the three shape bars.
 Implementation, independent review and scoped Linux automated verification are
 complete; the user accepted this scoped workflow on 2026-11-10. Two separately run baseline Fill
 failures remain documented. See the
@@ -197,8 +198,8 @@ fg./bg. buttons are functional: a click recolours the whole character under the
 mouse; a drag recolours whole characters touched by the existing physical-cell
 line path. Channel choices persist when Colorize is
 off, while its channel buttons are disabled. Neither mode changes encoded bytes
-through colour painting. Half Block, Blink and Replace remain disabled with
-pending-integration markers. Line Split/Right controls are implemented as
+through colour painting. Half Block and Replace remain disabled with
+pending-integration markers. Line Blink is described below. Line Split/Right controls are implemented as
 described above; scoped automated verification is complete and the user accepted
 the shape Split workflow on 2026-11-10.
 The old Line selected-unit Apply controls are intentionally removed
@@ -214,8 +215,8 @@ Ellipse reuses the centred three-group drawing bar at 58px minimum height, with
 whole-group narrow wrapping and the renderer-backed exact-byte chooser. Colorize
 and fg./bg. use the existing physical-cell path with whole-owner recolouring;
 channel choices persist
-while Colorize is off, and neither channel means no edit. Half Block, Blink and
-Replace stay disabled and marked pending. Ellipse Split/Right controls are
+while Colorize is off, and neither channel means no edit. Half Block and
+Replace stay disabled and marked pending. Ellipse Blink is described below. Ellipse Split/Right controls are
 implemented and automatically verified as described above; the user accepted
 the shape Split workflow on 2026-11-10.
 
@@ -227,6 +228,26 @@ gesture-based Colorize does not restore selected-character Apply. Shared colour 
 Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).
+
+## Shape Blink mode
+
+Line/Rectangle/Ellipse Blink buttons use `aria-pressed` and a left-apply/right-remove
+physical-cell tooltip, without pending styling. Blink, Character and Colorize are
+exclusive; toggling Blink off returns to Character. Keep the existing compact
+bar, glyph preview, sidebar shape style and narrow wrapping. Split/Right and
+FG/BG-mask values persist but their controls are inactive during Blink.
+
+Blink uses width-one shape paths without whole-owner expansion, preserving bytes
+and colours. Held candidates replace the preceding endpoint preview; cancellation
+discards all candidate work, and one completed changed shape is one Undo. Both
+artwork phases use the existing renderer/clock; no timer or background-intensity
+model is added. The glyph button remains available for the existing chooser;
+opening it cancels pending input rather than applying a different brush to Blink.
+
+See the [Shape Blink execution ledger](../superpowers/plans/2026-11-10-shape-blink-execution.md)
+for automated/review evidence and separately recorded user-reported Linux desktop
+acceptance (2026-11-10: “confirmed all good”). Draw's prior scoped acceptance was
+not used as evidence for these gestures; platform/BBS/release approval remains separate.
 
 ## Fill readout presentation
 

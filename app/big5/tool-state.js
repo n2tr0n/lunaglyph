@@ -1,7 +1,7 @@
 const tools = new Set([
     "select", "stamp", "freehand", "draw-colorize", "draw-blink", "colorize", "fill", "eyedropper",
-    "line-character", "line-colorize", "rectangle-character", "rectangle-colorize",
-    "ellipse-character", "ellipse-colorize"
+    "line-character", "line-colorize", "line-blink", "rectangle-character", "rectangle-colorize", "rectangle-blink",
+    "ellipse-character", "ellipse-colorize", "ellipse-blink"
 ]);
 
 function createToolState() {

@@ -243,6 +243,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "line-colorize" ? "line-character" : "line-colorize"),
+        onBlink: () => requestTool(getTool() === "line-blink" ? "line-character" : "line-blink"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -256,6 +257,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "rectangle-colorize" ? "rectangle-character" : "rectangle-colorize"),
+        onBlink: () => requestTool(getTool() === "rectangle-blink" ? "rectangle-character" : "rectangle-blink"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -269,6 +271,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
+        onBlink: () => requestTool(getTool() === "ellipse-blink" ? "ellipse-character" : "ellipse-blink"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -286,9 +289,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     updatePaletteState();
     const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink"].includes(getTool());
-    const lineTool = () => ["line-character", "line-colorize"].includes(getTool());
-    const rectangleTool = () => ["rectangle-character", "rectangle-colorize"].includes(getTool());
-    const ellipseTool = () => ["ellipse-character", "ellipse-colorize"].includes(getTool());
+    const lineTool = () => ["line-character", "line-colorize", "line-blink"].includes(getTool());
+    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink"].includes(getTool());
+    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
     function drawingAttrs(entry) {
         return drawingSplit ? captureDrawingAttrs([typingColors(), drawingRight].slice(0, entry.width), entry.width) :
             uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
@@ -300,13 +303,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             colorize: getTool() === 'draw-colorize', blink: getTool() === 'draw-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
         rectangleView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', blink: getTool() === 'rectangle-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
         ellipseView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', blink: getTool() === 'ellipse-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
     const defaultStamp = () => profile.lookup([35]);

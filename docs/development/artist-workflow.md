@@ -93,7 +93,7 @@ separately run baseline Fill failures remain documented; see the
 Selection, Copy/Paste
 and Move operate on the grid. Undo/Redo applies to artwork edits, not preferences.
 
-### Draw-only Blink
+### Blink
 
 Draw's **Blink** toggle is a separate painting mode: left click/drag applies
 blink, right click/drag removes it, one physical cell at a time. Either half of
@@ -120,8 +120,29 @@ this is user-reported acceptance, separate from automation. See the
 [Blink execution ledger](../superpowers/plans/2026-11-10-draw-blink-execution.md)
 for independent review, the earlier unreproduced native-key assertion and two
 unchanged baseline Fill fixture failures. This is not an all-tests-green claim.
-Shape Blink, Half Block, colour Replace, Windows/macOS and BBS/export compatibility
-are not completed by this slice.
+Draw acceptance does not establish Shape Blink acceptance. Half Block, colour
+Replace, Windows/macOS and BBS/export compatibility remain separate.
+
+Line, Rectangle and Ellipse now offer a separate **Blink** mode: left drag applies,
+right drag removes, using the existing Line endpoints, Rectangle corners or
+Ellipse centre-out geometry and Outline/Filled style. Unlike shape Colorize,
+Blink touches only physical cells on the shape, never the other half just because
+it belongs to the same character. The selected drawing character does not change
+that footprint. Spaces can retain Blink too.
+
+While held, the shape is a replaceable preview; changing the endpoint does not
+leave a trail. Release commits one Undo step. Cancellation drops the entire
+candidate, unlike Draw's already published stroke prefix. Tool/style/modal,
+geometry or document/resource changes, capture loss and blur invalidate it.
+Split/Right and channel settings remain stored but inactive. Clicking active
+Blink returns to Character; Colorize is directly selectable. Eyedropper can
+return to shape Blink without applying sampled Blink flags.
+
+Shape Blink automated verification, independent review and the cancellation-cadence
+correction are complete. The user confirmed the scoped Linux desktop checklist
+passed on 2026-11-10; this is user-reported acceptance, separate from automation. See the
+[Shape Blink execution ledger](../superpowers/plans/2026-11-10-shape-blink-execution.md).
+No native desktop acceptance is inferred from the automated checks.
 
 ### Eyedropper inspection
 

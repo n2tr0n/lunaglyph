@@ -290,8 +290,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     let displayedArtwork = null, phaseVisible = true;
     function showPhase(visible) {
         phaseVisible = visible;
-        elements.ice_color_container.style.display = visible ? "block" : "none";
-        elements.blink_off_container.style.display = visible ? "none" : "block";
+        // A temporary last-flag removal has no hidden canvases, but must not
+        // reset the committed artwork's cadence if the candidate is canceled.
+        const showVisible = visible || !displayedArtwork?.hasBlink;
+        elements.ice_color_container.style.display = showVisible ? "block" : "none";
+        elements.blink_off_container.style.display = showVisible ? "none" : "block";
         elements.blink_on_container.style.display = "none";
     }
     const blinkClock = require("./blink-clock").createBlinkClock({now: () => performance.now(),
@@ -299,7 +302,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         onPhase: showPhase, onError: () => notifier.push({message: "Blink animation unavailable; showing visible artwork.", severity: "warning", key: "blink-animation"})});
     function updateBlinkClock() {
         const status = session.snapshot();
-        blinkClock.update({epoch: status.documentEpoch, hasBlink: !!displayedArtwork?.hasBlink,
+        blinkClock.update({epoch: status.documentEpoch, hasBlink: !!displayedArtwork?.hasBlink || (!!status.line && status.state.cells.some(cell => cell.blink)),
             active: alive() && !status.closed && !status.blockedReasons.length && !document.hidden && document.hasFocus()});
     }
     window.addEventListener("focus", updateBlinkClock);

@@ -13,11 +13,9 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated Big5 half-block drawing is pending');
     const glyph = button(`${prefix}-glyph`, '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
     const well = make('span', `${prefix}-glyph-preview`, null, glyph); well.className = 'big5-drawing-glyph-preview';
-    const blinkButton = shape ? deferred(`${prefix}-blink`, 'Blink', first, 'shape Blink integration is pending') : button(`${prefix}-blink`, 'Blink', first);
-    if (!shape) {
-        blinkButton.title = 'Blink: left drag applies; right drag removes on physical cells';
-        blinkButton.onclick = () => { if (!blinkButton.disabled && isAllowed()) onBlink(); };
-    }
+    const blinkButton = button(`${prefix}-blink`, 'Blink', first);
+    blinkButton.title = 'Blink: left drag applies; right drag removes on physical cells';
+    blinkButton.onclick = () => { if (!blinkButton.disabled && isAllowed()) onBlink(); };
     deferred(`${prefix}-replace`, 'Replace', first, 'colour replacement integration is pending');
     separator(); const colorize = group();
     const colorizeButton = button(`${prefix}-colorize`, 'Colorize', colorize);
@@ -82,7 +80,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             glyph.disabled = split.disabled = disabled || !!popup;
             split.disabled ||= blinking;
             pending.forEach(node => { node.disabled = true; });
-            if (!shape) { blinkButton.disabled = disabled || !!popup; blinkButton.setAttribute('aria-pressed', String(blinking)); }
+            blinkButton.disabled = disabled || !!popup; blinkButton.setAttribute('aria-pressed', String(blinking));
             colorizeButton.disabled = disabled || !!popup;
             colorizeButton.setAttribute('aria-pressed', String(coloring));
             for (const channel of ['fg', 'bg']) {
