@@ -151,7 +151,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool() || sampledColorTool;
         if (status) {
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
-            toolbox.update({tool: getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
+            toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
             shapeMode.disabled = disabled;
             fill.disabled = ellipseFill.disabled = disabled;
         }
@@ -190,7 +190,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         drawingGeneration++;
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
-        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize", "draw-blink"].includes(next) || status.selectionMode === "unit");
+        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block"].includes(next) || status.selectionMode === "unit");
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
         if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
@@ -228,6 +228,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
         onColorize: () => requestTool(getTool() === "draw-colorize" ? toolState.snapshot().drawMode : "draw-colorize"),
         onBlink: () => requestTool(getTool() === "draw-blink" ? toolState.snapshot().drawMode : "draw-blink"),
+        onHalfBlock: () => requestTool(getTool() === "draw-half-block" ? toolState.snapshot().drawMode : "draw-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -288,7 +289,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         transitionWork.add(task); updateToolControls();
     }
     updatePaletteState();
-    const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink"].includes(getTool());
+    const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block"].includes(getTool());
     const lineTool = () => ["line-character", "line-colorize", "line-blink"].includes(getTool());
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink"].includes(getTool());
     const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
@@ -301,6 +302,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
             colorize: getTool() === 'draw-colorize', blink: getTool() === 'draw-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            halfBlock: getTool() === 'draw-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
             split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
@@ -484,6 +486,11 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             drawingRight = {...right}; drawingSplit = left.fg !== right.fg || left.bg !== right.bg;
             typingPalette.update({colors: {...left}}); cancelEyedropper(); paintBrush(entry, true); return true;
         };
+    },
+    captureHalfBlockChoice: () => {
+        if (disposed || getTool() !== 'draw-half-block' || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
+        const generation = transitionGeneration, colors = typingColors(), epoch = status.documentEpoch, drawing = drawingGeneration;
+        return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch && getTool() === 'draw-half-block' && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors(),

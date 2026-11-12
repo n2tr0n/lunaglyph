@@ -1,7 +1,7 @@
 const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
-const {isDeepStrictEqual} = require('node:util');
+const {isDeepStrictEqual, types: {isProxy}} = require('node:util');
 const {writePng} = require("./png-io");
 const {createResourceRegistry} = require("./resources");
 const {loadResourceBundle} = require("./resource-bundle");
@@ -21,7 +21,13 @@ const $ = id => document.getElementById(id);
 const send = (channel, data = {}) => ipcRenderer.send(channel, {id: win.id, ...data});
 let ui, settingsShell, setupChoosing = false, stopped = false, delivery = Promise.resolve();
 function settingsCommand(cmd) {
-    if (cmd?.type === 'showSettings') { if (Object.keys(cmd).length === 1) settingsShell?.open(); return true; }
+    if (cmd?.type === 'showSettings') {
+        if (Object.keys(cmd).length === 1) {
+            if (ui?.session.snapshot().halfBlock) ui.finishFreehand({retireReleased:true}).then(() => settingsShell?.open());
+            else settingsShell?.open();
+        }
+        return true;
+    }
     if (cmd?.type === 'setGlyphBorderVisibility') {
         const visible = cmd.visible;
         if (Object.keys(cmd).length === 2 && typeof visible === 'boolean') settingsShell?.setVisible(visible);
@@ -37,6 +43,7 @@ const documentChanges = new Set(["open", "revert", "close", "resolveResources"])
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
+const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -50,7 +57,7 @@ function receive(cmd) {
         settingsShell.idle().then(() => settingsShell.close()).then(closed => { if (closed) receive(cmd); }); return;
     }
     // Stroke batches are local input/session work, never native menu IPC work.
-    if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type)) return;
+    if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
         const status = ui?.session.snapshot();
         if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
@@ -71,7 +78,7 @@ function receive(cmd) {
     if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
     const changesDocument = documentChanges.has(cmd.type);
     if (changesDocument) { pendingDocumentChanges++; ui?.refreshToolControls(); }
-    ui?.finishFreehand(); // Stop held input at native receipt, not delayed delivery.
+    ui?.finishFreehand({retireReleased: changesDocument}); // Stop held input at native receipt, not delayed delivery.
     queued.push({cmd, receipt, changesDocument});
     if (ui) drain();
 }
@@ -326,7 +333,22 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
+    let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
+    function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
+    function previewHalfBlock(request) {
+        const generation = ++halfPreviewGeneration, resources = session.activeResources(), status = session.snapshot();
+        if (!resources) { clearHalfBlockPreview(); return; }
+        if (!halfBlockView || halfBlockViewResources !== resources || halfBlockViewColumns !== status.state.columns) {
+            halfBlockView?.dispose(); halfBlockViewResources = resources; halfBlockViewColumns = status.state.columns;
+            halfBlockView = require('./half-block-view').createHalfBlockView({layer: $('editing_layer'), statusRoot: $('toolbar'), ...resources, columns: status.state.columns});
+        }
+        try {
+            const outcome = session.previewHalfBlock(request);
+            halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state && panel?.getTool() === 'draw-half-block' && !panel?.chooserOpen()});
+        } catch { clearHalfBlockPreview(); }
+    }
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
+        halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
         if (!alive()) return;
         trace?.publication(status);
@@ -349,6 +371,18 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd, fillOwned) {
+        // Routing is itself part of capture: never read a caller's type getter
+        // or Proxy before deciding which strict local command family owns it.
+        if (!cmd || isProxy(cmd)) return Promise.resolve({ok:false,changed:false,error:{code:'INVALID_COMMAND',message:'Expected a data command'}});
+        const type = Object.getOwnPropertyDescriptor(cmd, 'type');
+        if (!type?.enumerable || !Object.hasOwn(type, 'value') || typeof type.value !== 'string') return Promise.resolve({ok:false,changed:false,error:{code:'INVALID_COMMAND',message:'Command type must be an own data field'}});
+        // A strictly captured local interrupt must revoke owned work even after a
+        // modal/departure blocker has made ordinary artwork commands unavailable.
+        if (halfBlockCommands.includes(type.value)) {
+            try { cmd = captureHalfBlockCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            if (cmd.type === 'interruptHalfBlock') return artworkCommand(cmd);
+        }
         if (settingsCommand(cmd)) return Promise.resolve({ok: true});
         if (selectionStarts.has(cmd.type)) {
             if (!selectionStartAllowed()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Selection actions are currently unavailable'}});
@@ -372,12 +406,18 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             pending = Promise.all([pending, task]).then(() => undefined);
             return task;
         }
-        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || cmd.type === "fillColor")) {
+        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) || cmd.type === "fillColor")) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
         }
         return artworkCommand(cmd, fillOwned);
     }
     function artworkCommand(cmd, fillOwned) {
+        const halfBlock = halfBlockCommands.includes(cmd.type);
+        if (halfBlock) {
+            try { cmd = captureHalfBlockCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            if (cmd.type !== 'interruptHalfBlock' && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined() || settingsShell.isOpen() || leavePending || nativeDialogPending)) return Promise.resolve({ok:false,changed:false,error:{code:'INPUT_ROUTE_DISABLED',message:'Half Block input is unavailable'}});
+        }
         const fill = cmd.type === "fillColor";
         if (fill) {
             try { cmd = require("./fill-edit").captureFillInput(cmd); }
@@ -421,7 +461,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
         const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
-        const task = (!freehand && input?.freehandBusy() ? input.finishFreehand().then(dispatch) : dispatch()).then(result => {
+        const task = (!freehand && !halfBlock && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type)}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
@@ -466,7 +506,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (settingsShell.isOpen()) return;
         const epoch = session.snapshot().documentEpoch;
         if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
-        await input?.finishFreehand();
+        await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
             (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
@@ -522,6 +562,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
+            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }
                 const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
@@ -563,13 +604,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            disposeBlink(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+            disposeBlink(); halfBlockView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: () => input.finishFreehand(),
+        return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&
                 (!selectionStarts.has(type) || selectionStartAllowed())}),
-             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {

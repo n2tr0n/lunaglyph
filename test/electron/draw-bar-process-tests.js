@@ -72,7 +72,8 @@ app.whenReady().then(async () => {
     assert.deepEqual((await state()).cells[94],{blink: false, owner:94,bytes:[65],fg:12,bg:1},'ASCII always uses sidebar colours');
     const pendingBefore=await state();
     assert.equal(await js("document.getElementById('big5-draw-blink').disabled"),false,'Draw Blink remains available');
-    await js("for(const id of ['half-block','replace']){const b=document.getElementById('big5-draw-'+id);if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'))}true");
+    assert.equal(await js("document.getElementById('big5-draw-half-block').disabled"),false,'Draw Half Block is available');
+    await js("const b=document.getElementById('big5-draw-replace');if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'));true");
     assert.deepEqual(await state(),pendingBefore,'pending controls dispatch no unsupported operations');
     assert.equal(await js("document.getElementById('big5-draw-paint-fg').disabled&&document.getElementById('big5-draw-paint-bg').disabled"),true,'channels unavailable outside Colorize');
     await click('#big5-draw-colorize');

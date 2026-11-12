@@ -144,6 +144,43 @@ passed on 2026-11-10; this is user-reported acceptance, separate from automation
 [Shape Blink execution ledger](../superpowers/plans/2026-11-10-shape-blink-execution.md).
 No native desktop acceptance is inferred from the automated checks.
 
+### Draw Half Block
+
+Draw's **Half Block** mode paints one physical 10×10 half-cell at a time. Left
+click/drag uses sidebar FG; right uses sidebar BG. Drag to build quarters,
+horizontal/vertical halves or three-quarter patterns. Click active Half Block
+again to restore the remembered character mode. Glyph/Split/Right/channel choices
+remain stored but inactive; Eyedropper can return to Half Block.
+
+Only active-profile two-cell rectangular blocks (U+2581–U+258F) and independent
+ASCII spaces are eligible. Existing pairs retain their boundaries; spaces pair
+at columns0–1,2–3,etc. Text, triangles and unsupported marks remain protected even
+when invisible. Odd final columns and unrepresentable targets are skipped; safe
+painting continues. Both Blink phases and every physical Blink flag are preserved
+outside the stroke's accepted targets. No font, clipping or geometry is adjusted.
+
+Exact requested colour wins. If bright BG is unavailable, only affected painted
+quarters use the corresponding dark index (14→6 cyan,11→3 yellow,8→0 gray/black).
+Each painted quarter stays uniform, never striped. Earlier approximations can
+become bright as more targets are accepted **in the same stroke**; later strokes
+protect earlier pixels. Invisible results preserve bytes, Redo and dirty state.
+
+Hover previews the actual visible pair result, with a10×10 marker, amber hatching
+on approximated quarters, red refusal and readable status. These overlays never
+enter clipboard, projects or PNG. One changed stroke is one exact Undo/Redo.
+Normal release drains already captured targets, including quick clicks/final tips;
+Escape, tool/colour/modal/focus/geometry/capture changes retain only the safely
+published prefix. Interrupted gestures never resume through late events.
+
+Editable project v2, shaped clipboard v3 and static visible-phase artwork-only
+PNG remain unchanged. Shape Half Block, larger tips, Replace, iCE and ANSI export
+are not added. Implementation, automated verification and independent review
+corrections are recorded in the [Half Block ledger](../superpowers/plans/2026-11-11-half-block-execution.md).
+On 2026-11-11 the user reported **“all six passed”** for the scoped Linux desktop
+checklist. This is user-reported acceptance, separate from automation, not
+cross-platform/BBS or broader release approval. The two historical automated Fill
+fixture failures remain documented; desktop acceptance does not erase them.
+
 ### Eyedropper inspection
 
 While Eyedropper is active, hovering either half is approved to show the whole

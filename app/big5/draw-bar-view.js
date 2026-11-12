@@ -1,5 +1,5 @@
 // Draw presentation only: supported glyph/split choices use the existing stroke route.
-function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel, onBlink}) {
+function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel, onBlink, onHalfBlock}) {
     const shape = family !== 'draw', name = family[0].toUpperCase() + family.slice(1), prefix = `big5-${family}`;
     root.classList.add('big5-drawing-bar');
     let disposed = false, generation = 0, key = null, popup = null;
@@ -10,7 +10,8 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     const deferred = (id, text, parent, reason) => { const node = button(id, text, parent); node.className = 'big5-draw-pending'; node.title = `${text}: ${reason}; not available in ${name} yet.`; pending.push(node); return node; };
     const separator = () => { const node = make('span'); node.className = 'big5-draw-separator'; node.setAttribute('aria-hidden', 'true'); };
     const first = group();
-    deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated Big5 half-block drawing is pending');
+    const halfBlockButton = shape ? deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated shape half-block drawing is pending') : button(`${prefix}-half-block`, 'Half Block', first);
+    if (!shape) { halfBlockButton.title = 'Half Block: left paints foreground; right paints background on 10×10 halves'; halfBlockButton.onclick = () => { if (!halfBlockButton.disabled && isAllowed()) onHalfBlock(); }; }
     const glyph = button(`${prefix}-glyph`, '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
     const well = make('span', `${prefix}-glyph-preview`, null, glyph); well.className = 'big5-drawing-glyph-preview';
     const blinkButton = button(`${prefix}-blink`, 'Blink', first);
@@ -73,13 +74,19 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
     return {
         popupOpen: () => !!popup,
-        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, paintFg = true, paintBg = false}) {
+        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, halfBlock = false, halfBlockAvailable = false, paintFg = true, paintBg = false}) {
             if (disposed) return;
             if (!active || disabled) closePalette();
             popup?.querySelectorAll('[data-draw-color]').forEach(node => { node.disabled = popup.dataset.channel === 'bg' && Number(node.dataset.drawColor) > 7; });
             glyph.disabled = split.disabled = disabled || !!popup;
-            split.disabled ||= blinking;
+            glyph.disabled ||= halfBlock;
+            split.disabled ||= blinking || halfBlock;
             pending.forEach(node => { node.disabled = true; });
+            if (!shape) {
+                halfBlockButton.disabled = disabled || !!popup || !halfBlockAvailable;
+                halfBlockButton.title = halfBlockAvailable ? 'Half Block: left paints foreground; right paints background on 10×10 halves' : 'Half Block unavailable: the active profile lacks supported two-cell half/full blocks.';
+                halfBlockButton.setAttribute('aria-pressed', String(halfBlock));
+            }
             blinkButton.disabled = disabled || !!popup; blinkButton.setAttribute('aria-pressed', String(blinking));
             colorizeButton.disabled = disabled || !!popup;
             colorizeButton.setAttribute('aria-pressed', String(coloring));
@@ -91,7 +98,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             split.setAttribute('aria-pressed', String(enabled));
             for (const channel of ['fg','bg']) {
                 const node = swatches[channel], index = colors[channel];
-                node.disabled = disabled || !!popup || blinking || !enabled || (!coloring && entry?.width !== 2);
+                node.disabled = disabled || !!popup || blinking || halfBlock || !enabled || (!coloring && entry?.width !== 2);
                 node.style.backgroundColor = `#${palette[index]}`; node.dataset.colorIndex = String(index);
                 node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${!coloring && entry?.width === 1 ? ' (unused for a one-cell character)' : !enabled ? ' (Split color is off)' : ''}`;
                 node.setAttribute('aria-label', node.title);

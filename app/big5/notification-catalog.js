@@ -27,6 +27,12 @@ for (const shape of ['FREEHAND', 'LINE', 'RECTANGLE', 'ELLIPSE']) {
 }
 add('COLORIZE_FAILED', 'Drawing warnings', 'warning', 'Drawing stopped; the last rendered part was kept. Undo removes it.', 'Retry or Undo the retained work.', 'COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it.', ['session-freehand.js:execute', 'controller.js:artworkCommand']);
 for (const [id, detail, recovery] of [
+    ['HALF_BLOCK_APPROXIMATED', 'Half Block used corresponding dark colours only where requested bright backgrounds are unavailable.', 'Inspect amber quarter markers; Undo if unwanted.'],
+    ['HALF_BLOCK_SKIPPED', 'Half Block skipped targets that cannot preserve protected artwork in both Blink phases.', 'Choose another target or colour; safe painting was retained.'],
+    ['HALF_BLOCK_FAILED', 'Half Block stopped after a failure; only the last rendered part was kept.', 'Retry or Undo the retained stroke.'],
+    ['HALF_BLOCK_UNAVAILABLE', 'The active profile lacks supported two-cell half/full blocks.', 'Use compatible exact resources; no profile substitution was made.']
+]) add(id, 'Drawing warnings', 'warning', detail, recovery, `${id}: ${detail}`, ['session-half-block.js', 'half-block-view.js', 'panel.js:update']);
+for (const [id, detail, recovery] of [
     ['FILL_BARRIER', 'Fill: ordinary visible text and unsupported shapes are barriers. Click a supported visible-colour region. Artwork unchanged.', 'Click a supported visible-colour region.'],
     ['FILL_NOT_REPRESENTABLE', 'This fill cannot be represented with supported Big5 blocks without changing other artwork. Nothing was changed.', 'Choose a different region or colour.'],
     ['FILL_BLOCK_UNAVAILABLE', 'The active profile has no supported two-cell full block for this fill. Nothing was changed.', 'Use compatible exact resources with supported blocks.'],

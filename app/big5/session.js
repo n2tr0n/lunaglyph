@@ -17,8 +17,10 @@ const {createFreehandCoordinator} = require("./session-freehand");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {createLineCoordinator} = require("./session-line");
 const {captureFillInput, planFill} = require("./fill-edit");
+const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
+const {createHalfBlockCoordinator} = require("./session-half-block");
 
-function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true}) {
+function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
@@ -33,12 +35,15 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands]);
-    const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
+    const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
+    const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
+    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
+        halfBlock: halfBlockCoordinator.snapshot(),
         // Retain the existing render-only Lines slot for all three endpoint shapes.
         line: lineCoordinator.snapshot(),
-        blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
+        blockedReasons, saving, closed, dirty: history.isDirty(effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
     const publish = () => { revision++; notify(snapshot()); };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
@@ -46,6 +51,15 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         getTypingColors: () => typingColors, clipboard, publish, feedback});
     const freehandCoordinator = createFreehandCoordinator({getHistory: () => history, getProfile: () => profile,
         getRenderer: () => renderer, getEpoch: () => documentEpoch, publish, feedback});
+    const halfBlockCoordinator = createHalfBlockCoordinator({getHistory: () => history, getProfile: () => profile,
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, getResources: () => resources,
+        inputAllowed: halfBlockInputAllowed, publish, feedback, guard({admission = false} = {}) {
+            requireUsable();
+            if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            selectionCoordinator.guard("stampEncoded");
+            if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
+            if (freehandCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
+        }});
     const lineCoordinator = createLineCoordinator({getHistory: () => history, getProfile: () => profile,
         getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard() {
             requireUsable();
@@ -53,6 +67,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             selectionCoordinator.guard("stampEncoded");
             if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             if (freehandCoordinator.hasStroke()) fail("SESSION_BUSY", "Another drawing stroke owns artwork");
+            if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
         }});
     const activeResources = () => resources;
     const codecResources = bundle => bundle && ({profile: bundle.profile,
@@ -120,7 +135,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
         blockedReasons = candidate.blockedReasons;
-        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset();
+        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
         resources = candidate.resources;
         profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
         publish();
@@ -201,6 +216,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
+        if (halfBlockCommands.includes(command.type)) return halfBlockCoordinator.execute(command);
         if (lineCommands.includes(command.type)) return lineCoordinator.execute(command);
         if (strokeCommands.includes(command.type)) {
             requireUsable();
@@ -302,6 +318,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (halfBlockCommands.includes(type.value)) {
+                command = halfBlockCoordinator.admit(captureHalfBlockCommand(command));
+                if (!command) return Promise.resolve({ok: true, changed: false});
+            }
             if (lineCommands.includes(type.value)) {
                 command = lineCoordinator.admit(captureLineCommand(command));
                 if (!command) return Promise.resolve({ok: true, changed: false});
@@ -312,6 +332,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 command = captureStrokeCommand(command);
                 requireUsable();
                 if (["beginFreehand", "beginColorize", "beginBlink"].includes(command.type)) {
+                    if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
                     if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
                     selectionCoordinator.guard("stampEncoded");
                     if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
@@ -330,6 +351,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         // and destructive receipt revoke it immediately, before queue delivery.
         if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
         if (!lineCommands.includes(command.type)) lineCoordinator.cancel();
+        if (!halfBlockCommands.includes(command.type) && halfBlockCoordinator.hasStroke()) {
+            halfBlockCoordinator.stopAdmission({retireReleased: ["open", "revert", "resolveResources"].includes(command.type)});
+            edits = edits.then(() => halfBlockCoordinator.finish());
+        }
         if (!strokeCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
@@ -351,7 +376,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         cancelFill();
         lineCoordinator.cancel();
         freehandCoordinator.stopAdmission();
-        const pending = edits.then(() => freehandCoordinator.finish());
+        halfBlockCoordinator.stopAdmission({retireReleased: true});
+        const pending = edits.then(() => { freehandCoordinator.finish(); halfBlockCoordinator.finish(); });
         edits = pending.catch(() => undefined);
         return lifecycle.then(async () => { await pending; return prepareOpenCandidate(file, kind); });
     }
@@ -365,7 +391,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (typeof inputAllowed !== "function" || inputAllowed() !== true) fail("STALE_INPUT", "Fill input ownership changed");
             selectionCoordinator.guard("stampEncoded");
             if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before filling");
-            if (freehandCoordinator.hasStroke() || lineCoordinator.snapshot()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
+            if (freehandCoordinator.hasStroke() || lineCoordinator.snapshot() || halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
             if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Fill belongs to different document resources");
             if (token !== undefined && (token !== fillGeneration || history !== ownedHistory || resources !== ownedResources || history.snapshot() !== before)) fail("STALE_INPUT", "Artwork changed after Fill receipt");
         }
@@ -403,6 +429,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     // No renderer, history, cursor or selection operation is involved.
     function sampleArtwork(request, accept) {
         lineCoordinator.cancel();
+        if (halfBlockCoordinator.hasStroke()) {
+            halfBlockCoordinator.stopAdmission(); edits = edits.then(() => halfBlockCoordinator.finish());
+        }
         function guard() {
             requireUsable();
             if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
@@ -436,15 +465,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         });
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
-    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, snapshot, activeResources, async activate(candidate) {
+    function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
+    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources, async activate(candidate) {
         cancelFill();
         lineCoordinator.cancel();
-        if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
+        if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
         const priorEdits = edits;
         destructivePending++;
         const pending = lifecycle.then(async () => {
             await priorEdits;
-            if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
+            if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
             return activateCandidate(candidate);
         });
         lifecycle = pending.catch(() => undefined);

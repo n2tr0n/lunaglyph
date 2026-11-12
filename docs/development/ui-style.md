@@ -143,8 +143,9 @@ ASCII disables the unused right controls. Right indexed palettes retain the
 sidebar order and 16-foreground/8-background limits. Flat 22px swatches and a
 22px black glyph surround retain native one-/two-cell preview widths.
 
-Half Block and Replace remain pending, with short yellow underlines and
-explanatory tooltips, not yellow pressed fills or unsupported artwork operations.
+Replace remains pending, with a short yellow underline and explanatory tooltip,
+not a yellow pressed fill or unsupported artwork operation. Draw Half Block is
+enabled as described below; shape Half Block remains pending.
 Draw Blink is enabled as a mutually exclusive mode with `aria-pressed` and a
 left-apply/right-remove tooltip. It retains the same compact bar/wrapping. Split
 and Right controls are inactive without changing their stored values; FG/BG
@@ -174,7 +175,8 @@ touched owners to full characters (including a partner outside the outline), wit
 unchanged geometry. Setting changes cancel pending shape previews. Draw's
 Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
 Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
-Half Block and Replace remain pending in Draw and the three shape bars.
+Replace remains pending in Draw and the three shape bars; Half Block is enabled
+only in Draw, with the three shape variants still disabled.
 Implementation, independent review and scoped Linux automated verification are
 complete; the user accepted this scoped workflow on 2026-11-10. Two separately run baseline Fill
 failures remain documented. See the
@@ -228,6 +230,23 @@ gesture-based Colorize does not restore selected-character Apply. Shared colour 
 Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).
+
+## Draw Half Block mode
+
+Half Block is a mutually exclusive Draw mode with `aria-pressed`, the existing
+compact/wrapped bar and a left-FG/right-BG tooltip. Glyph, Split/Right and Colorize
+channel controls become inactive without changing remembered values. Sidebar
+colours stay active. Missing active-profile half/full blocks disable this mode;
+no substitute profile or CP437 brush is used.
+
+The view-only footprint uses actual visible-phase glyph previews for at most one
+20×20 pair, never artwork-render request revisions. Mark the physical10×10 target;
+amber hatching identifies each approximated quarter and red identifies refusal.
+A readable live status explains exact/no-op, requested→actual approximation and
+safe skip reasons, including gray8→black0. All overlays have `pointer-events:none`,
+stay out of layout and I/O, retire stale async work, and do not restart Blink.
+See the [execution ledger](../superpowers/plans/2026-11-11-half-block-execution.md)
+for automated/review progress, baseline failures and separate artist acceptance.
 
 ## Shape Blink mode
 
