@@ -16,7 +16,7 @@ function fillPointFromPointer(event, element, state) {
 }
 function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
-}, getColorizeChoice = () => null, getHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+}, getColorizeChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -42,7 +42,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         // Observe a blocker/tool transition when it happens, not merely on the
         // next movement after a chooser has opened and closed again.
         if (freehand?.family === "Blink" && (artworkInputBlocked() || getTool() !== freehand.tool || !freehand.owner())) finishFreehand();
-        if (line?.mode === "blink" && !lineOwned(line)) cancelLine();
+        if (["blink", "half-block"].includes(line?.mode) && !lineOwned(line)) cancelLine();
+        if (shapeHalfTool() && !line) refreshShapeHover();
         const status = snapshot();
         if (!hover || !hoverAllowed(status) || hover.epoch !== status.documentEpoch) { hover = null; hoverArtwork(null); return; }
         hoverArtwork(hover.cell, status);
@@ -55,8 +56,23 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     }
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
     // All three settled shapes share endpoint-candidate ownership and release safety.
-    const lineTool = () => ["line-character", "line-colorize", "line-blink", "rectangle-character", "rectangle-colorize", "rectangle-blink", "ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
+    const shapeHalfTool = () => ["line-half-block", "rectangle-half-block", "ellipse-half-block"].includes(getTool());
+    const lineTool = () => shapeHalfTool() || ["line-character", "line-colorize", "line-blink", "rectangle-character", "rectangle-colorize", "rectangle-blink", "ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
     const blinkTool = () => getTool() === "draw-blink" || (lineTool() && getTool().endsWith("-blink"));
+    const modified = event => event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    function shapeHalfPoint(event) {
+        const r = element.getBoundingClientRect(), state = snapshot().state;
+        if (![r.left, r.top, r.width, r.height, event.clientX, event.clientY].every(Number.isFinite) || r.width <= 0 || r.height <= 0) return null;
+        const x = Math.floor((event.clientX - r.left) * state.columns / r.width), hy = Math.floor((event.clientY - r.top) * state.rows * 2 / r.height);
+        return x >= 0 && x < state.columns && hy >= 0 && hy < state.rows * 2 ? {x, hy} : null;
+    }
+    let shapeHover = null;
+    function refreshShapeHover(event) {
+        if (event) shapeHover = shapeHalfPoint(event);
+        const choice = getShapeHalfBlockChoice(), status = snapshot();
+        if (!shapeHover || line || !choice?.allowed() || artworkInputBlocked() || status.selectionMode !== 'unit' || disposed) { clearHalfBlockPreview(); return; }
+        previewHalfBlock({...shapeHover, color: choice.fg, documentEpoch: status.documentEpoch, profileHash: choice.profileHash});
+    }
     function releaseLine(stroke) {
         if (line === stroke) line = null;
         if (element.hasPointerCapture?.(stroke.id)) element.releasePointerCapture(stroke.id);
@@ -65,11 +81,17 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const stroke = line;
         if (!stroke) return linePending;
         stroke.canceled = true; releaseLine(stroke);
+        if (stroke.mode === "half-block") { shapeHover = null; clearHalfBlockPreview(); }
         return command({type: `cancel${stroke.family}`, ...stroke.token});
     }
+    function finishLineForCommand({retireReleased = false} = {}) {
+        if (line?.mode !== 'half-block') return Promise.resolve();
+        if (!line.released || retireReleased) return Promise.resolve(cancelLine());
+        return line.finishing || linePending;
+    }
     function lineOwned(stroke) {
-        const status = snapshot(), choice = stroke.mode === "blink" ? {profileHash: status.state.profileHash} : stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
-        const geometry = stroke.mode === "blink" ? element.getBoundingClientRect() : null;
+        const status = snapshot(), choice = stroke.mode === "half-block" ? stroke.choice : stroke.mode === "blink" ? {profileHash: status.state.profileHash} : stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
+        const geometry = ["blink", "half-block"].includes(stroke.mode) ? element.getBoundingClientRect() : null;
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
             (!geometry || Object.keys(stroke.geometry).every(key => geometry[key] === stroke.geometry[key])) &&
@@ -77,7 +99,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             (stroke.family !== "Ellipse" || getEllipseFill() === stroke.fill) &&
             getTool() === stroke.tool && status.documentEpoch === stroke.token.documentEpoch && status.selectionMode === "unit" &&
             !status.closed && !status.blockedReasons.length && choice && choice.profileHash === stroke.token.profileHash &&
-              (stroke.mode === "blink" ? true : stroke.mode === "colorize" ?
+              (stroke.mode === "half-block" ? choice.allowed() : stroke.mode === "blink" ? true : stroke.mode === "colorize" ?
                  choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg &&
                  JSON.stringify(choice.right) === JSON.stringify(stroke.brush.right) &&
                  choice.paintFg === stroke.brush.paintFg && choice.paintBg === stroke.brush.paintBg :
@@ -109,38 +131,42 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function beginLine(event, origin, status) {
         event.preventDefault();
         if (event.shiftKey || line || lineWork || freehand || freehandWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const tool = getTool(), mode = tool.endsWith("-blink") ? "blink" : tool.endsWith("-colorize") ? "colorize" : "character";
-        const choice = mode === "blink" ? {profileHash: status.state.profileHash} : mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
+        const tool = getTool(), mode = shapeHalfTool() ? "half-block" : tool.endsWith("-blink") ? "blink" : tool.endsWith("-colorize") ? "colorize" : "character";
+        const choice = mode === "half-block" ? getShapeHalfBlockChoice() : mode === "blink" ? {profileHash: status.state.profileHash} : mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
         if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
+        if (mode === "half-block" && (modified(event) || event.isPrimary === false || !choice.allowed() || event.buttons !== (event.button === 2 ? 2 : 1))) return;
         if (mode === "colorize" && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         const geometry = element.getBoundingClientRect();
-        const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode,
-            button: event.button, buttonMask: mode === "blink" && event.button === 2 ? 2 : 1,
-            geometry: mode === "blink" ? {left: geometry.left, top: geometry.top, width: geometry.width, height: geometry.height} : null,
+        const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode, choice,
+            button: event.button, buttonMask: ["blink", "half-block"].includes(mode) && event.button === 2 ? 2 : 1,
+            geometry: ["blink", "half-block"].includes(mode) ? {left: geometry.left, top: geometry.top, width: geometry.width, height: geometry.height} : null,
             family: tool.startsWith("ellipse-") ? "Ellipse" : tool.startsWith("rectangle-") ? "Rectangle" : "Line",
             fill: tool.startsWith("ellipse-") ? getEllipseFill() : getRectangleFill(),
             owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
             token: {lineId: ++lineId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
-            brush: mode === "blink" ? {blink: event.button === 0} : mode === "character" ? {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)} :
+            brush: mode === "half-block" ? {color: event.button === 2 ? choice.bg : choice.fg} : mode === "blink" ? {blink: event.button === 0} : mode === "character" ? {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)} :
                 {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg, ...(choice.right ? {right: {...choice.right}} : {})}};
         line = stroke;
-        if (event.isTrusted) element.setPointerCapture(event.pointerId);
+        if (mode === "half-block") { shapeHover = null; clearHalfBlockPreview(); }
+        if (event.isTrusted) { try { element.setPointerCapture(event.pointerId); } catch { releaseLine(stroke); return; } }
         pumpLine(stroke);
     }
     function moveLine(event) {
         const stroke = line; if (!stroke) return;
         if (stroke.released) return;
-        const cell = cellFromPointer(event, element, snapshot().state);
+        const cell = stroke.mode === "half-block" ? shapeHalfPoint(event) : cellFromPointer(event, element, snapshot().state);
+        if (stroke.mode === "half-block" && (modified(event) || event.buttons !== stroke.buttonMask)) { cancelLine(); return; }
         if (!cell || !(event.buttons & stroke.buttonMask) || !lineOwned(stroke)) { cancelLine(); return; }
-        if (cell.x === stroke.endpoint.x && cell.y === stroke.endpoint.y) return;
+        if (cell.x === stroke.endpoint.x && (stroke.mode === "half-block" ? cell.hy === stroke.endpoint.hy : cell.y === stroke.endpoint.y)) return;
         stroke.endpoint = cell; stroke.pending = cell; pumpLine(stroke);
     }
     function commitLine(event) {
         const stroke = line; if (!stroke || event.button !== stroke.button || stroke.released || stroke.finishing) return;
-        const cell = cellFromPointer(event, element, snapshot().state);
+        const cell = stroke.mode === "half-block" ? shapeHalfPoint(event) : cellFromPointer(event, element, snapshot().state);
+        if (stroke.mode === "half-block" && (modified(event) || event.buttons !== 0)) { cancelLine(); return; }
         if (!cell || !lineOwned(stroke)) { cancelLine(); return; }
-        if (cell.x !== stroke.endpoint.x || cell.y !== stroke.endpoint.y) { stroke.endpoint = cell; stroke.pending = cell; }
+        if (cell.x !== stroke.endpoint.x || (stroke.mode === "half-block" ? cell.hy !== stroke.endpoint.hy : cell.y !== stroke.endpoint.y)) { stroke.endpoint = cell; stroke.pending = cell; }
         // Pointerup releases native capture automatically. That expected loss is
         // not cancellation; keep logical ownership until the queued commit settles.
         stroke.released = true;
@@ -196,8 +222,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return work;
     }
     function finishFreehand(options) {
-        const half = halfBlock.finishForCommand(options), ordinary = finishCharacterFreehand();
-        return Promise.all([half, ordinary]).then(([, result]) => result);
+        const half = halfBlock.finishForCommand(options), ordinary = finishCharacterFreehand(), shape = finishLineForCommand(options);
+        return Promise.all([half, ordinary, shape]).then(([, result]) => result);
     }
     function beginFreehand(event, origin, status) {
         event.preventDefault();
@@ -313,11 +339,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const pointerDown = event => {
         if (halfBlock.pointerDown(event)) return;
+        if (line?.mode === 'half-block' && event.pointerId === line.id && !line.released) { if (event.button !== line.button || event.buttons !== line.buttonMask) cancelLine(); return; }
         if (artworkInputBlocked()) return;
         if (fillBusy || fillGesture !== null) { event.preventDefault(); return; }
         if (sampleGesture !== null) { event.preventDefault(); return; }
-        if ((event.button !== 0 && !(blinkTool() && event.button === 2)) || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
-        const status = snapshot(), cell = cellFromPointer(event, element, status.state, !!status.preview);
+        if ((event.button !== 0 && !((blinkTool() || shapeHalfTool()) && event.button === 2)) || event.altKey || event.ctrlKey || event.metaKey || compositionActive) return;
+        const status = snapshot(), cell = shapeHalfTool() ? shapeHalfPoint(event) : cellFromPointer(event, element, status.state, !!status.preview);
         if (!cell) return;
         if (getTool() === "fill") { fillAt(event, cell, status); return; }
         if (lineTool()) { beginLine(event, cell, status); return; }
@@ -349,6 +376,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const pointerMove = event => {
         if (halfBlock.pointerMove(event)) return;
+        if (shapeHalfTool() && !line) { refreshShapeHover(event); return; }
         moveHover(event);
         if (getTool() === "fill") return;
         if (line && event.pointerId === line.id) { moveLine(event); return; }
@@ -367,6 +395,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const mouseMove = event => {
         if (halfBlock.mouseMove(event)) return;
+        if (shapeHalfTool() && !line) { refreshShapeHover(event); return; }
         moveHover(event);
         if (getTool() === "fill") return;
         if (line?.pointerType === "mouse") { moveLine(event); return; }
@@ -394,7 +423,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const windowPointerMove = event => { if (halfBlock.pointerMove(event)) return; if (line && event.pointerId === line.id) moveLine(event); if (freehand && event.pointerId === freehand.id) moveFreehand(event); };
     const windowMouseMove = event => { if (halfBlock.mouseMove(event)) return; if (line?.pointerType === "mouse") moveLine(event); if (freehand?.pointerType === "mouse") moveFreehand(event); };
     const windowPointerUp = event => { if (halfBlock.pointerUp(event)) return; if (fillGesture === event.pointerId) fillGesture = null; if (line && event.pointerId === line.id) commitLine(event); if (sampleGesture === event.pointerId) sampleGesture = null; if (freehand && event.pointerId === freehand.id && event.button === freehand.button) finishFreehand(); };
-    const leaveArtwork = () => { halfBlock.leave(); clearHover(); cancelLine(); if (freehand) finishFreehand(); };
+    const leaveArtwork = () => { halfBlock.leave(); shapeHover = null; clearHalfBlockPreview(); clearHover(); cancelLine(); if (freehand) finishFreehand(); };
     const shiftMove = async action => {
         const status = snapshot();
         const {moveCursor} = require("./edit-cursor"), {unitAt} = require("./model");
@@ -501,11 +530,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
     };
     const resetInput = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
-    const blur = () => { halfBlock.leave(); clearHover(); resetInput(); };
+    const blur = () => { halfBlock.leave(); if (line?.mode === 'half-block') cancelLine(); shapeHover = null; clearHalfBlockPreview(); clearHover(); resetInput(); };
     const halfBlock = require('./half-block-input').createHalfBlockInput({element, snapshot, command, getChoice: getHalfBlockChoice,
         captureOwner: captureLineOwner, isBlocked: () => disposed || compositionActive || quarantined || artworkInputBlocked() || !!drag || !!freehand || !!freehandWork || !!line || !!lineWork || !!fillBusy,
         onPreview: previewHalfBlock, onClearPreview: clearHalfBlockPreview, focusArtwork: () => { clear(); release(); shiftContext = null; sink.focus({preventScroll:true}); }});
-    const contextmenu = event => { if (halfBlock.contextmenu(event)) return; if (blinkTool() && event.button === 2) event.preventDefault(); };
+    const contextmenu = event => { if (halfBlock.contextmenu(event)) return; if ((blinkTool() || shapeHalfTool()) && event.button === 2) event.preventDefault(); };
     const listeners = [[element, "contextmenu", contextmenu], [element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", cancelPointer], [element, "lostpointercapture", cancelPointer],
         [element, "pointerleave", leaveArtwork], [element, "mouseleave", clearHover], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],
@@ -513,11 +542,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
         [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
-    return {ownsFocus, activateBank, finishFreehand, cancelLine, clearHover, refreshHover,
+    return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover,
         interactionBusy: () => halfBlock.busy() || !!(drag || freehand || freehandWork || line || lineWork || interactionWork || sampleGesture !== null || fillGesture !== null || fillBusy || compositionActive || quarantined || pending),
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
-        freehandBusy: () => halfBlock.busy() || !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,
+        freehandBusy: () => halfBlock.busy() || line?.mode === 'half-block' || !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,
         idle: async () => { await interactions; await freehandPending; await linePending; await halfBlock.idle(); },
         resetForDocument() { blur(); }, resetForShortcut() { resetInput(); }, dispose() {
         if (disposed) return;

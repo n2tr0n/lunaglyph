@@ -32,6 +32,9 @@ for (const [id, detail, recovery] of [
     ['HALF_BLOCK_FAILED', 'Half Block stopped after a failure; only the last rendered part was kept.', 'Retry or Undo the retained stroke.'],
     ['HALF_BLOCK_UNAVAILABLE', 'The active profile lacks supported two-cell half/full blocks.', 'Use compatible exact resources; no profile substitution was made.']
 ]) add(id, 'Drawing warnings', 'warning', detail, recovery, `${id}: ${detail}`, ['session-half-block.js', 'half-block-view.js', 'panel.js:update']);
+add('HALF_BLOCK_SHAPE_SUMMARY', 'Drawing warnings', 'warning', 'Half Block shape completed; unrepresentable pairs stayed unchanged.',
+    'Inspect approximation/skip counts; Undo removes this shape.', 'HALF_BLOCK_SHAPE_SUMMARY: 2 quarter(s) approximated 14 → 6; 1 quarter(s) skipped.',
+    ['session-line.js:execute', 'half-block-shape-view.js', 'panel.js:update'], 'Final distinct-quarter counts vary per shape; held/canceled candidates emit no completion notice.');
 for (const [id, detail, recovery] of [
     ['FILL_BARRIER', 'Fill: ordinary visible text and unsupported shapes are barriers. Click a supported visible-colour region. Artwork unchanged.', 'Click a supported visible-colour region.'],
     ['FILL_NOT_REPRESENTABLE', 'This fill cannot be represented with supported Big5 blocks without changing other artwork. Nothing was changed.', 'Choose a different region or colour.'],

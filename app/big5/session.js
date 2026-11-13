@@ -61,9 +61,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (freehandCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
         }});
     const lineCoordinator = createLineCoordinator({getHistory: () => history, getProfile: () => profile,
-        getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard() {
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard({admission = true} = {}) {
             requireUsable();
-            if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
             selectionCoordinator.guard("stampEncoded");
             if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             if (freehandCoordinator.hasStroke()) fail("SESSION_BUSY", "Another drawing stroke owns artwork");
@@ -350,7 +350,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         // Control changes keep a captured click's destination. Artwork commands
         // and destructive receipt revoke it immediately, before queue delivery.
         if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
-        if (!lineCommands.includes(command.type)) lineCoordinator.cancel();
+        if (!lineCommands.includes(command.type)) {
+            const finish = lineCoordinator.finishForCommand({retireReleased: ["open", "revert", "close", "resolveResources"].includes(command.type)});
+            edits = edits.then(() => finish);
+        }
         if (!halfBlockCommands.includes(command.type) && halfBlockCoordinator.hasStroke()) {
             halfBlockCoordinator.stopAdmission({retireReleased: ["open", "revert", "resolveResources"].includes(command.type)});
             edits = edits.then(() => halfBlockCoordinator.finish());

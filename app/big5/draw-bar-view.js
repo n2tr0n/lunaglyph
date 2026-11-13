@@ -10,8 +10,9 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     const deferred = (id, text, parent, reason) => { const node = button(id, text, parent); node.className = 'big5-draw-pending'; node.title = `${text}: ${reason}; not available in ${name} yet.`; pending.push(node); return node; };
     const separator = () => { const node = make('span'); node.className = 'big5-draw-separator'; node.setAttribute('aria-hidden', 'true'); };
     const first = group();
-    const halfBlockButton = shape ? deferred(`${prefix}-half-block`, 'Half Block', first, 'dedicated shape half-block drawing is pending') : button(`${prefix}-half-block`, 'Half Block', first);
-    if (!shape) { halfBlockButton.title = 'Half Block: left paints foreground; right paints background on 10×10 halves'; halfBlockButton.onclick = () => { if (!halfBlockButton.disabled && isAllowed()) onHalfBlock(); }; }
+    const halfBlockButton = button(`${prefix}-half-block`, 'Half Block', first);
+    halfBlockButton.title = 'Half Block: left paints foreground; right paints background on 10×10 halves';
+    halfBlockButton.onclick = () => { if (!halfBlockButton.disabled && isAllowed()) onHalfBlock(); };
     const glyph = button(`${prefix}-glyph`, '', first); glyph.title = 'Choose drawing character'; glyph.setAttribute('aria-label', 'Choose drawing character');
     const well = make('span', `${prefix}-glyph-preview`, null, glyph); well.className = 'big5-drawing-glyph-preview';
     const blinkButton = button(`${prefix}-blink`, 'Blink', first);
@@ -82,7 +83,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             glyph.disabled ||= halfBlock;
             split.disabled ||= blinking || halfBlock;
             pending.forEach(node => { node.disabled = true; });
-            if (!shape) {
+            {
                 halfBlockButton.disabled = disabled || !!popup || !halfBlockAvailable;
                 halfBlockButton.title = halfBlockAvailable ? 'Half Block: left paints foreground; right paints background on 10×10 halves' : 'Half Block unavailable: the active profile lacks supported two-cell half/full blocks.';
                 halfBlockButton.setAttribute('aria-pressed', String(halfBlock));

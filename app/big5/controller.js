@@ -23,7 +23,7 @@ let ui, settingsShell, setupChoosing = false, stopped = false, delivery = Promis
 function settingsCommand(cmd) {
     if (cmd?.type === 'showSettings') {
         if (Object.keys(cmd).length === 1) {
-            if (ui?.session.snapshot().halfBlock) ui.finishFreehand({retireReleased:true}).then(() => settingsShell?.open());
+            if (ui?.session.snapshot().halfBlock || ui?.session.snapshot().line?.mode === 'half-block') ui.finishFreehand({retireReleased:true}).then(() => settingsShell?.open());
             else settingsShell?.open();
         }
         return true;
@@ -299,7 +299,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         phaseVisible = visible;
         // A temporary last-flag removal has no hidden canvases, but must not
         // reset the committed artwork's cadence if the candidate is canceled.
-        const showVisible = visible || !displayedArtwork?.hasBlink;
+        const showVisible = visible || !displayedArtwork?.hasBlink || session.snapshot().line?.mode === 'half-block';
         elements.ice_color_container.style.display = showVisible ? "block" : "none";
         elements.blink_off_container.style.display = showVisible ? "none" : "block";
         elements.blink_on_container.style.display = "none";
@@ -334,6 +334,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
     let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
+    let halfBlockShapeView = null, halfBlockShapeColumns = null, halfBlockShapeVisible = false;
     function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
     function previewHalfBlock(request) {
         const generation = ++halfPreviewGeneration, resources = session.activeResources(), status = session.snapshot();
@@ -343,8 +344,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             halfBlockView = require('./half-block-view').createHalfBlockView({layer: $('editing_layer'), statusRoot: $('toolbar'), ...resources, columns: status.state.columns});
         }
         try {
-            const outcome = session.previewHalfBlock(request);
-            halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state && panel?.getTool() === 'draw-half-block' && !panel?.chooserOpen()});
+            const tool = panel?.getTool(), shape = ['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(tool);
+            const choice = shape ? panel.captureShapeHalfBlockChoice() : null;
+            const before = {state: status.state, cursor: status.cursor, selection: status.selection, rectangle: status.rectangle};
+            const outcome = shape ? require('./half-block-shape-edit').planHalfBlockShape(before, {family: 'Line', origin: {x: request.x, hy: request.hy},
+                endpoint: {x: request.x, hy: request.hy}, color: request.color}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
+            halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state &&
+                (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
@@ -355,7 +361,21 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         statusView.update(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
+        if (status.line?.mode === 'half-block') {
+            clearHalfBlockPreview();
+            if (!halfBlockShapeView || halfBlockShapeColumns !== status.state.columns) {
+                halfBlockShapeView?.dispose(); halfBlockShapeColumns = status.state.columns;
+                halfBlockShapeView = require('./half-block-shape-view').createHalfBlockShapeView({layer: $('editing_layer'), statusRoot: $('toolbar'), columns: status.state.columns});
+            }
+            const line = status.line;
+            halfBlockShapeView.show({...line, isCurrent: () => alive() && session.snapshot().line?.render === line.render && session.snapshot().line?.version === line.version});
+        } else halfBlockShapeView?.clear();
         if (status.closed) disposeBlink(); else updateBlinkClock();
+        // A no-op candidate installs no render, and an unchanged clock phase
+        // emits no callback. Enter/exit static shape presentation explicitly.
+        if (status.line?.mode === 'half-block' || halfBlockShapeVisible) {
+            halfBlockShapeVisible = status.line?.mode === 'half-block'; showPhase(phaseVisible);
+        }
         $("insert_mode").textContent = status.editMode === "insert" ? "Ins" : "";
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
@@ -382,6 +402,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             try { cmd = captureHalfBlockCommand(cmd); }
             catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
             if (cmd.type === 'interruptHalfBlock') return artworkCommand(cmd);
+        }
+        if (lineCommands.includes(type.value)) {
+            try { cmd = captureLineCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            // A captured local cancel revokes its matching owner even after a
+            // modal or document-departure blocker has closed ordinary admission.
+            if (cmd.type.startsWith('cancel')) return artworkCommand(cmd);
         }
         if (settingsCommand(cmd)) return Promise.resolve({ok: true});
         if (selectionStarts.has(cmd.type)) {
@@ -432,7 +459,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 input?.cancelLine();
                 return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Line input is currently unavailable"}});
             }
-        } else input?.cancelLine();
+        } else if (session.snapshot().line?.mode !== 'half-block') input?.cancelLine();
         const freehand = strokeCommands.includes(cmd.type);
         if (freehand) {
             try { cmd = captureStrokeCommand(cmd); }
@@ -461,7 +488,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
         const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
-        const task = (!freehand && !halfBlock && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type)}).then(dispatch) : dispatch()).then(result => {
+        const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type)}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
@@ -562,7 +589,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
-            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }
                 const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
@@ -604,13 +631,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            disposeBlink(); halfBlockView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+             disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&
                 (!selectionStarts.has(type) || selectionStartAllowed())}),
-             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {

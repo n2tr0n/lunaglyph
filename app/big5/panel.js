@@ -245,6 +245,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "line-colorize" ? "line-character" : "line-colorize"),
         onBlink: () => requestTool(getTool() === "line-blink" ? "line-character" : "line-blink"),
+        onHalfBlock: () => requestTool(getTool() === "line-half-block" ? "line-character" : "line-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -259,6 +260,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "rectangle-colorize" ? "rectangle-character" : "rectangle-colorize"),
         onBlink: () => requestTool(getTool() === "rectangle-blink" ? "rectangle-character" : "rectangle-blink"),
+        onHalfBlock: () => requestTool(getTool() === "rectangle-half-block" ? "rectangle-character" : "rectangle-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -273,6 +275,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
         onBlink: () => requestTool(getTool() === "ellipse-blink" ? "ellipse-character" : "ellipse-blink"),
+        onHalfBlock: () => requestTool(getTool() === "ellipse-half-block" ? "ellipse-character" : "ellipse-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { const control = channel === 'fg' ? paintFg : paintBg; control.checked = !control.checked; },
@@ -290,9 +293,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     updatePaletteState();
     const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block"].includes(getTool());
-    const lineTool = () => ["line-character", "line-colorize", "line-blink"].includes(getTool());
-    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink"].includes(getTool());
-    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
+    const lineTool = () => ["line-character", "line-colorize", "line-blink", "line-half-block"].includes(getTool());
+    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block"].includes(getTool());
+    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block"].includes(getTool());
     function drawingAttrs(entry) {
         return drawingSplit ? captureDrawingAttrs([typingColors(), drawingRight].slice(0, entry.width), entry.width) :
             uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
@@ -306,12 +309,15 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
             split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            halfBlock: getTool() === 'line-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
         rectangleView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
             split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', blink: getTool() === 'rectangle-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            halfBlock: getTool() === 'rectangle-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
         ellipseView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
             split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', blink: getTool() === 'ellipse-blink', paintFg: paintFg.checked, paintBg: paintBg.checked,
+            halfBlock: getTool() === 'ellipse-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
     const defaultStamp = () => profile.lookup([35]);
@@ -425,6 +431,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             if (record.id <= notifier.feedbackCursor.lastId) continue;
             record.diagnostics.forEach((diagnostic, index) => {
                 const parts = [`#${record.id} · ${diagnostic.code}`, feedbackExplanation(diagnostic.code)];
+                if (diagnostic.code === 'HALF_BLOCK_SHAPE_SUMMARY') {
+                    if (diagnostic.approximated) parts.push(`${diagnostic.approximated} quarter(s) approximated ${diagnostic.requested} → ${diagnostic.actual}`);
+                    if (diagnostic.skipped) parts.push(`${diagnostic.skipped} quarter(s) skipped`);
+                }
                 if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
                 const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
                 if (original !== undefined) {
@@ -491,6 +501,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (disposed || getTool() !== 'draw-half-block' || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
         const generation = transitionGeneration, colors = typingColors(), epoch = status.documentEpoch, drawing = drawingGeneration;
         return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch && getTool() === 'draw-half-block' && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
+    },
+    captureShapeHalfBlockChoice: () => {
+        const tool = getTool();
+        if (disposed || !['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(tool) || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
+        const generation = transitionGeneration, drawing = drawingGeneration, colors = typingColors(), epoch = status.documentEpoch;
+        return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration &&
+            epoch === status?.documentEpoch && getTool() === tool && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
     },
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, ...typingColors(),
