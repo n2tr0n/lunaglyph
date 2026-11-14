@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 const {app} = require('electron'); require('../../app/big5/runtime').configureSoftwareRuntime(app);
 app.setAppPath(path.resolve(__dirname,'../..'));
-fs.mkdirSync('/tmp/opencode/draw-replace-2026-11-14',{recursive:true});
-const dir=fs.mkdtempSync('/tmp/opencode/draw-replace-2026-11-14/input-');app.setPath('userData',path.join(dir,'user'));
+fs.mkdirSync('/tmp/opencode/replace-bright-bg-2026-11-14',{recursive:true});
+const dir=fs.mkdtempSync('/tmp/opencode/replace-bright-bg-2026-11-14/input-');app.setPath('userData',path.join(dir,'user'));
 const watchdog=setTimeout(()=>{console.error('Draw Replace timeout');app.exit(1);},115000);
 app.whenReady().then(async()=>{
     const config=path.resolve(process.env.MOEB5_LOCAL_CONFIG), win=await require('../../app/moebius').new_document_window({backend:'big5',configPath:config});
@@ -24,18 +24,20 @@ app.whenReady().then(async()=>{
     assert.equal(await js("document.getElementById('big5-panel').getBoundingClientRect().height"),height);
     assert.deepEqual(await js("['split','right-fg','right-bg','paint-fg','paint-bg'].map(id=>document.getElementById(id==='split'?'big5-drawing-split':id.startsWith('right')?'big5-drawing-'+id:'big5-draw-'+id).disabled)"),[true,true,true,true,true]);
     assert.equal(await js("document.getElementById('big5-draw-replace').getAttribute('aria-pressed')"),'true');
-    await command({type:'place',x:2,y:1,bytes:[0xa2,0x62],attrs:[{fg:9,bg:1},{fg:1,bg:1}]});
+    // Protected non-rectangular glyphs retain direct attribute semantics; the
+    // dedicated feedback harness below covers space/block conversion pixels.
+    await command({type:'place',x:2,y:1,bytes:[0xa2,0xa8],attrs:[{fg:9,bg:1},{fg:1,bg:1}]});
     await click('#big5-draw-blink');await stroke([2,2],[3,2]);await click('#big5-draw-replace');
-    for(const x of [4,5,6])await command({type:'place',x,y:1,bytes:[x===5?65:32],attrs:[{fg:1,bg:1}]});
+    for(const x of [4,5,6])await command({type:'place',x,y:1,bytes:[65],attrs:[{fg:1,bg:1}]});
     await colors(12,1);const before=await state();await stroke([3,2]);
     const half=structuredClone(before);half.cells[83]={...half.cells[83],fg:12,bg:4};
     assert.deepEqual(await state(),half,'only continuation matching channels change, without flattening Blink or owner');
     await command({type:'undo'});assert.deepEqual(await state(),before);await command({type:'redo'});assert.deepEqual(await state(),half);
     await stroke([2,2],[6,2]);const dragged=structuredClone(half);dragged.cells[82].bg=4;
     for(const i of [84,85,86]){dragged.cells[i].fg=12;dragged.cells[i].bg=4;}
-    assert.deepEqual(await state(),dragged,'physical drag keeps exact FG9 distinct from source1 and edits spaces');
+    assert.deepEqual(await state(),dragged,'physical drag keeps exact FG9 distinct from source1 and protects ordinary glyph identities');
     await command({type:'undo'});assert.deepEqual(await state(),half);await command({type:'redo'});assert.deepEqual(await state(),dragged);
-    assert.equal(await js(`${d.controller}.then(ui=>ui.session.snapshot().inputFeedback.length)`),0,'silent darkening');
+    assert.deepEqual(await js(`${d.controller}.then(ui=>ui.session.snapshot().inputFeedback.at(-1).diagnostics[0])`),{code:'REPLACE_DARKENED',cells:4,convertedPairs:0},'one bounded finish summary for necessary darkening');
     // BG4 -> bright12 is a BG no-op, not an extra Undo or Redo invalidation.
     await command({type:'undo'});await colors(12,4);const noOp=await status();await stroke([3,2]);assert.deepEqual(await status(),noOp);
     await command({type:'redo'});assert.deepEqual(await state(),dragged);

@@ -3,6 +3,7 @@ const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
 const {types: {isProxy}} = require("node:util");
 const {captureDrawingAttrs} = require("./drawing-attributes");
+const {captureColourSelection} = require("./colour-selection");
 const {captureHalfPoint} = require("./half-block-shape-path");
 const lineCommands = Object.freeze(["beginLine", "updateLine", "commitLine", "cancelLine"]);
 const rectangleCommands = Object.freeze(["beginRectangle", "updateRectangle", "commitRectangle", "cancelRectangle"]);
@@ -42,7 +43,7 @@ function captureCandidateCommand(command) {
     if (value.type.startsWith("begin")) {
         if (styled && !["outline", "filled"].includes(value.fill)) fail("INVALID_COMMAND", "Invalid shape fill");
         value.origin = value.mode === "half-block" ? captureHalfPoint(value.origin) : point(value.origin);
-        if (!["blink", "half-block"].includes(value.mode) && !Object.hasOwn(value, "attrs") && (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7)) fail("INVALID_COMMAND", "Invalid line colours");
+        if (value.mode === "character" && !Object.hasOwn(value, "attrs") && (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7)) fail("INVALID_COMMAND", "Invalid line colours");
         if (value.mode === "character") {
             if (isProxy(value.bytes)) fail("INVALID_COMMAND", "Proxy shape bytes");
             value.bytes = captureEncodedInput({type: "typeEncoded", bytes: value.bytes, documentEpoch: value.documentEpoch, profileHash: value.profileHash}).bytes;
@@ -51,8 +52,11 @@ function captureCandidateCommand(command) {
             if (typeof value.blink !== "boolean") fail("INVALID_COMMAND", "Blink must be Boolean");
         } else if (value.mode === "half-block") {
             if (!Number.isInteger(value.color) || value.color < 0 || value.color > 15) fail("INVALID_COMMAND", "Invalid Half Block colour");
-        } else if (typeof value.paintFg !== "boolean" || typeof value.paintBg !== "boolean") fail("INVALID_COMMAND", "Invalid line colour flags");
-        if (Object.hasOwn(value, "right")) value.right = captureDrawingAttrs([value.right], 1)[0];
+        } else {
+            if (typeof value.paintFg !== "boolean" || typeof value.paintBg !== "boolean") fail("INVALID_COMMAND", "Invalid line colour flags");
+            captureColourSelection({fg:value.fg,bg:value.bg});
+        }
+        if (Object.hasOwn(value, "right")) value.right = captureColourSelection(record(value.right, ["fg", "bg"]));
     } else if (value.type.startsWith("update")) {
         if (isProxy(value.endpoint)) fail("INVALID_COMMAND", "Proxy shape point");
         value.endpoint = value.endpoint && Object.getOwnPropertyDescriptor(value.endpoint, "hy") ? captureHalfPoint(value.endpoint) : point(value.endpoint);

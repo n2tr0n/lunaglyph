@@ -39,7 +39,11 @@ function applyOperation(state, op, profile) {
             }
             const attrs = op.attrs === undefined ? Array.from({length: entry.width}, () => ({fg: 7, bg: 0})) : op.attrs;
             if (!Array.isArray(attrs) || attrs.length !== entry.width || Array.from(attrs).some(a => !a || typeof a !== "object")) fail("INVALID_OPERATION", "Placement needs one colour pair per cell");
-            for (let i = 0; i < entry.width; i++) after.cells[owner + i] = {owner, bytes: i === 0 ? [...entry.bytes] : null, fg: attrs[i].fg, bg: attrs[i].bg, blink: false};
+            for (let i = 0; i < entry.width; i++) {
+                const blink = Object.hasOwn(attrs[i], "blink") ? attrs[i].blink : false;
+                if (typeof blink !== "boolean") fail("INVALID_OPERATION", "Placement Blink must be Boolean");
+                after.cells[owner + i] = {owner, bytes: i === 0 ? [...entry.bytes] : null, fg: attrs[i].fg, bg: attrs[i].bg, blink};
+            }
         }
     }
     validateState(after, profile);

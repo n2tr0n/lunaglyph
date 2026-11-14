@@ -43,7 +43,7 @@ test("optional Right data rejects accessors and malformed disabled colours witho
     Object.defineProperty(accessor,'right',{enumerable:true,get(){throw Error('getter ran');}});
     const pair={bg:0}; Object.defineProperty(pair,'fg',{enumerable:true,get(){throw Error('getter ran');}});
     const hidden=brush();Object.defineProperty(hidden,'right',{value:{fg:1,bg:0}});
-    for(const b of [accessor,hidden,brush({right:undefined}),brush({right:pair}),brush({right:{fg:1,bg:8}}),brush({right:{fg:16,bg:0}}),brush({right:{fg:1,bg:0,extra:0}})])
+    for(const b of [accessor,hidden,brush({right:undefined}),brush({right:pair}),brush({right:{fg:1,bg:16}}),brush({right:{fg:16,bg:0}}),brush({right:{fg:1,bg:0,extra:0}})])
         assert.throws(()=>planColorizeBatch(before,{brush:b,targets:[{x:3,y:0}]},p),e=>e.code==='INVALID_COMMAND');
 });
 
@@ -92,7 +92,7 @@ test("validates every strict field and target even when both channels are off", 
     const badBrush = {...good, fg: 16};
     const plans = [
         {brush: badBrush, targets: [{x: 0, y: 0}]},
-        {brush: {...good, bg: 8}, targets: [{x: 0, y: 0}]},
+        {brush: {...good, bg: 16}, targets: [{x: 0, y: 0}]},
         {brush: {...good, paintFg: 1}, targets: [{x: 0, y: 0}]},
         {brush: {...good, extra: true}, targets: [{x: 0, y: 0}]},
         {brush: good, targets: [{x: -1, y: 0}]},

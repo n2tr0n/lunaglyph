@@ -18,7 +18,7 @@ async function run(d,dir){
     await pointer('mouseMoved',21,2);
     await rawClick('#big5-draw-colorize');await rawClick('#big5-draw-replace');
     await release();await idle();await pointer('mouseMoved',22,2);await pointer('mouseReleased',22,2);await idle();
-    const prefix=structuredClone(before);prefix.cells[100].bg=prefix.cells[101].bg=4;
+    const prefix=structuredClone(before);prefix.cells[100]={owner:100,bytes:[0xa2,0x69],fg:12,bg:4,blink:false};prefix.cells[101]={owner:100,bytes:null,fg:12,bg:4,blink:false};
     assert.deepEqual(await state(),prefix,'delayed begin and mode roundtrip retain only the admitted prefix');await command({type:'undo'});assert.deepEqual(await state(),before);
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'freehand','second click toggles the still-active Replace off');
     await click('#big5-draw-replace');
@@ -32,7 +32,7 @@ async function run(d,dir){
         const request={type,...(type==='saveAs'?{destination:path.join(dir,'race.mb5')}:{})};
         await js(`${d.controller}.then(ui=>{window.__replaceAction=ui.command(${type==='close'?"{type:'close',confirm:async()=> 'cancel'}":JSON.stringify(request)});return true;})`);
         await release();assert.equal(await js("window.__replaceAction.then(r=>r.ok)"),true);await idle();await pointer('mouseReleased',25,2);await idle();
-        const want=structuredClone(before);want.cells[105].bg=4;
+        const want=structuredClone(before);want.cells[104]={owner:104,bytes:[0xa2,0x69],fg:0,bg:0,blink:false};want.cells[105]={owner:104,bytes:null,fg:12,bg:4,blink:false};
         assert.deepEqual(await state(),type==='undo'?before:want,`delayed ${type} finishes one stroke before action`);
         if(type==='saveAs')assert.deepEqual(JSON.parse(fs.readFileSync(request.destination)).state,want);
         if(type!=='undo')await command({type:'undo'});
@@ -43,7 +43,7 @@ async function run(d,dir){
         await pointer('mousePressed',x,2);await idle();
         await js(kind==='blur'?"window.dispatchEvent(new Event('blur'));true":"(()=>{const n=document.getElementById('canvas_container');if(!n.hasPointerCapture(window.__replacePointer))throw Error('capture not held');n.releasePointerCapture(window.__replacePointer);return true;})()");await idle();
         const retired=await state();await pointer('mouseMoved',x+1,2);await pointer('mouseReleased',x+1,2);await idle();assert.deepEqual(await state(),retired,`${kind} cannot resume`);
-        assert.equal(retired.cells[80+x].bg,4);assert.equal(retired.cells[81+x].bg,0);await command({type:'undo'});
+        assert.equal(retired.cells[80+x].fg,12);assert.equal(retired.cells[81+x].bg,0);await command({type:'undo'});
     }
     // A real document replacement wins over the drained old stroke and late release.
     const plain=path.join(dir,'replacement.ans');fs.writeFileSync(plain,'A');

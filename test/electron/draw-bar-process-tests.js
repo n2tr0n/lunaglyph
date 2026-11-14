@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     await click('#big5-drawing-right-fg'); await click('[data-draw-color="3"]');
     await click('#big5-drawing-right-bg');
     await command({type:'setTypingColors',fg:12,bg:1}); await idle();
-    assert.deepEqual(await js("[...document.querySelectorAll('[data-draw-color]')].filter(n=>n.disabled).map(n=>Number(n.dataset.drawColor))"), [8,12,10,14,9,13,11,15]);
+    assert.deepEqual(await js("[...document.querySelectorAll('[data-draw-color]')].filter(n=>n.disabled).map(n=>Number(n.dataset.drawColor))"), [], 'Right BG accepts all sixteen selections; consumers resolve stored attributes');
     await click('[data-draw-color="6"]');
     await click('#big5-drawing-right-fg');
     assert.equal(await js("document.getElementById('big5-tool-select').disabled"),true,'palette owns modal input; sidebar cannot steal it');

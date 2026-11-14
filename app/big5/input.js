@@ -95,6 +95,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     }
     function lineOwned(stroke) {
         const status = snapshot(), choice = stroke.mode === "half-block" ? stroke.choice : stroke.mode === "blink" ? {profileHash: status.state.profileHash} : stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
+        let attrs;
+        if (stroke.mode === "character" && choice) {
+            try { attrs = require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length); }
+            catch { return false; }
+        }
         const geometry = ["blink", "half-block"].includes(stroke.mode) ? element.getBoundingClientRect() : null;
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
@@ -107,7 +112,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
                  choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg &&
                  JSON.stringify(choice.right) === JSON.stringify(stroke.brush.right) &&
                  choice.paintFg === stroke.brush.paintFg && choice.paintBg === stroke.brush.paintBg :
-                 JSON.stringify(choice.attrs) === JSON.stringify(stroke.brush.attrs) &&
+                  JSON.stringify(attrs) === JSON.stringify(stroke.brush.attrs) &&
                  choice.bytes.length === stroke.brush.bytes.length && choice.bytes.every((b, i) => b === stroke.brush.bytes[i]));
     }
     function pumpLine(stroke) {

@@ -15,7 +15,11 @@ test("captures detached, frozen begin/extend/end commands and plans", () => {
 });
 test("rejects malformed identity, colour and coordinate values with INVALID_COMMAND", () => {
     const begin = (overrides={}) => captureReplaceCommand({type:"beginReplace",...identity,origin:{x:0,y:0},from:0,to:0,...overrides});
-    for (const overrides of [{strokeId:0},{documentEpoch:-1},{documentEpoch:0.5},{profileHash:"A".repeat(64)},{origin:{x:-1,y:0}},{origin:{x:0.5,y:0}},{from:-1},{from:8},{from:1.5},{to:-1},{to:16},{to:1.5}]) assert.throws(()=>begin(overrides),{code:"INVALID_COMMAND"});
+    for (const overrides of [{strokeId:0},{documentEpoch:-1},{documentEpoch:0.5},{profileHash:"A".repeat(64)},{origin:{x:-1,y:0}},{origin:{x:0.5,y:0}},{from:-1},{from:16},{from:1.5},{to:-1},{to:16},{to:1.5}]) assert.throws(()=>begin(overrides),{code:"INVALID_COMMAND"});
+});
+test("captures a bright source as its exact colour, without masking it into a dark colour", () => {
+    const result = captureReplaceCommand({type:"beginReplace",...identity,origin:{x:0,y:0},from:12,to:2});
+    assert.equal(result.from,12);assert.equal(captureReplacePlan({from:15,to:2,targets:[{x:0,y:0}]}).from,15);
 });
 test("rejects accessors without evaluating them and nested proxies without triggering traps", () => {
     let reads=0,traps=0;

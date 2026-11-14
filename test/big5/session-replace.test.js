@@ -23,6 +23,13 @@ function gate(t, options) {
     t.after(()=>release());
     return {async reached(work) { await Promise.race([reached,work.then(r=>assert.equal(r.ok,true,JSON.stringify(r)))]); }, release() { options.gate=null; release(); }};
 }
+// Literal full-block oracle for the blank BG0 space fixtures below, independent
+// of the production candidate solver. Only the listed physical cells are bright.
+function brightSpaces(base, targets) {
+    const want=structuredClone(base), touched=new Set(targets), owners=new Set(targets.map(i=>i-i%80%2));
+    for(const owner of owners)for(let half=0;half<2;half++)want.state.cells[owner+half]={owner,bytes:half?null:[0xa2,0x69],fg:touched.has(owner+half)?12:0,bg:touched.has(owner+half)?4:0,blink:base.state.cells[owner+half].blink};
+    return want;
+}
 
 test('Replace continuation stroke preserves exact bytes/Blink/context and has one complete Undo/Redo', async()=>{
     const {s,options,begin,extend,end}=setup();
@@ -35,7 +42,7 @@ test('Replace continuation stroke preserves exact bytes/Blink/context and has on
     assert.deepEqual(context(s),want); assert.equal(s.snapshot().freehand.changed,true);
     await ok(s,end()); await ok(s,{type:'undo'}); assert.deepEqual(context(s),before);
     await ok(s,{type:'redo'}); assert.deepEqual(context(s),want); assert.equal(s.snapshot().freehand,null);
-    assert.equal(s.snapshot().inputFeedback.length,0,'darkening is silent');
+    assert.equal(s.snapshot().inputFeedback.at(-1).diagnostics[0].code,'REPLACE_DARKENED','unconvertible text darkening has a compact finish summary');
 });
 test('Replace darkened-BG-only and no-match no-ops retain clean checkpoint and Redo',async()=>{
     const {s,begin,end}=setup();
@@ -56,7 +63,7 @@ test('Replace frozen settings and targets publish only after raster; duplicates 
     const targets=[{x:5,y:0}],e=s.dispatch(extend(targets)),ending=s.dispatch(end());
     cmd.from=7; cmd.to=2;cmd.origin.x=50; targets[0].x=60;
     g.release(); for(const work of [b,e,ending]) assert.equal((await work).ok,true);
-    const want=structuredClone(before); for(const x of [3,5]) want.state.cells[x].bg=4;
+    const want=brightSpaces(before,[3,5]);
     assert.deepEqual(context(s),want); await ok(s,{type:'undo'});assert.deepEqual(context(s),before);
 });
 test('Replace rejects mixed/stale/reused/invalid admission without disturbing legitimate stroke',async()=>{
@@ -86,7 +93,7 @@ for(const type of ['save','saveAs','exportPng','undo','redo','open','revert','cl
     assert.equal((await s.dispatch(extend([{x:7,y:0}]))).ok,false);g.release();
     for(const work of [b,moving]) assert.equal((await work).ok,true);const result=await action;
     if(type!=='prepareOpen')assert.equal(result.ok,true,JSON.stringify(result));
-    const want=structuredClone(before); for(const i of [3,4,84]) want.state.cells[i].bg=4;
+    const want=brightSpaces(before,[3,4,84]);
     assert.deepEqual(context(s),type==='undo'?before:want);assert.equal(s.snapshot().freehand,null);
     if(['save','saveAs'].includes(type))assert.deepEqual(saved.at(-1),want.state);
     if(type==='exportPng')assert.deepEqual(exported.at(-1),want.state);
@@ -118,6 +125,15 @@ test('Replace remains blocked through delayed exact resource recovery, then edit
     assert.equal((await s.dispatch(begin({},2))).ok,false);assert.deepEqual(context(s),retained);
     g.release();assert.equal((await recovering).ok,true);assert.deepEqual(context(s),retained);assert.deepEqual(s.snapshot().blockedReasons,[]);
     assert.equal((await s.dispatch(stale)).ok,false);
-    await ok(s,begin({origin:{x:5,y:0}},2));await ok(s,end(2));const want=structuredClone(retained);want.state.cells[5].bg=4;assert.deepEqual(context(s),want);
+    await ok(s,begin({origin:{x:5,y:0}},2));await ok(s,end(2));const want=brightSpaces(retained,[5]);assert.deepEqual(context(s),want);
     await ok(s,{type:'undo'});assert.deepEqual(context(s),retained);
+});
+test('Replace failed batch reports only retained darkened prefix, once, excluding failed targets',async()=>{
+    const {s,options,begin,extend,end}=setup();
+    for(const x of [3,5])await ok(s,{type:'place',x,y:0,bytes:[65],attrs:[{fg:1,bg:4}]});
+    const before=context(s);await ok(s,begin({from:4,to:10}));const prefix=context(s);options.fail=true;
+    assert.equal((await s.dispatch(extend([{x:5,y:0}]))).ok,false);assert.deepEqual(context(s),prefix);
+    assert.deepEqual(s.snapshot().inputFeedback.at(-1).diagnostics,[{code:'REPLACE_FAILED'},{code:'REPLACE_DARKENED',cells:1,convertedPairs:0}]);
+    const count=s.snapshot().inputFeedback.length;options.fail=false;await ok(s,end());assert.equal(s.snapshot().inputFeedback.length,count);
+    await ok(s,{type:'undo'});assert.deepEqual(context(s),before);
 });

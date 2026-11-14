@@ -1,5 +1,11 @@
 # Draw colour Replace — approved scoped design
 
+> Historical first draft. Its always-dark BG policy is superseded by the
+> [approved conversion/bright-selection design](2026-11-14-replace-bright-bg-revised-design.md).
+> See the [revised execution record](2026-11-14-replace-bright-bg-execution.md) for
+> current implementation, verification and separate user-acceptance status.
+> The text below preserves the original decisions, not current Replace semantics.
+
 Status: approved in chat on 2026-11-14; implemented and automatically verified.
 Normal-launch Linux desktop acceptance remains pending; see the
 [execution record](2026-11-14-draw-replace-execution.md).

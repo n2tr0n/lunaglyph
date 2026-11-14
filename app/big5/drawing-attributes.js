@@ -12,10 +12,13 @@ function captureDrawingAttrs(attrs, width) {
         const pair = field.value;
         if (!pair || isProxy(pair) || ![Object.prototype, null].includes(Object.getPrototypeOf(pair))) fail("INVALID_COMMAND", "Expected drawing colour pair");
         const values = Object.getOwnPropertyDescriptors(pair);
-        if (Reflect.ownKeys(values).length !== 2 || ["fg", "bg"].some(key => !values[key]?.enumerable || !Object.hasOwn(values[key], "value"))) fail("INVALID_COMMAND", "Drawing colour pairs require FG and BG data");
+        const keys = Object.hasOwn(values, "blink") ? ["fg", "bg", "blink"] : ["fg", "bg"];
+        if (Reflect.ownKeys(values).length !== keys.length || keys.some(key => !values[key]?.enumerable || !Object.hasOwn(values[key], "value"))) fail("INVALID_COMMAND", "Drawing colours require FG, BG and optional Blink data");
         const fg = values.fg.value, bg = values.bg.value;
+        const blink = Object.hasOwn(values, "blink") ? values.blink.value : false;
         if (!Number.isInteger(fg) || fg < 0 || fg > 15 || !Number.isInteger(bg) || bg < 0 || bg > 7) fail("INVALID_COMMAND", "Invalid drawing colours");
-        return {fg, bg};
+        if (typeof blink !== "boolean") fail("INVALID_COMMAND", "Drawing Blink must be Boolean");
+        return {fg, bg, blink};
     });
     return freeze(captured);
 }

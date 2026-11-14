@@ -68,7 +68,10 @@ async function panel({scratch}) {
     assert.equal($("big5-typing-fg").dataset.colorIndex, "7", "Foreground preview exposes its selected identity");
     assert.equal($("big5-typing-bg").dataset.colorIndex, "0", "Background preview exposes its selected identity");
     assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15], "Moebius display order retains all canonical colour identities");
-    choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 0, "Bright background selection remains unavailable");
+    const beforeBright = snap();
+    choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 8, "Bright BG remains a raw transient selection");
+    assert.deepEqual(snap().state, beforeBright.state); assert.equal(snap().canRedo, beforeBright.canRedo, "Selection alone preserves artwork and Redo");
+    choose("big5-typing-bg", 0); await ui.idle();
     pass("independent defaults and valid options");
 
     // A scratch-only editable fixture gives source diagnostics a distinct,

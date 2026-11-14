@@ -202,7 +202,7 @@ test("ordered settings are captured when queued typing executes and bad actions/
     assert.ok((await Promise.all(commands)).every(r => r.ok));
     assert.deepEqual(cells(s).slice(6, 8), [[[65], 6, 3], [[66], 12, 2]]);
     const before = s.snapshot();
-    for (const command of [{type: "setTypingColors", fg: 16, bg: 0}, {type: "setTypingColors", fg: 1, bg: 8},
+    for (const command of [{type: "setTypingColors", fg: 16, bg: 0}, {type: "setTypingColors", fg: 1, bg: 16},
         {type: "setEditMode", mode: "Insert"}, {type: "moveCursor", action: {type: "point", x: 1.5, y: 0}},
         {type: "moveCursor", action: {type: "left", x: 0}}, {type: "navigate", dx: 1, dy: 1},
         {type: "paste", tokens: []}]) {

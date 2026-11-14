@@ -20,7 +20,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     blinkButton.onclick = () => { if (!blinkButton.disabled && isAllowed()) onBlink(); };
     const replaceButton = shape ? deferred(`${prefix}-replace`, 'Replace', first, 'colour replacement integration is pending') : button(`${prefix}-replace`, 'Replace', first);
     if (!shape) {
-        replaceButton.title = 'Replace: sidebar background is the colour to find; foreground is its replacement. Background replacements use the corresponding dark colour.';
+        replaceButton.title = 'Replace: sidebar background is the exact colour to find; foreground is its replacement. Safe block conversion keeps brights where possible; otherwise only necessary parts darken. Never adds Blink.';
         replaceButton.onclick = () => { if (!replaceButton.disabled && isAllowed()) onReplace(); };
     }
     separator(); const colorize = group();
@@ -66,9 +66,9 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         order.forEach((index, position) => {
             const node = button(null, '', popup); node.dataset.drawColor = String(index); node.style.backgroundColor = `#${palette[index]}`;
             node.style.gridColumn = position < 8 ? '1' : '2'; node.style.gridRow = String(position % 8 + 1);
-            node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${channel === 'bg' && index > 7 ? ' (unavailable)' : ''}`;
-            node.setAttribute('aria-label', node.title); node.disabled = channel === 'bg' && index > 7;
-            node.onclick = () => { if (!node.disabled && !(channel === 'bg' && index > 7) && isAllowed()) { closePalette(); onRight(channel, index); } };
+            node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${channel === 'bg' && index > 7 ? ' (dark BG + Blink for characters/BG Colorize)' : ''}`;
+            node.setAttribute('aria-label', node.title);
+            node.onclick = () => { if (!node.disabled && isAllowed()) { closePalette(); onRight(channel, index); } };
         });
         const cancel = button(null, 'Cancel', popup); cancel.style.gridColumn = '1 / -1'; cancel.style.gridRow = '9'; cancel.onclick = () => closePalette(true);
         const rect = anchor.getBoundingClientRect(); popup.style.left = `${Math.max(0, Math.min(rect.left, innerWidth - 100))}px`; popup.style.top = `${rect.bottom + 4}px`;
@@ -82,7 +82,6 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, replace: replacing = false, halfBlock = false, halfBlockAvailable = false, paintFg = true, paintBg = false}) {
             if (disposed) return;
             if (!active || disabled) closePalette();
-            popup?.querySelectorAll('[data-draw-color]').forEach(node => { node.disabled = popup.dataset.channel === 'bg' && Number(node.dataset.drawColor) > 7; });
             glyph.disabled = split.disabled = disabled || !!popup;
             glyph.disabled ||= halfBlock;
             split.disabled ||= blinking || halfBlock || replacing;
@@ -117,7 +116,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             const label = entry ? `Choose drawing character · bytes ${Buffer.from(entry.bytes).toString('hex').toUpperCase()}` : 'Choose drawing character';
             glyph.setAttribute('aria-label', label);
             if (!nextKey) return;
-            const request = {bytes: [...entry.bytes], attrs: attrs.map(a => ({...a})), rendering};
+            const request = {bytes: [...entry.bytes], attrs: attrs.map(require('./colour-selection').previewColours), rendering};
             const task = Promise.resolve().then(() => renderGlyph(request)).then(result => {
                 if (!disposed && token === generation) well.replaceChildren(result.canvas);
             }).catch(() => {

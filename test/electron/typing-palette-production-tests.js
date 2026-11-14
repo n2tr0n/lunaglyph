@@ -46,12 +46,11 @@ async function palette() {
     await native(swatch(6), "left", ["control"]); assert.deepEqual(snapshot().typingColors, {fg: 12, bg: 6});
     assert.deepEqual(selected(), {fg: 12, bg: 6}); unchanged(before);
     await native(swatch(9), "right");
-    assert.deepEqual(selected(), {fg: 12, bg: 6}); assert.deepEqual(snapshot().typingColors, {fg: 12, bg: 6}); unchanged(before);
-    assert.match($("big5-error").textContent, /background.*0–7/i);
+    assert.deepEqual(selected(), {fg: 12, bg: 9}); assert.deepEqual(snapshot().typingColors, {fg: 12, bg: 9}); unchanged(before);
     swatch(11).focus();
     await ipcRenderer.invoke("p2b-test-native", {events: [{type: "keyDown", keyCode: "Space"}, {type: "keyUp", keyCode: "Space"}]});
-    await ui.idle(); assert.deepEqual(selected(), {fg: 11, bg: 6}); assert.deepEqual(snapshot().typingColors, {fg: 11, bg: 6}); unchanged(before);
-    pass("trusted FG, right/Ctrl BG and bright-BG refusal preserve history");
+    await ui.idle(); assert.deepEqual(selected(), {fg: 11, bg: 9}); assert.deepEqual(snapshot().typingColors, {fg: 11, bg: 9}); unchanged(before);
+    pass("trusted FG, right/Ctrl BG and bright-BG selection preserve history");
 
     openChooser(document); await ui.idle();
     assert.ok([...document.querySelectorAll("[data-typing-color]")].every(node => node.disabled), "modal disables external sidebar controls");
@@ -67,12 +66,32 @@ async function palette() {
     const contents = require("@electron/remote").getCurrentWebContents();
     for (const factor of [0.5, 1, 1.5, 2]) {
         contents.zoomFactor = factor;
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // Zoom can wrap the bar, whose ResizeObserver then moves the viewport.
+        // Two frames are not a geometry/delivery barrier. Do not click a stale
+        // point or accept the previous iteration's unchanged cursor as evidence.
+        const deadline = performance.now() + 1000;
+        let previous, stable = 0;
+        while (stable < 3 && performance.now() < deadline) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const toolbar = $("toolbar").getBoundingClientRect(), viewport = $("viewport").getBoundingClientRect();
+            const geometry = JSON.stringify([$("canvas_container").getBoundingClientRect().toJSON(), toolbar.toJSON(), viewport.toJSON()]);
+            const declared = parseFloat(getComputedStyle(document.body).getPropertyValue("--toolbar-height"));
+            stable = geometry === previous && Math.abs(declared - toolbar.height) <= 1 && Math.abs(viewport.top - toolbar.bottom) <= 1 ? stable + 1 : 0;
+            previous = geometry;
+        }
+        assert.equal(stable, 3, `zoom ${factor} toolbar/viewport geometry settles before trusted input`);
         assert.equal($("toolbar").getBoundingClientRect().top, 0, `toolbar remains beside sidebar at zoom ${factor}`);
         assert.equal($("viewport").getBoundingClientRect().top, $("toolbar").getBoundingClientRect().bottom, `viewport stays below toolbar, not below sidebar at zoom ${factor}`);
         const rect = $("canvas_container").getBoundingClientRect(), state = snapshot().state;
         const x = Math.round((rect.left + rect.width * 3.5 / state.columns) * factor), y = Math.round((rect.top + rect.height * 0.5 / state.rows) * factor);
-        await ipcRenderer.invoke("p2b-test-native", {events: [{type: "mouseMove", x, y}, {type: "mouseDown", button: "left", clickCount: 1, x, y}, {type: "mouseUp", button: "left", clickCount: 1, x, y}]});
+        let releaseTimer, observedRelease;
+        const released = new Promise((resolve, reject) => {
+            observedRelease = event => { if (event.isTrusted) { clearTimeout(releaseTimer); document.removeEventListener("pointerup", observedRelease, true); resolve({artwork:event.composedPath().includes($("canvas_container"))}); } };
+            document.addEventListener("pointerup", observedRelease, true);
+            releaseTimer = setTimeout(() => { document.removeEventListener("pointerup", observedRelease, true); reject(Error(`zoom ${factor}: trusted release not delivered`)); }, 1000);
+        });
+        const [release] = await Promise.all([released, ipcRenderer.invoke("p2b-test-native", {events: [{type: "mouseMove", x, y}, {type: "mouseDown", button: "left", clickCount: 1, x, y}, {type: "mouseUp", button: "left", clickCount: 1, x, y}]})]);
+        assert.ok(release.artwork, `zoom ${factor}: trusted release targets artwork`);
         await ui.idle();
         assert.equal(snapshot().cursor.x, 3, `shifted artwork pointer maps to cell 3 at zoom ${factor}`);
         assert.equal(document.activeElement, $("big5-text-input"), `artwork owns focus at zoom ${factor}, point ${x},${y}, rect ${JSON.stringify(rect.toJSON())}`);

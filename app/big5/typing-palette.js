@@ -12,7 +12,7 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
     const fgPreview = makePreview("fg"), bgPreview = makePreview("bg");
     const hint = document.createElement("p"); hint.className = "big5-typing-palette-hint";
     hint.id = "big5-typing-palette-hint";
-    hint.textContent = "Left click selects foreground; right click or Ctrl+left click selects background. Background colors 8–15 are unavailable in the current working profile.";
+    hint.textContent = "Left click selects foreground; right click or Ctrl+left click selects background. BG 8–15 means dark BG plus Blink for characters and BG Colorize; Replace finds the exact colour. No iCE backgrounds.";
     const grid = document.createElement("div"); grid.className = "big5-typing-swatches";
     const buttons = [];
     const paint = () => {
@@ -31,9 +31,6 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
     const permitted = () => !disposed && !disabled && isAllowed();
     const choose = (index, kind) => {
         if (!permitted()) return;
-        if (kind === "bg" && index > 7) {
-            onFeedback("The current working profile supports background colors 0–7 only; bright background colors 8–15 are unavailable. Background unchanged."); return;
-        }
         colors = {...colors, [kind]: index}; paint(); onChange({...colors});
     };
     // Moebius/EGA display order; values remain our canonical ANSI colour indices.
@@ -44,7 +41,7 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
         button.dataset.typingColor = String(index); button.value = String(index);
         button.style.gridColumn = position < 8 ? "1" : "2";
         button.style.gridRow = String(position % 8 + 1);
-        button.title = `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (background unavailable)" : ""}.`;
+        button.title = `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (dark BG + Blink for characters/BG Colorize; exact source for Replace)" : ""}.`;
         button.setAttribute("aria-label", button.title); button.setAttribute("aria-describedby", hint.id);
         button.style.backgroundColor = `#${palette[index]}`;
         const down = event => {

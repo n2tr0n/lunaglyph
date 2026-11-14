@@ -11,10 +11,10 @@ test("drawing ingress captures independent colour pairs and one-cell brushes imm
     for (const [capture, command] of [[captureStampInput, stamp], [captureFreehandCommand, begin]]) {
         const original = attrs(), value = command(original), captured = capture(value);
         original[0].fg = 2; original[1].bg = 0; original.push({fg: 0, bg: 0}); value.bytes[0] = 164;
-        assert.deepEqual(captured.attrs, [{fg: 12, bg: 1}, {fg: 3, bg: 6}]);
+        assert.deepEqual(captured.attrs, [{fg: 12, bg: 1, blink:false}, {fg: 3, bg: 6, blink:false}]);
         assert.deepEqual(captured.bytes, [162, 204]);
         assert.equal(Object.isFrozen(captured.attrs), true); assert.equal(Object.isFrozen(captured.attrs[0]), true);
-        assert.deepEqual(capture({...command([{fg: 15, bg: 7}]), bytes: [65]}).attrs, [{fg: 15, bg: 7}]);
+        assert.deepEqual(capture({...command([{fg: 15, bg: 7}]), bytes: [65]}).attrs, [{fg: 15, bg: 7, blink:false}]);
     }
 });
 
@@ -42,6 +42,6 @@ test("drawing ingress rejects malformed nested colours without running accessors
 
 test("drawing attribute helper expands uniform choices and rejects invalid widths", () => {
     const {captureDrawingAttrs, uniformDrawingAttrs} = require("../../app/big5/drawing-attributes");
-    assert.deepEqual(uniformDrawingAttrs(9, 4, 2), [{fg: 9, bg: 4}, {fg: 9, bg: 4}]);
+    assert.deepEqual(uniformDrawingAttrs(9, 4, 2), [{fg: 9, bg: 4, blink:false}, {fg: 9, bg: 4, blink:false}]);
     for (const width of [0, 3, 1.5]) assert.throws(() => captureDrawingAttrs(attrs(), width), {code: "INVALID_COMMAND"});
 });

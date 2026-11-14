@@ -107,6 +107,17 @@ async function splitRouting() {
             }
             assert.deepEqual(s.snapshot().state.cells[row * 80 + 3].bytes, [162, 204]);
         }
+        for (const [row, shape] of [[4, "line-character"], [5, "rectangle-character"], [6, "ellipse-character"]]) {
+            tool = shape; drawing.attrs = [{fg:12,bg:7},{fg:3,bg:6}];
+            pointer("pointerdown",3,row); await input.idle();
+            drawing.attrs = [{fg:12,bg:7,blink:false},{fg:3,bg:6,blink:false}];
+            pointer("pointermove",7,row); await input.idle(); pointer("pointerup",7,row); await input.idle();
+            assert.deepEqual(s.snapshot().state.cells[row*80+3],{owner:row*80+3,bytes:[162,204],fg:12,bg:7,blink:false},`${shape} treats legacy default and explicit false as the same captured brush`);
+            const beforeBlinkChange=s.snapshot().state;
+            pointer("pointerdown",13,row); await input.idle(); drawing.attrs[0].blink=true;
+            pointer("pointermove",17,row); await input.idle(); pointer("pointerup",17,row); await input.idle();
+            assert.deepEqual(s.snapshot().state,beforeBlinkChange,`${shape} still retires when actual Blink changes`);
+        }
         tool = "colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
         assert.deepEqual(s.snapshot().state.cells[4], {blink: false, owner: 3, bytes: null, fg: 14, bg: 6});
         console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/split shape attrs and Colorize isolation");

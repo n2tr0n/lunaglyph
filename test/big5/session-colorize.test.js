@@ -59,7 +59,7 @@ test("both-off and equal strokes keep checkpoint and Redo; disabled channels are
         assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canRedo, true);
         await s.dispatch(end(i + 1)); assert.deepEqual(context(s), before); assert.equal(s.snapshot().canRedo, true);
     }
-    assert.equal((await s.dispatch(begin({paintFg: false, paintBg: false, bg: 8}, 3))).ok, false);
+    assert.equal((await s.dispatch(begin({paintFg: false, paintBg: false, bg: 16}, 3))).ok, false);
 });
 test("mixed families/stale identities/second begin cannot steal or end legitimate admission", async () => {
     const {s, begin, extend, end, token} = setup();

@@ -146,9 +146,9 @@ async function stalePreviews(ui) {
         await new Promise(resolve => requestAnimationFrame(resolve));
         const newest = $('big5-draw-glyph-preview').firstChild; assert.ok(newest);
         release(); await panel.idle(); assert.equal($('big5-draw-glyph-preview').firstChild,newest,'Late old-colour glyph cannot replace newer preview');
-        assert.deepEqual(panel.getDrawingChoice().attrs, [{fg:14,bg:2}]);
+        assert.deepEqual(panel.getDrawingChoice().attrs, [{fg:14,bg:2,blink:false}]);
         panel.update({...status, documentEpoch: status.documentEpoch + 1});
-        assert.deepEqual(panel.getDrawingChoice().attrs, [status.typingColors]);
+        assert.deepEqual(panel.getDrawingChoice().attrs, [{fg:7,bg:0,blink:false}]);
         panel.update({...status, documentEpoch: status.documentEpoch + 1, blockedReasons: ["PROFILE_MISMATCH"]}); assert.equal($("big5-drawing-split").disabled, true);
     } finally { release(); panel.dispose(); }
     console.log("PASS: real renderer delayed Draw preview cannot replace newer colours; activation/resource-block guards");

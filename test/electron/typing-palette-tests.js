@@ -16,7 +16,8 @@ async function run() {
     for (let position = 0; position < visualOrder.length; position++) {
         const button = visualSwatches[position], index = visualOrder[position];
         assert.equal(button.value, String(index));
-        assert.equal(button.getAttribute("aria-label"), `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (background unavailable)" : ""}.`);
+        assert.match(button.getAttribute("aria-label"), new RegExp(`Color ${index}, #${palette[index]}`));
+        if (index > 7) assert.match(button.title, /dark BG \+ Blink.*exact source for Replace/);
         assert.equal(getComputedStyle(button).backgroundColor, `rgb(${parseInt(palette[index].slice(0, 2), 16)}, ${parseInt(palette[index].slice(2, 4), 16)}, ${parseInt(palette[index].slice(4, 6), 16)})`);
         const rect = button.getBoundingClientRect();
         assert.equal(rect.left, visualSwatches[position < 8 ? 0 : 8].getBoundingClientRect().left, "visual positions retain two columns");
@@ -50,10 +51,10 @@ async function run() {
     assert.deepEqual(events.at(-1), {fg: 3, bg: 2});
     const beforeInvalid = events.length;
     swatches[9].dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true, cancelable: true}));
-    assert.equal(events.length, beforeInvalid); assert.equal(feedback.length, 1); assert.match(feedback[0], /background colors 0–7/i);
+    assert.equal(events.length, beforeInvalid + 1); assert.equal(feedback.length, 0); assert.deepEqual(events.at(-1), {fg:3,bg:9});
     swatches[4].dispatchEvent(new MouseEvent("mousedown", {button: 0, bubbles: true, cancelable: true}));
     swatches[6].dispatchEvent(new MouseEvent("mousedown", {button: 0, ctrlKey: true, bubbles: true, cancelable: true}));
-    assert.deepEqual(events.slice(-2), [{fg: 4, bg: 2}, {fg: 4, bg: 6}], "rapid changes capture each complete local color pair");
+    assert.deepEqual(events.slice(-2), [{fg: 4, bg: 9}, {fg: 4, bg: 6}], "rapid changes capture each complete local color pair");
     const beforeUpdate = events.length;
     view.update({colors: {fg: 12, bg: 3}}); assert.equal(events.length, beforeUpdate); assert.deepEqual(view.getColors(), {fg: 12, bg: 3});
     assert.equal(swatches[12].classList.contains("selected_fg"), true); assert.equal(swatches[3].classList.contains("selected_bg"), true);

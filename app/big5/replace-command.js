@@ -15,7 +15,7 @@ function point(input) {
     return value;
 }
 function colors(value) {
-    if (!Number.isInteger(value.from) || value.from < 0 || value.from > 7 || !Number.isInteger(value.to) || value.to < 0 || value.to > 15) fail("INVALID_COMMAND", "Invalid Replace colours");
+    if (!Number.isInteger(value.from) || value.from < 0 || value.from > 15 || !Number.isInteger(value.to) || value.to < 0 || value.to > 15) fail("INVALID_COMMAND", "Invalid Replace colours");
 }
 function targets(input) {
     if (isProxy(input) || !Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype) fail("INVALID_COMMAND", "Expected Replace targets");

@@ -46,7 +46,7 @@ for (const family of ['Line','Rectangle','Ellipse']) {
 test('shape attrs and Right capture is immutable and rejects hostile data without invoking traps',()=>{
     const {begin}=setup('Rectangle','character',{x:3,y:0});
     const captured=captureCandidateCommand(begin);begin.attrs[1].fg=0;begin.bytes[1]=81;
-    assert.deepEqual(captured.attrs,[{fg:6,bg:3},{fg:12,bg:1}]);assert.deepEqual(captured.bytes,[162,204]);assert.ok(Object.isFrozen(captured.attrs[1]));
+    assert.deepEqual(captured.attrs,[{fg:6,bg:3,blink:false},{fg:12,bg:1,blink:false}]);assert.deepEqual(captured.bytes,[162,204]);assert.ok(Object.isFrozen(captured.attrs[1]));
     let reads=0;
     const getter=Object.defineProperty({bg:1},'fg',{enumerable:true,get(){reads++;return 12;}});
     const proxy=new Proxy({fg:12,bg:1},{getPrototypeOf(){reads++;return Object.prototype;}});
@@ -54,7 +54,7 @@ test('shape attrs and Right capture is immutable and rejects hostile data withou
         assert.throws(()=>captureCandidateCommand({...begin,attrs}),e=>e.code==='INVALID_COMMAND');
     const color=setup('Line','colorize',{x:3,y:0},{right:{fg:12,bg:1}}).begin;
     const right=captureCandidateCommand(color);color.right.fg=0;assert.deepEqual(right.right,{fg:12,bg:1});assert.ok(Object.isFrozen(right.right));
-    for(const value of [getter,proxy,{fg:12,bg:1,extra:1},{fg:12,bg:8},null])assert.throws(()=>captureCandidateCommand({...color,right:value}),e=>e.code==='INVALID_COMMAND');
+    for(const value of [getter,proxy,{fg:12,bg:1,extra:1},{fg:12,bg:16},null])assert.throws(()=>captureCandidateCommand({...color,right:value}),e=>e.code==='INVALID_COMMAND');
     assert.equal(reads,0);
 });
 for(const fill of ['outline','filled'])for(const split of [false,true])test(`rectangle ${fill} owner expansion across 128-target boundaries split=${split}`,async()=>{

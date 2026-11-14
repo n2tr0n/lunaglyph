@@ -11,6 +11,7 @@ const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
+const {captureColourSelection} = require("./colour-selection");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
@@ -243,8 +244,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             history.move(moveCursor(history.snapshot(), command.action, profile)); publish(); return {ok: true, changed: false};
         }
         if (command.type === "setTypingColors") {
-            if (!Number.isInteger(command.fg) || command.fg < 0 || command.fg > 15 || !Number.isInteger(command.bg) || command.bg < 0 || command.bg > 7) fail("INVALID_COMMAND", "Invalid typing colours");
-            typingColors = freeze({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
+            typingColors = captureColourSelection({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
         }
         if (command.type === "setEditMode") {
             if (!["overwrite", "insert"].includes(command.mode)) fail("INVALID_COMMAND", "Invalid edit mode");
@@ -318,6 +318,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "setTypingColors") {
+                if (![Object.prototype, null].includes(Object.getPrototypeOf(command))) fail("INVALID_COMMAND", "Invalid typing colour command");
+                const fields = Object.getOwnPropertyDescriptors(command);
+                if (Reflect.ownKeys(fields).length !== 3 || ["type", "fg", "bg"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid typing colour fields");
+                command = freeze({type:type.value, ...captureColourSelection({fg:fields.fg.value, bg:fields.bg.value})});
+            }
             if (halfBlockCommands.includes(type.value)) {
                 command = halfBlockCoordinator.admit(captureHalfBlockCommand(command));
                 if (!command) return Promise.resolve({ok: true, changed: false});

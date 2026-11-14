@@ -1,5 +1,17 @@
 # Draw Replace — execution ledger
 
+> **Verification correction (found during the revised-colour slice):** the24 native
+> commands did exit0 with completion markers, but external `MOEB5_LOCAL_CONFIG`
+> overrides are overwritten by `scripts/headless-run.sh`. At least the entry labelled
+> `shipped-replace-input` demonstrably ran local profile `d56bae3c…`, not shipped
+> `c7ae48e7…`. Entries relying only on that external variable are not valid shipped
+> evidence; the historical blanket two-profile matrix claim below is withdrawn.
+> Drivers using `DRAW_COLORIZE_CONFIG`, explicit arguments or fixed shipped config
+> have distinct routing and must be judged from their actual logged identities.
+> The [revised execution ledger](2026-11-14-replace-bright-bg-execution.md) records
+> corrected commands with a child-process override *inside* the headless wrapper.
+> New corrected-state checks do not retroactively validate the old source state.
+
 Approved design and plan: [design](2026-11-14-draw-replace-design.md),
 [implementation](2026-11-14-draw-replace-implementation.md). User approved execution.
 

@@ -1,7 +1,8 @@
 const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
-const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
+const {captureDrawingAttrs} = require("./drawing-attributes");
+const {characterAttrs, previewColours} = require("./colour-selection");
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createToolState} = require("./tool-state");
@@ -298,10 +299,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block"].includes(getTool());
     const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block"].includes(getTool());
     function drawingAttrs(entry) {
-        return drawingSplit ? captureDrawingAttrs([typingColors(), drawingRight].slice(0, entry.width), entry.width) :
-            uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
+        const selections = drawingSplit ? [typingColors(), drawingRight].slice(0, entry.width) : Array.from({length:entry.width}, () => typingColors());
+        return captureDrawingAttrs(selections.map(characterAttrs), entry.width);
     }
-    const previewAttrs = entry => drawingTool() || lineTool() || rectangleTool() || ellipseTool() ? drawingAttrs(entry) : uniformDrawingAttrs(typingColors().fg, typingColors().bg, entry.width);
+    const previewAttrs = entry => drawingTool() || lineTool() || rectangleTool() || ellipseTool() ? drawingAttrs(entry) : Array.from({length:entry.width}, () => characterAttrs(typingColors()));
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
@@ -362,7 +363,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             onPersonalOperation: operation => personalClient.submit(operation),
             personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
-            renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
+            renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})),
             onActivate: activateBank,
              onSelect: ({bytes}) => { const epoch = status?.documentEpoch, generation = ++drawingGeneration; finishFreehand().then(() => { if (!disposed && generation === drawingGeneration && epoch === status?.documentEpoch) paintBrush(profile.lookup(bytes)); }); },
             onNavigation, onChooserState: open => { sampleGeneration++; transitionGeneration++; if (open) finishFreehand(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || !!manager?.isOpen()); },
@@ -375,7 +376,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             const recovery = notifier.attachPersistentFeedback(recoveryRoot);
             const managerRoot = make("section", "big5-personal-manager");
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
-                getTypingColors: () => status?.typingColors || {fg: 7, bg: 0}, getState: () => personalClient.snapshot().effective,
+                getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
@@ -434,6 +435,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             if (record.id <= notifier.feedbackCursor.lastId) continue;
             record.diagnostics.forEach((diagnostic, index) => {
                 const parts = [`#${record.id} · ${diagnostic.code}`, feedbackExplanation(diagnostic.code)];
+                if (diagnostic.code === 'REPLACE_DARKENED') parts.push(`${diagnostic.cells} cell(s) required a dark counterpart`);
                 if (diagnostic.code === 'HALF_BLOCK_SHAPE_SUMMARY') {
                     if (diagnostic.approximated) parts.push(`${diagnostic.approximated} quarter(s) approximated ${diagnostic.requested} → ${diagnostic.actual}`);
                     if (diagnostic.skipped) parts.push(`${diagnostic.skipped} quarter(s) skipped`);

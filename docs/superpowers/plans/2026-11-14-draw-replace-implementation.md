@@ -1,5 +1,11 @@
 # Draw colour Replace Implementation Plan
 
+> Historical first-draft plan, superseded for colour semantics by the
+> [conversion/bright-selection plan](2026-11-14-replace-bright-bg-implementation.md).
+> The [revised execution record](2026-11-14-replace-bright-bg-execution.md) owns
+> current results; historical evidence and its profile-routing correction remain
+> in the first-draft ledger below.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans for the Sol-owned integration, or superpowers:subagent-driven-development for scoped delegation. Steps use checkbox (`- [ ]`) syntax for tracking. Repository model/delegation and no-Git-write rules override generic skill defaults.
 
 **Goal:** Enable Draw-only exact-index BG→FG colour substitution, preserving encoded characters and independently editing either physical half.
