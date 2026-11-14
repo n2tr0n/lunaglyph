@@ -86,7 +86,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     }
     function finishLineForCommand({retireReleased = false} = {}) {
         if (line?.mode !== 'half-block') return Promise.resolve();
-        if (!line.released || retireReleased) return Promise.resolve(cancelLine());
+        if (!line.released || retireReleased) {
+            const pending = line.finishing || linePending;
+            const canceled = cancelLine(); // Receipt retires the token before awaiting its pump.
+            return Promise.all([canceled, pending]).then(() => undefined);
+        }
         return line.finishing || linePending;
     }
     function lineOwned(stroke) {
@@ -208,7 +212,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return work;
     }
     function finishCharacterFreehand() {
-        cancelLine();
+        if (line?.mode !== 'half-block') cancelLine();
         const stroke = freehand;
         // Only current drain work owns its outcome; an old failed stroke must
         // not poison later idle tool changes.
@@ -222,7 +226,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return work;
     }
     function finishFreehand(options) {
-        const half = halfBlock.finishForCommand(options), ordinary = finishCharacterFreehand(), shape = finishLineForCommand(options);
+        const shape = finishLineForCommand(options), half = halfBlock.finishForCommand(options), ordinary = finishCharacterFreehand();
         return Promise.all([half, ordinary, shape]).then(([, result]) => result);
     }
     function beginFreehand(event, origin, status) {
@@ -437,7 +441,11 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const key = event => {
         if (halfBlock.keyDown(event)) return;
-        if (line) cancelLine();
+        const keyName = event.key.toLowerCase();
+        const orderedShortcut = line?.mode === 'half-block' && line.released && !event.altKey &&
+            (['Control', 'Meta'].includes(event.key) || event.key === 'Shift' && (event.ctrlKey || event.metaKey) ||
+                (event.ctrlKey || event.metaKey) && ['s', 'z', 'y', 'c', 'x', 'v', 'a'].includes(keyName));
+        if (line && !orderedShortcut) cancelLine();
         if (artworkInputBlocked()) { clear(); return; }
         if (formFocused(event.target) && !ownsFocus(event.target)) return;
         if (formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
@@ -445,7 +453,6 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (compositionActive || event.isComposing || event.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(event.key)) return;
         // Undo/save shortcuts are menu-owned in the real app. The controller's
         // single synthetic/renderer key route handles events not intercepted there.
-        const keyName = event.key.toLowerCase();
         const shortcut = {c: "copySelection", x: "cutSelection", v: "beginPaste", a: "selectAll", z: event.shiftKey ? "redo" : "undo",
             ...(process.platform !== "darwin" && keyName === "y" && !event.shiftKey ? {y: "redo"} : {})}[keyName];
         if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut) {

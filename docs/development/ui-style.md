@@ -145,7 +145,7 @@ sidebar order and 16-foreground/8-background limits. Flat 22px swatches and a
 
 Replace remains pending, with a short yellow underline and explanatory tooltip,
 not a yellow pressed fill or unsupported artwork operation. Draw Half Block is
-enabled as described below; shape Half Block remains pending.
+enabled as described below; its later shape follow-up is described separately below.
 Draw Blink is enabled as a mutually exclusive mode with `aria-pressed` and a
 left-apply/right-remove tooltip. It retains the same compact bar/wrapping. Split
 and Right controls are inactive without changing their stored values; FG/BG
@@ -175,8 +175,8 @@ touched owners to full characters (including a partner outside the outline), wit
 unchanged geometry. Setting changes cancel pending shape previews. Draw's
 Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
 Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
-Replace remains pending in Draw and the three shape bars; Half Block is enabled
-only in Draw, with the three shape variants still disabled.
+Replace remains pending in Draw and the three shape bars. Half Block's later
+shape integration is documented separately below; it was not part of shape Split.
 Implementation, independent review and scoped Linux automated verification are
 complete; the user accepted this scoped workflow on 2026-11-10. Two separately run baseline Fill
 failures remain documented. See the
@@ -200,8 +200,8 @@ fg./bg. buttons are functional: a click recolours the whole character under the
 mouse; a drag recolours whole characters touched by the existing physical-cell
 line path. Channel choices persist when Colorize is
 off, while its channel buttons are disabled. Neither mode changes encoded bytes
-through colour painting. Half Block and Replace remain disabled with
-pending-integration markers. Line Blink is described below. Line Split/Right controls are implemented as
+through colour painting. Replace remains disabled with a pending-integration marker;
+Line Half Block and Blink are described below. Line Split/Right controls are implemented as
 described above; scoped automated verification is complete and the user accepted
 the shape Split workflow on 2026-11-10.
 The old Line selected-unit Apply controls are intentionally removed
@@ -217,8 +217,8 @@ Ellipse reuses the centred three-group drawing bar at 58px minimum height, with
 whole-group narrow wrapping and the renderer-backed exact-byte chooser. Colorize
 and fg./bg. use the existing physical-cell path with whole-owner recolouring;
 channel choices persist
-while Colorize is off, and neither channel means no edit. Half Block and
-Replace stay disabled and marked pending. Ellipse Blink is described below. Ellipse Split/Right controls are
+while Colorize is off, and neither channel means no edit. Replace stays disabled
+and marked pending. Ellipse Half Block and Blink are described below. Ellipse Split/Right controls are
 implemented and automatically verified as described above; the user accepted
 the shape Split workflow on 2026-11-10.
 
@@ -247,6 +247,32 @@ safe skip reasons, including gray8→black0. All overlays have `pointer-events:n
 stay out of layout and I/O, retire stale async work, and do not restart Blink.
 See the [execution ledger](../superpowers/plans/2026-11-11-half-block-execution.md)
 for automated/review progress, baseline failures and separate artist acceptance.
+
+## Shape Half Block mode
+
+Line, Rectangle and Ellipse enable Half Block as an exclusive `aria-pressed` mode,
+using the existing compact groups and wrapping. Its tooltip identifies left-FG/
+right-BG painting on10×10 halves. Active Half Block toggles back to Character.
+Glyph, Split/Right and Colorize channel controls are inactive without losing values;
+Outline/Filled styles and sidebar colours remain available. Missing half/full
+repertoire disables the control with an active-profile explanation.
+
+The render-only shape slot presents a complete actual-result candidate in static
+visible phase, including visually unchanged candidates, without restarting Blink
+cadence. Candidate pixels and feedback share a version; one bounded overlay canvas
+marks approximated/skipped quarters, with a fixed readable live status that never
+intercepts input or changes layout. Idle hover uses the bounded singleton pair
+preview, not artwork rendering. Final combined approximation/skip counts describe
+the completed shape, not obsolete intermediate candidates. Nothing enters saved
+state, clipboard, PNG or history diagnostics. Whole-candidate cancellation and
+one-step release history remain distinct from Draw's safe-prefix behavior.
+
+Automated verification and independent correction review are complete. Early Linux
+artist feedback was “works great”; the user subsequently reported “all test ok” for
+the final normal-launch Linux checklist (including real Ctrl+S/Z). This is scoped
+user-reported acceptance. Status and known Fill failures are recorded in the
+[shape Half Block ledger](../superpowers/plans/2026-11-12-half-block-shapes-execution.md),
+not inferred from early feedback or headless automation.
 
 ## Shape Blink mode
 

@@ -351,8 +351,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         // and destructive receipt revoke it immediately, before queue delivery.
         if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
         if (!lineCommands.includes(command.type)) {
-            const finish = lineCoordinator.finishForCommand({retireReleased: ["open", "revert", "close", "resolveResources"].includes(command.type)});
-            edits = edits.then(() => finish);
+            if (lineCoordinator.snapshot()?.mode === 'half-block') {
+                const finish = lineCoordinator.finishForCommand({retireReleased: ["open", "revert", "close", "resolveResources", "setTypingColors"].includes(command.type)});
+                edits = edits.then(() => finish);
+            } else lineCoordinator.cancel();
         }
         if (!halfBlockCommands.includes(command.type) && halfBlockCoordinator.hasStroke()) {
             halfBlockCoordinator.stopAdmission({retireReleased: ["open", "revert", "resolveResources"].includes(command.type)});

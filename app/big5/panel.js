@@ -332,12 +332,14 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     // Sampled split controls remain exclusively for explicit artwork operations.
     function queueTypingColors(colors) {
         const generation = paletteGeneration, epoch = status.documentEpoch;
+        const retireShape = ['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(getTool());
+        if (retireShape) drawingGeneration++; // Receipt is irreversible even if colours return before render completion.
         pendingPalette++;
         const settled = () => {
             if (disposed || generation !== paletteGeneration || epoch !== status.documentEpoch) return;
             if (--pendingPalette === 0) typingPalette.update({colors: status.typingColors});
         };
-        Promise.resolve(finishFreehand()).then(() => {
+        Promise.resolve(finishFreehand({retireReleased: retireShape})).then(() => {
             if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) return command({type: "setTypingColors", ...colors});
         }).then(settled, error => {
             if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) showError(error.message);

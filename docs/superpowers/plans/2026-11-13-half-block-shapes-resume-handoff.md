@@ -2,6 +2,12 @@
 
 Date: 2026-11-13. Repository: `/home/me/repo/moeB5ius`.
 
+Status: **Historical overnight snapshot.** Execution subsequently resumed; the
+user committed the partial feature as `849bfbd`. Consult the latest
+[execution ledger](2026-11-12-half-block-shapes-execution.md) before choosing a
+resume point. Do not repeat completed implementation from this snapshot's Task4
+starting instructions or assume its old Git/unstaged state still applies.
+
 ## Immediate next action
 
 Resume **Task4** of the approved

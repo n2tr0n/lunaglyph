@@ -258,7 +258,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
-                renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
+                renderer: active?.renderer || renderer, command, finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     if (settingsShell.isOpen()) return;
                     const epoch = session.snapshot().documentEpoch;
@@ -488,7 +488,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
         const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
-        const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type)}).then(dispatch) : dispatch()).then(result => {
+        const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type) || cmd.type === 'setTypingColors'}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();

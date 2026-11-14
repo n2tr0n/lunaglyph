@@ -1,9 +1,11 @@
 # Half Block shapes — design progress
 
 Status: Written design and separate implementation plan/execution setup approved.
-Early artist checkpoint confirmed by user (“works great”); execution paused at the
-user's overnight request before Task4. Full integration/review and final artist
-acceptance remain pending. See the execution ledger and resume handoff below.
+Early artist checkpoint confirmed by user (“works great”); execution resumed after
+the overnight pause. Native/authentic checks, independent correction review and
+full corrected-state final matrix are complete. The user subsequently reported
+“all test ok” for the final six-item Linux checklist; scoped user acceptance is
+recorded. See the execution ledger for evidence, known Fill failures and limits.
 
 ## Intent and constraints
 

@@ -41,3 +41,30 @@ test('finish cancels held input synchronously but awaits normally released compl
     assert.equal(typeof input.finishLineForCommand,'function','shape finish contract absent');
     const finish=input.finishLineForCommand();assert.equal(commands.at(-1).type,'cancelLine');release();await finish;await input.idle();
 });
+test('retired held shape finish waits for its pending pump before modal admission',async t=>{
+    const {element,input,event,commands,options}=setup(t);let release;options.gate=new Promise(r=>{release=r;});
+    element.emit('pointerdown',event(0,0));let settled=false;
+    const finish=input.finishLineForCommand({retireReleased:true}).then(()=>{settled=true;});
+    assert.equal(commands.at(-1).type,'cancelLine','revoke synchronously');
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    assert.equal(settled,false,'modal must wait for the retired input pump, not just cancel receipt');
+    release();await finish;await input.idle();assert.equal(input.interactionBusy(),false);
+});
+test('public drawing finish preserves released shapes and drains canceled held shapes',async t=>{
+    for(const released of [false,true]){
+        const {element,input,event,commands,options}=setup(t);let release;options.gate=new Promise(r=>{release=r;});
+        element.emit('pointerdown',event(0,0));if(released)element.emit('pointerup',event(0,1,{buttons:0}));
+        let settled=false;const finish=input.finishFreehand().then(()=>{settled=true;});
+        assert.equal(commands.filter(c=>c.type==='cancelLine').length,released?0:1);
+        await Promise.resolve();await Promise.resolve();await Promise.resolve();assert.equal(settled,false);
+        release();await finish;await input.idle();assert.equal(input.interactionBusy(),false);
+        if(released)assert.equal(commands.at(-1).type,'commitLine');
+    }
+});
+test('Control prefix and ordered shortcut do not cancel released shape completion',async t=>{
+    const {element,input,event,commands,options}=setup(t);let release;options.gate=new Promise(r=>{release=r;});
+    element.emit('pointerdown',event(0,0));element.emit('pointerup',event(0,1,{buttons:0}));
+    document.emit('keydown',{key:'Control',ctrlKey:true});document.emit('keydown',{key:'z',ctrlKey:true});
+    assert.equal(commands.some(c=>c.type==='cancelLine'),false,'ordered shortcut prefix must retain released ownership');
+    release();await input.idle();assert.ok(commands.some(c=>c.type==='commitLine'));assert.ok(commands.some(c=>c.type==='undo'));
+});

@@ -173,13 +173,46 @@ Escape, tool/colour/modal/focus/geometry/capture changes retain only the safely
 published prefix. Interrupted gestures never resume through late events.
 
 Editable project v2, shaped clipboard v3 and static visible-phase artwork-only
-PNG remain unchanged. Shape Half Block, larger tips, Replace, iCE and ANSI export
-are not added. Implementation, automated verification and independent review
+PNG remain unchanged. This Draw slice did not add shape Half Block (see its later
+follow-up below), larger tips, Replace, iCE or ANSI export. Implementation, automated verification and independent review
 corrections are recorded in the [Half Block ledger](../superpowers/plans/2026-11-11-half-block-execution.md).
 On 2026-11-11 the user reported **“all six passed”** for the scoped Linux desktop
 checklist. This is user-reported acceptance, separate from automation, not
 cross-platform/BBS or broader release approval. The two historical automated Fill
 fixture failures remain documented; desktop acceptance does not erase them.
+
+### Line, Rectangle and Ellipse Half Block
+
+The three shape bars now offer **Half Block** on the same 10×10 half-cell grid.
+Left paints sidebar FG; right paints sidebar BG. Line is one half-cell thick;
+Rectangle uses opposite corners; Ellipse remains centre-out, with equal radii
+forming a circle. Rectangle/Ellipse retain sidebar right-click Outline/Filled.
+There is no new Shift constraint. Click active Half Block to return to Character;
+glyph, Split/Right and channel choices stay remembered but inactive in this mode.
+
+Held movement replaces the whole actual-result preview from the original artwork,
+so shrinking or reversing leaves no residue. Release commits one exact Undo/Redo;
+Escape, leaving artwork or other interruption cancels the **entire shape**, unlike
+Draw's retained painted prefix. Save/Undo after normal release waits for its final
+candidate; held input is canceled before the command operates.
+
+Each original Big5 pair is solved with all of the current shape's targets together.
+If a pair cannot preserve untargeted pixels and Blink in both phases, it stays
+unchanged rather than accepting a subset. Other safe pairs may still draw. Pairing,
+protected text, active-profile resources and uniform bright-to-dark approximation
+follow Draw's rules above. Actual static visible-phase previews show amber
+approximation/red skip markers and readable counts; completion reports final
+counts once. No-op shapes preserve bytes, Redo and dirty state. Editable project,
+clipboard and artwork-only static PNG formats are unchanged.
+
+Automated verification and independent review/corrections are complete for this
+scoped implementation. The user reported “works great” at the early Linux interaction
+checkpoint; the user subsequently reported “all test ok” for the final six-item
+normal-launch Linux checklist, including real Ctrl+S/Z. This is scoped user-reported
+acceptance, separate from automated evidence.
+Evidence, known failures and final artist status are tracked
+in the [shape Half Block ledger](../superpowers/plans/2026-11-12-half-block-shapes-execution.md).
+The two known Fill fixture failures and platform/BBS/release limits remain separate.
 
 ### Eyedropper inspection
 
