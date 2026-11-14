@@ -15,44 +15,50 @@ async function interactions(){
     const env=await environment(),{ui,$,ok,event,tool,pixels,renderedPixels}=env;
     tool("fill");await ui.idle();assert.equal($("big5-colorize-channels").hidden,true);assert.equal($("big5-mode-guidance"),null,"Fill has no obsolete instruction block");assert.equal($("big5-info").textContent,"");
     const file=path.join(require("@electron/remote").app.getPath("userData"),"region.mb5"),state=structuredClone(ui.session.snapshot().state);
-    // Literal ring encloses nine physical cells; top/left connect only via
-    // different halves of the hidden Big5 bridge. Outside is disconnected.
+    // Literal ring encloses six connected spaces plus three protected hidden
+    // non-space cells. Hidden glyphs cannot bridge to the outside.
     for(const [x,y] of [[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[4,1],[0,2],[4,2],[0,3],[4,3],[0,4],[1,4],[2,4],[3,4],[4,4]]){const i=y*80+x;state.cells[i]={blink: false, owner:i,bytes:[35],fg:7,bg:0};}
     state.cells[81]={blink: false, owner:81,bytes:[65],fg:0,bg:0};state.cells[82]={blink: false, owner:82,bytes:[32],fg:14,bg:0};
     const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];state.cells[161]={blink: false, owner:161,bytes,fg:0,bg:0};state.cells[162]={blink: false, owner:161,bytes:null,fg:0,bg:0};
     fs.writeFileSync(file,JSON.stringify({format:"moeB5ius-experiment",version:2,state}));await ok({type:"open",path:file,kind:"project"});
-    await ok({type:"setTypingColors",fg:12,bg:3});tool("fill");$("big5-colorize-fg").checked=true;$("big5-colorize-bg").checked=false;await ui.idle();
-    const b=context(ui.session.snapshot()),w=structuredClone(b);for(const i of [81,82,83,161,162,163,241,242,243]){w.state.cells[i].bg=3;if([81,161,162].includes(i))w.state.cells[i].fg=3;}
-    await event("mouseDown",2,2);assert.deepEqual(context(ui.session.snapshot()),w);assert.deepEqual(pixels(),await renderedPixels(w.state));await event("mouseMove",10,0,true);await event("mouseMove",20,1,true);await event("mouseUp",20,1);assert.deepEqual(context(ui.session.snapshot()),w,"held move never refills outside region");
+    await ok({type:"setTypingColors",fg:3,bg:5});tool("fill");$("big5-colorize-fg").checked=true;$("big5-colorize-bg").checked=false;await ui.idle();
+    const b=context(ui.session.snapshot()),beforePixels=pixels(),historyBefore=ui.session.snapshot().canUndo;
+    await event("mouseDown",2,2);await event("mouseUp",2,2);assert.deepEqual(context(ui.session.snapshot()),b,"trusted click on hidden Big5 continuation is a barrier");assert.deepEqual(pixels(),beforePixels);assert.equal(ui.session.snapshot().canUndo,historyBefore,"barrier adds no Undo entry");assert.match($("big5-error").textContent,/barriers.*unchanged/i);
+    const w=structuredClone(b);for(const i of [82,83,163,241,242,243])w.state.cells[i].bg=3;
+    await event("mouseDown",2,1);assert.deepEqual(context(ui.session.snapshot()),w);assert.deepEqual(pixels(),await renderedPixels(w.state));
+    for(const i of [81,161,162])assert.deepEqual(ui.session.snapshot().state.cells[i],b.state.cells[i],`hidden protected cell ${i} remains exact`);
+    await event("mouseMove",10,0,true);await event("mouseMove",20,1,true);await event("mouseUp",20,1);assert.deepEqual(context(ui.session.snapshot()),w,"held move never refills outside region");
     await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),b);assert.equal((await ok({type:"undo"})).changed,false);await ok({type:"redo"});assert.deepEqual(context(ui.session.snapshot()),w);await ok({type:"undo"});
-    console.log("PASS: Fill trusted click/held motion independent literal region pixels/hidden alias whole unit/space FG/one full-context Undo+Redo");
-    for(const flags of [[false,false],[false,true],[true,true]]){$("big5-colorize-fg").checked=flags[0];$("big5-colorize-bg").checked=flags[1];await event("mouseDown",1,2);await event("mouseUp",1,2);assert.deepEqual(context(ui.session.snapshot()),w);await ok({type:"undo"});}
+    console.log("PASS: Fill hidden continuation barrier and trusted adjacent-space region/held-motion suppression/literal pixels/protected hidden units/one full-context Undo+Redo");
+    for(const flags of [[false,false],[false,true],[true,true]]){$("big5-colorize-fg").checked=flags[0];$("big5-colorize-bg").checked=flags[1];await event("mouseDown",2,1);await event("mouseUp",2,1);assert.deepEqual(context(ui.session.snapshot()),w);await ok({type:"undo"});}
     assert.equal(ui.session.snapshot().canRedo,true);const p=pixels();await event("mouseDown",0,0);await event("mouseUp",0,0);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),p);assert.equal(ui.session.snapshot().canRedo,true);assert.match($("big5-error").textContent,/barriers.*unchanged/i);
-    await ok({type:"setTypingColors",fg:15,bg:0});await event("mouseDown",1,1);await event("mouseUp",1,1);assert.deepEqual(context(ui.session.snapshot()),b);assert.equal(ui.session.snapshot().canRedo,true);assert.equal(ui.session.snapshot().dirty,false);
-    console.log("PASS: Fill ignores all FG/channel combinations; barrier feedback and same-colour noop preserve Redo/checkpoint/display");
+    await ok({type:"setTypingColors",fg:0,bg:5});await event("mouseDown",2,1);await event("mouseUp",2,1);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),p);assert.equal(ui.session.snapshot().canRedo,true);assert.equal(ui.session.snapshot().dirty,false);
+    console.log("PASS: Fill ignores channel checkboxes; barrier feedback and genuine same-colour space noop preserve Redo/checkpoint/display");
     await ok({type:"setTypingColors",fg:12,bg:3});
-    for(const extra of [{button:"right"},{modifiers:["alt"]},{modifiers:["control"]},{modifiers:["meta"]},{modifiers:["shift"]}]){await event("mouseDown",1,1,false,true,extra);await event("mouseUp",1,1,false,true,extra);assert.deepEqual(context(ui.session.snapshot()),b);}
-    await ok({type:"selectAll"});let guard=context(ui.session.snapshot());await event("mouseDown",1,1);await event("mouseUp",1,1);assert.deepEqual(context(ui.session.snapshot()),guard);await ok({type:"beginCopyBlock"});guard=context(ui.session.snapshot());await event("mouseDown",1,1);await event("mouseUp",1,1);assert.deepEqual(context(ui.session.snapshot()),guard);await ok({type:"cancelPreview"});await ok({type:"deselect"});
-    tool("select");await ui.idle();openChooser(document);tool("fill");await ui.idle();assert.equal(document.querySelector("#big5-panel").dataset.activeTool,"select","modal denies Fill tool admission");guard=context(ui.session.snapshot());await event("mouseDown",1,1);await event("mouseUp",1,1);assert.deepEqual(context(ui.session.snapshot()),guard);document.querySelector("[data-chooser-cancel]").click();await ui.idle();tool("fill");await ui.idle();
-    await ipcRenderer.invoke("fill_test_native",{type:"fillColor",x:1,y:1,bg:3,documentEpoch:ui.session.snapshot().documentEpoch,profileHash:state.profileHash});await ui.idle();assert.deepEqual(context(ui.session.snapshot()),guard,"no native Fill command");
+    for(const extra of [{button:"right"},{modifiers:["alt"]},{modifiers:["control"]},{modifiers:["meta"]},{modifiers:["shift"]}]){await event("mouseDown",2,1,false,true,extra);await event("mouseUp",2,1,false,true,extra);assert.deepEqual(context(ui.session.snapshot()),b);}
+    await ok({type:"selectAll"});let guard=context(ui.session.snapshot());await event("mouseDown",2,1);await event("mouseUp",2,1);assert.deepEqual(context(ui.session.snapshot()),guard);await ok({type:"beginCopyBlock"});guard=context(ui.session.snapshot());await event("mouseDown",2,1);await event("mouseUp",2,1);assert.deepEqual(context(ui.session.snapshot()),guard);await ok({type:"cancelPreview"});await ok({type:"deselect"});
+    tool("select");await ui.idle();openChooser(document);tool("fill");await ui.idle();assert.equal(document.querySelector("#big5-panel").dataset.activeTool,"select","modal denies Fill tool admission");guard=context(ui.session.snapshot());await event("mouseDown",2,1);await event("mouseUp",2,1);assert.deepEqual(context(ui.session.snapshot()),guard);document.querySelector("[data-chooser-cancel]").click();await ui.idle();tool("fill");await ui.idle();
+    const nativeBefore=ui.session.snapshot(),nativePixels=pixels();
+    const nativeFill=require("../../app/big5/fill-edit").captureFillInput({type:"fillColor",x:2,y:1,pixelX:5,pixelY:10,color:3,documentEpoch:nativeBefore.documentEpoch,profileHash:nativeBefore.state.profileHash});
+    await ipcRenderer.invoke("fill_test_native",nativeFill);await ui.idle();assert.deepEqual(ui.session.snapshot(),nativeBefore,"valid native Fill targeting eligible space cannot edit artwork or history");assert.deepEqual(pixels(),nativePixels);
     console.log("PASS: Fill modifier/selection/clipboard/chooser guards and native Fill IPC refusal");
     await races(env);await isolated();
 }
 async function races({ui,$,ok,event,tool,pixels}){
     const faults=require("./freehand-faults");
-    await ok({type:"setTypingColors",fg:12,bg:3});tool("fill");await ui.idle();let b=context(ui.session.snapshot()),w=structuredClone(b);for(const i of [81,82,83,161,162,163,241,242,243]){w.state.cells[i].bg=3;if([81,161,162].includes(i))w.state.cells[i].fg=3;}
-    const gate=faults.gateRender();await event("mouseDown",1,1,false,false);await gate.entered;await event("mouseUp",1,1,false,false);await event("mouseDown",10,0,false,false);await event("mouseUp",10,0,false,false);
+    await ok({type:"setTypingColors",fg:3,bg:1});tool("fill");await ui.idle();let b=context(ui.session.snapshot()),w=structuredClone(b);for(const i of [82,83,163,241,242,243])w.state.cells[i].bg=3;
+    const gate=faults.gateRender();await event("mouseDown",2,1,false,false);await gate.entered;await event("mouseUp",2,1,false,false);await event("mouseDown",10,0,false,false);await event("mouseUp",10,0,false,false);
     $("big5-typing-palette").querySelector("[data-typing-color=\"5\"]").dispatchEvent(new MouseEvent("mousedown",{button:2,bubbles:true}));$("big5-typing-palette").querySelector("[data-typing-color=\"14\"]").click();$("big5-colorize-bg").checked=true;$("big5-colorize-bg").dispatchEvent(new Event("change"));gate.release();await ui.idle();assert.deepEqual(context(ui.session.snapshot()),w);assert.equal(ui.session.snapshot().typingColors.bg,5);await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),b);
-    console.log("PASS: Fill gated repeat click refused; captured Typing BG survives colour/channel changes; one Undo");
-    for(const reason of ["tool","chooser","native-open","fail"]){await ok({type:"setTypingColors",fg:12,bg:3});tool("fill");await ui.idle();b=context(ui.session.snapshot());const p=pixels(),g=faults.gateRender();await event("mouseDown",1,1,false,false);await g.entered;await event("mouseUp",1,1,false,false);
+    console.log("PASS: Fill gated repeat click refused; captured Typing FG survives colour/channel changes; one Undo");
+    for(const reason of ["tool","chooser","native-open","fail"]){await ok({type:"setTypingColors",fg:3,bg:1});tool("fill");await ui.idle();b=context(ui.session.snapshot());const p=pixels(),g=faults.gateRender();await event("mouseDown",2,1,false,false);await g.entered;await event("mouseUp",2,1,false,false);
         if(reason==="tool")tool("stamp");else if(reason==="chooser"){await tool("select");await new Promise(r=>requestAnimationFrame(r));openChooser(document);}else if(reason==="native-open")await ipcRenderer.invoke("fill_test_native",{type:"open",kind:"project",path:"/tmp/opencode/colour-fill-missing.mb5"});else faults.failNextRender();g.release();await ui.idle();assert.deepEqual(context(ui.session.snapshot()),b,reason);assert.deepEqual(pixels(),p,reason);assert.equal(ui.session.snapshot().canRedo,true);if(reason==="chooser")document.querySelector("[data-chooser-cancel]").click();
     }
     console.log("PASS: Fill postrender tool/chooser/native replacement/render failure preserve state/Redo/display");
 }
 async function isolated(){
-    const {createSession}=require("../../app/big5/session"),{bindInput}=require("../../app/big5/input"),{profile,rendering}=require("../big5/helpers"),p=profile();let tool="fill",blocked=false,owner=true,bg=3;
+    const {createSession}=require("../../app/big5/session"),{bindInput}=require("../../app/big5/input"),{profile,rendering}=require("../big5/helpers"),p=profile();let tool="fill",blocked=false,owner=true,color=3;
     const s=createSession({profile:p,rendering:rendering(),io:{},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}}),element=document.createElement("div");element.style.cssText="position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999";document.body.appendChild(element);
-    let hoverUpdates=0,pointerGate=null;const input=bindInput({element,snapshot:s.snapshot,hoverArtwork:()=>hoverUpdates++,command:async cmd=>{if(cmd.type==="moveCursor"&&pointerGate)await pointerGate;return s.dispatch(cmd);},getTool:()=>tool,getStampChoice:()=>({bytes:[65],fg:7,bg:0,profileHash:p.fingerprint}),artworkInputBlocked:()=>blocked,captureFill:()=>{const captured=bg;return (cell,admitted)=>s.fillArtwork({type:"fillColor",...cell,bg:captured,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint},()=>owner&&admitted());}});
+    let hoverUpdates=0,pointerGate=null;const input=bindInput({element,snapshot:s.snapshot,hoverArtwork:()=>hoverUpdates++,command:async cmd=>{if(cmd.type==="moveCursor"&&pointerGate)await pointerGate;return s.dispatch(cmd);},getTool:()=>tool,getStampChoice:()=>({bytes:[65],fg:7,bg:0,profileHash:p.fingerprint}),artworkInputBlocked:()=>blocked,captureFill:()=>{const captured=color;return (cell,admitted)=>s.fillArtwork({type:"fillColor",...cell,color:captured,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint},()=>owner&&admitted());}});
     const pointer=(type,x,extra={})=>element.dispatchEvent(new PointerEvent(type,{button:0,buttons:1,pointerId:17,pointerType:"mouse",clientX:x*10+5,clientY:5,...extra}));
     try{const b=context(s.snapshot());pointer("pointerdown",0);pointer("pointerup",0);await input.idle();assert.ok(s.snapshot().state.cells.every(c=>c.bg===3));tool="stamp";element.dispatchEvent(new MouseEvent("mousedown",{button:0,buttons:1,clientX:15,clientY:5}));await input.idle();assert.deepEqual(s.snapshot().state.cells[1].bytes,[32],"following synthetic legacy Stamp suppressed exactly once");element.dispatchEvent(new MouseEvent("mousedown",{button:0,buttons:1,clientX:15,clientY:5}));await input.idle();assert.deepEqual(s.snapshot().state.cells[1].bytes,[65]);await s.dispatch({type:"undo"});await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
         let release;pointerGate=new Promise(r=>release=r);tool="select";pointer("pointerdown",0);pointer("pointerup",0);tool="fill";pointer("pointerdown",0);pointer("pointerup",0);await s.dispatch({type:"place",x:20,y:0,bytes:[65]});const changed=context(s);release();await input.idle();pointerGate=null;assert.deepEqual(context(s),changed,"queued click cannot fill artwork changed since pointer receipt");await s.dispatch({type:"undo"});assert.deepEqual(context(s),b);
@@ -63,21 +69,26 @@ async function isolated(){
 }
 async function authentic({rawPath,file,id,expected,continued=false}){
     const {ui,$,ok,event,tool,pixels,renderedPixels}=await environment();await ok({type:"open",kind:expected?"project":"ansi",path:expected?file:rawPath});if(expected)assert.deepEqual(ui.session.snapshot().state,expected);
-    const bg=continued?5:3;await ok({type:"setTypingColors",fg:14,bg});tool("fill");await ui.idle();const b=context(ui.session.snapshot()),w=structuredClone(b);let seed;
+    const destination=continued?5:3;await ok({type:"setTypingColors",fg:destination,bg:1});tool("fill");await ui.idle();const b=context(ui.session.snapshot()),w=structuredClone(b);let seed;
     if(id==="B5-0021"){
         assert.deepEqual(b.state.cells[2],{blink: false, owner:2,bytes:[249,221],fg:8,bg:0});assert.deepEqual(b.state.cells[3],{blink: false, owner:2,bytes:null,fg:8,bg:0});
-        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{blink: false, owner:i,bytes:[32],fg:0,bg:7});w.state.cells[i].bg=bg;}seed=[27,0];}
+        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{blink: false, owner:i,bytes:[32],fg:0,bg:7});w.state.cells[i].bg=destination;}seed=[27,0];}
         else {
-            // Manually inspected isolated row-17 component: space 72, hidden
-            // A269 at 73/74. Visible neighbours at 71, row16 and row18, BG0 at75.
+            // Space72 connects upward to three grey lower-six-eighths blocks
+            // at row16 x69..74, and left to the grey BG of row17's lower
+            // one-eighth block at x70/71. Hidden A269 at73/74 is a barrier.
             assert.deepEqual(b.state.cells[1433],{blink: false, owner:1433,bytes:[162,105],fg:7,bg:7});assert.deepEqual(b.state.cells[1434],{blink: false, owner:1433,bytes:null,fg:7,bg:7});assert.deepEqual(b.state.cells[1432],{blink: false, owner:1432,bytes:[32],fg:0,bg:7});
-            for(const i of [1432,1433,1434]){w.state.cells[i].bg=bg;if(i!==1432)w.state.cells[i].fg=bg;}seed=[74,17];
+            const hiddenPixels=pixels();for(const x of [73,74]){await event("mouseDown",x,17);await event("mouseUp",x,17);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),hiddenPixels);assert.match($("big5-error").textContent,/barriers/i);}
+            for(const owner of [1349,1351,1353]){assert.deepEqual(b.state.cells[owner],{blink:false,owner,bytes:[162,103],fg:7,bg:0});assert.deepEqual(b.state.cells[owner+1],{blink:false,owner,bytes:null,fg:7,bg:0});}
+            assert.deepEqual(b.state.cells[1430],{blink:false,owner:1430,bytes:[162,98],fg:0,bg:7});assert.deepEqual(b.state.cells[1431],{blink:false,owner:1430,bytes:null,fg:0,bg:7});
+            for(const i of [1349,1350,1351,1352,1353,1354])w.state.cells[i].fg=destination;
+            for(const i of [1430,1431,1432])w.state.cells[i].bg=destination;seed=[72,17];
         }
     }else{
         assert.deepEqual(b.state.cells[91],{blink: false, owner:91,bytes:[162,171],fg:15,bg:0});assert.deepEqual(b.state.cells[92],{blink: false, owner:91,bytes:null,fg:8,bg:7});
         // Literal left exterior: eleven spaces on cap rows, nine on all 21
         // middle rows. The fully visible body separates it from right exterior.
-        for(let y=0;y<23;y++)for(let x=0;x<(y===0||y===22?11:9);x++){const i=y*80+x;assert.deepEqual(b.state.cells[i].bytes,[32]);assert.equal(b.state.cells[i].bg,continued?3:0);w.state.cells[i].bg=bg;}seed=[0,0];
+        for(let y=0;y<23;y++)for(let x=0;x<(y===0||y===22?11:9);x++){const i=y*80+x;assert.deepEqual(b.state.cells[i].bytes,[32]);assert.equal(b.state.cells[i].bg,continued?3:0);w.state.cells[i].bg=destination;}seed=[0,0];
     }
     // Authentic ordinary and split barriers refuse either physical half.
     const barrier=id==="B5-0021"?[2,0]:[11,1],old=pixels();for(const x of [barrier[0],barrier[0]+1]){await event("mouseDown",x,barrier[1]);await event("mouseUp",x,barrier[1]);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),old);assert.match($("big5-error").textContent,/barriers/i);}

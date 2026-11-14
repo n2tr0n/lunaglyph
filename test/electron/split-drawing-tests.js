@@ -76,15 +76,35 @@ async function interactions() {
     await tool("select"); await ok({type: "moveCursor", action: {type: "point", x: 30, y: 0}}); await ok({type: "typeEncoded", bytes: [162, 98], documentEpoch: ui.session.snapshot().documentEpoch, profileHash: ui.session.snapshot().state.profileHash});
     assert.deepEqual(ui.session.snapshot().state.cells.slice(30, 32), [{blink: false, owner: 30, bytes: [162, 98], fg: 9, bg: 4}, {blink: false, owner: 30, bytes: null, fg: 9, bg: 4}]);
     await tool("colorize"); await event("mouseDown", 11); await event("mouseUp", 11); assert.deepEqual(ui.session.snapshot().state.cells[11], {blink: false, owner: 10, bytes: null, fg: 9, bg: 6});
-    await tool("fill"); await event("mouseDown", 60, 0); await event("mouseUp", 60, 0); assert.equal(ui.session.snapshot().state.cells[60].bg, 4);
+    await tool("fill"); const beforeFill = context(ui.session.snapshot());
+    await event("mouseDown", 60, 0); await event("mouseUp", 60, 0);
+    const afterFill = context(ui.session.snapshot());
+    assert.deepEqual(afterFill.state.cells.slice(60, 62), [
+        {blink: false, owner: 60, bytes: [162, 105], fg: 9, bg: 0},
+        {blink: false, owner: 60, bytes: null, fg: 9, bg: 0}
+    ], "Fill captures Typing FG9, retains BG0 and converts the adjacent ASCII spaces to a full-block pair");
+    for (let i = 0; i < beforeFill.state.cells.length; i++) {
+        const cell = beforeFill.state.cells[i];
+        if (cell.bytes?.length !== 1 || cell.bytes[0] !== 32) assert.deepEqual(afterFill.state.cells[i], cell, `earlier authored non-space cell ${i} is unchanged`);
+    }
+    await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), beforeFill, "Fill Undo restores complete prior context");
+    await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), afterFill, "Fill Redo restores complete post-edit context");
     await tool("freehand"); assert.deepEqual(controls(), [true,'9','4','3','6']); await checkPreview([162, 98], [{fg:9,bg:4},pairs[1]]);
     await ok({type: "selectAll"}); for (const id of ["big5-drawing-split", "big5-drawing-right-fg"]) assert.equal($(id).disabled, true);
     await ok({type: "beginCopyBlock"}); assert.equal($("big5-drawing-split").disabled, true); await ok({type: "cancelPreview"}); await ok({type: "deselect"});
     console.log("PASS: ASCII left-only/Right unused/split-off uniform/shape preview+output/typing/Colorize/Fill/selection guards");
+    // Restore the pre-Fill canvas so drawing-control fixtures start without its full-block pairs.
+    await ok({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, beforeFill.state, "drawing-control fixture starts from pre-Fill artwork");
     await controlChanges(e); await controllerReceipt(e); await stalePreviews(ui);
-    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "reset.mb5"); await ok({type: "saveAs", destination: file});
-    await ok({type: "open", kind: "project", path: file}); assert.deepEqual(controls(), [false, "7", "0", "7", "0"]); assert.equal($("big5-draw-controls").hidden, true);
-    console.log("PASS: Split transient choices reset on project Open; fresh production window starts at defaults");
+    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "reset.mb5");
+    const typingBeforeOpen = {...ui.session.snapshot().typingColors}; assert.deepEqual(typingBeforeOpen, {fg: 12, bg: 1}, "sidebar palette remains the documented shared Left/Typing selection");
+    const savedArtwork = structuredClone(ui.session.snapshot().state); await ok({type: "saveAs", destination: file});
+    await ok({type: "open", kind: "project", path: file});
+    assert.deepEqual(ui.session.snapshot().state, savedArtwork, "same-window Open retains the saved artwork");
+    assert.deepEqual(ui.session.snapshot().typingColors, typingBeforeOpen, "project activation retains the shared Typing palette");
+    assert.deepEqual(controls(), [false, "12", "1", "7", "0"]); assert.equal($("big5-draw-controls").hidden, true);
+    assert.equal(ui.session.snapshot().canUndo, false, "project Open starts fresh history");
+    console.log("PASS: Same-window Split project Open retains artwork/Typing palette and resets split/right/history");
 }
 
 async function controlChanges({ui, $, ok, event, change, tool, choose, colours}) {
