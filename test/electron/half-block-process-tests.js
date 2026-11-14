@@ -17,7 +17,7 @@ app.whenReady().then(async()=>{
     await click('#big5-drawing-split');await colors(14,4);await click('#big5-draw-half-block');
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-half-block');
     assert.equal(await js("document.getElementById('big5-panel').getBoundingClientRect().height"),height);
-    assert.deepEqual(await js("['glyph','paint-fg','paint-bg','half-block','replace'].map(id=>document.getElementById('big5-draw-'+id).disabled)"),[true,true,true,false,true]);
+    assert.deepEqual(await js("['glyph','paint-fg','paint-bg','half-block','replace'].map(id=>document.getElementById('big5-draw-'+id).disabled)"),[true,true,true,false,false]);
     assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),true);
     const before=await status();await stroke([2,2],[2,3]);const painted=await status();
     assert.deepEqual(painted.state.cells[82],{owner:82,bytes:[0xa2,0x69],fg:14,bg:0,blink:false});

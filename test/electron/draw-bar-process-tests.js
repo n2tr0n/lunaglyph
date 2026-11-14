@@ -73,8 +73,11 @@ app.whenReady().then(async () => {
     const pendingBefore=await state();
     assert.equal(await js("document.getElementById('big5-draw-blink').disabled"),false,'Draw Blink remains available');
     assert.equal(await js("document.getElementById('big5-draw-half-block').disabled"),false,'Draw Half Block is available');
-    await js("const b=document.getElementById('big5-draw-replace');if(!b.disabled)throw Error('Pending operation enabled');b.dispatchEvent(new MouseEvent('click'));true");
-    assert.deepEqual(await state(),pendingBefore,'pending controls dispatch no unsupported operations');
+    await click('#big5-draw-replace');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-replace');
+    await click('#big5-draw-replace');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'freehand');
+    assert.deepEqual(await state(),pendingBefore,'Replace mode switches do not alter artwork');
     assert.equal(await js("document.getElementById('big5-draw-paint-fg').disabled&&document.getElementById('big5-draw-paint-bg').disabled"),true,'channels unavailable outside Colorize');
     await click('#big5-draw-colorize');
     assert.equal(await js("!document.getElementById('big5-draw-paint-fg').disabled&&!document.getElementById('big5-draw-paint-bg').disabled"),true,'Draw Colorize exposes supported channels');

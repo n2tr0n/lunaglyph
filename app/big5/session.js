@@ -220,7 +220,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         if (lineCommands.includes(command.type)) return lineCoordinator.execute(command);
         if (strokeCommands.includes(command.type)) {
             requireUsable();
-            if (["beginFreehand", "beginColorize", "beginBlink"].includes(command.type)) {
+            if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(command.type)) {
                 selectionCoordinator.guard("stampEncoded");
                 if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             }
@@ -331,7 +331,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (strokeCommands.includes(type.value)) {
                 command = captureStrokeCommand(command);
                 requireUsable();
-                if (["beginFreehand", "beginColorize", "beginBlink"].includes(command.type)) {
+                if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(command.type)) {
                     if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
                     if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
                     selectionCoordinator.guard("stampEncoded");

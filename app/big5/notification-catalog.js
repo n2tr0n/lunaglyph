@@ -26,6 +26,7 @@ for (const shape of ['FREEHAND', 'LINE', 'RECTANGLE', 'ELLIPSE']) {
     add(`${shape}_FAILED`, 'Drawing warnings', 'warning', detail, 'Review the failure detail and retry; Undo removes retained freehand work.', `${shape}_FAILED: ${detail}`, [shape === 'FREEHAND' ? 'session-freehand.js:execute' : 'session-line.js:execute', 'controller.js:artworkCommand']);
 }
 add('COLORIZE_FAILED', 'Drawing warnings', 'warning', 'Drawing stopped; the last rendered part was kept. Undo removes it.', 'Retry or Undo the retained work.', 'COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it.', ['session-freehand.js:execute', 'controller.js:artworkCommand']);
+add('REPLACE_FAILED', 'Drawing warnings', 'warning', 'Colour replacement stopped; the last rendered part was kept. Undo removes it.', 'Retry or Undo the retained work.', 'REPLACE_FAILED: Colour replacement stopped; the last rendered part was kept. Undo removes it.', ['session-freehand.js:execute', 'controller.js:artworkCommand']);
 for (const [id, detail, recovery] of [
     ['HALF_BLOCK_APPROXIMATED', 'Half Block used corresponding dark colours only where requested bright backgrounds are unavailable.', 'Inspect amber quarter markers; Undo if unwanted.'],
     ['HALF_BLOCK_SKIPPED', 'Half Block skipped targets that cannot preserve protected artwork in both Blink phases.', 'Choose another target or colour; safe painting was retained.'],

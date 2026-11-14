@@ -470,7 +470,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             try { cmd = require("./stamp-input").captureStampInput(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
         }
-        if (["beginFreehand", "beginColorize", "beginBlink"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
+        if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
@@ -597,7 +597,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 panel?.updateHover({bytes: [...unit.bytes], fg: attrs.fg, bg: attrs.bg,
                     attrs: Array.from({length: unit.width}, (_, i) => { const {fg, bg} = status.state.cells[owner + i]; return {fg, bg}; })});
             },
-            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(), getReplaceChoice: () => panel?.getReplaceChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
             getEllipseFill: () => panel?.getEllipseFill() || "outline",
              captureLineOwner: () => {
