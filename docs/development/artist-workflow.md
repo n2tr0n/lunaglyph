@@ -144,6 +144,34 @@ passed on 2026-11-10; this is user-reported acceptance, separate from automation
 [Shape Blink execution ledger](../superpowers/plans/2026-11-10-shape-blink-execution.md).
 No native desktop acceptance is inferred from the automated checks.
 
+### Colour Replace
+
+In Draw, Line, Rectangle or Ellipse, select **Replace**: sidebar **BG is the exact
+colour to find**, and **FG is its replacement**. Primary click/drag targets
+physical terminal cells, regardless of selected character width. Unlike shape
+Colorize, shape Replace does not expand a touched half to a whole Big5 character.
+Normal and bright source indices are distinct; blinking on a dark background is
+not a bright-background source match.
+
+Ordinary characters retain their bytes. Supported spaces/rectangular blocks can
+convert to keep the replacement bright when safe. A converted partner outside
+the shape must keep its appearance in both Blink phases. Where brightness cannot
+be represented safely, only necessary fragments use the dark counterpart, with
+one compact notice per committed changed gesture. Replace never adds/removes Blink.
+Split/Right and Colorize channel settings are remembered but inactive.
+
+Line retains its endpoints, Rectangle its opposite corners, Ellipse its
+centre/radius, and Rectangle/Ellipse their Outline/Filled styles. Held previews
+are rebuilt from the starting artwork using only the current shape; shrinking
+or reversing does not leave a trail. Release commits one complete Undo/Redo step,
+including converted helper encodings. Cancellation, tool/style/colour/chooser,
+geometry or document changes discard the candidate rather than commit a Draw-like
+stroke prefix. Clicking active shape Replace returns to that shape's Character mode.
+
+The [execution record](../superpowers/plans/2026-11-15-shape-replace-execution.md)
+separates automation/review from the pending normal-launch Linux desktop gate.
+No iCE, BBS export/fidelity or cross-platform acceptance is implied.
+
 ### Draw Half Block
 
 Draw's **Half Block** mode paints one physical 10×10 half-cell at a time. Left

@@ -222,6 +222,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "line-colorize" ? "line-character" : "line-colorize"),
         onBlink: () => requestTool(getTool() === "line-blink" ? "line-character" : "line-blink"),
+        onReplace: () => requestTool(getTool() === "line-replace" ? "line-character" : "line-replace"),
         onHalfBlock: () => requestTool(getTool() === "line-half-block" ? "line-character" : "line-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
@@ -237,6 +238,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "rectangle-colorize" ? "rectangle-character" : "rectangle-colorize"),
         onBlink: () => requestTool(getTool() === "rectangle-blink" ? "rectangle-character" : "rectangle-blink"),
+        onReplace: () => requestTool(getTool() === "rectangle-replace" ? "rectangle-character" : "rectangle-replace"),
         onHalfBlock: () => requestTool(getTool() === "rectangle-half-block" ? "rectangle-character" : "rectangle-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
@@ -252,6 +254,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
         onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
         onBlink: () => requestTool(getTool() === "ellipse-blink" ? "ellipse-character" : "ellipse-blink"),
+        onReplace: () => requestTool(getTool() === "ellipse-replace" ? "ellipse-character" : "ellipse-replace"),
         onHalfBlock: () => requestTool(getTool() === "ellipse-half-block" ? "ellipse-character" : "ellipse-half-block"),
         onChannel: channel => {
             const owner = transitionGeneration;
@@ -270,9 +273,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     updatePaletteState();
     const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(getTool());
-    const lineTool = () => ["line-character", "line-colorize", "line-blink", "line-half-block"].includes(getTool());
-    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block"].includes(getTool());
-    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block"].includes(getTool());
+    const lineTool = () => ["line-character", "line-colorize", "line-blink", "line-half-block", "line-replace"].includes(getTool());
+    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block", "rectangle-replace"].includes(getTool());
+    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block", "ellipse-replace"].includes(getTool());
     function drawingAttrs(entry) {
         const selections = drawingSplit ? [typingColors(), drawingRight].slice(0, entry.width) : Array.from({length:entry.width}, () => typingColors());
         return captureDrawingAttrs(selections.map(characterAttrs), entry.width);
@@ -285,15 +288,15 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             halfBlock: getTool() === 'draw-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
         lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', paintFg, paintBg,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', replace: getTool() === 'line-replace', paintFg, paintBg,
             halfBlock: getTool() === 'line-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
         rectangleView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', blink: getTool() === 'rectangle-blink', paintFg, paintBg,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', blink: getTool() === 'rectangle-blink', replace: getTool() === 'rectangle-replace', paintFg, paintBg,
             halfBlock: getTool() === 'rectangle-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
         ellipseView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
-            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', blink: getTool() === 'ellipse-blink', paintFg, paintBg,
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', blink: getTool() === 'ellipse-blink', replace: getTool() === 'ellipse-replace', paintFg, paintBg,
             halfBlock: getTool() === 'ellipse-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
@@ -480,7 +483,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration &&
             epoch === status?.documentEpoch && getTool() === tool && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
     },
-    getReplaceChoice: () => !disposed && getTool() === 'draw-replace' && toolAllowed() && status?.selectionMode === "unit" ?
+    getReplaceChoice: () => !disposed && ['draw-replace', 'line-replace', 'rectangle-replace', 'ellipse-replace'].includes(getTool()) && toolAllowed() && status?.selectionMode === "unit" ?
         {profileHash: profile.fingerprint, from: typingColors().bg, to: typingColors().fg} : null,
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {profileHash: profile.fingerprint, paintFg, paintBg, ...typingColors(),

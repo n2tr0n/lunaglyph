@@ -33,10 +33,10 @@ function captureCandidateCommand(command) {
     let extras = type.value.startsWith("update") ? ["endpoint"] : [];
     if (type.value.startsWith("begin")) {
         const mode = Object.getOwnPropertyDescriptor(command, "mode");
-        if (!mode?.enumerable || !Object.hasOwn(mode, "value") || !["character", "colorize", "blink", "half-block"].includes(mode.value)) fail("INVALID_COMMAND", "Invalid line mode");
+        if (!mode?.enumerable || !Object.hasOwn(mode, "value") || !["character", "colorize", "blink", "half-block", "replace"].includes(mode.value)) fail("INVALID_COMMAND", "Invalid line mode");
         const attrs = Object.hasOwn(command, "attrs"), right = Object.hasOwn(command, "right");
         extras = ["mode", ...(styled ? ["fill"] : []), "origin", ...(mode.value === "character" ?
-            ["bytes", ...(attrs ? ["attrs"] : ["fg", "bg"])] : mode.value === "blink" ? ["blink"] : mode.value === "half-block" ? ["color"] : ["fg", "bg", "paintFg", "paintBg", ...(right ? ["right"] : [])])];
+            ["bytes", ...(attrs ? ["attrs"] : ["fg", "bg"])] : mode.value === "blink" ? ["blink"] : mode.value === "half-block" ? ["color"] : mode.value === "replace" ? ["from", "to"] : ["fg", "bg", "paintFg", "paintBg", ...(right ? ["right"] : [])])];
     }
     const value = record(command, ["type", "lineId", "documentEpoch", "profileHash", ...extras]);
     if (!Number.isSafeInteger(value.lineId) || value.lineId < 1 || !Number.isSafeInteger(value.documentEpoch) || value.documentEpoch < 0 || typeof value.profileHash !== "string" || !/^[0-9a-f]{64}$/.test(value.profileHash)) fail("INVALID_COMMAND", "Invalid line identity");
@@ -52,6 +52,8 @@ function captureCandidateCommand(command) {
             if (typeof value.blink !== "boolean") fail("INVALID_COMMAND", "Blink must be Boolean");
         } else if (value.mode === "half-block") {
             if (!Number.isInteger(value.color) || value.color < 0 || value.color > 15) fail("INVALID_COMMAND", "Invalid Half Block colour");
+        } else if (value.mode === "replace") {
+            captureColourSelection({fg: value.to, bg: value.from});
         } else {
             if (typeof value.paintFg !== "boolean" || typeof value.paintBg !== "boolean") fail("INVALID_COMMAND", "Invalid line colour flags");
             captureColourSelection({fg:value.fg,bg:value.bg});

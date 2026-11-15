@@ -83,7 +83,8 @@ app.whenReady().then(async () => {
         if(control==='glyph') await click('[data-chooser-cancel]'); await pointer('mouseUp',15,3); assert.deepEqual(await state(),before,'Control cancels candidate and late release');
     }
     assert.equal(await js("document.getElementById('big5-ellipse-blink').disabled"),false);
-    await js("for(const id of ['replace']){const n=document.getElementById('big5-ellipse-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
+    await click('#big5-ellipse-replace');assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'ellipse-replace');
+    await click('#big5-ellipse-replace');assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'ellipse-character');
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','rectangle']) { await click('#big5-tool-'+family); assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),true); }
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');

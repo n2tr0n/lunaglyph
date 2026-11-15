@@ -27,7 +27,7 @@ for (const shape of ['FREEHAND', 'LINE', 'RECTANGLE', 'ELLIPSE']) {
 }
 add('COLORIZE_FAILED', 'Drawing warnings', 'warning', 'Drawing stopped; the last rendered part was kept. Undo removes it.', 'Retry or Undo the retained work.', 'COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it.', ['session-freehand.js:execute', 'controller.js:artworkCommand']);
 add('REPLACE_FAILED', 'Drawing warnings', 'warning', 'Colour replacement stopped; the last rendered part was kept. Undo removes it.', 'Retry or Undo the retained work.', 'REPLACE_FAILED: Colour replacement stopped; the last rendered part was kept. Undo removes it.', ['session-freehand.js:execute', 'controller.js:artworkCommand']);
-add('REPLACE_DARKENED', 'Drawing warnings', 'warning', 'Replace used dark counterparts where bright colours could not be represented safely.', 'Inspect the result; Undo removes the stroke.', 'REPLACE_DARKENED: 1 cell(s) required a dark counterpart.', ['session-freehand.js:finish', 'panel.js:update']);
+add('REPLACE_DARKENED', 'Drawing warnings', 'warning', 'Replace used dark counterparts where bright colours could not be represented safely.', 'Inspect the result; Undo removes the stroke.', 'REPLACE_DARKENED: 1 cell(s) required a dark counterpart.', ['session-freehand.js:finish', 'session-line.js:execute', 'panel.js:update']);
 for (const [id, detail, recovery] of [
     ['HALF_BLOCK_APPROXIMATED', 'Half Block used corresponding dark colours only where requested bright backgrounds are unavailable.', 'Inspect amber quarter markers; Undo if unwanted.'],
     ['HALF_BLOCK_SKIPPED', 'Half Block skipped targets that cannot preserve protected artwork in both Blink phases.', 'Choose another target or colour; safe painting was retained.'],

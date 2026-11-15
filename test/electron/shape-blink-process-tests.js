@@ -15,7 +15,7 @@ app.whenReady().then(async()=>{
         if (await js(`document.getElementById('big5-${family}-split').getAttribute('aria-pressed')`) !== 'true') await click(`#big5-${family}-split`);
         await click(`#big5-${family}-blink`);
         assert.equal(await js("document.getElementById('big5-panel').getBoundingClientRect().height"),height,'compact shape bar is preserved');
-        assert.deepEqual(await js(`['blink','split','right-fg','paint-fg','paint-bg','half-block','replace'].map(id=>{const n=document.getElementById('big5-${family}-'+id);return [n.disabled,n.getAttribute('aria-pressed')];})`),[[false,'true'],[true,'true'],[true,null],[true,'true'],[true,'false'],[false,'false'],[true,null]]);
+        assert.deepEqual(await js(`['blink','split','right-fg','paint-fg','paint-bg','half-block','replace'].map(id=>{const n=document.getElementById('big5-${family}-'+id);return [n.disabled,n.getAttribute('aria-pressed')];})`),[[false,'true'],[true,'true'],[true,null],[true,'true'],[true,'false'],[false,'false'],[false,'false']]);
         const before = await state(), marked = structuredClone(before); marked.cells[83].blink = true;
         await pointer('mousePressed',3); await idle(); assert.deepEqual(await state(),before,'held candidate is not committed');
         assert.equal(await js(`${d.controller}.then(ui=>ui.session.snapshot().line.render.hasBlink)`),true);

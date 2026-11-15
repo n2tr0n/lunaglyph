@@ -42,7 +42,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         // Observe a blocker/tool transition when it happens, not merely on the
         // next movement after a chooser has opened and closed again.
         if (["Blink", "Replace"].includes(freehand?.family) && (artworkInputBlocked() || getTool() !== freehand.tool || !freehand.owner())) finishFreehand();
-        if (["blink", "half-block"].includes(line?.mode) && !lineOwned(line)) cancelLine();
+        if (["blink", "half-block", "replace"].includes(line?.mode) && !lineOwned(line)) cancelLine();
         if (shapeHalfTool() && !line) refreshShapeHover();
         const status = snapshot();
         if (!hover || !hoverAllowed(status) || hover.epoch !== status.documentEpoch) { hover = null; hoverArtwork(null); return; }
@@ -57,7 +57,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let line = null, lineId = 0, linePending = Promise.resolve(), lineWork = 0;
     // All three settled shapes share endpoint-candidate ownership and release safety.
     const shapeHalfTool = () => ["line-half-block", "rectangle-half-block", "ellipse-half-block"].includes(getTool());
-    const lineTool = () => shapeHalfTool() || ["line-character", "line-colorize", "line-blink", "rectangle-character", "rectangle-colorize", "rectangle-blink", "ellipse-character", "ellipse-colorize", "ellipse-blink"].includes(getTool());
+    const lineTool = () => shapeHalfTool() || ["line-character", "line-colorize", "line-blink", "line-replace", "rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-replace", "ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-replace"].includes(getTool());
     const blinkTool = () => getTool() === "draw-blink" || (lineTool() && getTool().endsWith("-blink"));
     const modified = event => event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
     function shapeHalfPoint(event) {
@@ -94,13 +94,13 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         return line.finishing || linePending;
     }
     function lineOwned(stroke) {
-        const status = snapshot(), choice = stroke.mode === "half-block" ? stroke.choice : stroke.mode === "blink" ? {profileHash: status.state.profileHash} : stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
+        const status = snapshot(), choice = stroke.mode === "replace" ? getReplaceChoice() : stroke.mode === "half-block" ? stroke.choice : stroke.mode === "blink" ? {profileHash: status.state.profileHash} : stroke.mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
         let attrs;
         if (stroke.mode === "character" && choice) {
             try { attrs = require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length); }
             catch { return false; }
         }
-        const geometry = ["blink", "half-block"].includes(stroke.mode) ? element.getBoundingClientRect() : null;
+        const geometry = ["blink", "half-block", "replace"].includes(stroke.mode) ? element.getBoundingClientRect() : null;
         return !stroke.canceled && !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             stroke.owner() &&
             (!geometry || Object.keys(stroke.geometry).every(key => geometry[key] === stroke.geometry[key])) &&
@@ -108,7 +108,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             (stroke.family !== "Ellipse" || getEllipseFill() === stroke.fill) &&
             getTool() === stroke.tool && status.documentEpoch === stroke.token.documentEpoch && status.selectionMode === "unit" &&
             !status.closed && !status.blockedReasons.length && choice && choice.profileHash === stroke.token.profileHash &&
-              (stroke.mode === "half-block" ? choice.allowed() : stroke.mode === "blink" ? true : stroke.mode === "colorize" ?
+              (stroke.mode === "replace" ? choice.from === stroke.brush.from && choice.to === stroke.brush.to : stroke.mode === "half-block" ? choice.allowed() : stroke.mode === "blink" ? true : stroke.mode === "colorize" ?
                  choice.fg === stroke.brush.fg && choice.bg === stroke.brush.bg &&
                  JSON.stringify(choice.right) === JSON.stringify(stroke.brush.right) &&
                  choice.paintFg === stroke.brush.paintFg && choice.paintBg === stroke.brush.paintBg :
@@ -140,8 +140,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function beginLine(event, origin, status) {
         event.preventDefault();
         if (event.shiftKey || line || lineWork || freehand || freehandWork || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const tool = getTool(), mode = shapeHalfTool() ? "half-block" : tool.endsWith("-blink") ? "blink" : tool.endsWith("-colorize") ? "colorize" : "character";
-        const choice = mode === "half-block" ? getShapeHalfBlockChoice() : mode === "blink" ? {profileHash: status.state.profileHash} : mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
+        const tool = getTool(), mode = shapeHalfTool() ? "half-block" : tool.endsWith("-replace") ? "replace" : tool.endsWith("-blink") ? "blink" : tool.endsWith("-colorize") ? "colorize" : "character";
+        const choice = mode === "replace" ? getReplaceChoice() : mode === "half-block" ? getShapeHalfBlockChoice() : mode === "blink" ? {profileHash: status.state.profileHash} : mode === "colorize" ? getColorizeChoice() : getDrawingChoice();
         if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (mode === "half-block" && (modified(event) || event.isPrimary === false || !choice.allowed() || event.buttons !== (event.button === 2 ? 2 : 1))) return;
         if (mode === "colorize" && !choice.paintFg && !choice.paintBg) return;
@@ -149,12 +149,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const geometry = element.getBoundingClientRect();
         const stroke = {id: event.pointerId, pointerType: event.pointerType, tool, mode, choice,
             button: event.button, buttonMask: ["blink", "half-block"].includes(mode) && event.button === 2 ? 2 : 1,
-            geometry: ["blink", "half-block"].includes(mode) ? {left: geometry.left, top: geometry.top, width: geometry.width, height: geometry.height} : null,
+            geometry: ["blink", "half-block", "replace"].includes(mode) ? {left: geometry.left, top: geometry.top, width: geometry.width, height: geometry.height} : null,
             family: tool.startsWith("ellipse-") ? "Ellipse" : tool.startsWith("rectangle-") ? "Rectangle" : "Line",
             fill: tool.startsWith("ellipse-") ? getEllipseFill() : getRectangleFill(),
             owner: captureLineOwner(), origin: {...origin}, endpoint: {...origin}, pending: null,
             token: {lineId: ++lineId, documentEpoch: status.documentEpoch, profileHash: choice.profileHash},
-            brush: mode === "half-block" ? {color: event.button === 2 ? choice.bg : choice.fg} : mode === "blink" ? {blink: event.button === 0} : mode === "character" ? {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)} :
+            brush: mode === "replace" ? {from: choice.from, to: choice.to} : mode === "half-block" ? {color: event.button === 2 ? choice.bg : choice.fg} : mode === "blink" ? {blink: event.button === 0} : mode === "character" ? {bytes: [...choice.bytes], attrs: require("./drawing-attributes").captureDrawingAttrs(choice.attrs, choice.bytes.length)} :
                 {paintFg: choice.paintFg, paintBg: choice.paintBg, fg: choice.fg, bg: choice.bg, ...(choice.right ? {right: {...choice.right}} : {})}};
         line = stroke;
         if (mode === "half-block") { shapeHover = null; clearHalfBlockPreview(); }

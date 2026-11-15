@@ -18,11 +18,9 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     const blinkButton = button(`${prefix}-blink`, 'Blink', first);
     blinkButton.title = 'Blink: left drag applies; right drag removes on physical cells';
     blinkButton.onclick = () => { if (!blinkButton.disabled && isAllowed()) onBlink(); };
-    const replaceButton = shape ? deferred(`${prefix}-replace`, 'Replace', first, 'colour replacement integration is pending') : button(`${prefix}-replace`, 'Replace', first);
-    if (!shape) {
-        replaceButton.title = 'Replace: sidebar background is the exact colour to find; foreground is its replacement. Safe block conversion keeps brights where possible; otherwise only necessary parts darken. Never adds Blink.';
-        replaceButton.onclick = () => { if (!replaceButton.disabled && isAllowed()) onReplace(); };
-    }
+    const replaceButton = button(`${prefix}-replace`, 'Replace', first);
+    replaceButton.title = 'Replace: sidebar background is the exact colour to find; foreground is its replacement. Targets physical cells, not whole characters. Safe block conversion keeps brights where possible; otherwise only necessary parts darken. Never adds Blink.';
+    replaceButton.onclick = () => { if (!replaceButton.disabled && isAllowed()) onReplace(); };
     separator(); const colorize = group();
     const colorizeButton = button(`${prefix}-colorize`, 'Colorize', colorize);
     const channelButtons = {};
@@ -86,7 +84,7 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
             glyph.disabled ||= halfBlock;
             split.disabled ||= blinking || halfBlock || replacing;
             pending.forEach(node => { node.disabled = true; });
-            if (!shape) { replaceButton.disabled = disabled || !!popup; replaceButton.setAttribute('aria-pressed', String(replacing)); }
+            replaceButton.disabled = disabled || !!popup; replaceButton.setAttribute('aria-pressed', String(replacing));
             {
                 halfBlockButton.disabled = disabled || !!popup || !halfBlockAvailable;
                 halfBlockButton.title = halfBlockAvailable ? 'Half Block: left paints foreground; right paints background on 10×10 halves' : 'Half Block unavailable: the active profile lacks supported two-cell half/full blocks.';

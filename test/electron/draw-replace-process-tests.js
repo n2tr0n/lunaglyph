@@ -76,7 +76,11 @@ app.whenReady().then(async()=>{
     await pointer('mousePressed',15,2);await idle();await click('#big5-draw-replace');const modeRetired=await state();await pointer('mouseMoved',16,2);await pointer('mouseReleased',16,2);await idle();assert.deepEqual(await state(),modeRetired);
     await click('#big5-draw-replace');await pointer('mousePressed',17,2);await idle();await js("document.getElementById('canvas_container').style.transform='translateX(10px)'");await pointer('mouseMoved',18,2);await pointer('mouseReleased',18,2);await idle();await js("document.getElementById('canvas_container').style.transform=''");
     const geometry=await state();assert.equal(geometry.cells[97].bg,6);assert.equal(geometry.cells[98].bg,0,'changed geometry retires physical ownership');
-    for(const family of ['line','rectangle','ellipse']) {await click('#big5-tool-'+family);assert.equal(await js(`document.getElementById('big5-${family}-replace').disabled`),true);}
+    for(const family of ['line','rectangle','ellipse']) {
+        await click('#big5-tool-'+family);const before=await state();await click(`#big5-${family}-replace`);
+        assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-replace`);
+        await click(`#big5-${family}-replace`);assert.deepEqual(await state(),before,'shape Replace toggling alone does not edit');
+    }
     await require('./draw-replace-race-checks').run(d,dir);
     console.log('DRAW_REPLACE_COMPLETE',initial.profileHash);win.destroy();clearTimeout(watchdog);app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

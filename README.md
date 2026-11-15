@@ -45,7 +45,15 @@ For colour editing, use **Draw → Colorize** (or a shape's Colorize toggle) wit
 sidebar FG/BG and the bar's channel buttons. Draw **Split** off paints touched
 physical cells; on uses sidebar-left and **Right** colours for the existing pair.
 The redundant Apply colours form has been removed; shared/core colour operations
-remain. Undo/redo, editable save/reopen and artwork-only PNG work
+remain. **Replace** in Draw, Line, Rectangle and Ellipse finds the exact sidebar
+BG colour and replaces it with FG on targeted physical cells. Shape Replace
+retains outline/filled styles and does not expand a touched Big5 half to the
+whole character. Safe space/block conversion keeps brights where possible without
+recolouring an untargeted partner; necessary fallback darkens without adding Blink.
+Shape previews leave no trail and commit one Undo step on release; cancellation
+discards them. See the [shape Replace record](docs/superpowers/plans/2026-11-15-shape-replace-execution.md)
+for verification and the separate pending Linux desktop gate.
+Undo/redo, editable save/reopen and artwork-only PNG work
 in this narrow Linux workflow. It is not full drawing tools, Chinese IME, clipboard,
 collaboration/network services, or BBS ANSI export. ANSI import is read-only source
 input; the supported editable save is `.mb5`, and PNG export is artwork-only.

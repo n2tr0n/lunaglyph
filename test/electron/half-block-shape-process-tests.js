@@ -14,7 +14,7 @@ app.whenReady().then(async()=>{
         await click(`#big5-${family}-half-block`);
         assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-half-block`);
         assert.equal(await js("document.getElementById('big5-panel').getBoundingClientRect().height"),height);
-        assert.deepEqual(await js(`['glyph','split','right-fg','paint-fg','paint-bg','half-block','replace'].map(id=>document.getElementById('big5-${family}-'+id).disabled)`),[true,true,true,true,true,false,true]);
+        assert.deepEqual(await js(`['glyph','split','right-fg','paint-fg','paint-bg','half-block','replace'].map(id=>document.getElementById('big5-${family}-'+id).disabled)`),[true,true,true,true,true,false,false]);
         const before=await status();await stroke([2,2],[2,3]);const after=await status();
         assert.equal(after.state.cells[82].fg,14,`${family} left bright physical cell`);assert.deepEqual(after.state.cells[82].bytes,[0xa2,0x69]);
         await command({type:'undo'});assert.deepEqual((await state()),before.state);await command({type:'redo'});assert.deepEqual(await state(),after.state);await command({type:'undo'});

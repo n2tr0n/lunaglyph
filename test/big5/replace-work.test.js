@@ -42,3 +42,19 @@ test('Replace work batching across128 targets and all24000 cells is deterministi
     assert.deepEqual(a.snapshot,b.snapshot);assert.deepEqual(a.summary,{darkenedCells:0,convertedPairs:12000});
     validateEditorSnapshot(a.snapshot,p);
 });
+test('Replace existing odd-origin block protects neighbors and mixed phases across target batches',()=>{
+    const {createReplaceWork,planReplaceWorkBatch}=funcs(),state=structuredClone(before(8).state);
+    state.cells[2]={owner:2,bytes:[65],fg:9,bg:1,blink:true};
+    state.cells[3]={owner:3,bytes:[0xa2,0x65],fg:4,bg:4,blink:false};
+    state.cells[4]={owner:3,bytes:null,fg:2,bg:2,blink:true};
+    state.cells[5]={owner:5,bytes:[66],fg:3,bg:1,blink:false};
+    const base=createEditorSnapshot(state,{x:3,y:0},p),want=structuredClone(base);
+    want.state.cells[3]={owner:3,bytes:[0xa2,0x69],fg:12,bg:4,blink:false};
+    // The blinking helper must stay green in visible and hidden phases.
+    want.state.cells[4]={owner:3,bytes:null,fg:2,bg:2,blink:true};
+    for(const targets of [[3,4],[4,3]]){
+        let work=createReplaceWork(base,{from:4,to:12},p),result;
+        for(const x of targets){result=planReplaceWorkBatch(work,[{x,y:0}]);work=result.work;}
+        assert.deepEqual(result.snapshot,want);assert.deepEqual(result.summary,{darkenedCells:0,convertedPairs:1});
+    }
+});
