@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
                     slots:slots.length,slotBounds:parts.map(rect=>rect.toJSON()),bar:a.toJSON(),bank:b.toJSON(),
                     groupCenter:(Math.min(...parts.map(r=>r.left))+Math.max(...parts.map(r=>r.right)))/2,
                     selectorInToolbar:!!bank.querySelector('select'),numeralSize:getComputedStyle(pages).fontSize,
-                    sampledVisible:!document.getElementById('big5-colors').hidden,applyVisible:!document.getElementById('big5-apply').hidden,
+                    sampledAbsent:document.getElementById('big5-colors')===null,applyAbsent:document.getElementById('big5-apply')===null,
                     overflow:panel.scrollWidth>panel.clientWidth};
             })()`);
             assert.equal(layout.compact, 'true', 'Select/Text opts into compact bank presentation');
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
             assert.ok(layout.height >= 58 && layout.height <= 180, `bounded compact toolbar at ${width}: ${layout.height}`);
             if (width === 1200) assert.equal(layout.height, 58);
             assert.equal(layout.numeralSize, '18px');
-            assert.equal(layout.sampledVisible, false); assert.equal(layout.applyVisible, false);
+            assert.equal(layout.sampledAbsent, true); assert.equal(layout.applyAbsent, true);
             assert.equal(layout.selectorInToolbar, false);
             assert.ok(Math.abs(layout.groupCenter - (layout.bar.left + layout.bar.right) / 2) <= 1, `all F pairs and paging are centered together in the actual toolbar at ${width}: ${JSON.stringify(layout)}`);
             assert.equal(layout.overflow, false, 'narrow compact bar wraps without unreachable horizontal overflow');

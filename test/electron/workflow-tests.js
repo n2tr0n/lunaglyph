@@ -2,6 +2,25 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPNG = require("upng-js");
+async function recolourPair(ui, x, y) {
+    await require('./tool-controls').selectTool('draw-colorize');
+    const {changeDrawingControl: change, setColorizeChannels} = require('./draw-controls');
+    await change('big5-drawing-split', true); await setColorizeChannels(true, true);
+    for (const [id, value] of [['left-fg',9],['left-bg',4],['right-fg',14],['right-bg',2]]) await change('big5-drawing-'+id, value);
+    const contents = require('@electron/remote').getCurrentWebContents();
+    ui.controls.actualSize();
+    document.getElementById('viewport').scrollTop = y * 20;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = document.getElementById('canvas_container').getBoundingClientRect(), state = ui.session.snapshot().state;
+    const point = {x: Math.round(rect.left+(x+.5)*rect.width/state.columns), y: Math.round(rect.top+(y+.5)*rect.height/state.rows), button:'left', clickCount:1};
+    assert.ok(document.getElementById('canvas_container').contains(document.elementFromPoint(point.x,point.y)), 'Native recolour target hits visible artwork');
+    for (const type of ['mouseDown','mouseUp']) {
+        contents.sendInputEvent({type,...point});
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    await ui.idle();
+    await require('./tool-controls').selectTool('select');
+}
 async function drawA269At(ui, x, y) {
     const key = "a269", entries = ui.session.activeResources().profile.entries();
     const index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
@@ -37,9 +56,7 @@ async function run({id, rawPath, scratch}) {
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
     await ui.command({type: "select", x, y}); await ui.idle();
     const replaced = ui.session.snapshot().state;
-    document.getElementById("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
-    document.getElementById("big5-apply").click(); await ui.idle();
+    await recolourPair(ui, x, y);
     const edited = ui.session.snapshot().state;
     assert.deepEqual([edited.cells[index].fg, edited.cells[index].bg, edited.cells[index + 1].fg, edited.cells[index + 1].bg], [9, 4, 14, 2]);
     await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, replaced);
@@ -146,9 +163,7 @@ async function editAndSave({file}) {
     await drawA269At(ui, x, y);
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
     await ui.command({type: "select", x, y}); await ui.idle();
-    document.getElementById("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
-    document.getElementById("big5-apply").click(); await ui.idle();
+    await recolourPair(ui, x, y);
     const edited = ui.session.snapshot().state;
     assert.deepEqual([edited.cells[index].fg, edited.cells[index].bg, edited.cells[index + 1].fg, edited.cells[index + 1].bg], [9, 4, 14, 2]);
     await ui.command({type: "undo"}); await ui.command({type: "undo"});

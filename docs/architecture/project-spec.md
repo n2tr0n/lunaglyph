@@ -385,13 +385,18 @@ implementation within the design/HTML-mockup sprint and not as P6 packaging work
   On 2026-11-14 the user approved staged execution: slice 1 removes standalone
   Colorize and its exclusive controls/routes, replacing hidden checkbox-backed
   shared channel state without changing Draw/shape painting semantics. Independent
-  Apply colours controls and the core `colors` operation remain. See the
+  Apply colours controls were retained in slice 1, as was the core `colors`
+  operation. See the
   [slice-1 execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
   for verification/review and separately reported scoped Linux desktop acceptance
-  (“looks good, all ofit”). Slice 2 (redundant Apply
-  colours retirement) requires its own approved design/plan after that checkpoint;
-  obsolete shape-control cleanup is excluded. No combined-retirement completion
-  or broader release/platform approval follows from slice 1.
+  (“looks good, all ofit”). The separately approved slice 2 removes only redundant
+  Apply colours UI/exclusive state/CSS; retained Draw/shape controls and core
+  `colors` remain. Its [execution record](../superpowers/plans/2026-11-15-apply-colours-retirement-execution.md)
+  records completed automation/independent review separately from user-reported
+  scoped Linux desktop acceptance on 2026-11-15 (“accepted”). Both retirement
+  slices are accepted within that scope.
+  Obsolete shape-control cleanup is excluded; no broader release/platform approval
+  follows from either slice.
 
 Record the detailed tasks in [the P5 backlog](../final-polish.md). This schedules
 retirement; it does not authorize production deletions in the mockup sprint.

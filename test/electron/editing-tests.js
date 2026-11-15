@@ -6,7 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {ipcRenderer} = require("electron");
 
-// These assertions catch sampled colours leaking into typing, settings edits
+// These assertions catch artwork selection leaking into typing, settings edits
 // mutating history, feedback disappearing on refresh, and unsafe HTML rendering.
 async function panel({scratch}) {
     const ui = await require("../../app/big5/controller").ready;
@@ -91,14 +91,14 @@ async function panel({scratch}) {
     const source = snap().state.source, sourceText = sourceWarnings();
     require('./source-warning-assertions').assertSourceArrival(document, sourceText);
     await ok({type: "colors", x: 0, y: 0, target: "whole", fg: 12, bg: 3});
-    assert.equal($("big5-left-fg").value, "12");
-    assert.equal($("big5-left-bg").value, "3");
+    assert.deepEqual([snap().state.cells[0].fg, snap().state.cells[0].bg], [12, 3]);
+    const beforeNavigation = snap();
     await ok({type: "navigate", dx: 1, dy: 0});
-    $("big5-split").click();
-    choose("big5-left-fg", 9); choose("big5-right-fg", 14);
+    assert.deepEqual(snap().state, beforeNavigation.state);
+    assert.equal(snap().canUndo, beforeNavigation.canUndo); assert.equal(snap().canRedo, beforeNavigation.canRedo);
     assert.deepEqual(settings(), ["7", "0", "overwrite"]);
     assert.deepEqual(snap().typingColors, {fg: 7, bg: 0});
-    pass("movement and sampled split controls do not change typing");
+    pass("selected-unit colour edits and movement do not change sidebar typing settings/history");
 
     await ok({type: "undo"}); assert.equal(snap().canRedo, true);
     const before = snap();
@@ -460,12 +460,28 @@ async function authentic({id, rawPath, file, expectedProfile}) {
         inserted.cells[i + 2] = c.owner + owner.bytes.length <= rowEnd - 2 ? {...c, owner: c.owner + 2} : {blink: false, owner: i + 2, bytes: [32], fg: 6, bg: 3};
     }
     assert.deepEqual(snap().state, inserted, "Insert retains shifted aliases/half attributes, removes overflowing whole units, never wraps");
-    await point(x, y); $("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) $("big5-" + name).value = value;
-    await edit(async () => { $("big5-apply").click(); await ui.idle(); });
+    await point(x, y);
+    await require('./tool-controls').selectTool('draw-colorize');
+    const {changeDrawingControl: change, setColorizeChannels} = require('./draw-controls');
+    await change('big5-drawing-split', true); await setColorizeChannels(true, true);
+    for (const [id, value] of [['left-fg',9],['left-bg',4],['right-fg',14],['right-bg',2]]) await change('big5-drawing-'+id, value);
+    await edit(async () => {
+        $('viewport').scrollTop = y * 20;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = $("canvas_container").getBoundingClientRect(), state = snap().state;
+        const p = {x:Math.round(rect.left+(x+.5)*rect.width/state.columns),y:Math.round(rect.top+(y+.5)*rect.height/state.rows),button:'left',clickCount:1};
+        assert.ok($('canvas_container').contains(document.elementFromPoint(p.x,p.y)), `Native recolour target must hit artwork: ${JSON.stringify({id,x,y,p,hit:document.elementFromPoint(p.x,p.y)?.id,viewport:[$('viewport').scrollTop,innerHeight],tool:$('big5-panel').dataset.activeTool})}`);
+        await native({events:[{type:'mouseDown',...p},{type:'mouseUp',...p}]});
+    });
     const split = structuredClone(inserted);
     Object.assign(split.cells[index], {fg: 9, bg: 4}); Object.assign(split.cells[index + 1], {fg: 14, bg: 2});
     assert.deepEqual(snap().state, split);
+    const beforeRestore = snap();
+    await require('./tool-controls').selectTool('select');
+    await choose('big5-typing-fg',6); await choose('big5-typing-bg',3);
+    assert.deepEqual(snap().state, beforeRestore.state);
+    assert.equal(snap().canUndo, beforeRestore.canUndo); assert.equal(snap().canRedo, beforeRestore.canRedo);
+    assert.equal(snap().dirty, beforeRestore.dirty, 'Restoring typing context adds no artwork history');
     await edit(() => key("Delete"));
     const deleted = structuredClone(split);
     for (let i = index; i < rowEnd - 2; i++) deleted.cells[i] = {...split.cells[i + 2], owner: split.cells[i + 2].owner - 2};

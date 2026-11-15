@@ -41,8 +41,11 @@ Left-click a lower F1–F12 glyph to select it and overwrite at the blue cursor 
 Typing colours. The cursor advances by character width without wrapping; a
 two-cell character that cannot fit is not placed. **Choose character…** browses
 without placing; the selected character also supplies the drawing tools.
-Colour controls change artwork only on **Apply colours**; enable
-**Split colours** for independent halves. Undo/redo, editable save/reopen and artwork-only PNG work
+For colour editing, use **Draw → Colorize** (or a shape's Colorize toggle) with
+sidebar FG/BG and the bar's channel buttons. Draw **Split** off paints touched
+physical cells; on uses sidebar-left and **Right** colours for the existing pair.
+The redundant Apply colours form has been removed; shared/core colour operations
+remain. Undo/redo, editable save/reopen and artwork-only PNG work
 in this narrow Linux workflow. It is not full drawing tools, Chinese IME, clipboard,
 collaboration/network services, or BBS ANSI export. ANSI import is read-only source
 input; the supported editable save is `.mb5`, and PNG export is artwork-only.

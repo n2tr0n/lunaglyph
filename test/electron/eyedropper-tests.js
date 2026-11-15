@@ -38,7 +38,7 @@ async function run(fixtures) {
         page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
         const glyph=$("big5-bank-host").querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(glyph,`Chooser offers ${key}`);glyph.click();await ui.idle();
     };
-    const controls=()=>[...["big5-split","big5-left-fg","big5-left-bg","big5-right-fg","big5-right-bg"].map(id=>[$(id).value,$(id).checked]),[drawState().paintFg,drawState().paintBg]];
+    const controls=()=>({...drawState(),palette:["fg","bg"].map(c=>$("big5-typing-"+c).dataset.colorIndex)});
     const nav=()=>[...document.querySelectorAll("#big5-bank-host select")].map(n=>n.value);
     const unchanged=(before,colors=before.typingColors)=>assert.deepEqual(ui.session.snapshot(),{...before,typingColors:colors});
     tool("eyedropper");await ui.idle();
@@ -74,7 +74,7 @@ async function run(fixtures) {
         await tool(previous);await tool("eyedropper");await ui.idle();const before=ui.session.snapshot(),split=controls(),banks=nav(),resources=ui.session.activeResources();
         await event("mouseDown",3);assert.equal(activeTool(),previous);unchanged(before,{fg:9,bg:4});assertSampled({fg:14,bg:2},true);
         await event("mouseMove",18,0,true);await event("mouseUp",18);unchanged(before,{fg:9,bg:4});
-        assert.deepEqual(controls(),split);assert.deepEqual(nav(),banks);assert.equal(ui.session.activeResources(),resources);
+        assert.deepEqual(controls(),{...split,split:true,right:{fg:14,bg:2},palette:['9','4']},'Sampling updates retained pairs/palette but preserves channel masks');assert.deepEqual(nav(),banks);assert.equal(ui.session.activeResources(),resources);
         tool("eyedropper");await ui.idle();const left=ui.session.snapshot();await event("mouseDown",2);await event("mouseUp",2);unchanged(left,{fg:9,bg:4});
         tool("eyedropper");await ui.idle();const cancel=ui.session.snapshot();
         await ipcRenderer.invoke("eyedropper_test_pointer",{type:"keyDown",keyCode:"Escape"});await ui.idle();assert.equal(activeTool(),previous);unchanged(cancel);assert.equal($("big5-stamp-character"),null);

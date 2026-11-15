@@ -36,7 +36,8 @@ app.whenReady().then(async () => {
     await click('#big5-line-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle(); await frame();
     assert.equal(await js("document.querySelector('#big5-panel').dataset.activeTool"),'line-character');
-    assert.deepEqual(await js("['big5-shape-mode-label','big5-colors','big5-apply'].map(id=>document.getElementById(id).hidden)"),[true,true,true]);
+    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
+    assert.equal(await js("['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');
     assert.deepEqual(await js("(()=>{const c=document.querySelector('#big5-line-glyph canvas'),w=document.getElementById('big5-line-glyph-preview').getBoundingClientRect();return [c.width,c.height,w.width,w.height]})()"),[20,20,22,22],'Native two-cell renderer in black 22px well');
@@ -91,7 +92,7 @@ app.whenReady().then(async () => {
     await click('#big5-draw-colorize');
     assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),false,'Draw split remains functional');
     await click('#big5-tool-ellipse');
-    assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
+    assert.equal(await js("document.getElementById('big5-apply')===null"),true,'Apply is retired');
     assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false,'Ellipse owns its separate bar');
     assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');

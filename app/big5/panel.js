@@ -1,4 +1,3 @@
-const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs} = require("./drawing-attributes");
@@ -79,22 +78,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         }).finally(() => hoverWork.delete(work));
         hoverWork.add(work);
     }
-    const controls = make("div", "big5-colors");
-    const splitLabel = make("label", "big5-split-label", "Split colours / 雙色字 ", controls);
-    const split = make("input", "big5-split", null, splitLabel); split.type = "checkbox";
-    const left = make("span", "big5-left", null, controls), right = make("span", "big5-right", null, controls);
-    function swatch(id, count, initial, parent, label) {
-        const l = make("label", `${id}-label`, label, parent), select = make("select", id, null, l);
-        for (let i = 0; i < count; i++) { const opt = document.createElement("option"); opt.value = i; opt.textContent = `${i} · #${rendering.palette[i]}`; opt.style.backgroundColor = `#${rendering.palette[i]}`; opt.style.color = i < 7 ? "white" : "black"; select.appendChild(opt); }
-        select.value = initial; return select;
-    }
-    const lf = swatch("big5-left-fg", 16, 7, left, "Fg "), lb = swatch("big5-left-bg", 8, 0, left, "Bg ");
-    const rf = swatch("big5-right-fg", 16, 7, right, "Right fg "), rb = swatch("big5-right-bg", 8, 0, right, "Right bg ");
-    right.hidden = true; split.onchange = () => { right.hidden = !split.checked; };
-    const attrs = () => [{fg: Number(lf.value), bg: Number(lb.value)}, {fg: Number(split.checked ? rf.value : lf.value), bg: Number(split.checked ? rb.value : lb.value)}];
-    const selected = () => ({x: status.selection.x, y: status.selection.y});
-    const apply = make("button", "big5-apply", "Apply colours");
-    apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
@@ -145,8 +128,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         lineControls.hidden = !lineTool();
         rectangleControls.hidden = !rectangleTool();
         ellipseControls.hidden = !ellipseTool();
-        const sampledColorTool = ["fill", "eyedropper"].includes(getTool());
-        controls.hidden = apply.hidden = getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool() || sampledColorTool;
         if (status) {
             const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
             toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
@@ -325,7 +306,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     paintBrush(defaultStamp());
     // Typing palette captures the complete colour pair before queuing commands.
-    // Sampled split controls remain exclusively for explicit artwork operations.
+    // Draw/shape Split and Right settings remain transient artwork settings.
     function queueTypingColors(colors) {
         const generation = paletteGeneration, epoch = status.documentEpoch;
         const retireShape = ['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(getTool());
@@ -413,7 +394,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     document.getElementById("toolbar").appendChild(root);
     const compactObserver = new ResizeObserver(updateCompactHeight);
     compactObserver.observe(root);
-    let selectedOwner = null, selectedState = null;
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
@@ -447,12 +427,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             });
             notifier.feedbackCursor.lastId = record.id;
         }
-        const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
-        if (selectedOwner !== owner || selectedState !== next.state) {
-            const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
-            lf.value = a.fg; lb.value = a.bg; rf.value = b.fg; rb.value = b.bg;
-            selectedOwner = owner; selectedState = next.state;
-        }
         info.textContent = next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "";
         info.hidden = !next.blockedReasons.length;
         info.dataset.critical = String(!!next.blockedReasons.length);
@@ -464,8 +438,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         }
         if (personalClient) root.personalUpdate(personalClient.snapshot());
         updatePaletteState();
-        const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
-        for (const control of [apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
         updateDrawingControls();
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();

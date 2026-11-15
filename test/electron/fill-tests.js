@@ -328,7 +328,8 @@ async function hover(){
     assert.equal($("big5-fill-hover").children.length,3);
     assert.deepEqual([...$("big5-fill-hover").querySelectorAll("label")].map(e=>e.firstChild.textContent),["Code: ","Foreground: ","Background: "]);
     assert.equal($("big5-fill-hover").querySelectorAll("input,select,button").length,0);
-    for(const id of ["big5-typing-controls","big5-colors","big5-apply","big5-personal-manage","big5-info"])assert.equal(visible($(id)),false,id);
+    for(const id of ["big5-typing-controls","big5-personal-manage","big5-info"])assert.equal(visible($(id)),false,id);
+    for(const id of ["big5-colors","big5-apply"])assert.equal($(id),null,id+' is absent');
     for(const id of ["big5-block-controls","big5-place-preview","big5-cancel-preview"])assert.equal($(id),null,id+" placement UI is absent");
     assert.equal($("big5-picker"),null,"obsolete top glyph row is absent");
     const before=structuredClone(ui.session.snapshot()),focus=document.activeElement,canvases=[...document.querySelectorAll("#ice_color_container canvas")];

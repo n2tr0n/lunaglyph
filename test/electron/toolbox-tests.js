@@ -25,7 +25,7 @@ async function toolbox() {
     $("big5-tool-draw").click(); await ui.idle();
     assert.equal(activeTool(), "freehand");
     assert.equal($("big5-draw-controls").hidden, false);
-    assert.equal($("big5-colors").hidden, true);
+    assert.equal($("big5-colors"), null);
     await selectTool("stamp");
     await require('./draw-controls').changeDrawingControl('big5-drawing-split', true);
     await selectTool("select"); $("big5-tool-draw").click(); await ui.idle();
@@ -73,7 +73,7 @@ async function toolbox() {
     for (const tool of ["fill", "eyedropper"]) {
         const snapshot = ui.session.snapshot(); await selectTool(tool);
         assert.equal(activeTool(), tool); assert.equal($("big5-shape-mode").hidden, true);
-        assert.equal($("big5-colors").hidden, true); assert.equal($("big5-apply").hidden, true);
+        assert.equal($("big5-colors"), null); assert.equal($("big5-apply"), null);
         assert.equal($("big5-draw-controls").hidden, true);
         assert.equal($("big5-colorize-channels"), null);
         assert.equal(!!$("big5-bank-host").getClientRects().length, false, "Fill and Eyedropper are agreed bank-free");

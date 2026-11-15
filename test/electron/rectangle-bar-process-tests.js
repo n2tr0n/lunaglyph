@@ -30,7 +30,8 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-personal-manager').hidden"),false); await click('[data-personal-close]');
     await click('#big5-rectangle-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle();
-    assert.deepEqual(await js("['big5-shape-mode-label','big5-colors','big5-apply','big5-rectangle-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true,true,true]);
+    assert.deepEqual(await js("['big5-shape-mode-label','big5-rectangle-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true]);
+    assert.equal(await js("['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');
     assert.deepEqual(await js("(()=>{const c=document.querySelector('#big5-rectangle-glyph canvas'),w=document.getElementById('big5-rectangle-glyph-preview').getBoundingClientRect();return [c.width,c.height,w.width,w.height]})()"),[20,20,22,22]);
@@ -66,7 +67,7 @@ app.whenReady().then(async () => {
     await js("for(const id of ['replace']){const n=document.getElementById('big5-rectangle-'+id);if(!n.disabled||!n.title.includes('pending'))throw Error('Unexplained pending control '+id);n.dispatchEvent(new MouseEvent('click'))}true");
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','ellipse']) { await click('#big5-tool-'+family); assert.equal(await js(`document.getElementById('big5-rectangle-controls').hidden`),true); }
-    assert.equal(await js("document.getElementById('big5-apply').hidden"),true,'Ellipse sampled Apply intentionally retired');
+    assert.equal(await js("document.getElementById('big5-apply')===null"),true,'Apply is retired');
     assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
     assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false);
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');

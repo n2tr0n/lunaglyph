@@ -28,25 +28,30 @@ app.whenReady().then(async () => {
     assert.deepEqual(await mask('ellipse'), ['false','true'], 'Popup blocks channel mutation');
     assert.deepEqual(await status(), modalBefore);
     await click('[data-draw-color="7"]');
-    // Apply is intentionally hidden by current accepted layout. Exercise its
-    // retained handler without exposing it or substituting a direct colors command.
+    // Retained artist Draw Colorize replaces the retired selected-unit form.
     await command({type:'place',x:2,y:1,bytes:[162,98],attrs:[{fg:7,bg:0,blink:true},{fg:7,bg:0,blink:false}]});
     await command({type:'select',x:2,y:1});
-    assert.equal(await js("document.getElementById('big5-apply').hidden"), true);
+    assert.equal(await js("document.getElementById('big5-apply')===null"), true);
     const before = await state();
-    const apply = (split, left, right = left) => js(`(()=>{document.getElementById('big5-split').checked=${split};
-        for(const [id,value] of Object.entries(${JSON.stringify({'big5-left-fg':left.fg,'big5-left-bg':left.bg,'big5-right-fg':right.fg,'big5-right-bg':right.bg})}))document.getElementById(id).value=value;
-        document.getElementById('big5-apply').click();})()`).then(idle);
-    await apply(false, {fg:6,bg:3});
+    const paint = async (left, right = left) => {
+        await js(`${d.controller}.then(async ui=>{
+            await require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('draw-colorize');
+            const {changeDrawingControl:change,setColorizeChannels}=require(${JSON.stringify(path.resolve('test/electron/draw-controls.js'))});
+            await change('big5-drawing-split',true);await setColorizeChannels(true,true);
+            for(const [id,value] of Object.entries(${JSON.stringify({'left-fg':left.fg,'left-bg':left.bg,'right-fg':right.fg,'right-bg':right.bg})}))await change('big5-drawing-'+id,value);
+        })`);
+        await d.stroke([2,2]);
+    };
+    await paint({fg:6,bg:3});
     const whole = structuredClone(before); whole.cells[82].fg=whole.cells[83].fg=6;whole.cells[82].bg=whole.cells[83].bg=3;
-    assert.deepEqual(await state(), whole, 'Apply whole retains bytes, ownership and independent Blink');
+    assert.deepEqual(await state(), whole, 'Draw uniform pair retains bytes, ownership and independent Blink');
     await command({type:'undo'}); assert.deepEqual(await state(),before);
     await command({type:'redo'}); assert.deepEqual(await state(),whole);
-    await apply(true,{fg:9,bg:4},{fg:14,bg:2});
+    await paint({fg:9,bg:4},{fg:14,bg:2});
     const split = structuredClone(whole);Object.assign(split.cells[82],{fg:9,bg:4});Object.assign(split.cells[83],{fg:14,bg:2});
-    assert.deepEqual(await state(),split,'Apply independent split handler retained');
+    assert.deepEqual(await state(),split,'Draw independent split colours retained');
     await command({type:'undo'}); const redoBefore=await status();
-    await apply(false,{fg:6,bg:3});assert.deepEqual(await status(),redoBefore,'No-op Apply preserves Redo');
+    await paint({fg:6,bg:3});assert.deepEqual(await status(),redoBefore,'No-op Draw preserves Redo');
     await command({type:'redo'});assert.deepEqual(await state(),split);
     const project=path.join(scratch,'apply.mb5');await command({type:'saveAs',destination:project});
     await command({type:'open',path:project,kind:'project'});assert.deepEqual(await state(),split);

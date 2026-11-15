@@ -232,7 +232,7 @@ remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).
 
-## Standalone Colorize retirement — slice 1
+## Standalone Colorize and Apply colours retirement
 
 The standalone sidebar Colorize entry and its old channel controls/routes are
 removed. Use Draw → Colorize or a shape's Colorize toggle. All four bars retain
@@ -241,10 +241,14 @@ and reset on successful document activation. Control changes retain the existing
 stroke-drain and stale-intent guards. Targeting, Split/Right colours, bright-BG/
 Blink rules, Eyedropper return, history and rendering are not redesigned.
 
-The independent Apply colours controls/handler and core `colors` operation remain;
-their existing hidden presentation is not changed. Apply retirement is a later,
-separately approved slice. See the [execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
-for automated verification, review and the separately accepted scoped Linux desktop gate. Earlier
+Slice 2 removes the independent Apply colours form/handler, selected-unit refresh
+state and exclusive CSS, not the core `colors` operation. Use retained Draw/shape
+Colorize with sidebar colours and Split/Right settings; there is no replacement
+Apply alias. See the [slice-2 execution record](../superpowers/plans/2026-11-15-apply-colours-retirement-execution.md)
+for completed automation/independent review and separately reported scoped Linux
+desktop acceptance on 2026-11-15 (“accepted”). The
+[slice-1 record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
+retains its automated evidence and user-reported scoped Linux acceptance. Earlier
 per-bar statements about retaining standalone Colorize describe their original
 scope, not its availability after this retirement.
 

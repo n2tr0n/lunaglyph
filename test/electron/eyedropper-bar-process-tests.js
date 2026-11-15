@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
         });
         const controls=[...document.querySelectorAll('#big5-panel button,#big5-panel select,#big5-panel input')].filter(n=>n.getClientRects().length && getComputedStyle(n).display!=='none');
         const bank=document.getElementById('big5-bank-host');
-        return {rootTool:root.dataset.activeTool,bar:bar.getBoundingClientRect().toJSON(),fields,toolbar:document.getElementById('toolbar').getBoundingClientRect().toJSON(),viewport:document.getElementById('viewport').getBoundingClientRect().toJSON(),status:document.getElementById('statusbar').getBoundingClientRect().toJSON(),declared:parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-height')),bank:getComputedStyle(bank).display,bankRowVisible:!!bank.querySelector('.big5-bank-strip')?.getClientRects().length,colors:getComputedStyle(document.getElementById('big5-colors')).display,fill:getComputedStyle(document.getElementById('big5-fill-hover')).display,toolbox:controls.length};
+        return {rootTool:root.dataset.activeTool,bar:bar.getBoundingClientRect().toJSON(),fields,toolbar:document.getElementById('toolbar').getBoundingClientRect().toJSON(),viewport:document.getElementById('viewport').getBoundingClientRect().toJSON(),status:document.getElementById('statusbar').getBoundingClientRect().toJSON(),declared:parseFloat(getComputedStyle(document.body).getPropertyValue('--toolbar-height')),bank:getComputedStyle(bank).display,bankRowVisible:!!bank.querySelector('.big5-bank-strip')?.getClientRects().length,colorsAbsent:['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null),fill:getComputedStyle(document.getElementById('big5-fill-hover')).display,toolbox:controls.length};
     })()`);
     try {
         await setTool('eyedropper');
@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
             assert.deepEqual(details.fields.map(f=>f.text.replace(/\s+/g,' ').trim().replace(/: /g,': ')), ['Code: —','Foreground: —','Background: —'], 'readout honestly has no hovered cell: '+message);
             assert.equal(details.bank, 'none', 'character-bank row is hidden without removing its host: '+message);
             assert.equal(details.bankRowVisible,false,'the direct bank row itself does not leak into the toolbar: '+message);
-            assert.equal(details.colors, 'none', 'legacy colour controls do not leak into the Eyedropper bar: '+message);
+            assert.equal(details.colorsAbsent, true, 'retired colour controls are absent: '+message);
             assert.equal(details.toolbox, 0, 'no unrelated panel controls leak into the toolbar: '+message);
             for (const field of details.fields) {
                 assert.ok(/no artwork cell/i.test(field.aria) && !/pending|integration/i.test(`${field.title} ${field.aria}`), 'read-only field honestly explains no-hover state: '+message);
