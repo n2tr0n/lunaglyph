@@ -142,7 +142,10 @@ release workflows. MoeB5ius is pre-alpha; no packaged release or Windows/macOS
 validation is claimed.
 
 ## Acknowledgements
-* Uses modified Google's Material Icons. https://material.io/icons/
+* Sidebar icons are from [Google Material Icons](https://github.com/google/material-design-icons),
+  modified by the upstream [Moebius project](https://github.com/blocktronics/moebius).
+  Material Icons are licensed under the [Apache License, version 2.0](https://github.com/google/material-design-icons/blob/master/LICENSE);
+  remixes are permitted under that license.
 * Contains ANSI art by Alpha King (Blocktronics), Filth (Blocktronics) and burps (FUEL)
 * Included fonts:
   * Topaz originally appeared in Amiga Workbench, courtesy of Commodore Int.

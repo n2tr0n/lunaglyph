@@ -1,8 +1,12 @@
 function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
+    const icons = {select: "select", draw: "brush", fill: "fill", eyedropper: "sample", line: "line", rectangle: "rectangle_outline", ellipse: "ellipse_outline"};
     const buttons = [["select", "Select/Text", onSelect], ["draw", "Draw", onDraw], ["fill", "Fill", () => onTool("fill")], ["eyedropper", "Eyedropper", () => onTool("eyedropper")], ...[["line", "Line"], ["rectangle", "Rectangle"], ["ellipse", "Ellipse"]].map(([id, label]) => [id, label, () => onTool(id)])].map(([id, label, action]) => {
         const button = document.createElement("button");
         button.id = `big5-tool-${id}`; button.type = "button";
-        button.textContent = label; button.title = label; button.setAttribute("aria-label", label);
+        button.title = label; button.setAttribute("aria-label", label);
+        const icon = document.createElement("img");
+        icon.src = `../img/${icons[id]}.png`; icon.alt = ""; icon.setAttribute("aria-hidden", "true");
+        button.appendChild(icon);
         button.onclick = () => { if (!button.disabled) action(); };
         if (["rectangle", "ellipse"].includes(id)) button.oncontextmenu = event => {
             event.preventDefault();
@@ -20,6 +24,7 @@ function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
         for (const id of ["rectangle", "ellipse"]) {
             const button = root.querySelector(`#big5-tool-${id}`), style = shapeStyles[id];
             button.dataset.style = style;
+            button.querySelector("img").src = `../img/${id}_${style}.png`;
             button.title = `${id === "rectangle" ? "Rectangle" : "Ellipse"} · ${style === "outline" ? "Outline" : "Filled"} · Right-click to toggle Outline/Filled`;
             button.setAttribute("aria-label", button.title);
         }

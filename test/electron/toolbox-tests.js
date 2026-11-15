@@ -41,7 +41,89 @@ async function toolbox() {
     for (const id of ["big5-tool-select", "big5-tool-draw", "big5-tool-fill", "big5-tool-eyedropper", "big5-tool-line", "big5-tool-rectangle", "big5-tool-ellipse"]) {
         assert.equal($(id).getBoundingClientRect().width, 48); assert.equal($(id).getBoundingClientRect().height, 48);
         assert.ok($(id).getAttribute("aria-label")); assert.ok($(id).title);
+        const icon = $(id).querySelector("img");
+        assert.ok(icon, `${id} contains an icon`);
+        assert.equal(icon.alt, "");
+        assert.equal(icon.getAttribute("aria-hidden"), "true");
+        assert.equal(icon.complete, true, `${id} icon is loaded`);
+        assert.equal(icon.naturalWidth, 48, `${id} bundled icon width`);
+        assert.equal(icon.naturalHeight, 48, `${id} bundled icon height`);
     }
+    const iconNames = {select: "select", draw: "brush", fill: "fill", eyedropper: "sample", line: "line", rectangle: "rectangle_outline", ellipse: "ellipse_outline"};
+    const iconFor = id => $(`big5-tool-${id}`).querySelector("img");
+    for (const [id, name] of Object.entries(iconNames)) assert.match(iconFor(id).src, new RegExp(`/img/${name}\\.png$`), `${id} uses its bundled icon`);
+    const drawIcon = iconFor("draw"), fillIcon = iconFor("fill");
+    assert.equal(getComputedStyle(drawIcon).width, "24px");
+    assert.equal(getComputedStyle(drawIcon).height, "24px");
+    const initialDark = document.body.classList.contains("dark");
+    const contrast = (foreground, background) => {
+        const channel = value => {
+            value /= 255;
+            return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+        };
+        const luminance = rgb => .2126 * channel(rgb[0]) + .7152 * channel(rgb[1]) + .0722 * channel(rgb[2]);
+        const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+        return (a + .05) / (b + .05);
+    };
+    const sourcePixel = async image => {
+        const canvas = document.createElement("canvas"); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d", {willReadFrequently: true});
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] === 255) return [pixels[i], pixels[i + 1], pixels[i + 2]];
+        assert.fail("Bundled icon has an opaque source pixel");
+    };
+    const mixed = (source, background, opacity) => source.map((channel, i) => channel * opacity + background[i] * (1 - opacity));
+    const fillSource = await sourcePixel(fillIcon);
+    assert.deepEqual(fillSource, [255, 255, 255], "Bundled unselected icon has opaque white source pixels");
+    assert.equal(getComputedStyle(fillIcon).filter, "none", "Contrast source is not transformed by an icon filter");
+    const nativeMove = async (x, y) => {
+        await ipcRenderer.invoke("p2b-test-native", {events: [{type: "mouseMove", x, y}]});
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    };
+    const checkUnselectedContrast = async (dark, hover) => {
+        document.body.classList.toggle("dark", dark);
+        const button = $("big5-tool-fill"), icon = iconFor("fill");
+        button.setAttribute("aria-pressed", "false");
+        const r = button.getBoundingClientRect();
+        if (hover) {
+            await nativeMove(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+        } else await nativeMove(innerWidth - 2, innerHeight - 2);
+        assert.equal(button.matches(":hover"), hover, `${dark ? "dark" : "light"} ${hover ? "hover" : "normal"} pointer state is explicit`);
+        const bg = getComputedStyle(button).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
+        assert.equal(getComputedStyle(button).backgroundColor, hover ? "rgb(58, 64, 74)" : "rgb(41, 44, 51)", "Unselected backdrop matches its explicit normal/hover colour");
+        const opacity = Number(getComputedStyle(icon).opacity);
+        assert.equal(opacity, .85, "Unselected icon keeps the approved soft-white opacity");
+        assert.equal(getComputedStyle(icon).filter, "none", "Neither theme transforms the source colour");
+        const foreground = mixed(fillSource, bg, opacity);
+        assert.ok(contrast(foreground, bg) >= 4.5, `${dark ? "dark" : "light"} theme ${hover ? "hover" : "normal"} icon contrast is at least 4.5:1`);
+    };
+    try {
+        for (const dark of [false, true]) for (const hover of [false, true]) await checkUnselectedContrast(dark, hover);
+        const draw = $("big5-tool-draw"), drawBounds = draw.getBoundingClientRect();
+        await nativeMove(Math.round(drawBounds.left + drawBounds.width / 2), Math.round(drawBounds.top + drawBounds.height / 2));
+        assert.equal(draw.matches(":hover"), true, "Selected Draw receives the trusted hover");
+        assert.equal(getComputedStyle(draw).backgroundColor, "rgb(52, 80, 100)", "Hover preserves selected Draw background");
+        assert.equal(getComputedStyle(drawIcon).opacity, "1", "Hover preserves selected Draw icon opacity");
+        $("big5-tool-fill").disabled = true;
+        const fillBounds = $("big5-tool-fill").getBoundingClientRect();
+        await nativeMove(Math.round(fillBounds.left + fillBounds.width / 2), Math.round(fillBounds.top + fillBounds.height / 2));
+        assert.equal($("big5-tool-fill").matches(":hover"), true, "Disabled Fill receives the trusted hover");
+        assert.equal(getComputedStyle($("big5-tool-fill")).backgroundColor, "rgb(41, 44, 51)", "Disabled hover does not override the unselected dark backdrop");
+        assert.equal(getComputedStyle(fillIcon).opacity, "0.55", "Disabled icon remains subdued");
+        $("big5-tool-fill").disabled = false;
+        document.body.classList.add("dark");
+        assert.equal(getComputedStyle(drawIcon).filter, "none", "Dark theme preserves the white icon");
+        document.body.classList.remove("dark");
+        assert.equal(getComputedStyle(fillIcon).filter, "none", "Light theme keeps the soft-white unselected icon");
+        assert.equal(getComputedStyle(drawIcon).filter, "none", "Light selected button keeps its white icon");
+        $("big5-tool-draw").disabled = true;
+        assert.equal(getComputedStyle(drawIcon).opacity, "0.55", "Disabled icon remains discernibly subdued");
+        assert.equal(getComputedStyle(drawIcon).filter, "none", "Light disabled selected icon stays white");
+        $("big5-tool-draw").disabled = false;
+        $("big5-tool-select").focus();
+        assert.notEqual(getComputedStyle($("big5-tool-select")).outlineStyle, "none", "Keyboard focus remains visible");
+    } finally { document.body.classList.toggle("dark", initialDark); }
     assert.equal($("big5-shape-mode").value, "character");
     for (const family of ["line", "rectangle", "ellipse"]) {
         const familyBefore = ui.session.snapshot();
@@ -100,6 +182,7 @@ async function toolbox() {
 
 async function shapeStyles(ui) {
     const $ = id => document.getElementById(id), before = ui.session.snapshot();
+    const iconFor = id => $(`big5-tool-${id}`).querySelector("img");
     const right = async family => {
         const button = $(`big5-tool-${family}`); button.scrollIntoView({block: "nearest"});
         const r = button.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
@@ -111,19 +194,28 @@ async function shapeStyles(ui) {
         assert.equal(b.dataset.style, value, "Sidebar exposes committed shape style");
         assert.match(b.title, /right.click/i); assert.match(b.getAttribute("aria-label"), new RegExp(value, "i"));
         assert.equal(b.getAttribute("aria-pressed"), String(active));
-        if (active) { assert.equal(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)"); assert.equal(getComputedStyle(b).color, "rgb(255, 255, 255)"); }
-        else assert.notEqual(getComputedStyle(b).backgroundColor, value === "outline" ? "rgb(0, 128, 0)" : "rgb(0, 0, 0)");
+        if (active) { assert.equal(getComputedStyle(b).backgroundColor, "rgb(52, 80, 100)", "Shape style never overrides selected background"); assert.equal(getComputedStyle(b).color, "rgb(255, 255, 255)"); }
+        else assert.equal(getComputedStyle(b).backgroundColor, "rgb(41, 44, 51)", "Unselected shape background remains charcoal");
     };
     await selectTool("rectangle-colorize"); style("rectangle", "outline");
+    const wasDark = document.body.classList.contains("dark");
+    document.body.classList.remove("dark");
+    assert.equal(getComputedStyle(iconFor("rectangle")).filter, "none", "Light selected outline icon stays white");
+    document.body.classList.toggle("dark", wasDark);
+    assert.match(iconFor("rectangle").src, /\/img\/rectangle_outline\.png$/);
     await right("rectangle"); assert.equal(activeTool(), "rectangle-colorize"); style("rectangle", "filled");
+    assert.match(iconFor("rectangle").src, /\/img\/rectangle_filled\.png$/);
     $("big5-tool-rectangle").click(); await ui.idle(); style("rectangle", "filled"); assert.equal(activeTool(), "rectangle-colorize");
     await right("rectangle"); style("rectangle", "outline");
     await right("rectangle"); style("rectangle", "filled");
     await right("ellipse"); assert.equal(activeTool(), "ellipse-character"); style("ellipse", "filled"); style("rectangle", "filled", false);
+    assert.match(iconFor("ellipse").src, /\/img\/ellipse_filled\.png$/);
     await right("rectangle"); assert.equal(activeTool(), "rectangle-character"); style("rectangle", "outline"); style("ellipse", "filled", false);
+    assert.match(iconFor("rectangle").src, /\/img\/rectangle_outline\.png$/);
     await right("rectangle"); style("rectangle", "filled");
     await selectTool("ellipse-colorize"); style("ellipse", "filled");
     await right("ellipse"); style("ellipse", "outline");
+    assert.match(iconFor("ellipse").src, /\/img\/ellipse_outline\.png$/);
     for (const family of ["rectangle", "ellipse"]) {
         const event = new MouseEvent("auxclick", {button: 1, bubbles: true}); $(`big5-tool-${family}`).dispatchEvent(event); await ui.idle();
     }

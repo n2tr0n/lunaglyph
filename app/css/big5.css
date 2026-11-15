@@ -56,10 +56,12 @@ body[data-backend="big5"] #toolbar:has(#big5-panel[data-active-tool="eyedropper"
 #big5-panel[data-active-tool="fill"] .big5-bank-view [data-chooser] { position: fixed; inset: 24px; }
 #big5-personal-status:empty { display: none; }
 #big5-toolbox { width: 48px; }
-#big5-toolbox button { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; padding: 2px; margin: 0; border: 1px solid #666; border-radius: 0; white-space: normal; font-size: 11px; }
+#big5-toolbox button { box-sizing: border-box; width: 48px; height: 48px; min-width: 48px; padding: 2px; margin: 0; border: 1px solid #1e1f23; border-radius: 0; background: #292c33; white-space: normal; font-size: 11px; }
+#big5-toolbox button[aria-pressed="false"]:not(:disabled):hover { background: #3a404a; }
 #big5-toolbox button[aria-pressed="true"] { background: #345064; color: white; }
-#big5-toolbox button[aria-pressed="true"][data-style="outline"] { background: #008000; color: white; }
-#big5-toolbox button[aria-pressed="true"][data-style="filled"] { background: #000; color: white; }
+#big5-toolbox button img { display: block; width: 24px; height: 24px; margin: auto; opacity: .85; }
+#big5-toolbox button[aria-pressed="true"] img { opacity: 1; }
+#big5-toolbox button:disabled img { opacity: .55; }
 #big5-toolbox button:focus-visible { outline: 2px solid cyan; outline-offset: -3px; }
 #big5-panel button, #big5-panel select { margin: 3px; }
 #big5-info { display: block; }
