@@ -168,9 +168,12 @@ including converted helper encodings. Cancellation, tool/style/colour/chooser,
 geometry or document changes discard the candidate rather than commit a Draw-like
 stroke prefix. Clicking active shape Replace returns to that shape's Character mode.
 
-The [execution record](../superpowers/plans/2026-11-15-shape-replace-execution.md)
-separates automation/review from the pending normal-launch Linux desktop gate.
-No iCE, BBS export/fidelity or cross-platform acceptance is implied.
+The user reported “approved” for the five-part normal-launch Linux desktop
+checklist on 2026-11-15; see the
+[execution record](../superpowers/plans/2026-11-15-shape-replace-execution.md).
+This is scoped user-reported acceptance, not new automated, per-fixture,
+screenshot or compositor evidence. No iCE, BBS export/fidelity, Windows/macOS,
+whole-P5 or release acceptance is implied.
 
 ### Draw Half Block
 

@@ -51,8 +51,11 @@ retains outline/filled styles and does not expand a touched Big5 half to the
 whole character. Safe space/block conversion keeps brights where possible without
 recolouring an untargeted partner; necessary fallback darkens without adding Blink.
 Shape previews leave no trail and commit one Undo step on release; cancellation
-discards them. See the [shape Replace record](docs/superpowers/plans/2026-11-15-shape-replace-execution.md)
-for verification and the separate pending Linux desktop gate.
+discards them. The five-part normal-launch Linux checklist received scoped
+user-reported acceptance (“approved”); see the
+[shape Replace record](docs/superpowers/plans/2026-11-15-shape-replace-execution.md)
+for this acceptance separately from verification. No broader platform or release
+acceptance is implied.
 Undo/redo, editable save/reopen and artwork-only PNG work
 in this narrow Linux workflow. It is not full drawing tools, Chinese IME, clipboard,
 collaboration/network services, or BBS ANSI export. ANSI import is read-only source

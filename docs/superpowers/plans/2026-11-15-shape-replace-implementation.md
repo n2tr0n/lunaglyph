@@ -13,7 +13,8 @@
 Execution subsequently authorized by the user (“proceed”). Implementation,
 independent review and final67-command matrix are recorded in the
 [execution ledger](2026-11-15-shape-replace-execution.md); normal-launch Linux
-acceptance remains pending. The unchecked detailed steps below retain the original
+acceptance is recorded separately as scoped user-reported Linux acceptance in the
+ledger. The unchecked detailed steps below retain the original
 planning text; execution status/evidence is authoritative in that ledger.
 
 ## Global constraints

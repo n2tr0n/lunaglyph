@@ -11,7 +11,7 @@ Evidence: `.superpowers/sdd/2026-11-15-shape-replace-implementation/`.
 - [x] Task1: strict commands, physical targeting, candidate/history lifecycle.
 - [x] Task2: production controls and trusted shape input.
 - [x] Task3: authentic workflows, review, final matrix.
-- [ ] Separate normal-launch Linux user acceptance.
+- [x] Separate normal-launch Linux user acceptance (user-reported; see scoped checklist below).
 
 Ruling: keep this requested checkout, installed dependencies and evidence rather
 than creating a worktree or committing per generic skills; preservation relies on
@@ -94,7 +94,7 @@ Final: Ruling: preserve accepted Draw replacement/solver semantics rather than
 reopening them; review covers integration preservation. Cost if wrong: limitations
 of the accepted solver remain, rather than being resolved by this shape extension.
 
-## Final verified outcome — Linux desktop acceptance pending
+## Final verified outcome — Linux desktop acceptance recorded separately
 
 `verify.py final` completed successfully: **67/67 fresh commands exit0**, all
 required completion evidence present. `final/audit.log` independently reconciles
@@ -170,5 +170,16 @@ copies, never overwrite authentic originals:
 5. Save `.mb5`, Close/reopen, continue shape Replace and Undo/Redo, then export PNG.
    Confirm artwork-only output and expected appearance.
 
-User desktop acceptance is **pending**. No Windows/macOS, BBS/export, iCE, whole-P5
-or release acceptance is implied by the automated checks or independent review.
+### 2026-11-15 scoped normal-launch Linux user acceptance
+
+The user replied exactly “approved” after receiving all five parts of the
+normal-launch Linux checklist above: Line/Rectangle/Ellipse shapes and styles;
+physical-half targeting and dark-to-bright conversion/brightness behavior;
+held-preview reversal and cancellation; one-step history plus settings/mode
+retention; and editable save/reopen, continued editing/Undo/Redo and artwork-only
+PNG. This is user-reported scoped Linux acceptance, not new automated evidence,
+per-fixture/screenshot/compositor proof, or evidence of Windows/macOS, BBS/export,
+iCE, whole-P5 or release acceptance. The prior 67/67 automated matrix and
+independent review evidence above are unchanged.
+
+No Windows/macOS, BBS/export, iCE, whole-P5 or release acceptance is implied.
