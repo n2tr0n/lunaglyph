@@ -387,7 +387,8 @@ implementation within the design/HTML-mockup sprint and not as P6 packaging work
   shared channel state without changing Draw/shape painting semantics. Independent
   Apply colours controls and the core `colors` operation remain. See the
   [slice-1 execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
-  for verification/review and separate desktop acceptance. Slice 2 (redundant Apply
+  for verification/review and separately reported scoped Linux desktop acceptance
+  (“looks good, all ofit”). Slice 2 (redundant Apply
   colours retirement) requires its own approved design/plan after that checkpoint;
   obsolete shape-control cleanup is excluded. No combined-retirement completion
   or broader release/platform approval follows from slice 1.

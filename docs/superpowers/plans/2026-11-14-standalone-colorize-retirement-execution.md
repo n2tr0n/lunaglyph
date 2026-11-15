@@ -8,7 +8,7 @@ installs, worktree changes or Apply colours retirement authorized.
 - [x] Task 1: inventory, witnessed retirement RED and visible test helpers.
 - [x] Task 2: bounded production retirement and preserved-test migration.
 - [x] Task 3: independent review and final matrix.
-- [ ] Scoped Linux desktop acceptance (user, pending).
+- [x] Scoped Linux desktop acceptance: user reported “looks good, all ofit”.
 
 Evidence workspace: `.superpowers/sdd/2026-11-14-standalone-colorize-retirement-implementation/`.
 Headless: `timeout --kill-after=5s 120s bash scripts/headless-run.sh COMMAND`;
@@ -158,7 +158,7 @@ the lack of those three identities is explicit, not masked by skips or normaliza
 unchanged 585-input identities and matching retained log hashes. Final matrix has
 45 applicable commands; the failed extra local comparison remains recorded above.
 
-## Final verified outcome — desktop gate pending
+## Final verified outcome — scoped Linux desktop gate accepted
 
 The reconciled **45/45 applicable commands exited 0**. `audit.py final-r4` verified
 all completion markers/log hashes and all **585** recorded source/test/config/
@@ -209,5 +209,22 @@ Split-off physical-half and Split-on two-half recolouring; FG-only/BG-only/both-
 and shared mask retention across Draw/shapes; Eyedropper return and sampled colours;
 one gesture Undo/Redo, editable save/reopen/continued edit and PNG; quick accepted
 Replace/bright-BG regression. No visible Apply check is claimed because its existing
-hidden presentation is intentionally preserved. User acceptance has **not yet been
-reported**. Do not start slice 2 without that checkpoint and separate approval.
+hidden presentation is intentionally preserved. Acceptance was subsequently reported
+below. Do not start slice 2 without its separate design/plan approval.
+
+### Scoped Linux user acceptance
+
+After the six-part normal-launch/scratch-artwork checklist, the user reported
+**“looks good, all ofit”**. This accepts the scoped Linux standalone retirement,
+compact Draw Colorize, physical-half/split targeting, channel masks/retention,
+Eyedropper return/sampling, Undo/Redo, editable reopen/continued edit/PNG and quick
+Replace/bright-BG regression checks. It is user-reported acceptance, not another
+automated run, per-fixture attestation, screenshot or independent compositor proof.
+Apply's hidden presentation was excluded from this visible checklist; its handler
+preservation has the separate automated evidence above. Windows/macOS, BBS and
+release approval remain outside scope. Slice 1 is accepted; slice 2 remains
+unimplemented and requires separate design/plan approval.
+
+On recording acceptance, Git status showed the existing changes user-staged.
+Their index entries were preserved unchanged; only this acceptance documentation
+was edited unstaged. No agent staging, commit, push or other Git write occurred.

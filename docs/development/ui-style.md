@@ -244,7 +244,7 @@ Blink rules, Eyedropper return, history and rendering are not redesigned.
 The independent Apply colours controls/handler and core `colors` operation remain;
 their existing hidden presentation is not changed. Apply retirement is a later,
 separately approved slice. See the [execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
-for automated verification, review and the separate pending desktop gate. Earlier
+for automated verification, review and the separately accepted scoped Linux desktop gate. Earlier
 per-bar statements about retaining standalone Colorize describe their original
 scope, not its availability after this retirement.
 
