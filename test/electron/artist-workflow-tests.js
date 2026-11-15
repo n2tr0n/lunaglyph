@@ -22,7 +22,8 @@ async function createDrawing({file, calibration}) {
     await choose("23"); await tool("rectangle-character");
     for (let y = 2; y <= 6; y++) for (let x = 2; x <= 10; x++) if (y === 2 || y === 6 || x === 2 || x === 10) single(x, y, 35, 7, 0);
     await transact("new literal rectangle ring", () => drag([2, 2], [10, 6]));
-    await ok({type: "setTypingColors", fg: 7, bg: 3}); await tool("fill");
+    // Fill's accepted destination is sidebar FG, not the obsolete BG-only route.
+    await ok({type: "setTypingColors", fg: 3, bg: 7}); await tool("fill");
     for (let y = 3; y <= 5; y++) for (let x = 3; x <= 9; x++) want.cells[y * 80 + x].bg = 3;
     await transact("new literal enclosed Fill", () => drag([3, 3]));
     let unchanged = ui.session.snapshot(); await drag([2, 2]);
@@ -57,15 +58,16 @@ async function createDrawing({file, calibration}) {
     pair(4, 3); await transact("new Split Stamp", () => drag([4, 3]));
     await tool("freehand"); for (const x of [4, 6, 8]) pair(x, 4);
     await transact("new Split Freehand independent cells", async () => { if (calibration !== "draw") await drag([4, 4], [8, 4]); });
-    await tool("colorize"); await ok({type: "setTypingColors", fg: 9, bg: 0}); want.cells[245].fg = 9;
+    await tool("draw-colorize"); await change('#big5-drawing-split', false); await ok({type: "setTypingColors", fg: 9, bg: 0}); want.cells[245].fg = 9;
     await transact("new physical-half Colorize", () => drag([5, 3]));
     unchanged = context(ui.session.snapshot()); await tool("eyedropper"); await drag([5, 3]);
-    assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode").hidden, true); assert.equal(require("./tool-controls").activeTool(), "colorize");
-    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 9, bg: 6});
+    assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode").hidden, true); assert.equal(require("./tool-controls").activeTool(), "draw-colorize");
+    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 12, bg: 1}, 'Sampling either half supplies physical left to the sidebar');
     assert.equal($("#big5-stamp-character"), null, "Artist workflow does not depend on a separate brush status display");
+    assert.equal(require('./draw-controls').rightIndex('fg'), "9");
     assert.equal(require('./draw-controls').rightIndex('bg'), "6");
     await tool("stamp"); await change("#big5-drawing-split", false);
-    pair(12, 3, [{fg: 9, bg: 6}, {fg: 9, bg: 6}]); await transact("new sampled ordinary Stamp", () => drag([12, 3]));
+    pair(12, 3, [{fg: 12, bg: 1}, {fg: 12, bg: 1}]); await transact("new sampled ordinary Stamp", () => drag([12, 3]));
     await ok({type: "undo"}); unchanged = ui.session.snapshot(); await drag([79, 3]);
     assert.deepEqual(ui.session.snapshot().state, unchanged.state); assert.equal(ui.session.snapshot().canRedo, true);
     await ok({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, want);
@@ -117,7 +119,7 @@ async function reviseAuthentic({rawPath, file, id, calibration}) {
         want.cells[i] = {blink: false, owner: i, bytes: [162, 98], ...pairs[0]}; want.cells[i + 1] = {blink: false, owner: i, bytes: null, ...pairs[1]};
         await transact("new split brush identity", () => press(i));
     }
-    await tool("colorize"); await ok({type: "setTypingColors", fg: 9, bg: 0});
+    await tool("draw-colorize"); await change('#big5-drawing-split', false); await ok({type: "setTypingColors", fg: 9, bg: 0});
     want.cells[retained + 1].fg = 9; await transact("retained physical-half colour", () => press(retained + 1));
     await choose("41"); await tool("line-character"); await ok({type: "setTypingColors", fg: 6, bg: 0});
     // Three hand-authored diagonal targets. Resolve only displaced owners from

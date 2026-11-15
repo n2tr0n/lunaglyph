@@ -75,7 +75,8 @@ async function interactions() {
     }
     await tool("select"); await ok({type: "moveCursor", action: {type: "point", x: 30, y: 0}}); await ok({type: "typeEncoded", bytes: [162, 98], documentEpoch: ui.session.snapshot().documentEpoch, profileHash: ui.session.snapshot().state.profileHash});
     assert.deepEqual(ui.session.snapshot().state.cells.slice(30, 32), [{blink: false, owner: 30, bytes: [162, 98], fg: 9, bg: 4}, {blink: false, owner: 30, bytes: null, fg: 9, bg: 4}]);
-    await tool("colorize"); await event("mouseDown", 11); await event("mouseUp", 11); assert.deepEqual(ui.session.snapshot().state.cells[11], {blink: false, owner: 10, bytes: null, fg: 9, bg: 6});
+    await tool("draw-colorize"); await require('./draw-controls').changeDrawingControl('big5-drawing-split',false); await event("mouseDown", 11); await event("mouseUp", 11); assert.deepEqual(ui.session.snapshot().state.cells[11], {blink: false, owner: 10, bytes: null, fg: 9, bg: 6});
+    await require('./draw-controls').changeDrawingControl('big5-drawing-split',true);
     await tool("fill"); const beforeFill = context(ui.session.snapshot());
     await event("mouseDown", 60, 0); await event("mouseUp", 60, 0);
     const afterFill = context(ui.session.snapshot());

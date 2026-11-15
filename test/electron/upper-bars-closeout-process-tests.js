@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
         await js(`document.body.classList.toggle('dark',${dark});true`);
         for (const [width, zoom] of [[1548,1], [1148,1], [881,1], [881,1.5]]) {
             win.webContents.setZoomFactor(zoom); win.setContentSize(width, 900); await frame();
-            for (const tool of ['select','freehand','line-character','rectangle-character','ellipse-character','fill','eyedropper','colorize']) {
+            for (const tool of ['select','freehand','line-character','rectangle-character','ellipse-character','fill','eyedropper','draw-colorize']) {
                 await selectTool(tool);
                 const bar = await geometry();
                 assert.equal(bar.tool, tool, 'requested tool became active before measuring its retained bar');

@@ -10,7 +10,8 @@ async function toolbox() {
     assert.ok($("big5-bank-host"), "Functional character bank remains available");
     assert.ok($("big5-tool-select"), "Select/Text is available in the sidebar");
     assert.ok($("big5-tool-draw"), "Draw is available in the sidebar");
-    for (const id of ["colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.ok($(`big5-tool-${id}`), `${id} is available in the sidebar`);
+    assert.equal($("big5-tool-colorize"), null, 'Standalone Colorize is retired');
+    for (const id of ["fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.ok($(`big5-tool-${id}`), `${id} is available in the sidebar`);
     assert.equal($("big5-tool-mode"), null, "Shape families replace the Other tools selector");
     assert.ok($("big5-shape-mode"), "Shape mode is contextual to the selected family");
     assert.equal(activeTool(), "select");
@@ -37,7 +38,7 @@ async function toolbox() {
     assert.equal(drawBounds[0][3], 58, "Draw uses its approved compact toolbar height");
     assert.deepEqual([drawBounds[1][0], ...drawBounds[1].slice(2)], [initialBounds[1][0], ...initialBounds[1].slice(2)], "tool changes preserve artwork x-position and pixel dimensions");
     assert.equal(drawBounds[1][1] - initialBounds[1][1], drawBounds[0][3] - initialBounds[0][3], "artwork offset follows the actual toolbar-height change without changing cell geometry");
-    for (const id of ["big5-tool-select", "big5-tool-draw", "big5-tool-colorize", "big5-tool-fill", "big5-tool-eyedropper", "big5-tool-line", "big5-tool-rectangle", "big5-tool-ellipse"]) {
+    for (const id of ["big5-tool-select", "big5-tool-draw", "big5-tool-fill", "big5-tool-eyedropper", "big5-tool-line", "big5-tool-rectangle", "big5-tool-ellipse"]) {
         assert.equal($(id).getBoundingClientRect().width, 48); assert.equal($(id).getBoundingClientRect().height, 48);
         assert.ok($(id).getAttribute("aria-label")); assert.ok($(id).title);
     }
@@ -53,7 +54,7 @@ async function toolbox() {
         assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'false');
         await selectTool(`${family}-colorize`);
         assert.equal(activeTool(), `${family}-colorize`);
-        assert.equal($("big5-colorize-channels").hidden, true);
+        assert.equal($("big5-colorize-channels"), null);
         assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'true');
         assert.equal($("big5-shape-mode-label").hidden, true);
         $(`big5-tool-${family}`).click(); await ui.idle();
@@ -62,27 +63,28 @@ async function toolbox() {
         if (family === "rectangle") assert.equal($("big5-rectangle-fill-label").hidden, true);
         if (family === "ellipse") assert.equal($("big5-ellipse-fill-label").hidden, true);
     }
-    await selectTool("colorize");
-    assert.equal(activeTool(), "colorize");
-    assert.equal($("big5-tool-colorize").getAttribute("aria-pressed"), "true");
-    assert.equal($("big5-colorize-channels").hidden, false);
+    await selectTool("draw-colorize");
+    assert.equal(activeTool(), "draw-colorize");
+    assert.equal($("big5-draw-colorize").getAttribute("aria-pressed"), "true");
+    assert.equal($("big5-colorize-channels"), null);
     assert.equal($("big5-shape-mode").hidden, true);
-    assert.equal($("big5-tool-draw").getAttribute("aria-pressed"), "false");
-    $("big5-colorize-fg").checked = false; $("big5-colorize-bg").checked = true;
-    for (const tool of ["fill", "eyedropper", "colorize"]) {
+    assert.equal($("big5-tool-draw").getAttribute("aria-pressed"), "true");
+    await require('./draw-controls').setColorizeChannels(false,true);
+    for (const tool of ["fill", "eyedropper"]) {
         const snapshot = ui.session.snapshot(); await selectTool(tool);
         assert.equal(activeTool(), tool); assert.equal($("big5-shape-mode").hidden, true);
         assert.equal($("big5-colors").hidden, true); assert.equal($("big5-apply").hidden, true);
         assert.equal($("big5-draw-controls").hidden, true);
-        assert.equal($("big5-colorize-channels").hidden, tool !== "colorize");
-        assert.equal(!!$("big5-bank-host").getClientRects().length, tool === "colorize", "Fill and Eyedropper are agreed bank-free; Colorize retains its bank");
+        assert.equal($("big5-colorize-channels"), null);
+        assert.equal(!!$("big5-bank-host").getClientRects().length, false, "Fill and Eyedropper are agreed bank-free");
         assert.equal($("big5-mode-guidance"), null, "Tool changes do not restore the obsolete instruction block");
         assert.equal($("big5-info").textContent, "", "Usable panel has no ordinary status text mirror");
         assert.equal(document.activeElement, $("big5-text-input"));
-        for (const id of ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).getAttribute("aria-pressed"), String(id === tool));
+        for (const id of ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).getAttribute("aria-pressed"), String(id === tool));
         assert.deepEqual(ui.session.snapshot(), snapshot, `${tool} changes only transient tool context`);
     }
-    assert.equal($("big5-colorize-fg").checked, false); assert.equal($("big5-colorize-bg").checked, true);
+    await selectTool('draw-colorize');
+    assert.equal($("big5-draw-paint-fg").getAttribute('aria-pressed'), 'false'); assert.equal($("big5-draw-paint-bg").getAttribute('aria-pressed'), 'true');
     await selectTool("select");
     const after = ui.session.snapshot();
     for (const key of ["state", "cursor", "selection", "dirty", "canUndo", "canRedo"]) assert.deepEqual(after[key], before[key], `Tool-only change preserves ${key}`);
@@ -191,7 +193,7 @@ async function productionGuards(ui) {
         $("big5-tool-draw").dispatchEvent(new MouseEvent("click")); await ui.idle();
         assert.equal(activeTool(), "select"); assert.deepEqual(ui.session.snapshot(), before);
         $("big5-tool-select").click(); await ui.idle(); assert.deepEqual(ui.session.snapshot(), before);
-        for (const tool of ["colorize", "fill", "eyedropper"]) {
+        for (const tool of ["fill", "eyedropper"]) {
             assert.equal($(`big5-tool-${tool}`).disabled, false, "Utility selection retains existing selection/preview admission");
             await selectTool(tool); assert.equal(activeTool(), tool); assert.deepEqual(ui.session.snapshot(), before);
         }
@@ -208,7 +210,7 @@ async function productionGuards(ui) {
     }
     openChooser(document);
     await rejectedShapeRight();
-    for (const id of ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).disabled, true);
+    for (const id of ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).disabled, true);
     $("big5-tool-draw").dispatchEvent(new MouseEvent("click")); await ui.idle();
     assert.equal(activeTool(), "select", "Chooser prevents drawing transitions");
     document.querySelector("[data-chooser-cancel]").click(); await ui.idle();
@@ -237,7 +239,7 @@ async function productionGuards(ui) {
 }
 
 async function documentAdmission(ui) {
-    const $ = id => document.getElementById(id), ids = ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"];
+    const $ = id => document.getElementById(id), ids = ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"];
     const enabled = (value, message) => { for (const id of ids) assert.equal($(`big5-tool-${id}`).disabled, !value, `${message}: ${id}`); };
     const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "toolbox-admission.mb5");
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
@@ -251,7 +253,7 @@ async function documentAdmission(ui) {
         await gate.entered;
         console.log(`STAGE: toolbox ${route} Open render entered`);
         enabled(false, `${route} Open pending`);
-        $("big5-tool-colorize").click(); assert.equal(activeTool(), "select");
+        $("big5-tool-fill").click(); assert.equal(activeTool(), "select");
         let secondGate;
         if (route === "menu") {
             secondGate = require("./freehand-faults").gateRender();
@@ -266,7 +268,7 @@ async function documentAdmission(ui) {
         console.log(`STAGE: toolbox ${route} Open settled`);
         enabled(true, `${route} Open retired`);
         assert.equal(ui.session.snapshot().documentEpoch, before.documentEpoch + (secondGate ? 2 : 1));
-        await selectTool("colorize"); assert.equal(activeTool(), "colorize");
+        await selectTool("draw-colorize"); assert.equal(activeTool(), "draw-colorize");
         await selectTool("select");
         // Same-resource reopen keeps controls; replaced resources must not leave a live obsolete toolbox.
         for (const button of oldButtons) if (!button.isConnected) assert.equal(button.onclick, null);
@@ -304,13 +306,13 @@ async function gatedTransitions(ui) {
         $("big5-tool-select").click();
         assert.equal(activeTool(), "freehand", "No effective switch before drain");
         assert.equal($("big5-toolbox").getAttribute("aria-busy"), "true");
-        if (intent === "latest") $("big5-tool-colorize").click();
+        if (intent === "latest") $("big5-tool-fill").click();
         if (intent === "same") $("big5-tool-draw").click();
         if (intent === "blur") { $("big5-tool-select").focus(); window.dispatchEvent(new Event("blur")); }
         if (intent === "failure") faults.failNextRender();
         await pointer("mouseMove", 40, 2, true);
         gate.release(); await ui.idle();
-        assert.equal(activeTool(), intent === "switch" ? "select" : intent === "latest" ? "colorize" : "freehand", intent);
+        assert.equal(activeTool(), intent === "switch" ? "select" : intent === "latest" ? "fill" : "freehand", intent);
         if (intent === "blur") assert.notEqual(document.activeElement, $("big5-text-input"), "Stale completion cannot refocus artwork");
         const commands = faults.takeCommands();
         if (intent !== "failure") {
@@ -360,7 +362,7 @@ async function isolatedTransitions(ui) {
     const root = [...document.querySelectorAll("#big5-panel")].at(-1), sidebar = [...document.querySelectorAll("#big5-toolbox")].at(-1);
     const draw = sidebar.querySelector("#big5-tool-draw"), status = ui.session.snapshot();
     try {
-        for (const tool of ["colorize", "fill", "eyedropper"]) {
+        for (const tool of ["fill", "eyedropper"]) {
             allowed = true; panel.update(status); drain = Promise.resolve();
             const button = sidebar.querySelector(`#big5-tool-${tool}`);
             button.click(); await panel.idle(); assert.equal(panel.getTool(), tool);
@@ -448,7 +450,7 @@ async function shortWindow(ui) {
             const bounds = child.getBoundingClientRect(), sidebarBounds = sidebar.getBoundingClientRect();
             assert.ok(bounds.right <= sidebarBounds.right, "Tool buttons and palette swatches are not clipped horizontally");
         }
-        for (const id of ["select", "draw", "colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"]) {
+        for (const id of ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"]) {
             const button = document.getElementById(`big5-tool-${id}`); button.scrollIntoView({block: "end"});
             const bounds = button.getBoundingClientRect();
             assert.ok(bounds.top >= 0 && bounds.bottom <= innerHeight, `Short-window sidebar scroll reaches ${id}`);

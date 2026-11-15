@@ -38,7 +38,7 @@ async function run(fixtures) {
         page.value=String(Math.floor(index/96)+1);page.dispatchEvent(new Event("change",{bubbles:true}));
         const glyph=$("big5-bank-host").querySelector(`[data-grid-entry][data-key="${key}"]`);assert.ok(glyph,`Chooser offers ${key}`);glyph.click();await ui.idle();
     };
-    const controls=()=>["big5-split","big5-left-fg","big5-left-bg","big5-right-fg","big5-right-bg","big5-colorize-fg","big5-colorize-bg"].map(id=>[$(id).value,$(id).checked]);
+    const controls=()=>[...["big5-split","big5-left-fg","big5-left-bg","big5-right-fg","big5-right-bg"].map(id=>[$(id).value,$(id).checked]),[drawState().paintFg,drawState().paintBg]];
     const nav=()=>[...document.querySelectorAll("#big5-bank-host select")].map(n=>n.value);
     const unchanged=(before,colors=before.typingColors)=>assert.deepEqual(ui.session.snapshot(),{...before,typingColors:colors});
     tool("eyedropper");await ui.idle();
@@ -70,7 +70,7 @@ async function run(fixtures) {
     await brush([65]);
     $("big5-draw-paint-fg").click();await ui.idle();$("big5-draw-paint-bg").click();await ui.idle();
     console.log("PASS: two-half FG/BG/FG-only/BG-only/equal/ASCII sampling, real subsequent Draw, draw-colorize return and masks");
-    for(const previous of ["select","freehand","colorize","fill"]) {
+    for(const previous of ["select","freehand","draw-colorize","fill"]) {
         await tool(previous);await tool("eyedropper");await ui.idle();const before=ui.session.snapshot(),split=controls(),banks=nav(),resources=ui.session.activeResources();
         await event("mouseDown",3);assert.equal(activeTool(),previous);unchanged(before,{fg:9,bg:4});assertSampled({fg:14,bg:2},true);
         await event("mouseMove",18,0,true);await event("mouseUp",18);unchanged(before,{fg:9,bg:4});
@@ -117,19 +117,19 @@ async function run(fixtures) {
 async function gated(ui,ok,event,tool,unchanged,brush,chooseBrush) {
     const faults=require("./freehand-faults"),$=id=>document.getElementById(id);
     // Old stroke drains before sampling, preserving its single history item.
-    await tool("colorize");
-    if(!$("big5-colorize-fg").checked)$("big5-colorize-fg").click();
-    if($("big5-colorize-bg").checked)$("big5-colorize-bg").click();
+    await tool("draw-colorize");
+    await require('./draw-controls').changeDrawingControl('big5-drawing-split',false);
+    await require('./draw-controls').setColorizeChannels(true,false);
     await ui.idle();await ok({type:"setTypingColors",fg:6,bg:3});const gate=faults.gateRender();
     await event("mouseDown",30,0,false,false);await gate.entered;await event("mouseMove",34,0,true,false);void tool("eyedropper", {requestOnly: true});await event("mouseUp",34,0,false,false);
     await event("mouseDown",3,0,false,false);gate.release();await ui.idle();await event("mouseUp",3);
     assert.equal(activeTool(),"eyedropper", "Clicks during a drain are not admitted as future samples");
-    await event("mouseDown",3);await event("mouseUp",3);await brush([162,98]);assert.equal(activeTool(),"colorize");
+    await event("mouseDown",3);await event("mouseUp",3);await brush([162,98]);assert.equal(activeTool(),"draw-colorize");
     for(let x=30;x<=34;x++)assert.equal(ui.session.snapshot().state.cells[x].fg,6);await ok({type:"undo"});
     // Arm Eyedropper BEFORE gating a queued edit: otherwise the click is blocked
     // by the tool transition, and never exercises pending sample acceptance.
     for(const reason of ["accepted","escape","tool","chooser","document"]) {
-        await tool("colorize");await tool("eyedropper");await event("mouseDown",6);await event("mouseUp",6);
+        await tool("draw-colorize");await tool("eyedropper");await event("mouseDown",6);await event("mouseUp",6);
         await chooseBrush([65]);
         await tool("eyedropper");
         const gate=faults.gateRender(),placing=ui.command({type:"place",x:40,y:0,bytes:[66]});await gate.entered;
@@ -148,10 +148,10 @@ async function gated(ui,ok,event,tool,unchanged,brush,chooseBrush) {
         gate.release();await placing;await ui.idle();await event("mouseUp",3);
         const committed={...before,canRedo:false,state:{...before.state,cells:before.state.cells.map((cell,index)=>index===40?{...cell,bytes:[66]}:cell)}};
         unchanged(committed,reason==="accepted"?{fg:9,bg:4}:before.typingColors);
-        if(reason==="accepted") {assertSampled({fg:14,bg:2},true);assert.equal(activeTool(),"colorize");await brush([162,98]);}
+        if(reason==="accepted") {assertSampled({fg:14,bg:2},true);assert.equal(activeTool(),"draw-colorize");await brush([162,98]);}
         else {
             assert.deepEqual(drawState(),draw,`${reason}: neither pair, Split nor masks partially apply`);
-            assert.equal(activeTool(),reason==="escape"?"colorize":reason==="tool"?"select":"eyedropper");
+            assert.equal(activeTool(),reason==="escape"?"draw-colorize":reason==="tool"?"select":"eyedropper");
             if(reason==="chooser")document.querySelector("[data-chooser-cancel]").click();
             await brush([65]);
         }

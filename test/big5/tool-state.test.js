@@ -1,12 +1,18 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {createToolState} = require("../../app/big5/tool-state");
-const nonDrawTools = ["colorize", "fill", "eyedropper", "line-character", "line-colorize",
+const nonDrawTools = ["fill", "eyedropper", "line-character", "line-colorize",
     "rectangle-character", "rectangle-colorize", "ellipse-character", "ellipse-colorize"];
 test("Draw Colorize never replaces the remembered character mode", () => {
     const state = createToolState(); state.selectTool('stamp'); state.selectTool('draw-colorize');
     assert.deepEqual(state.snapshot(), {tool:'draw-colorize', drawMode:'stamp'});
     assert.deepEqual(state.selectDraw(), {tool:'stamp', drawMode:'stamp'});
+});
+test("standalone Colorize is rejected without mutating remembered Draw state", () => {
+    const state = createToolState(); state.selectTool('stamp'); state.selectTool('draw-colorize');
+    const before = state.snapshot();
+    assert.throws(() => state.selectTool('colorize'), TypeError);
+    assert.deepEqual(state.snapshot(), before);
 });
 
 test("starts with select and freehand draw mode", () => {

@@ -86,7 +86,7 @@ async function run({configPath}) {
             assert.equal(await js("document.getElementById('big5-personal-favourite') === null"), true, 'No brush-favourite button exists in any tool mode');
             assert.equal(await js("[...document.querySelectorAll('button')].some(n=>/^(Add brush to|Remove brush from) favourites$/.test(n.textContent))"), false, 'No brush-favourite button label remains');
         };
-        for (const tool of ['select', 'stamp', 'freehand', 'colorize', 'fill', 'eyedropper', 'line', 'rectangle', 'ellipse']) {
+        for (const tool of ['select', 'stamp', 'freehand', 'draw-colorize', 'fill', 'eyedropper', 'line', 'rectangle', 'ellipse']) {
             await js(`require(${JSON.stringify(path.resolve(__dirname, 'tool-controls.js'))}).selectTool(${JSON.stringify(tool)}, {idle:()=>${controller}.then(ui=>ui.idle())})`);
             await assertNoBrushFavourite();
         }

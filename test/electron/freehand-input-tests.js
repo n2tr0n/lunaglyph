@@ -118,7 +118,7 @@ async function splitRouting() {
             pointer("pointermove",17,row); await input.idle(); pointer("pointerup",17,row); await input.idle();
             assert.deepEqual(s.snapshot().state,beforeBlinkChange,`${shape} still retires when actual Blink changes`);
         }
-        tool = "colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
+        tool = "draw-colorize"; pointer("pointerdown", 4); await input.idle(); pointer("pointerup", 4); await input.idle();
         assert.deepEqual(s.snapshot().state.cells[4], {blink: false, owner: 3, bytes: null, fg: 14, bg: 6});
         console.log("PASS: split input Stamp receipt capture/Freehand immutable pairs/mouse fallback/dedup/split shape attrs and Colorize isolation");
     } finally { input.dispose(); element.remove(); }

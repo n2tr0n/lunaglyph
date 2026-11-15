@@ -30,7 +30,8 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-personal-manager').hidden"),false); await click('[data-personal-close]');
     await click('#big5-ellipse-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle();
-    assert.deepEqual(await js("['big5-shape-mode-label','big5-colors','big5-apply','big5-colorize-channels','big5-ellipse-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true,true,true,true]);
+    assert.deepEqual(await js("['big5-shape-mode-label','big5-colors','big5-apply','big5-ellipse-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true,true,true]);
+    assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');
     assert.deepEqual(await js("(()=>{const c=document.querySelector('#big5-ellipse-glyph canvas'),w=document.getElementById('big5-ellipse-glyph-preview').getBoundingClientRect();return [c.width,c.height,w.width,w.height]})()"),[20,20,22,22]);
     await command({type:'setTypingColors',fg:12,bg:1});

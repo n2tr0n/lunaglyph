@@ -382,6 +382,16 @@ implementation within the design/HTML-mockup sprint and not as P6 packaging work
   tool-specific code/routes/state, updating affected tests/docs and shortcuts as
   applicable. Preserve shared painting operations and shape Colorize modes.
 
+  On 2026-11-14 the user approved staged execution: slice 1 removes standalone
+  Colorize and its exclusive controls/routes, replacing hidden checkbox-backed
+  shared channel state without changing Draw/shape painting semantics. Independent
+  Apply colours controls and the core `colors` operation remain. See the
+  [slice-1 execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
+  for verification/review and separate desktop acceptance. Slice 2 (redundant Apply
+  colours retirement) requires its own approved design/plan after that checkpoint;
+  obsolete shape-control cleanup is excluded. No combined-retirement completion
+  or broader release/platform approval follows from slice 1.
+
 Record the detailed tasks in [the P5 backlog](../final-polish.md). This schedules
 retirement; it does not authorize production deletions in the mockup sprint.
 

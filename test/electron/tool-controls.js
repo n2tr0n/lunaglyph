@@ -12,7 +12,17 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
     }
     const sidebar = toolboxRoot;
     if (value === "select") sidebar.querySelector("#big5-tool-select").click();
-    else if (["colorize", "fill", "eyedropper", "line", "rectangle", "ellipse"].includes(value)) sidebar.querySelector(`#big5-tool-${value}`).click();
+    else if (value === "colorize") throw new TypeError("Standalone Colorize is retired; select draw-colorize explicitly");
+    else if (value === "draw-colorize") {
+        if (!["freehand", "stamp", "draw-colorize"].includes(activeTool(root))) {
+            sidebar.querySelector("#big5-tool-draw").click();
+            await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
+        }
+        const node = root.querySelector("#big5-draw-colorize");
+        assert.ok(node && !node.disabled && !node.closest('[hidden]'), "Visible Draw offers Colorize");
+        if (activeTool(root) !== value) node.click();
+    }
+    else if (["fill", "eyedropper", "line", "rectangle", "ellipse"].includes(value)) sidebar.querySelector(`#big5-tool-${value}`).click();
     else if (["stamp", "freehand"].includes(value)) {
         if (!["stamp", "freehand"].includes(activeTool(root))) {
             sidebar.querySelector("#big5-tool-draw").click();

@@ -22,4 +22,18 @@ async function changeDrawingControl(id, value, {root = document, idle, wait = tr
 }
 const splitEnabled = (root = document) => root.querySelector('#big5-drawing-split').getAttribute('aria-pressed') === 'true';
 const rightIndex = (channel, root = document) => root.querySelector(`#big5-drawing-right-${channel}`).dataset.colorIndex;
-module.exports = {changeDrawingControl, splitEnabled, rightIndex};
+async function setColorizeChannels(fg, bg, {family = 'draw', root = document, idle, wait = true} = {}) {
+    if (!idle) idle = () => require('../../app/big5/controller').ready.then(ui => ui.idle());
+    for (const [channel, value] of [['fg', fg], ['bg', bg]]) {
+        const node = root.querySelector(`#big5-${family}-paint-${channel}`);
+        assert.ok(node && !node.disabled && !node.closest('[hidden]'), `Visible ${family} ${channel} channel`);
+        if ((node.getAttribute('aria-pressed') === 'true') !== value) {
+            node.click();
+            // Every mask intent owns a generation. Settle sequential changes to
+            // avoid the second click retiring the first before it can apply.
+            if (wait) await idle();
+        }
+    }
+    if (wait) await idle();
+}
+module.exports = {changeDrawingControl, splitEnabled, rightIndex, setColorizeChannels};

@@ -237,7 +237,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     function beginFreehand(event, origin, status) {
         event.preventDefault();
         if (freehand || freehandWork > 0 || disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
-        const tool = getTool(), colorize = tool === "colorize" || tool === "draw-colorize", blink = tool === "draw-blink", replace = tool === "draw-replace";
+        const tool = getTool(), colorize = tool === "draw-colorize", blink = tool === "draw-blink", replace = tool === "draw-replace";
         const choice = replace ? getReplaceChoice() : blink ? {profileHash: status.state.profileHash} : colorize ? getColorizeChoice() : getDrawingChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (colorize && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
@@ -338,7 +338,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         // events follow pointerdown exclusively, so one click cannot edit twice.
         if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (fillBusy || fillGesture !== null || sampleGesture !== null || lineTool() || ["fill", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace", "colorize", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
+        if (fillBusy || fillGesture !== null || sampleGesture !== null || lineTool() || ["fill", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
         const cell = cellFromPointer(event, element, snapshot().state);
         if (cell && getTool() === "stamp") { stampAt(event, cell, snapshot()); return; }
         if (cell && !snapshot().preview) {
@@ -358,7 +358,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (getTool() === "fill") { fillAt(event, cell, status); return; }
         if (lineTool()) { beginLine(event, cell, status); return; }
         if (getTool() === "eyedropper") { sampleAt(event, cell, status); return; }
-        if (["freehand", "draw-colorize", "draw-blink", "draw-replace", "colorize"].includes(getTool())) { beginFreehand(event, cell, status); return; }
+        if (["freehand", "draw-colorize", "draw-blink", "draw-replace"].includes(getTool())) { beginFreehand(event, cell, status); return; }
         if (getTool() === "stamp") { stampAt(event, cell, status); return; }
         event.preventDefault(); clear(); sink.focus({preventScroll: true}); shiftContext = null;
         if (status.preview) {

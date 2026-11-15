@@ -18,7 +18,7 @@ exports.run = async ({scratch}) => {
     assert.equal(graphic.tabIndex, -1);
     const label = text => { assert.equal(graphic.getAttribute('aria-label'), text); assert.equal(graphic.title, text); };
     label('Single-cell character');
-    for (const tool of ['select', 'stamp', 'freehand', 'colorize', 'fill', 'eyedropper', 'line-character', 'rectangle-character', 'ellipse-character']) {
+    for (const tool of ['select', 'stamp', 'freehand', 'draw-colorize', 'fill', 'eyedropper', 'line-character', 'rectangle-character', 'ellipse-character']) {
         const before = snap(); await selectTool(tool);
         assert.equal($('big5-mode-guidance'), null, `${tool}: no obsolete instructions`);
         assert.equal($('big5-info').textContent, '', `${tool}: no ordinary Big5/half/save text mirror`);

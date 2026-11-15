@@ -87,14 +87,14 @@ app.whenReady().then(async () => {
         win.webContents.setZoomFactor(1.5); await frame();
         assert.equal(await js("document.getElementById('big5-panel').scrollWidth <= document.getElementById('big5-panel').clientWidth"), true, '150% zoom remains reachable');
         win.webContents.setZoomFactor(1); win.setContentSize(1280, 900); await frame();
-        for (const tool of ['freehand', 'colorize', 'line', 'rectangle', 'ellipse', 'fill', 'eyedropper', 'select']) {
+        for (const tool of ['freehand', 'draw-colorize', 'line', 'rectangle', 'ellipse', 'fill', 'eyedropper', 'select']) {
             await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool(${JSON.stringify(tool)}, {idle:()=>${controller}.then(ui=>ui.idle())})`);
             await frame();
             const result = await js(`({compact:document.getElementById('big5-bank-host').dataset.compact,height:document.getElementById('toolbar').getBoundingClientRect().height,font:getComputedStyle(document.querySelector('[data-bank-page-input]')).fontSize})`);
             assert.equal(result.compact, String(tool === 'select'));
             if (tool !== 'select') {
                 assert.equal(result.font, '20px', `other tool bank typography unchanged: ${tool}`);
-                assert.equal(result.height, ['fill','eyedropper','freehand','line','rectangle','ellipse'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
+                assert.equal(result.height, ['fill','eyedropper','freehand','draw-colorize','line','rectangle','ellipse'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
             }
         }
         console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');

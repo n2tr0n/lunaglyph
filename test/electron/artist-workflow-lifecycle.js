@@ -17,7 +17,7 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     if (verifyOnly) { console.log("PASS: artist second genuine reopen exact state/resources/fresh history"); return expected; }
     const want = structuredClone(expected), bg = expected.cells[0].bg === 5 ? 2 : 5;
     want.cells[0].bg = bg;
-    await tool("colorize"); await change("#big5-colorize-fg", false); await change("#big5-colorize-bg", true);
+    await tool("draw-colorize"); await require('./draw-controls').setColorizeChannels(false,true);
     await ok({type: "setTypingColors", fg: 14, bg});
     const before = ui.session.snapshot(); await pointer("mouseDown", 0, 0); await pointer("mouseUp", 0, 0);
     assert.deepEqual(ui.session.snapshot().state, want, "Continued physical BG-only edit"); assert.equal(ui.session.snapshot().dirty, true);

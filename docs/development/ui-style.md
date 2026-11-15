@@ -122,7 +122,7 @@ Select/Text, not globally:
   entry to avoid recursive management. Existing artwork/modal guards remain.
 - At the user's direction, Select/Text no longer shows sampled colours or Apply
   colours; there is no temporary relocation. This does not remove shared colour
-  operations or authorize retiring the standalone Colorize tool now.
+  operations. Standalone Colorize retirement is separately scoped below.
 - Bottom status, Fill's compact rendering, other tool layouts and deferred
   drawing modes are outside this slice. The user accepted Select/Text and the
   bottom bank-error follow-up on 2026-11-02; Windows/macOS validation remains pending.
@@ -163,7 +163,8 @@ One-cell characters use sidebar colours only. Right controls in split Colorize
 remain available regardless of selected drawing-glyph width. Unchecked channels
 stay untouched; both unchecked means no edit or history entry. Turning Colorize
 off restores the remembered character-drawing mode, retaining colour settings.
-The standalone Colorize tool remains usable. Line, Rectangle and Ellipse now share
+Standalone Colorize is removed in the separately approved retirement slice below.
+Line, Rectangle and Ellipse now share
 Draw's transient Split/Right FG/BG settings in Character and Colorize modes.
 Character mode uses uniform sidebar colours when Split is off and physical
 left/sidebar, right/Right colours when on; ASCII uses sidebar colours. Shape
@@ -173,7 +174,7 @@ even if the outline touches only one half. Disabled channels are preserved; both
 disabled means no edit/history. It retains the physical-cell shape path, expanding
 touched owners to full characters (including a partner outside the outline), with
 unchanged geometry. Setting changes cancel pending shape previews. Draw's
-Split-off physical-cell Colorize, standalone Colorize, accepted Eyedropper readout/
+Split-off physical-cell Colorize, accepted Eyedropper readout/
 Fill-plus cursor/two-half sampling, and the existing layout remain unchanged.
 Replace remains pending in Draw and the three shape bars. Half Block's later
 shape integration is documented separately below; it was not part of shape Split.
@@ -207,7 +208,7 @@ the shape Split workflow on 2026-11-10.
 The old Line selected-unit Apply controls are intentionally removed
 with user approval; this does not restore a selected-unit Apply operation.
 
-Draw's described Colorize behaviour and standalone Colorize remain unchanged.
+Draw's described Colorize behaviour remains unchanged.
 Line verification and acceptance are tracked separately in the
 [Line execution record](../superpowers/plans/2026-11-03-line-bar-execution.md).
 
@@ -226,10 +227,26 @@ The full bank and upper mode/style dropdowns are no longer shown. Sidebar
 right-click Outline/Filled, its style indication/tooltip and **centre-out geometry**
 remain unchanged. The user explicitly approved retiring Ellipse's sampled
 selected-character Apply controls, including independent two-half Apply; this
-gesture-based Colorize does not restore selected-character Apply. Shared colour operations and standalone
-Colorize remain. Preview errors stay at the bottom, with stale-result and lifecycle
+gesture-based Colorize does not restore selected-character Apply. Shared colour operations
+remain. Preview errors stay at the bottom, with stale-result and lifecycle
 guards preserved. Verification and desktop acceptance are recorded separately in
 the [Ellipse execution record](../superpowers/plans/2026-11-03-ellipse-bar-execution.md).
+
+## Standalone Colorize retirement — slice 1
+
+The standalone sidebar Colorize entry and its old channel controls/routes are
+removed. Use Draw → Colorize or a shape's Colorize toggle. All four bars retain
+one shared FG/BG mask, initially FG on / BG off, retained across tool switches
+and reset on successful document activation. Control changes retain the existing
+stroke-drain and stale-intent guards. Targeting, Split/Right colours, bright-BG/
+Blink rules, Eyedropper return, history and rendering are not redesigned.
+
+The independent Apply colours controls/handler and core `colors` operation remain;
+their existing hidden presentation is not changed. Apply retirement is a later,
+separately approved slice. See the [execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
+for automated verification, review and the separate pending desktop gate. Earlier
+per-bar statements about retaining standalone Colorize describe their original
+scope, not its availability after this retirement.
 
 ## Draw Half Block mode
 

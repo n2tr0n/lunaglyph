@@ -1,5 +1,5 @@
 function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
-    const buttons = [["select", "Select/Text", onSelect], ["draw", "Draw", onDraw], ["colorize", "Colorize", () => onTool("colorize")], ["fill", "Fill", () => onTool("fill")], ["eyedropper", "Eyedropper", () => onTool("eyedropper")], ...[["line", "Line"], ["rectangle", "Rectangle"], ["ellipse", "Ellipse"]].map(([id, label]) => [id, label, () => onTool(id)])].map(([id, label, action]) => {
+    const buttons = [["select", "Select/Text", onSelect], ["draw", "Draw", onDraw], ["fill", "Fill", () => onTool("fill")], ["eyedropper", "Eyedropper", () => onTool("eyedropper")], ...[["line", "Line"], ["rectangle", "Rectangle"], ["ellipse", "Ellipse"]].map(([id, label]) => [id, label, () => onTool(id)])].map(([id, label, action]) => {
         const button = document.createElement("button");
         button.id = `big5-tool-${id}`; button.type = "button";
         button.textContent = label; button.title = label; button.setAttribute("aria-label", label);
@@ -15,7 +15,7 @@ function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
         buttons.forEach(button => { button.disabled = disabled || (button.id === "big5-tool-draw" && drawDisabled); });
         buttons[0].setAttribute("aria-pressed", String(tool === "select"));
         buttons[1].setAttribute("aria-pressed", String(["stamp", "freehand", "draw-colorize", "draw-blink", "draw-replace"].includes(tool)));
-        for (const id of ["colorize", "fill", "eyedropper"]) root.querySelector(`#big5-tool-${id}`).setAttribute("aria-pressed", String(tool === id));
+        for (const id of ["fill", "eyedropper"]) root.querySelector(`#big5-tool-${id}`).setAttribute("aria-pressed", String(tool === id));
         for (const id of ["line", "rectangle", "ellipse"]) root.querySelector(`#big5-tool-${id}`).setAttribute("aria-pressed", String(tool.startsWith(`${id}-`)));
         for (const id of ["rectangle", "ellipse"]) {
             const button = root.querySelector(`#big5-tool-${id}`), style = shapeStyles[id];

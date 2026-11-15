@@ -10,12 +10,8 @@ async function environment() {
             y: Math.round(rect.top + (y + .5) * rect.height / s.state.rows), button: "left", clickCount: 1, ...(held ? {modifiers: ["leftButtonDown"]} : {}), ...extra});
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (idle) await ui.idle();
     };
-    const tool = (value = "colorize", options) => require("./tool-controls").selectTool(value, options);
-    const channels = (fg, bg) => {
-        for (const [id, value] of [["fg", fg], ["bg", bg]]) {
-            const node = document.getElementById(`big5-colorize-${id}`); assert.ok(node); node.checked = value; node.dispatchEvent(new Event("change", {bubbles: true}));
-        }
-    };
+    const tool = (value = "draw-colorize", options) => require("./tool-controls").selectTool(value, options);
+    const channels = (fg, bg) => require('./draw-controls').setColorizeChannels(fg, bg);
     const pixels = () => [...document.querySelectorAll("#ice_color_container canvas")].flatMap(c => [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
     const pngCheck = async () => {
         const png = await ok({type: "exportPng"}), UPNG = require("upng-js"), image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));
@@ -27,25 +23,25 @@ async function environment() {
 async function interactions() {
     const env = await environment(), {ui, ok, event, tool, channels, pixels} = env;
     assert.equal(require("./tool-controls").activeTool(), "select");
-    assert.equal(document.getElementById("big5-colorize-fg").checked, true);
-    assert.equal(document.getElementById("big5-colorize-bg").checked, false);
-    assert.equal(document.getElementById("big5-colorize-channels").hidden, true);
-    await tool(); assert.equal(document.getElementById("big5-colorize-channels").hidden, false);
+    assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'), 'true');
+    assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'), 'false');
+    assert.equal(document.getElementById("big5-colorize-channels"), null);
+    await tool(); assert.equal(document.getElementById("big5-draw-controls").hidden, false);
     await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "place", x: 2, y: 0, bytes: [162, 98], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     for (const [fg, bg] of [[true, false], [false, true], [true, true]]) {
-        channels(fg, bg); await ui.idle(); const before = context(ui.session.snapshot()), want = structuredClone(before), oldPixels = pixels();
+        await channels(fg, bg); await ui.idle(); const before = context(ui.session.snapshot()), want = structuredClone(before), oldPixels = pixels();
         if (fg) want.state.cells[3].fg = 6; if (bg) want.state.cells[3].bg = 3;
         await event("mouseDown", 3); assert.deepEqual(context(ui.session.snapshot()), want); assert.notDeepEqual(pixels(), oldPixels, "Half pixels change while held");
         await event("mouseMove", 3, 0, true); await event("mouseUp", 3);
         await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
         await ok({type: "undo"});
     }
-    const noOp = context(ui.session.snapshot()); channels(false, false); await ui.idle();
+    const noOp = context(ui.session.snapshot()); await channels(false, false); await ui.idle();
     assert.equal(ui.session.snapshot().canRedo, true);
     await event("mouseDown", 3); await event("mouseMove", 7, 0, true); await event("mouseUp", 7);
     assert.deepEqual(context(ui.session.snapshot()), noOp); assert.equal(ui.session.snapshot().canRedo, true); assert.equal(ui.session.snapshot().freehand, null);
-    channels(true, false); await ui.idle();
+    await channels(true, false); await ui.idle();
     const before = context(ui.session.snapshot()), want = structuredClone(before);
     for (const [x, y] of [[60,1],[59,1],[58,2],[57,2],[56,3]]) want.state.cells[y*80+x].fg = 6;
     await event("mouseDown", 60, 1); await event("mouseMove", 56, 3, true); await event("mouseUp", 56, 3);
@@ -65,7 +61,7 @@ async function interactions() {
 async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck}) {
     const faults = require("./freehand-faults"), fs = require("node:fs"), path = require("node:path");
     const file = path.join(require("@electron/remote").app.getPath("userData"), "queued-colorize.mb5");
-    await tool(); channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3}); await ok({type: "saveAs", destination: file});
+    await tool(); await channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3}); await ok({type: "saveAs", destination: file});
     for (const type of ["save", "undo", "open"]) {
         const before = context(ui.session.snapshot()), epoch = ui.session.snapshot().documentEpoch, want = structuredClone(before), gate = faults.gateRender(); faults.takeCommands();
         const y = type === "save" ? 2 : type === "undo" ? 3 : 4;
@@ -83,15 +79,18 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         await event("mouseUp", 40, y+2);
     }
     for (const [row, change] of [[8,"channels"],[9,"colours"],[10,"tool"],[11,"chooser"]]) {
-        await tool(); channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
+        await tool(); await channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
+        faults.takeCommands();
         const before = context(ui.session.snapshot()), want = structuredClone(before), gate = faults.gateRender();
         for (let x = 25; x <= 29; x++) want.state.cells[row*80+x].fg = 6;
         await event("mouseDown", 25, row, false, false); await gate.entered; await event("mouseMove", 29, row, true, false);
-        if (change === "channels") channels(false, true);
+        let channelChange;
+        if (change === "channels") channelChange = channels(false, true);
         else if (change === "colours") { document.querySelector("#big5-typing-palette [data-typing-color=\"14\"]").click(); }
         else if (change === "tool") void tool("stamp", {requestOnly: true});
         else openChooser(document);
-        await event("mouseMove", 40, row, true, false); gate.release(); await ui.idle();
+        await event("mouseMove", 40, row, true, false); gate.release(); await channelChange; await ui.idle();
+        assert.equal(faults.takeCommands().filter(c => c === 'endColorize').length, 1, 'Control barrier finishes the captured stroke once');
         assert.deepEqual(context(ui.session.snapshot()), want, "Control barriers drain captured old channel settings");
         assert.equal(ui.session.snapshot().freehand, null); await event("mouseUp", 40, row);
         if (change === "chooser") document.querySelector("[data-chooser-cancel]").click();
@@ -101,7 +100,7 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         else freshWant.state.cells[row*80+42].fg = change === "colours" ? 14 : 6;
         await event("mouseDown", 42, row); await event("mouseUp", 42, row); assert.deepEqual(context(ui.session.snapshot()), freshWant);
     }
-    await tool(); channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
+    await tool(); await channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
     const before = context(ui.session.snapshot()); await event("mouseDown", 45, 1);
     const prefix = context(ui.session.snapshot()), prefixPixels = pixels(); faults.failNextRender(); const gate = faults.gateRender();
     await event("mouseMove", 49, 1, true, false); await gate.entered; await event("mouseMove", 55, 1, true, false); gate.release(); await ui.idle(); await event("mouseUp", 55, 1);
@@ -113,7 +112,7 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
     console.log("PASS: Colorize gated native Save/Undo/cancelled Open/bent drain/control capture/failure-prefix display+PNG+Undo/live PNG drain");
 }
 async function guardsAndInterruptions({ui, ok, event, tool, channels}) {
-    await tool(); channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
+    await tool(); await channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3});
     const element = document.getElementById("canvas_container"); let pointerId;
     const remember = e => { pointerId = e.pointerId; }; element.addEventListener("pointerdown", remember);
     for (const [row, reason] of [[1,"outside"],[2,"blur"],[3,"escape"],[4,"cancel"],[5,"capture"]]) {
@@ -139,32 +138,32 @@ async function guardsAndInterruptions({ui, ok, event, tool, channels}) {
     await ipcRenderer.invoke("colorize_test_native", {command: {type: "beginColorize", strokeId: 999, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash, origin: {x: 3,y:0}, paintFg:true,paintBg:true,fg:1,bg:1}});
     await ui.idle(); assert.deepEqual(context(ui.session.snapshot()), before);
     // Replacement outcomes preserve transient choices unless activation succeeds.
-    channels(false,true);await ui.idle();await event("mouseDown",70,6);await event("mouseUp",70,6);
+    await channels(false,true);await ui.idle();await event("mouseDown",70,6);await event("mouseUp",70,6);
     const retained=context(ui.session.snapshot()),epoch=ui.session.snapshot().documentEpoch;
     const file=require("node:path").join(require("@electron/remote").app.getPath("userData"),"queued-colorize.mb5");
     await ipcRenderer.invoke("colorize_test_native",{command:{type:"open",path:file,kind:"project"},cancelOpen:true});await ui.idle();
     assert.deepEqual(context(ui.session.snapshot()),retained);assert.equal(ui.session.snapshot().documentEpoch,epoch);
-    const assertRetained=()=>{assert.equal(require("./tool-controls").activeTool(),"colorize");assert.equal(document.getElementById("big5-shape-mode").hidden,true);assert.equal(document.getElementById("big5-colorize-fg").checked,false);assert.equal(document.getElementById("big5-colorize-bg").checked,true);};
+    const assertRetained=()=>{assert.equal(require("./tool-controls").activeTool(),"draw-colorize");assert.equal(document.getElementById("big5-shape-mode").hidden,true);assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'),'false');assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'),'true');};
     assertRetained();const failed=await ui.command({type:"open",path:`${file}.missing`,kind:"project"});assert.equal(failed.ok,false);assert.deepEqual(context(ui.session.snapshot()),retained);assertRetained();
     await ok({type:"saveAs",destination:file});await ok({type:"open",path:file,kind:"project"});
-    assert.equal(require("./tool-controls").activeTool(),"select");assert.equal(document.getElementById("big5-colorize-fg").checked,true);assert.equal(document.getElementById("big5-colorize-bg").checked,false);assert.equal(document.getElementById("big5-colorize-channels").hidden,true);
+    assert.equal(require("./tool-controls").activeTool(),"select");assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'),'true');assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'),'false');assert.equal(document.getElementById("big5-colorize-channels"),null);
     console.log("PASS: Colorize trusted departure/escape and explicitly simulated blur/cancel/capture guards/native stroke rejection");
 }
 async function authentic({rawPath, file, expected, continued = false, expectSplit = false}) {
     const {ui, ok, event, tool, channels, pngCheck} = await environment();
     await ok({type: "open", kind: expected ? "project" : "ansi", path: expected ? file : rawPath});
     if (expected) assert.deepEqual(ui.session.snapshot().state, expected);
-    assert.equal(require("./tool-controls").activeTool(), "select"); assert.equal(document.getElementById("big5-colorize-fg").checked, true); assert.equal(document.getElementById("big5-colorize-bg").checked, false);
+    assert.equal(require("./tool-controls").activeTool(), "select"); assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'), 'true'); assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'), 'false');
     const base = ui.session.snapshot().state;
     const i = base.cells.findIndex((c,i) => c.bytes?.length === 2 && Math.floor(i/base.columns) < 4 && i%base.columns < 65 && (!expectSplit || c.fg !== base.cells[i+1].fg || c.bg !== base.cells[i+1].bg));
     assert.ok(i >= 0, "Authentic visible ordinary/genuine split content");
     if (expectSplit) assert.ok(base.cells[i].fg !== base.cells[i+1].fg || base.cells[i].bg !== base.cells[i+1].bg);
-    await tool(); assert.equal(require("./tool-controls").activeTool(), "colorize"); channels(true, false); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: continued ? 5 : 3});
+    await tool(); assert.equal(require("./tool-controls").activeTool(), "draw-colorize"); await require('./draw-controls').changeDrawingControl('big5-drawing-split', false); await channels(true, false); await ok({type: "setTypingColors", fg: continued ? 14 : 6, bg: continued ? 5 : 3});
     const before = context(ui.session.snapshot()), want = structuredClone(before), x = i%base.columns, y = Math.floor(i/base.columns);
     want.state.cells[i+1].fg = continued ? 14 : 6;
     await event("mouseDown", x+1,y); await event("mouseUp", x+1,y); assert.deepEqual(context(ui.session.snapshot()), want);
     await ok({type:"undo"}); assert.deepEqual(context(ui.session.snapshot()),before); await ok({type:"redo"}); assert.deepEqual(context(ui.session.snapshot()),want);
-    channels(false,true); await ui.idle(); const bgBefore = context(ui.session.snapshot()); want.state.cells[i].bg = continued ? 5 : 3;
+    await channels(false,true); await ui.idle(); const bgBefore = context(ui.session.snapshot()); want.state.cells[i].bg = continued ? 5 : 3;
     await event("mouseDown",x,y); await event("mouseUp",x,y); assert.deepEqual(context(ui.session.snapshot()),want);
     await ok({type:"undo"}); assert.deepEqual(context(ui.session.snapshot()),bgBefore); await ok({type:"redo"}); assert.deepEqual(context(ui.session.snapshot()),want);
     for (let k=0;k<base.cells.length;k++) { assert.deepEqual(want.state.cells[k].bytes,base.cells[k].bytes); assert.equal(want.state.cells[k].owner,base.cells[k].owner); }
@@ -184,7 +183,7 @@ async function isolatedInputAndPanel({ui}) {
     const s = createSession({profile:p,rendering:rendering(),io:{async save({state,destination}){saved.push(state);return {savedState:state,path:destination};}},
         renderer:{glyphStatus(){throw Error("No Colorize brush glyph lookup");},async render(){if(options.gate){options.started();await options.gate;}return {};}}});
     const element = document.createElement("div"); element.style.cssText="position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999"; document.body.appendChild(element);
-    let blocked=false, tool="colorize"; const choice={profileHash:p.fingerprint,paintFg:true,paintBg:false,fg:6,bg:3};
+    let blocked=false, tool="draw-colorize"; const choice={profileHash:p.fingerprint,paintFg:true,paintBg:false,fg:6,bg:3};
     const commands=[];
     const input=bindInput({element,snapshot:s.snapshot,command:cmd=>{commands.push(cmd.type);return s.dispatch(cmd);},getTool:()=>tool,getColorizeChoice:()=>choice,artworkInputBlocked:()=>blocked});
     const event=async(type,x,held=false)=>{await ipcRenderer.invoke("colorize_test_pointer",{type,x:x*10+5,y:5,button:"left",clickCount:1,...(held?{modifiers:["leftButtonDown"]}:{})});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));};
@@ -218,11 +217,11 @@ async function isolatedInputAndPanel({ui}) {
     const panel=createPanel({profile:bundle.profile,rendering:bundle.rendering,renderer:{...bundle.renderer,glyphStatus:()=>({available:false,reason:"MISSING_GLYPH"})},command:()=>Promise.resolve({ok:true})});
     const root=[...document.querySelectorAll("#big5-panel")].at(-1), status=ui.session.snapshot(); panel.update(status);
     assert.equal(panel.getStampChoice(),null);assert.deepEqual(panel.getColorizeChoice(),{profileHash:bundle.profile.fingerprint,paintFg:true,paintBg:false,fg:status.typingColors.fg,bg:status.typingColors.bg});
-    await require("./tool-controls").selectTool("colorize", {root, toolboxRoot: [...document.querySelectorAll("#big5-toolbox")].at(-1), idle: () => panel.idle()});
-    assert.equal(panel.getTool(), "colorize");
-    root.querySelector("#big5-colorize-fg").checked=false;root.querySelector("#big5-colorize-bg").checked=true;
+    await require("./tool-controls").selectTool("draw-colorize", {root, toolboxRoot: [...document.querySelectorAll("#big5-toolbox")].at(-1), idle: () => panel.idle()});
+    assert.equal(panel.getTool(), "draw-colorize");
+    await require('./draw-controls').setColorizeChannels(false,true,{root,idle:()=>panel.idle()});
     panel.update({...status,documentEpoch:status.documentEpoch+1});assert.equal(panel.getTool(),"select");
-    assert.equal(root.querySelector("#big5-colorize-fg").checked,true);assert.equal(root.querySelector("#big5-colorize-bg").checked,false);assert.equal(root.querySelector("#big5-colorize-channels").hidden,true);
+    assert.equal(root.querySelector("#big5-draw-paint-fg").getAttribute('aria-pressed'),'true');assert.equal(root.querySelector("#big5-draw-paint-bg").getAttribute('aria-pressed'),'false');assert.equal(root.querySelector("#big5-colorize-channels"),null);
     assert.equal((await ui.command({type:"selectRectangle",anchor:{x:0,y:0},focus:{x:3,y:1}})).ok,true);
     panel.update(ui.session.snapshot());assert.equal(panel.getColorizeChoice(),null);
     assert.equal((await ui.command({type:"beginCopyBlock"})).ok,true);
