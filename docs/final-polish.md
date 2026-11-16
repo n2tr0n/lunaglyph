@@ -38,7 +38,7 @@ for the user-guided layout/control-bank track (A) and original Moebius menu/
 shortcut comparison (B). It defines a design gate and process, not selected UI
 changes or authorization to implement backlog ideas.
 
-- [ ] **Later P5.1 — Split color controls and indicators:** move the split-colour controls to the left and explore alternative indicators for the Split button. Detailed layout/indicator design remains to be agreed; recording this does not authorize implementation.
+- [x] **Split color controls and indicators — dropped by user, 2026-11-15:** retain the current controls and indicators; the user considers them fine as they are. This closes the earlier proposal to move the controls left and explore alternative Split-button indicators without implementation.
 
 ## Ideas
 
