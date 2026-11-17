@@ -14,7 +14,7 @@ function fillPointFromPointer(event, element, state) {
     if (nativeX < 0 || nativeX >= state.columns * 10 || nativeY < 0 || nativeY >= state.rows * 20) return null;
     return {x: Math.floor(nativeX / 10), y: Math.floor(nativeY / 20), pixelX: nativeX % 10, pixelY: nativeY % 20};
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
+function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
 }, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
@@ -241,7 +241,8 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const choice = replace ? getReplaceChoice() : blink ? {profileHash: status.state.profileHash} : colorize ? getColorizeChoice() : getDrawingChoice(); if (!choice) { report("INPUT_ROUTE_DISABLED"); return; }
         if (colorize && !choice.paintFg && !choice.paintBg) return;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
-        const path = require("./stroke-path").createStrokePath({columns: status.state.columns, rows: status.state.rows, width: colorize || blink || replace ? 1 : choice.bytes.length, origin});
+        const path = require("./stroke-path").createStrokePath({columns: status.state.columns, rows: status.state.rows,
+            width: colorize || blink || replace ? 1 : choice.bytes.length, brushSize: getBrushSize(), origin});
         path.take(1); // Begin paints the captured origin; subsequent batches start after it.
         const geometry = element.getBoundingClientRect();
         const stroke = {id: event.pointerId, pointerType: event.pointerType, button: event.button, buttonMask: blink && event.button === 2 ? 2 : 1, origin: {...origin}, path, tool, family: replace ? "Replace" : blink ? "Blink" : colorize ? "Colorize" : "Freehand",
@@ -543,7 +544,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const resetInput = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
     const blur = () => { halfBlock.leave(); if (line?.mode === 'half-block') cancelLine(); shapeHover = null; clearHalfBlockPreview(); clearHover(); resetInput(); };
-    const halfBlock = require('./half-block-input').createHalfBlockInput({element, snapshot, command, getChoice: getHalfBlockChoice,
+    const halfBlock = require('./half-block-input').createHalfBlockInput({element, snapshot, command, getChoice: getHalfBlockChoice, getBrushSize,
         captureOwner: captureLineOwner, isBlocked: () => disposed || compositionActive || quarantined || artworkInputBlocked() || !!drag || !!freehand || !!freehandWork || !!line || !!lineWork || !!fillBusy,
         onPreview: previewHalfBlock, onClearPreview: clearHalfBlockPreview, focusArtwork: () => { clear(); release(); shiftContext = null; sink.focus({preventScroll:true}); }});
     const contextmenu = event => { if (halfBlock.contextmenu(event)) return; if ((blinkTool() || shapeHalfTool()) && event.button === 2) event.preventDefault(); };

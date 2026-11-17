@@ -196,6 +196,12 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
     let leavePending = 0, leaveGeneration = 0;
     let nativeDialogPending = 0, selectionStartPending = false;
+    // Window-local tool setting, independent of document/resource panel lifetimes.
+    let drawBrushSize = 1;
+    const setBrushSize = size => {
+        if (!Number.isSafeInteger(size) || size < 1 || size > 9) throw new TypeError("Invalid Draw brush size");
+        drawBrushSize = size;
+    };
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
@@ -256,6 +262,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 retry: () => personalAllowed() ? ownedClient.retry() : refusePersonal(),
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
+                getBrushSize: () => drawBrushSize, setBrushSize,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
@@ -589,6 +596,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
+            getBrushSize: () => drawBrushSize,
             getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }

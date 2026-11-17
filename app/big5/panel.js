@@ -8,7 +8,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -152,7 +152,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         }
     }
     let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
-    const transitionWork = new Set();
+    const transitionWork = new Set(), brushSizeWork = new Set();
     const baseToolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
     const drawingPopupOpen = () => [drawView, lineView, rectangleView, ellipseView].some(view => view.popupOpen());
     const toolAllowed = () => baseToolAllowed() && !drawingPopupOpen();
@@ -194,7 +194,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     fill.onchange = () => requestShapeStyle("rectangle", fill.value);
     ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
-    let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0;
+    let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
     function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || drawingPopupOpen()}); }
@@ -206,6 +206,11 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onBlink: () => requestTool(getTool() === "draw-blink" ? toolState.snapshot().drawMode : "draw-blink"),
         onReplace: () => requestTool(getTool() === "draw-replace" ? toolState.snapshot().drawMode : "draw-replace"),
         onHalfBlock: () => requestTool(getTool() === "draw-half-block" ? toolState.snapshot().drawMode : "draw-half-block"),
+        onBrushSize: delta => {
+            if (![-1, 1].includes(delta) || !drawingTool() || getTool() === "stamp") return;
+            changeDrawing(() => setBrushSize(Math.max(1, Math.min(9, getBrushSize() + delta))),
+                () => drawingTool() && getTool() !== "stamp", {deferBrushInvalidation: true});
+        },
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
@@ -262,14 +267,23 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                 () => owner === transitionGeneration && getTool() === 'ellipse-colorize');
         },
         onFeedback: message => showError(message, {severity:'warning'})});
-    function changeDrawing(change, ownsIntent = () => true) {
-        const generation = ++drawingGeneration, owner = transitionGeneration, epoch = status?.documentEpoch;
+    function changeDrawing(change, ownsIntent = () => true, {deferBrushInvalidation = false} = {}) {
+        const intent = ++drawingIntent;
+        // Size is captured by the path, not a brush attribute. Let a normally
+        // released Half Block drain before invalidating its captured choice.
+        // Held input still interrupts synchronously through finishFreehand.
+        const generation = deferBrushInvalidation ? drawingGeneration : ++drawingGeneration, owner = transitionGeneration, epoch = status?.documentEpoch;
         if (!toolAllowed() || status.selectionMode !== "unit" || !ownsIntent()) return;
+        // A size intent doesn't own a new input route. Track its drain for idle,
+        // not as a tool-change blocker which would revoke released Half Block.
+        // The existing stroke/pump still prevents a fresh press until it ends.
+        const workSet = deferBrushInvalidation ? brushSizeWork : transitionWork;
         const task = Promise.resolve(finishFreehand()).then(result => {
-            if (disposed || generation !== drawingGeneration || owner !== transitionGeneration || epoch !== status?.documentEpoch || !toolAllowed() || !ownsIntent() || result === false || result?.ok === false) return;
+            if (disposed || intent !== drawingIntent || generation !== drawingGeneration || owner !== transitionGeneration || epoch !== status?.documentEpoch || !toolAllowed() || !ownsIntent() || result === false || result?.ok === false) return;
+            if (deferBrushInvalidation) drawingGeneration++;
             change(); updateToolControls(); focusArtwork();
-        }).catch(error => { if (!disposed) showError(error.message); }).finally(() => { transitionWork.delete(task); if (!disposed) updateToolControls(); });
-        transitionWork.add(task); updateToolControls();
+        }).catch(error => { if (!disposed) showError(error.message); }).finally(() => { workSet.delete(task); if (!disposed) updateToolControls(); });
+        workSet.add(task); updateToolControls();
     }
     updatePaletteState();
     const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(getTool());
@@ -284,6 +298,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
         drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
+            brushSize: getBrushSize(), brushSizeAvailable: drawingTool() && getTool() !== "stamp",
             colorize: getTool() === 'draw-colorize', blink: getTool() === 'draw-blink', replace: getTool() === 'draw-replace', paintFg, paintBg,
             halfBlock: getTool() === 'draw-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
             disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
@@ -450,7 +465,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
-    idle: async () => { while (transitionWork.size || hoverWork.size) await Promise.all([...transitionWork, ...hoverWork]); await drawView.idle(); await lineView.idle(); await rectangleView.idle(); await ellipseView.idle(); },
+    idle: async () => { while (transitionWork.size || brushSizeWork.size || hoverWork.size) await Promise.all([...transitionWork, ...brushSizeWork, ...hoverWork]); await drawView.idle(); await lineView.idle(); await rectangleView.idle(); await ellipseView.idle(); },
     getRectangleFill: () => shapeStyles.rectangle,
     getEllipseFill: () => shapeStyles.ellipse,
     cancelEyedropper,

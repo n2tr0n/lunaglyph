@@ -10,6 +10,7 @@ function setup() {
     const input=createHalfBlockInput({element:{getBoundingClientRect:()=>({...rect}),setPointerCapture(){captured=true;},hasPointerCapture:()=>captured,releasePointerCapture(){captured=false;}},snapshot:()=>status,
         command:async c=>{commands.push(c);if(options.gate&&c.type==='beginHalfBlock')await options.gate;return {ok:true};},
         getChoice:()=>options.allowed?{fg:14,bg:4,profileHash:status.state.profileHash,allowed:()=>options.allowed}:null,
+        getBrushSize:()=>options.brushSize??1,
         captureOwner:()=>()=>true,isBlocked:()=>options.blocked,onPreview:p=>previews.push(p),onClearPreview:()=>previews.push(null),focusArtwork:()=>{}});
     const event=(x=0,hy=0,extra={})=>({clientX:rect.left+(x+.5)*rect.width/4,clientY:rect.top+(hy+.5)*rect.height/4,pointerId:1,pointerType:"mouse",isPrimary:true,isTrusted:true,button:0,buttons:1,preventDefault(){},...extra});
     return {input,options,commands,previews,event,rect};
@@ -39,4 +40,26 @@ test("physical scale, right colour, guarded mouse fallback, modifiers and owner/
     input.mouseMove(event(0,1,{button:0,buttons:2}));await input.idle();assert.deepEqual(commands[1].targets,[{x:0,hy:1}]);
     rect.width++;input.refresh();assert.equal(commands.at(-1).type,'interruptHalfBlock');await input.idle();
     input.pointerDown(event());await input.idle();options.allowed=false;input.refresh();assert.equal(commands.at(-1).type,'interruptHalfBlock');await input.idle();
+});
+test("Half Block captures size at press for both buttons, including quick-release queued footprint", async () => {
+    for(const button of [0,2]){
+        const {input,options,commands,event}=setup();options.brushSize=2;
+        let release;options.gate=new Promise(r=>{release=r;});
+        input.pointerDown(event(2,2,{button,buttons:button===2?2:1}));
+        options.brushSize=9;
+        input.pointerUp(event(2,2,{button,buttons:0}));
+        release();await input.idle();
+        assert.equal(commands[0].color,button===2?4:14);
+        assert.deepEqual(commands.map(c=>c.type),['beginHalfBlock','extendHalfBlock','endHalfBlock']);
+        assert.deepEqual(commands[1].targets,[{x:1,hy:1},{x:2,hy:1},{x:1,hy:2}]);
+        assert.equal(Object.hasOwn(commands[0],'brushSize'),false,"size is not serialized into a command");
+    }
+});
+test("large Half Block interruption discards footprint tail before a blocked render resumes", async () => {
+    const {input,options,commands,event}=setup();options.brushSize=9;
+    let release;options.gate=new Promise(r=>{release=r;});
+    input.pointerDown(event(1,1)); input.pointerUp(event(2,2,{buttons:0}));
+    input.finishForCommand({retireReleased:true});release();await input.idle();
+    assert.deepEqual(commands.map(c=>c.type),['beginHalfBlock','interruptHalfBlock']);
+    assert.equal(input.busy(),false);
 });

@@ -208,6 +208,15 @@ body[data-backend="big5"]:has(#big5-panel:is([data-active-tool="freehand"], [dat
 #big5-half-block-status, #big5-half-block-shape-status { position: fixed; bottom: 24px; left: 90px; z-index: 25; max-width: calc(100vw - 110px); background: #171717; color: #fff; pointer-events: none; font: 12px sans-serif; }
 #big5-half-block-status:empty, #big5-half-block-shape-status:empty { display: none; }
 .big5-drawing-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; width: fit-content; max-width: 100%; min-height: 48px; margin: 0 auto; gap: 12px; font: 12px var(--big5-tool-value-font), sans-serif; }
+#big5-draw-controls { column-gap: 8px; }
+#big5-draw-brush-size { display: flex; align-items: center; flex: none; gap: 0; }
+#big5-draw-controls #big5-draw-brush-size button { width: 30px; height: 28px; padding: 0; opacity: .7; background: transparent center / 15px 24px no-repeat; font-size: 0; cursor: pointer; }
+#big5-draw-controls #big5-draw-brush-size #big5-draw-brush-smaller { background-image: url("../img/arrow_left.png"); }
+#big5-draw-controls #big5-draw-brush-size #big5-draw-brush-larger { background-image: url("../img/arrow_right.png"); }
+#big5-draw-controls #big5-draw-brush-size button:disabled { opacity: .3; cursor: default; }
+#big5-draw-brush-number { min-width: 1ch; text-align: center; font: 400 18px / 24px "MoeB5ius Bank Numerals"; color: rgba(255,255,255,.3); }
+body:not(.dark) #big5-draw-brush-number { color: rgba(0,0,0,.6); }
+body:not(.dark) #big5-draw-controls #big5-draw-brush-size button { filter: brightness(0); }
 .big5-draw-segments { display: flex; align-items: center; flex: none; min-height: 32px; border: 1px solid #7777; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button { position: relative; box-sizing: border-box; border: 0; border-radius: 0; margin: 0; padding: 5px 8px; height: 32px; background: transparent; color: inherit; font: inherit; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-segments > button + button { border-left: 1px solid #7777; }

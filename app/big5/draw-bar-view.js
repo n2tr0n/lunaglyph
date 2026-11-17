@@ -1,5 +1,5 @@
 // Draw presentation only: supported glyph/split choices use the existing stroke route.
-function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel, onBlink, onHalfBlock, onReplace}) {
+function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, onGlyph, onSplit, onRight, onPopupState, focusArtwork, onFeedback = () => {}, family = 'draw', onColorize, onChannel, onBlink, onHalfBlock, onReplace, onBrushSize}) {
     const shape = family !== 'draw', name = family[0].toUpperCase() + family.slice(1), prefix = `big5-${family}`;
     root.classList.add('big5-drawing-bar');
     let disposed = false, generation = 0, key = null, popup = null;
@@ -40,6 +40,19 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         const node = button(shape ? `${prefix}-right-${channel}` : `big5-drawing-right-${channel}`, '', label); node.classList.add('big5-draw-swatch'); swatches[channel] = node;
         node.onclick = () => { if (!node.disabled && isAllowed()) openPalette(channel, node); };
     }
+    let brushNumber, smallerBrush, largerBrush;
+    if (!shape) {
+        const size = make('div', 'big5-draw-brush-size');
+        size.setAttribute('role', 'group'); size.setAttribute('aria-label', 'Brush width');
+        smallerBrush = button('big5-draw-brush-smaller', '‹', size);
+        brushNumber = make('span', 'big5-draw-brush-number', '1', size);
+        brushNumber.setAttribute('role', 'status'); brushNumber.setAttribute('aria-live', 'polite');
+        largerBrush = button('big5-draw-brush-larger', '›', size);
+        for (const [node, delta, label] of [[smallerBrush, -1, 'Decrease brush width'], [largerBrush, 1, 'Increase brush width']]) {
+            node.setAttribute('aria-label', label); node.title = label;
+            node.onclick = () => { if (!node.disabled && isAllowed()) onBrushSize?.(delta); };
+        }
+    }
     function closePalette(focus = false) {
         if (!popup) return;
         popup.querySelectorAll('button').forEach(node => { node.onclick = null; });
@@ -77,9 +90,15 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
     split.onclick = () => { if (!split.disabled && isAllowed()) onSplit(); };
     return {
         popupOpen: () => !!popup,
-        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, replace: replacing = false, halfBlock = false, halfBlockAvailable = false, paintFg = true, paintBg = false}) {
+        update({entry, attrs, split: enabled, right: colors, disabled, active, colorize: coloring = false, blink: blinking = false, replace: replacing = false, halfBlock = false, halfBlockAvailable = false, paintFg = true, paintBg = false, brushSize = 1, brushSizeAvailable = false}) {
             if (disposed) return;
             if (!active || disabled) closePalette();
+            if (brushNumber) {
+                brushNumber.textContent = String(brushSize);
+                brushNumber.setAttribute('aria-label', `Brush width ${brushSize}`);
+                smallerBrush.disabled = disabled || !!popup || !active || !brushSizeAvailable || brushSize <= 1;
+                largerBrush.disabled = disabled || !!popup || !active || !brushSizeAvailable || brushSize >= 9;
+            }
             glyph.disabled = split.disabled = disabled || !!popup;
             glyph.disabled ||= halfBlock;
             split.disabled ||= blinking || halfBlock || replacing;

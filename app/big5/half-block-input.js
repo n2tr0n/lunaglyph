@@ -1,6 +1,6 @@
 "use strict";
 const {createHalfBlockPath} = require("./half-block-path");
-function createHalfBlockInput({element, snapshot, command, getChoice, captureOwner, isBlocked, onPreview, onClearPreview, focusArtwork}) {
+function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSize = () => 1, captureOwner, isBlocked, onPreview, onClearPreview, focusArtwork}) {
     let active = null, disposed = false, lastId = 0, hover = null;
     const pending = new Set();
     const modified = e => e.altKey || e.ctrlKey || e.metaKey || e.shiftKey;
@@ -73,7 +73,7 @@ function createHalfBlockInput({element, snapshot, command, getChoice, captureOwn
         const status = snapshot(), choice = getChoice(), origin = point(e), mask = e.button === 2 ? 2 : 1;
         if (disposed || pending.size || isBlocked() || !choice || !choice.allowed() || !origin || modified(e) || e.isPrimary === false || ![0,2].includes(e.button) || e.buttons !== mask || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return true;
         focusArtwork();
-        const path = createHalfBlockPath({...status.state,origin}); path.take(1);
+        const path = createHalfBlockPath({...status.state,origin,brushSize:getBrushSize()}); path.take(1);
         const s = {choice,color:e.button === 2 ? choice.bg : choice.fg,origin,path,columns:status.state.columns,rows:status.state.rows,
             id:e.pointerId,pointerType:e.pointerType,button:e.button,mask,geometry:geometry(),owner:captureOwner(),
             token:{strokeId:++lastId,documentEpoch:status.documentEpoch,profileHash:choice.profileHash},released:false,interrupted:false,pumping:false,begun:false,terminal:false};

@@ -95,7 +95,7 @@ app.whenReady().then(async () => {
                 await click('#big5-draw-colorize');
                 assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize','Colorize toggle enters Draw Colorize');
                 const on = await layout();
-                if(width===1200)assert.equal(on.toolbar.height,58,`Draw Colorize remains compact at width ${width}, dark ${dark}, zoom ${zoom}`);
+                if(width===1200)assert.equal(on.toolbar.height,58,`Draw Colorize remains compact at width ${width}, dark ${dark}, zoom ${zoom}: ${JSON.stringify(await js("(()=>{const b=document.getElementById('big5-draw-controls');return {bar:b.getBoundingClientRect().toJSON(),children:[...b.children].map(n=>({id:n.id,cls:n.className,r:n.getBoundingClientRect().toJSON()}))}})()"))}`);
                 assert.equal(on.bank,'none','Draw Colorize keeps the bank strip hidden');
                 assert.deepEqual(on,off,'Draw OFF to ON leaves toolbar and artwork bounds unchanged');
                 await click('#big5-draw-glyph');
