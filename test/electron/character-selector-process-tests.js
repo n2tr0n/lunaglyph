@@ -104,6 +104,7 @@ app.whenReady().then(async () => {
     await settle();
     const unchanged = await snapshot();
     await open(); await ascii();
+    assert.equal(await js("document.querySelector('[data-grid-hint]').textContent"), "Left-click: Set active · Right-click: Add/remove favorite");
     const glyph = '[data-grid-entry][data-key="41"]';
     await hover(glyph);
     await wait("!!document.querySelector('[data-entry-preview] canvas')", "Native hover preview renders");
@@ -141,6 +142,44 @@ app.whenReady().then(async () => {
     assert.equal(await favourite("41"), false);
     assert.deepEqual(await snapshot(), unchanged);
 
+    for (const [width, height, zoom, columns, rows] of [[1280, 1100, 1, 12, 8], [800, 1400, 1.25, 8, 12], [800, 1600, 1.7, 6, 16]]) {
+        win.setContentSize(width, height); win.webContents.setZoomFactor(zoom); await settle();
+        await change("[data-bank-group]", "all"); await change("[data-script-filter]", "all");
+        const expectedHeight = rows * 36 + (rows - 1) + 2;
+        const full = await js(`(() => {
+            const grid=document.querySelector(".big5-character-grid"),r=grid.getBoundingClientRect();
+            return {width:innerWidth,height:r.height,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,count:document.querySelectorAll("[data-grid-entry]").length,
+                text:document.querySelector("[data-grid-counts]").textContent,total:document.querySelector("[data-grid-page-label]").textContent};
+        })()`);
+        assert.equal(full.columns, columns, `responsive grid uses ${columns} columns at effective ${full.width}px (${width}px window/${zoom} zoom)`);
+        assert.ok(Math.abs(full.height - expectedHeight) < 1, `full 96-entry result reserves ${rows} rows at effective ${full.width}px (${width}px window/${zoom} zoom): ${full.height}`);
+        assert.equal(full.count, 96);
+        assert.match(full.text, /^\d+ characters, \d+ pages?$/);
+        assert.match(full.total, /^\/\d+$/);
+
+        await change("[data-script-filter]", "ascii");
+        const short = await js(`(() => {
+            const grid=document.querySelector(".big5-character-grid");
+            return {height:grid.getBoundingClientRect().height,count:document.querySelectorAll("[data-grid-entry]").length,text:document.querySelector("[data-grid-counts]").textContent};
+        })()`);
+        assert.ok(Math.abs(short.height - expectedHeight) < 1, `short result retains ${rows} reserved rows at effective ${full.width}px`);
+        assert.equal(short.count, 95);
+        assert.equal(short.text, "95 characters, 1 page");
+
+        await change("[data-bank-group]", "personal:favourites");
+        const empty = await js(`(() => {
+            const grid=document.querySelector(".big5-character-grid");
+            return {height:grid.getBoundingClientRect().height,count:document.querySelectorAll("[data-grid-entry]").length,
+                text:document.querySelector("[data-grid-counts]").textContent,total:document.querySelector("[data-grid-page-label]").textContent};
+        })()`);
+        assert.ok(Math.abs(empty.height - expectedHeight) < 1, `empty result retains ${rows} reserved rows at effective ${full.width}px`);
+        assert.equal(empty.count, 0);
+        assert.equal(empty.text, "0 characters, 0 pages");
+        assert.equal(empty.total, "/0");
+    }
+    win.setContentSize(1280, 900); win.webContents.setZoomFactor(1); await settle();
+    await change("[data-bank-group]", "all"); await change("[data-script-filter]", "ascii");
+
     // A real left click commits only the brush/navigation choice and immediately closes.
     await pointer(glyph);
     await wait("document.querySelector('[data-chooser]').hidden", "Left-click chooses immediately");
@@ -157,6 +196,7 @@ app.whenReady().then(async () => {
                 await wait("!!document.querySelector('[data-entry-preview] canvas')", "Layout preview renders");
                 const geometry = await js(`(() => {
                     const chooser=document.querySelector("[data-chooser]"), r=chooser.getBoundingClientRect();
+                    const grid=document.querySelector(".big5-character-grid");
                     const canvases=[...chooser.querySelectorAll("[data-grid-entry] canvas, [data-entry-preview] canvas")];
                     const bounds=canvases.map(c=>({width:c.width,height:c.height,rect:c.getBoundingClientRect().toJSON()}));
                     const selectors=["[data-bank-group]","[data-script-filter]","#big5-personal-manage","[data-chooser-cancel]"];
@@ -169,9 +209,9 @@ app.whenReady().then(async () => {
                         const style=getComputedStyle(node), fg=rgb(style.color), own=rgb(style.backgroundColor), base=rgb(getComputedStyle(chooser).backgroundColor);
                         const bg=own.slice(0,3).map((v,i)=>v*(own[3]??1)+base[i]*(1-(own[3]??1)));
                         const a=luminance(fg),b=luminance(bg),contrast=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-                        return {selector:s,visible:box.width>0&&box.height>0,hit:node===hit||node.contains(hit),contrast};
+                        return {selector:s,visible:box.width>0&&box.height>0,hit:node===hit||node.contains(hit),contrast,fg:style.color,bg:style.backgroundColor};
                     });
-                    return {bounds,controls,dialog:r.toJSON(),viewport:{width:innerWidth,height:innerHeight}};
+                    return {bounds,controls,dialog:r.toJSON(),grid:{height:grid.clientHeight,scrollHeight:grid.scrollHeight},viewport:{width:innerWidth,height:innerHeight}};
                 })()`);
                 assert.ok(geometry.bounds.length > 1);
                 for (const item of geometry.bounds) {
@@ -183,10 +223,17 @@ app.whenReady().then(async () => {
                 for (const control of geometry.controls) {
                     assert.equal(control.visible, true, control.selector);
                     assert.equal(control.hit, true, `${control.selector} remains hit-testable at ${width}px/${zoom}/${dark}`);
-                    assert.ok(control.contrast >= 3, `${control.selector} has readable themed text contrast: ${control.contrast}`);
+                    assert.ok(control.contrast >= 3, `${control.selector} has readable themed text contrast: ${control.contrast} (${control.fg} on ${control.bg})`);
                 }
                 assert.ok(geometry.dialog.left >= 0 && geometry.dialog.right <= geometry.viewport.width);
                 assert.ok(geometry.dialog.top >= 0 && geometry.dialog.bottom <= geometry.viewport.height);
+                if (width === 800 && height === 700 && zoom === 1.5) {
+                    assert.ok(geometry.grid.scrollHeight > geometry.grid.height, "viewport-capped multirow grid retains internal scrolling");
+                    assert.ok(await js(`(() => {
+                        const grid=document.querySelector(".big5-character-grid"); grid.scrollTop=grid.scrollHeight;
+                        return grid.scrollTop>0 && grid.scrollTop+grid.clientHeight>=grid.scrollHeight;
+                    })()`), "capped grid can scroll through its full row set");
+                }
                 await click("[data-chooser-cancel]");
             }
         }
@@ -197,11 +244,12 @@ app.whenReady().then(async () => {
     await click("#big5-personal-manage");
     assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true);
     assert.equal((await js(`${controller}.then(ui=>ui.command({type:"commitText",text:"x"}))`)).ok, false, "Manager blocks artwork input");
-    await js("document.querySelector('[data-personal-name]').value='Native preview bank'; true");
+    await js("document.querySelector('[data-personal-name]').value='X'.repeat(64); true");
     await click("[data-personal-create]");
     await click('[data-personal-slot-select="2"]');
     await click("[data-personal-choose]");
     await ascii();
+    assert.equal(await js("document.querySelector('[data-grid-hint]').textContent"), "Left-click: Assign to slot · Right-click: Add/remove favorite");
     await pointer(glyph);
     await wait("document.querySelector('[data-chooser]').hidden", "Assignment closes without extra confirmation");
     assert.equal(await js("document.getElementById('big5-personal-manager').hidden"), false);
@@ -213,7 +261,7 @@ app.whenReady().then(async () => {
     assert.equal(slots.length, 12);
     assert.ok(slots.every(s => s.hit), "All twelve manager slot targets are reachable");
     assert.deepEqual(await snapshot(), unchanged, "Manager assignment preserves full artwork/history and colours");
-    for (const [width, height] of [[1280, 900], [800, 700]]) {
+    for (const [width, height] of [[1280, 900], [800, 700], [480, 1100]]) {
         win.setContentSize(width, height);
         for (const dark of [true, false]) {
             await js(`document.body.classList.toggle("dark",${dark}); true`);
@@ -235,6 +283,35 @@ app.whenReady().then(async () => {
                 for (const control of layout.controls) {
                     assert.equal(control.visible, true, `Manager ${control.selector} is visible`);
                     assert.equal(control.hit, true, `Manager ${control.selector} is reachable at ${width}px/${zoom}/${dark}`);
+                }
+                if (width === 480 && zoom === 1.5 && dark) {
+                    const nameLayout = await js(`(() => {
+                        const nav=document.querySelector("[data-personal-navigation]"), button=document.querySelector("[data-personal-banks] button"),
+                            heading=document.querySelector("[data-personal-editor-header] h3"),r=button.getBoundingClientRect(),
+                            hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+                        return {navWidth:nav.clientWidth,navScroll:nav.scrollWidth,buttonWidth:button.clientWidth,buttonScroll:button.scrollWidth,
+                            buttonHit:button===hit||button.contains(hit),headingWidth:heading.clientWidth,headingScroll:heading.scrollWidth,text:heading.textContent};
+                    })()`);
+                    assert.equal(nameLayout.text, "X".repeat(64));
+                    assert.ok(nameLayout.navScroll <= nameLayout.navWidth, "unbroken collection name does not overflow manager navigation");
+                    assert.ok(nameLayout.buttonScroll <= nameLayout.buttonWidth, "unbroken collection name wraps within its sidebar button");
+                    assert.ok(nameLayout.buttonHit, "long-name sidebar collection remains hit-testable");
+                    assert.ok(nameLayout.headingScroll <= nameLayout.headingWidth, "unbroken collection name wraps within editor heading");
+                    await click("[data-personal-delete]");
+                    const confirmation = await js(`(() => {
+                        const section=document.querySelector("[data-personal-delete-confirmation]"),r=section.getBoundingClientRect();
+                        return {visible:!section.hidden,text:section.textContent,buttons:[...section.querySelectorAll("button")].map(button=>{
+                            button.scrollIntoView({block:"nearest"});
+                            const b=button.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+                            return {label:button.textContent,visible:b.width>0&&b.height>0,hit:button===hit||button.contains(hit)};
+                        }),rect:r.toJSON()};
+                    })()`);
+                    assert.equal(confirmation.visible, true);
+                    assert.ok(confirmation.text.includes("X".repeat(64)), "inline confirmation retains the complete long name");
+                    assert.deepEqual(confirmation.buttons.map(button => button.label), ["Delete", "Cancel"]);
+                    assert.ok(confirmation.buttons.every(button => button.visible && button.hit), `long-name confirmation actions remain reachable: ${JSON.stringify(confirmation.buttons)}`);
+                    await click("[data-personal-cancel-delete]");
+                    assert.equal(await js("document.querySelector('[data-personal-delete-confirmation]').hidden"), true, "safe Cancel retires the inline confirmation");
                 }
                 assert.ok(layout.canvases.length > 0);
                 for (const canvas of layout.canvases) {

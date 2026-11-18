@@ -362,7 +362,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             onNavigation, onChooserState: open => { sampleGeneration++; transitionGeneration++; if (open) finishFreehand(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || !!manager?.isOpen()); },
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
-            const manage = make("button", "big5-personal-manage", "Manage banks…");
+            const manage = make("button", "big5-personal-manage", "Favorites manager");
             const recoveryRoot = document.createElement("section"); recoveryRoot.setAttribute("aria-label", "Personal bank save recovery"); recoveryRoot.tabIndex = -1;
             const personalFeedback = make("div", "big5-personal-status", null, recoveryRoot); personalFeedback.setAttribute("role", "status");
             const retry = make("button", "big5-personal-retry", "Retry personal change", recoveryRoot), discard = make("button", "big5-personal-discard", "Discard personal change", recoveryRoot);

@@ -31,6 +31,7 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-bank-slot]").length, 12, "fixed bank has twelve slots");
     const collection = host.querySelector("[data-bank-group]");
     assert.ok(host.querySelector("[data-chooser]").contains(collection), "collection browsing belongs inside the chooser, not the drawing toolbar");
+    assert.equal(collection.closest("label").firstChild.textContent, "Collection ", "source selector is labelled Collection");
     assert.deepEqual([...collection.options].map(option => option.textContent), ["All characters"], "Bank holds sources, not the Type filters");
     assert.notEqual(collection, host.querySelector("[data-script-filter]"), "Bank and Type are independently operable controls");
     assert.ok(host.querySelector("[data-entry-preview]"), "chooser exposes a native canvas preview pane");
@@ -309,10 +310,20 @@ async function run({configPath}) {
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     const before = view.snapshot();
     openChooser();
+    const chooser = host.querySelector("[data-chooser]"), grid = host.querySelector(".big5-character-grid");
+    const fullPageGridHeight = grid.getBoundingClientRect().height, fullPageDialogHeight = chooser.getBoundingClientRect().height;
+    const scriptFilter = host.querySelector("[data-script-filter]");
+    scriptFilter.value = "ascii"; scriptFilter.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(host.querySelector("[data-grid-counts]").textContent, "95 characters, 1 page");
+    assert.equal(grid.getBoundingClientRect().height, fullPageGridHeight, "short result keeps the fixed full-page grid area");
+    assert.equal(chooser.getBoundingClientRect().height, fullPageDialogHeight, "short result does not resize the chooser dialog");
+    scriptFilter.value = "all"; scriptFilter.dispatchEvent(new Event("change", {bubbles: true}));
+    assert.equal(grid.getBoundingClientRect().height, fullPageGridHeight);
+    assert.equal(chooser.getBoundingClientRect().height, fullPageDialogHeight);
     host.querySelector("[data-grid-page-input]").value = "1";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelectorAll("[data-grid-entry]").length, 96, "chooser paints only the active 96-entry grid page");
-    assert.match(host.querySelector("[data-grid-counts]").textContent, /characters · .* banks/);
+    assert.equal(host.querySelector("[data-grid-counts]").textContent, `${catalog.all.length} characters, ${Math.ceil(catalog.all.length / 96)} ${Math.ceil(catalog.all.length / 96) === 1 ? "page" : "pages"}`);
     const navCountAtOpen = navigationChanges.length, activationsAtOpen = activations.length;
     for (const selector of ["[data-bank-previous]", "[data-bank-next]", "[data-bank-page-input]", "[data-slot-label]", "[data-glyph]"]) {
         const control = host.querySelector(selector); assert.ok(control.disabled, `${selector} is inert while chooser is open`);
@@ -334,15 +345,15 @@ async function run({configPath}) {
     assert.deepEqual([...host.querySelectorAll("[data-grid-entry]")].map(entry => entry.dataset.key), blockedGridKeys, "synthetic group change leaves grid entries unchanged while blocked");
     view.update({blockedReasons: []});
     click("[data-grid-next]");
-    assert.equal(host.querySelector("[data-grid-page-label]").textContent, "Grid page 2 / " + Math.ceil(catalog.all.length / 96));
+    assert.equal(host.querySelector("[data-grid-page-label]").textContent, `/${Math.ceil(catalog.all.length / 96)}`);
     host.querySelector("[data-grid-page-input]").value = "1";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
-    assert.equal(host.querySelector("[data-grid-page-label]").textContent, "Grid page 1 / " + Math.ceil(catalog.all.length / 96));
+    assert.equal(host.querySelector("[data-grid-page-input]").value, "1");
     host.querySelector("[data-grid-page-input]").value = "99999";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelector("[data-grid-page-input]").value, "1", "invalid direct chooser page is rejected");
     click("[data-grid-previous]");
-    assert.equal(host.querySelector("[data-grid-page-label]").textContent, `Grid page ${Math.ceil(catalog.all.length / 96)} / ${Math.ceil(catalog.all.length / 96)}`, "grid arrows wrap independently");
+    assert.equal(host.querySelector("[data-grid-page-input]").value, String(Math.ceil(catalog.all.length / 96)), "grid arrows wrap independently");
     click("[data-grid-next]");
     host.querySelector("[data-bank-page-input]").focus();
     assert.ok(host.querySelector("[data-chooser]").contains(document.activeElement), "forced focus escape is redirected into chooser");
@@ -449,6 +460,25 @@ async function run({configPath}) {
     assert.equal(raceHost.querySelectorAll("canvas").length, 0, "stale page previews cannot publish");
     raceView.dispose(); pending[12]({canvas: document.createElement("canvas")}); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(raceHost.childElementCount, 0, "disposed view ignores late preview results");
+    const emptyHost = document.createElement("div"); document.body.appendChild(emptyHost);
+    const emptyCatalog = {...catalog, all: [], drawing: [], groups: Object.fromEntries(Object.keys(catalog.groups).map(key => [key, []]))};
+    const emptyView = createCharacterBankView({root: emptyHost, catalog: emptyCatalog, rendering, getTypingColors: () => ({fg: 7, bg: 0}),
+        renderGlyph: renderer.renderGlyph, onNavigation() {}, onChooserState() {}});
+    openChooser(emptyHost);
+    assert.equal(emptyHost.querySelector("[data-grid-counts]").textContent, "0 characters, 0 pages");
+    assert.equal(emptyHost.querySelector("[data-grid-page-label]").textContent, "/0");
+    assert.equal(emptyHost.querySelector("[data-grid-page-input]").value, "1", "empty results retain the editable page control without inventing a result");
+    assert.equal(emptyHost.querySelector(".big5-character-grid").getBoundingClientRect().height, fullPageGridHeight, "empty result keeps reserved grid area");
+    assert.equal(emptyHost.querySelector("[data-chooser]").getBoundingClientRect().height, fullPageDialogHeight, `empty result keeps chooser dialog height (${emptyHost.querySelector("[data-chooser]").getBoundingClientRect().height} vs ${fullPageDialogHeight})`);
+    emptyView.dispose(); emptyHost.remove();
+    const singleHost = document.createElement("div"); document.body.appendChild(singleHost);
+    const singleEntry = catalog.all[0], singleCatalog = {...catalog, all: [singleEntry], drawing: [singleEntry],
+        groups: Object.fromEntries(Object.keys(catalog.groups).map(key => [key, key === "blocks" || key === "all" ? [singleEntry] : []]))};
+    const singleView = createCharacterBankView({root: singleHost, catalog: singleCatalog, rendering, getTypingColors: () => ({fg: 7, bg: 0}),
+        renderGlyph: renderer.renderGlyph, onNavigation() {}, onChooserState() {}});
+    openChooser(singleHost);
+    assert.equal(singleHost.querySelector("[data-grid-counts]").textContent, "1 character, 1 page", "single-character chooser count uses singular grammar");
+    singleView.dispose(); singleHost.remove();
     const blockHost = document.createElement("div"); document.body.appendChild(blockHost);
     const data = require("../big5/helpers").profileData();
     for (const key of Object.keys(data.pairs)) data.pairs[key] = "一";

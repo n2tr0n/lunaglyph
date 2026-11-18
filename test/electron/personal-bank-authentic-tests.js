@@ -7,7 +7,8 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     const base = ui.session.snapshot().state;
     if (expected) { assert.deepEqual(base, expected); assert.equal(ui.session.snapshot().canUndo, false); }
     const bytes = [162, 98], key = 'a262';
-    let bankId = [...document.querySelectorAll('[data-bank-group] option')].find(n => n.textContent === `Personal: ${id}`)?.value.slice(14);
+    const customOption = [...document.querySelectorAll('[data-bank-group] option')].find(n => n.textContent === id && n.value.startsWith("personal:bank:"));
+    let bankId = customOption?.value.slice("personal:bank:".length);
     if (!bankId) {
         const untouched = context(ui.session.snapshot());
         await manage(); $('[data-personal-name]').value = id; click('[data-personal-create]'); await idle();

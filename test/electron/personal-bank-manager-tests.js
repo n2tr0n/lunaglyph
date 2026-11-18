@@ -115,10 +115,40 @@ async function integrationCorrections(resources, catalog) {
     const query = selector => root.querySelector(selector);
     const click = selector => query(selector).click();
     manager.open(); await settle();
+    check("Favorites manager presentation and actions", () => {
+        assert.equal(root.getAttribute("aria-label"), "Favorites manager");
+        assert.equal(query("h2").textContent, "Favorites manager");
+        assert.equal(query("[data-personal-show-favourites]").textContent, "Favorites");
+        assert.equal(query("[data-personal-create]").textContent, "+ New favorite");
+        assert.equal(query("[data-personal-name]").getAttribute("aria-label"), "Favorite name");
+        assert.equal(query("[data-personal-rename]").textContent, "Rename");
+        assert.equal(query("[data-personal-delete]").textContent, "Delete");
+        assert.equal(query("[data-personal-actions]").querySelectorAll("button").length, 2);
+        assert.doesNotMatch(root.textContent, /copy|cut/i, "manager has no transfer action or placeholder copy");
+        assert.ok(query("[data-personal-collection-actions]").contains(query("[data-personal-rename]")));
+        assert.ok(query("[data-personal-slot-actions]").contains(query("[data-personal-choose]")));
+    });
     check("compact content-sized modal", () => {
         const rect = root.getBoundingClientRect();
         assert.ok(rect.width <= 740 && rect.height < innerHeight - 48, JSON.stringify(rect.toJSON()));
         assert.equal(getComputedStyle(query("[data-personal-slots]")).gridTemplateColumns.split(" ").length, 6);
+        const heading = query("[data-personal-editor-header]").getBoundingClientRect();
+        const name = query("[data-personal-editor-header] h3").getBoundingClientRect();
+        assert.ok(query("[data-personal-navigation]").getBoundingClientRect().left < query("[data-personal-editor]").getBoundingClientRect().left);
+        assert.ok(query("[data-personal-collection-actions]").getBoundingClientRect().top <= name.bottom,
+            `collection actions align with selected name: ${JSON.stringify({actions: query("[data-personal-collection-actions]").getBoundingClientRect().toJSON(), name: name.toJSON(), header: heading.toJSON()})}`);
+        assert.ok(query("[data-personal-slot-actions]").getBoundingClientRect().top >= query("[data-personal-slots]").getBoundingClientRect().bottom);
+        assert.ok(heading.height > 0);
+    });
+    const longName = "X".repeat(64);
+    state = {...state, banks: state.banks.map(bank => ({...bank, name: longName}))}; manager.update(); await settle();
+    check("unbroken maximum-length favorite name wraps in sidebar and editor", () => {
+        const navigation = query("[data-personal-navigation]"), row = query("[data-personal-banks] li");
+        const heading = query("[data-personal-editor-header] h3");
+        assert.equal(heading.textContent, longName);
+        assert.ok(navigation.scrollWidth <= navigation.clientWidth, `sidebar overflow ${navigation.scrollWidth}/${navigation.clientWidth}`);
+        assert.ok(row.scrollWidth <= row.clientWidth, `favorite row overflow ${row.scrollWidth}/${row.clientWidth}`);
+        assert.ok(heading.scrollWidth <= heading.clientWidth, `editor heading overflow ${heading.scrollWidth}/${heading.clientWidth}`);
     });
     check("native preview inside labelled slot value", () => {
         const button = query('[data-personal-slot-select="0"]');
@@ -258,7 +288,7 @@ async function run() {
     const favouriteNavigation = root.querySelector('[data-personal-show-favourites]');
     assert.equal(favouriteNavigation.getAttribute("aria-pressed"), "false", "bank navigation is distinctly selected initially");
     favouriteNavigation.click();
-    assert.equal(favouriteNavigation.getAttribute("aria-pressed"), "true", "Favourites is a selectable navigation destination");
+    assert.equal(favouriteNavigation.getAttribute("aria-pressed"), "true", "Favorites is a selectable navigation destination");
     const contextFavourite = root.querySelector('[data-personal-favourite="41"]');
     contextFavourite.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -295,9 +325,9 @@ async function run() {
     const stale = pendingChoices.shift();
     manager.close(); manager.open(); stale.onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.banks[0].slots[2], null, "late nested selection must not target reopened manager");
-    click('[data-personal-slot-select="2"]'); assert.match(root.querySelector('[data-personal-choose]').textContent, /Choose character/);
+    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Choose F3");
     click('[data-personal-choose]'); pendingChoices.shift().onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));
-    click('[data-personal-slot-select="2"]'); assert.match(root.querySelector('[data-personal-choose]').textContent, /Replace/);
+    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Replace F3");
     click('[data-personal-slot-select="1"]'); click('[data-personal-clear]'); await new Promise(resolve => setTimeout(resolve, 0));
     const managedBank = state.banks.find(bank => bank.id === bankId);
     assert.equal(managedBank.slots[1], null); assert.equal(managedBank.slots[2], "8140");

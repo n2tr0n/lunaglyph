@@ -113,7 +113,7 @@ app.whenReady().then(async () => {
         await click('[data-personal-create]');
         await click('[data-personal-choose]');
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'assignment chooser remains available from manager');
-        assert.equal(await js("document.getElementById('big5-personal-manage').hidden"), true, 'assignment chooser cannot recurse into Manage banks');
+        assert.equal(await js("document.getElementById('big5-personal-manage').hidden"), true, 'assignment chooser cannot recurse into Favorites manager');
         await js("document.getElementById('big5-personal-manage').click();true"); await idle();
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'hidden management action cannot disrupt assignment');
         await js("globalThis.selectBarEscape=new Promise(resolve=>document.addEventListener('keydown',e=>{if(e.key==='Escape')resolve(e.isTrusted)},{once:true,capture:true}));void 0");

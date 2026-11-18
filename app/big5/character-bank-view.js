@@ -32,20 +32,23 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     el("span", "Choose character", chooserHeader);
     let manageControl = null;
     const gridBar = el("div", undefined, chooser); gridBar.className = "big5-character-grid-controls";
-    const bankField = el("label", "Bank ", gridBar);
-    const groupSelect = el("select", undefined, bankField); groupSelect.dataset.bankGroup = ""; groupSelect.dataset.focusKey = "bank-group"; groupSelect.setAttribute("aria-label", "Bank");
+    const bankField = el("label", "Collection ", gridBar);
+    const groupSelect = el("select", undefined, bankField); groupSelect.dataset.bankGroup = ""; groupSelect.dataset.focusKey = "bank-group"; groupSelect.setAttribute("aria-label", "Collection");
     const typeField = el("label", "Type ", gridBar);
     const typeSelect = el("select", undefined, typeField); typeSelect.dataset.scriptFilter = ""; typeSelect.dataset.focusKey = "script-filter"; typeSelect.setAttribute("aria-label", "Type");
     const content = el("div", undefined, chooser); content.className = "big5-character-content";
     const browse = el("div", undefined, content); browse.className = "big5-character-browse";
     const gridNode = el("div", undefined, browse); gridNode.className = "big5-character-grid"; gridNode.setAttribute("role", "grid");
+    const hint = el("p", "Left-click: Set active · Right-click: Add/remove favorite", browse); hint.className = "big5-character-hint"; hint.dataset.gridHint = "";
     const previewPane = el("aside", undefined, content); previewPane.className = "big5-character-preview";
     const entryPreview = el("div", undefined, previewPane); entryPreview.dataset.entryPreview = "";
     const detail = el("div", undefined, previewPane); detail.dataset.entryDetails = ""; detail.setAttribute("aria-live", "polite");
     const paging = el("div", undefined, browse); paging.className = "big5-character-paging";
     const gridPrevious = el("button", "‹", paging); gridPrevious.type = "button"; gridPrevious.dataset.gridPrevious = ""; gridPrevious.dataset.focusKey = "grid-previous"; gridPrevious.setAttribute("aria-label", "Previous grid page");
     const gridInput = el("input", undefined, paging); gridInput.type = "number"; gridInput.min = "1"; gridInput.step = "1"; gridInput.dataset.gridPageInput = ""; gridInput.dataset.focusKey = "grid-page"; gridInput.setAttribute("aria-label", "Grid page number");
-    const gridLabel = el("span", undefined, paging); gridLabel.dataset.gridPageLabel = "";
+    const gridLabel = el("span", undefined, paging); gridLabel.dataset.gridPageLabel = ""; gridLabel.setAttribute("aria-hidden", "true");
+    gridLabel.className = "big5-character-page-total";
+    gridLabel.setAttribute("aria-label", "Total chooser pages");
     const gridNext = el("button", "›", paging); gridNext.type = "button"; gridNext.dataset.gridNext = ""; gridNext.dataset.focusKey = "grid-next"; gridNext.setAttribute("aria-label", "Next grid page");
     const counts = el("span", undefined, paging); counts.dataset.gridCounts = "";
     const footer = el("div", undefined, chooser); footer.className = "big5-character-footer";
@@ -188,7 +191,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         bankPageTotal.textContent = `/${totalBanks()}`;
         bankInput.title = bankLabel.textContent;
         groupSelect.replaceChildren();
-        for (const item of [{id: "all", label: "All characters"}, ...(personal ? [{id: "personal:favourites", label: "Favourites"}, ...personal.banks.map(bank => ({id: `personal:bank:${bank.id}`, label: `Personal: ${bank.name}`}))] : [])]) {
+        for (const item of [{id: "all", label: "All characters"}, ...(personal ? [{id: "personal:favourites", label: "Favorites"}, ...personal.banks.map(bank => ({id: `personal:bank:${bank.id}`, label: bank.name}))] : [])]) {
             const option = el("option", item.label, groupSelect); option.value = item.id;
         }
         groupSelect.value = personalSource || "all";
@@ -216,8 +219,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             button.onkeydown = event => { if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) toggleFavourite(event, button, entry); };
         }
         const grids = Math.ceil(source.length / 96);
-        gridInput.value = String(gridPages[group] + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `Grid page ${gridPages[group] + 1} / ${grids}`;
-        counts.textContent = `${source.length} characters · ${group === "all" ? Math.ceil(source.length / 12) : totalBanks()} banks`;
+        gridInput.value = String(gridPages[group] + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `/${grids}`;
+        gridInput.setAttribute("aria-label", `Chooser page number, ${gridPages[group] + 1} of ${grids}`);
+        counts.textContent = `${source.length} ${source.length === 1 ? "character" : "characters"}, ${grids} ${grids === 1 ? "page" : "pages"}`;
         const selected = source.find(entry => entry.key === previewKey) || source.find(entry => entry.key === selectedKey);
         updateDetails(selected);
     }
@@ -275,6 +279,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         renderedColors = JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0});
         const focusKey = chooserOpen && chooser.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
         const token = ++generation; refreshFeedback();
+        hint.textContent = assignment ? "Left-click: Assign to slot · Right-click: Add/remove favorite" : "Left-click: Set active · Right-click: Add/remove favorite";
         renderSlots(token); if (chooserOpen) renderGrid(token);
         applyControlState();
         if (focusKey && chooserOpen) {
