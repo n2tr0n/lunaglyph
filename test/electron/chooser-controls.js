@@ -28,8 +28,14 @@ function selectCollection(value, root = document) {
     const chooser = openChooser(root);
     if (chooser.hidden) throw new Error("Wait for stroke admission before browsing collections");
     const select = chooser.querySelector("[data-bank-group]");
-    if (!select || select.disabled || ![...select.options].some(option => option.value === value)) throw new Error(`Unavailable collection ${value}`);
-    select.value = value; select.dispatchEvent(new Event("change", {bubbles: true}));
+    const bank = value === "all" || value.startsWith("personal:") ? value : "all";
+    if (!select || select.disabled || ![...select.options].some(option => option.value === bank)) throw new Error(`Unavailable collection ${value}`);
+    select.value = bank; select.dispatchEvent(new Event("change", {bubbles: true}));
+    if (bank !== value) {
+        const type = chooser.querySelector("[data-script-filter]");
+        if (!type || ![...type.options].some(option => option.value === value)) throw new Error(`Unavailable type ${value}`);
+        type.value = value; type.dispatchEvent(new Event("change", {bubbles: true}));
+    }
     return chooser;
 }
 
@@ -61,4 +67,10 @@ async function chooseCollection(value, root = document, key) {
     return commitCollection(value, root, key);
 }
 
-module.exports = {openChooser, openChooserReady, openManager, selectCollection, commitCollection, chooseCollection};
+function toggleFavourite(key, root = document) {
+    const tile = root.querySelector(`[data-grid-entry][data-key="${key}"]`);
+    if (!tile) throw new Error(`Missing favourite glyph ${key}`);
+    tile.dispatchEvent(new MouseEvent("contextmenu", {button: 2, bubbles: true, cancelable: true}));
+}
+
+module.exports = {openChooser, openChooserReady, openManager, selectCollection, commitCollection, chooseCollection, toggleFavourite};

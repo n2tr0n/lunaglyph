@@ -27,13 +27,18 @@ async function run({stage, configPath}) {
             console.log(results);
         } else {
             const chooserControls = JSON.stringify(path.resolve(__dirname, "chooser-controls.js"));
+            // Exercise a late valid page in either the authentic local profile or
+            // full shipped profile. Page1600 is not a valid local-profile fixture.
+            const identityCount = await js(`${controller}.then(ui=>ui.session.activeResources().profile.entries().length)`);
+            const latePage = Math.min(1600, Math.ceil(identityCount / 12));
+            assert.ok(latePage >= 3, "Persistence fixture needs at least three independent bank pages");
             const select = (group, page) => js(`(async()=>{const ui=await ${controller};await require(${chooserControls}).chooseCollection(${JSON.stringify(group)});const page=document.querySelector('[data-bank-page-input]');page.value=${JSON.stringify(String(page))};page.dispatchEvent(new Event('change',{bubbles:true}));await ui.idle();return true})()`);
             if (phase === "write") {
-                await select("ascii", 3); await select("all", 1600);
+                await select("ascii", 3); await select("all", latePage);
                 const other = await main.new_document_window({backend: "big5", configPath: path.resolve(configPath)});
                 await other.webContents.executeJavaScript(`${controller}.then(ui=>ui.idle())`);
                 assert.equal(await other.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), "all");
-                assert.equal(await other.webContents.executeJavaScript("document.querySelector('[data-bank-page-input]').value"), "1600");
+                assert.equal(await other.webContents.executeJavaScript("document.querySelector('[data-bank-page-input]').value"), String(latePage));
                 const asyncFs = require("node:fs/promises"), originalWrite = asyncFs.writeFile;
                 let releaseWrite, enteredWrite;
                 const writeGate = new Promise(resolve => { releaseWrite = resolve; });
@@ -44,7 +49,7 @@ async function run({stage, configPath}) {
                     return originalWrite(file, ...args);
                 };
                 try {
-                    await other.webContents.executeJavaScript("(()=>{const page=document.querySelector('[data-bank-page-input]');for(const value of ['2','1599']){page.value=value;page.dispatchEvent(new Event('change',{bubbles:true}));}return true})()");
+                    await other.webContents.executeJavaScript(`(()=>{const page=document.querySelector('[data-bank-page-input]');for(const value of ['2',${JSON.stringify(String(latePage - 1))}]){page.value=value;page.dispatchEvent(new Event('change',{bubbles:true}));}return true})()`);
                     await writeReached;
                     const closed = new Promise(resolve => other.once("closed", resolve));
                     const closingState = other.webContents.executeJavaScript(`${controller}.then(ui=>new Promise(resolve=>{const check=()=>ui.session.snapshot().closed?resolve(true):setTimeout(check,0);check()}))`).catch(() => false);
@@ -52,7 +57,7 @@ async function run({stage, configPath}) {
                     await Promise.race([closed, closingState]);
                     releaseWrite(); await closed;
                     const saved = JSON5.parse(fs.readFileSync(preferencesFile, "utf8"));
-                    assert.equal(saved.big5_character_banks.profiles[profileHash].pages.all, 1598, "Successful close must drain both rapid navigation writes, without pre-close ui.idle()");
+                    assert.equal(saved.big5_character_banks.profiles[profileHash].pages.all, latePage - 2, "Successful close must drain both rapid navigation writes, without pre-close ui.idle()");
                 } finally { releaseWrite(); asyncFs.writeFile = originalWrite; }
                 console.log("PASS: character-bank immediate Close drains gated rapid navigation");
                 console.log("PASS: character-bank persistence second-window reconstruction");
@@ -116,12 +121,12 @@ async function run({stage, configPath}) {
                 assert.deepEqual(await js(`${controller}.then(ui=>ui.session.snapshot().state.cells.slice(0,12).map(c=>c.bytes))`), Array.from({length: 12}, (_, i) => [32 + i]));
                 assert.equal(await js(`${controller}.then(ui=>ui.session.snapshot().cursor.x)`), 12);
                 console.log("PASS: character-bank production trusted F1–F12 exactly-once");
-                await select("all", 1600);
+                await select("all", latePage);
                 await js(`${controller}.then(async ui=>{const state=ui.session.snapshot().state;const renderer=ui.session.activeResources().renderer;const bytes=await renderer.exportPng(state);await Promise.all([renderer.exportPng(state),...Array.from({length:12},()=>renderer.renderGlyph({bytes:[65],rendering:state.rendering,attrs:[{fg:7,bg:0}]}))]);const after=await renderer.exportPng(state);require('node:assert/strict').deepEqual(after,bytes);return true})`);
                 console.log("PASS: character-bank production preview/export race");
             } else {
                 assert.equal(await js("document.querySelector('[data-bank-group]').value"), "all");
-                assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "1600");
+                assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), String(latePage));
                 await js(`require(${chooserControls}).chooseCollection('ascii')`);
                 assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "3");
                 await idle();
@@ -129,7 +134,7 @@ async function run({stage, configPath}) {
             }
             const disk = JSON5.parse(fs.readFileSync(preferencesFile, "utf8"));
             assert.deepEqual(disk.bank_test_sentinel, {unchanged: 17}); assert.equal(disk.big5_default_config_path, "/sentinel/config");
-            assert.equal(disk.big5_character_banks.profiles[profileHash].pages.all, 1599);
+            assert.equal(disk.big5_character_banks.profiles[profileHash].pages.all, latePage - 1);
             console.log(`PASS: character-bank persistence ${phase} sentinel/config/category pages`);
         }
         clearTimeout(watchdog);

@@ -7,6 +7,7 @@ const {openChooser, commitCollection} = require("./chooser-controls");
 async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
+    await require("./unified-picker-tests").interactionChecks({catalog, rendering});
     // Exercise the actual document styles and panel margins, not the connecting screen.
     document.querySelector('link[href$="connecting.css"]')?.remove();
     for (const name of ["document", "toolbar"]) {
@@ -30,7 +31,9 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-bank-slot]").length, 12, "fixed bank has twelve slots");
     const collection = host.querySelector("[data-bank-group]");
     assert.ok(host.querySelector("[data-chooser]").contains(collection), "collection browsing belongs inside the chooser, not the drawing toolbar");
-    assert.deepEqual([...collection.options].map(option => option.textContent), ["Blocks", "Lines/frames", "Triangles/diagonals", "Shapes/symbols", "Punctuation/brackets", "ASCII", "All characters", "Han characters", "Hiragana", "Katakana", "Bopomofo", "Other characters"]);
+    assert.deepEqual([...collection.options].map(option => option.textContent), ["All characters"], "Bank holds sources, not the Type filters");
+    assert.notEqual(collection, host.querySelector("[data-script-filter]"), "Bank and Type are independently operable controls");
+    assert.ok(host.querySelector("[data-entry-preview]"), "chooser exposes a native canvas preview pane");
     assert.equal(view.snapshot().group, "blocks", "nonempty Blocks group is the default");
     const bankPageInput = host.querySelector("[data-bank-page-input]"), bankPageTotal = host.querySelector("[data-bank-page-total]");
     assert.ok(bankPageTotal, "compact bank selector exposes a visible current-page total");
@@ -153,11 +156,12 @@ async function run({configPath}) {
         const glyphs = [...host.querySelectorAll("[data-glyph], [data-empty-slot]")].map(node => node.getBoundingClientRect());
         assert.ok(glyphs.every(rect => rect.top === glyphs[0].top), `all twelve glyphs stay inline at ${width}px`);
         const stripRect = host.querySelector(".big5-bank-strip").getBoundingClientRect(), hostRect = host.getBoundingClientRect();
-        if (width === 1024) assert.equal(stripRect.left + stripRect.width / 2, hostRect.left + hostRect.width / 2, "entire glyph and selector strip is centered in available controls area");
+        if (width === 1024) assert.ok(Math.abs(stripRect.left + stripRect.width / 2 - hostRect.left - hostRect.width / 2) <= 1 / 64, "entire glyph and selector strip is centered within Chromium layout-unit rounding");
         if (width === 480) assert.ok(panel.scrollWidth > panel.clientWidth, "narrow panel exposes horizontal overflow rather than squeezing glyphs");
         panel.scrollLeft = panel.scrollWidth;
         const controlsRect = bankControls.getBoundingClientRect(), panelRect = panel.getBoundingClientRect();
-        assert.ok(controlsRect.left >= panelRect.left && controlsRect.right <= panelRect.right, `scrolling makes the full bank selector reachable at ${width}px`);
+        // CSSOM scrollWidth/scrollLeft are integers; DOMRects retain subpixels.
+        assert.ok(controlsRect.left >= panelRect.left && controlsRect.right - panelRect.right < 1, `scrolling makes the full bank selector reachable within CSSOM rounding at ${width}px`);
         if (width === 480) assert.ok(stripRect.left >= panelRect.left, "narrow strip keeps its left edge reachable instead of centering into negative overflow");
         assert.ok(glyphs.at(-1).width === 22, "last slot retains its full native preview box");
         panel.scrollLeft = 0;
@@ -185,7 +189,8 @@ async function run({configPath}) {
     assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry preserves the remembered ASCII page");
     commitCollection("all", host);
     bankPageInput.value = "10"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
-    bankPageInput.value = "1657"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, "1657"); assertBankSpacing();
+    const profileBankTotal = Math.ceil(profile.entries().length / 12);
+    bankPageInput.value = String(profileBankTotal); bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, String(profileBankTotal)); assertBankSpacing();
     bankPageInput.value = "9"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     click("[data-bank-next]"); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
     click("[data-bank-previous]"); assert.equal(bankPageInput.value, "9"); assertBankSpacing();
@@ -213,8 +218,10 @@ async function run({configPath}) {
     click(`[data-bank-slot="0"] [data-slot-label]`);
     assert.equal(host.querySelector("[data-chooser]").hidden, false);
     assert.equal(host.querySelector("[data-grid-entry].chosen").dataset.key, first.key);
-    assert.match(host.querySelector("[data-entry-details]").textContent, new RegExp(`Bytes ${first.key.toUpperCase()} · Unicode U\\+`));
-    assert.match(host.querySelector("[data-entry-details]").textContent, new RegExp(`width ${first.width} cell`));
+    assert.equal(host.querySelector("[data-entry-details]").textContent, `Bytes ${first.key.toUpperCase()}`);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const paneCanvas = host.querySelector("[data-entry-preview] canvas");
+    assert.deepEqual([paneCanvas.width, paneCanvas.height, paneCanvas.getBoundingClientRect().width, paneCanvas.getBoundingClientRect().height], [first.width * 10, 20, first.width * 10, 20], "pane retains native glyph width");
     const focusStableEntry = host.querySelector("[data-grid-entry].chosen"), focusStableKey = focusStableEntry.dataset.key;
     focusStableEntry.focus(); typingColors = {fg: 9, bg: 1}; view.update({});
     assert.equal(document.activeElement.dataset.key, focusStableKey, "colour/status rerender preserves focused encoded grid entry");
@@ -237,7 +244,7 @@ async function run({configPath}) {
 
     commitCollection("all", host);
     assert.equal(bankPageInput.value, String(view.snapshot().pages.all + 1));
-    assert.equal(bankPageTotal.textContent, "/1657", "All characters total is 1657 banks in the explicit full UAO profile");
+    assert.equal(bankPageTotal.textContent, `/${profileBankTotal}`, "All characters total covers every independently enumerated profile identity");
     assertBankSpacing();
     bankPageInput.value = "1657"; bankPageInput.dispatchEvent(new Event("input", {bubbles: true}));
     assertBankSpacing();
@@ -245,7 +252,7 @@ async function run({configPath}) {
     assert.equal(bankPageInput.getBoundingClientRect().width > 0, true, "empty transient input retains caret width");
     bankPageInput.value = "99999"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     assertBankSpacing();
-    const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十").key;
+    const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十" && entry.available)?.key || catalog.scripts.han.find(entry => entry.available).key;
     openChooser();
     const scriptSelect = host.querySelector("[data-script-filter]");
     assert.equal(scriptSelect.value, "all"); assert.equal(scriptSelect.options.length, 12);
@@ -265,7 +272,7 @@ async function run({configPath}) {
 
     const beforeCategoryCancel = view.snapshot();
     openChooser();
-    const categorySelect = host.querySelector("[data-bank-group]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
+    const categorySelect = host.querySelector("[data-script-filter]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().group, "ascii", "chooser can browse a different fixed collection");
     click("[data-chooser-cancel]");
     assert.deepEqual(view.snapshot(), beforeCategoryCancel, "cancel restores the previous active category and pages");
@@ -277,7 +284,7 @@ async function run({configPath}) {
     const spaceLocation = locateEntry(catalog.all, "20"); assert.ok(spaceLocation);
     host.querySelector("[data-grid-page-input]").value = String(spaceLocation.gridPage + 1);
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
-    assert.equal(host.querySelector(`[data-grid-entry][data-key="20"]`).textContent, "Space", "All group provides a labelled visible space placeholder");
+    assert.match(host.querySelector(`[data-grid-entry][data-key="20"]`).getAttribute("aria-label"), /Space/, "Space retains an accessible identity without displacing its native glyph");
     click("[data-chooser-cancel]");
 
     commitCollection("all", host);

@@ -125,11 +125,11 @@ app.whenReady().then(async () => {
         await click('[data-personal-close]');
         await click('[data-bank-slot="0"] [data-slot-label]');
         await change('[data-bank-group]', 'all');
-        await click('[data-favourite-action="20"]');
+        await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).toggleFavourite('20');true`); await idle();
         await change('[data-bank-group]', 'personal:favourites');
         await click('[data-grid-entry][data-key="20"]');
         await click('[data-bank-slot="0"] [data-slot-label]');
-        await click('[data-favourite-action="20"]');
+        await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).toggleFavourite('20');true`); await idle();
         await click('[data-chooser-cancel]');
         assert.equal(await js("document.querySelectorAll('[data-empty-slot]').length"), 12);
         await click('[data-bank-slot="0"] [data-slot-label]');

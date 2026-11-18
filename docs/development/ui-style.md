@@ -129,6 +129,32 @@ Select/Text, not globally:
 
 Details and evidence: [Select/Text execution record](../superpowers/plans/2026-11-01-select-text-rollout-execution.md).
 
+## Approved character-selector and bank-manager refinement (2026-11-17)
+
+Implementation/verification status lives in the
+[execution record](../superpowers/plans/2026-11-17-character-selector-execution.md);
+the accepted mockup is design approval, not final desktop acceptance.
+
+- A compact selector and separate Manage banks screen, not an integrated slot editor.
+- Bank and Type controls, existing catalogue/script access and 96-entry paging.
+  Type filtering never renumbers sparse personal-bank F slots or normalizes aliases.
+- Native 10×20 / 20×20 CSS-pixel glyphs, including the hover/focus preview pane.
+  Fixed-size grid cells; no enlarged glyphs or browser text replacements.
+- Right-click and keyboard-equivalent favourite toggling. Favourite tiles and preview
+  use presentation-only inversion; blue selection remains independent. No star-button
+  column, repetitive explanatory text or ubiquitous descriptive tooltips.
+- Immediate left-click character choice; assignment clicks affect the captured target
+  slot only. Keep exact-byte readout, accessible labels and real validation/errors.
+- Manager bank navigation on the left, name/actions and twelve F slots on the right;
+  Favourites is a visual collection. Keep immediate saving, confirmation, recovery
+  feedback and existing nested modal/keyboard ownership safeguards.
+- Scope styles to the two screens, supporting dark/light themes and reachable controls
+  at narrow widths/150% zoom. Do not change the accepted upper-bar glyph strip.
+
+These scoped rules supersede the earlier single combined collection-menu presentation
+for this approved slice only. No curated set, font/profile, renderer-baseline, artwork
+operation, editable format, BBS or platform guarantee is added.
+
 ## Draw upper-bar refinement
 
 Draw adopts the coordinated three-group bar at 58px minimum, centred in the

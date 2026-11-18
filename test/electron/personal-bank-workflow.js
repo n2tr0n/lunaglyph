@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict"), {ipcRenderer} = require("electron");
-const {openChooser, openManager, selectCollection, chooseCollection} = require("./chooser-controls");
+const {openChooser, openManager, selectCollection, chooseCollection, toggleFavourite: contextFavourite} = require("./chooser-controls");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle, dirty: s.dirty, canUndo: s.canUndo, canRedo: s.canRedo});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready;
@@ -32,13 +32,13 @@ async function environment() {
         const entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
         assert.ok(index >= 0, `Character bank contains ${key}`);
         change("[data-grid-page-input]", Math.floor(index / 96) + 1); await idle();
-        const action = $(`[data-favourite-action="${key}"]`); assert.ok(action, `Chooser exposes favourite action ${key}`);
-        const before = action.textContent;
-        assert.ok(before === "☆" || before === "★");
-        action.click(); await idle();
-        const updated = $(`[data-favourite-action="${key}"]`);
+        const action = $(`[data-grid-entry][data-key="${key}"]`); assert.ok(action, `Chooser exposes favourite glyph ${key}`);
+        const before = action.dataset.favourite;
+        assert.ok(before === "true" || before === "false");
+        contextFavourite(key); await idle();
+        const updated = $(`[data-grid-entry][data-key="${key}"]`);
         assert.ok(updated, `Chooser retains favourite action ${key}`);
-        assert.notEqual(updated.textContent, before, `Chooser toggles favourite ${key}`);
+        assert.notEqual(updated.dataset.favourite, before, `Chooser toggles favourite ${key}`);
         if (close) { click("[data-chooser-cancel]"); await idle(); }
     }
     return {ui, $, click, change, idle, ok, manage, choose, assign, event, toggleFavourite};

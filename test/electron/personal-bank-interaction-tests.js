@@ -103,7 +103,12 @@ async function run({configPath}) {
         assert.equal(await js("document.querySelector('[data-personal-banks] img') === null"), true);
         await click("[data-personal-choose]");
         await click('[data-grid-entry][data-key="41"]'); await idle();
-        assert.match(await js("document.querySelector('[data-personal-slot-value=\"0\"]').textContent"), /41/);
+        await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+        assert.equal(await js("document.querySelector('[data-personal-slot-select=\"0\"]').getAttribute('aria-label')"), "F1 41");
+        assert.deepEqual(await js("(()=>{const canvas=document.querySelector('[data-personal-slot-value=\"0\"] canvas');return canvas&&[canvas.width,canvas.height,canvas.getBoundingClientRect().width,canvas.getBoundingClientRect().height]})()"), [10,20,10,20], "Assigned ASCII displays its native glyph instead of redundant byte prose");
+        const assignedProfile = await js(`${controller}.then(ui=>ui.session.snapshot().state.profileHash)`);
+        const assignedPreferences = require('json5').parse(fs.readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
+        assert.equal(assignedPreferences.big5_personal_character_banks.profiles[assignedProfile].banks.find(bank=>bank.id===bankId).slots[0], "41", "Native preview represents the exact durably assigned byte identity");
         await click('[data-personal-slot-select="2"]'); await click('[data-personal-choose]');
         await click('[data-grid-entry][data-key="42"]'); await idle();
         assert.equal(await js("document.querySelector('[data-personal-slot-value=\"1\"]').textContent"), "Empty");
