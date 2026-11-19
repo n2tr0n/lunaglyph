@@ -111,7 +111,10 @@ timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/elec
 - Final focused core: 54/54, zero skips (`/tmp/opencode/favorites-transfer-focused-core.log`). Profile config SHA-256: local `182228fc0dbaaaaf6fb5647c08f9470002c381abbcc42bba9ecaf169167ccd5a`, shipped `91eb2e14cf37ef50da0f62b14bb1b1a17356220e3b140bb6060fcfae1d005792`. Desktop acceptance, platform/BBS behavior, and pre-existing wording/quiet-save scope were not evaluated in the independent transfer review.
 - Final sequential matrix: all eight commands exited 0: manager harness (local wrapper config); production interaction, genuine quit/relaunch, and authentic workflows for shipped and local configs; direct `npm run test:big5-all`. Aggregate: 1,406 configured core passes, zero skipped or failed, plus passing Electron and workflow groups. Logs under `/tmp/opencode/favorites-transfer-*.log`; aggregate SHA-256 `a09c5976cca1e6c0e78a52029144097134cd1384b589385e64423446bef8b500`. Restart child logs: `/tmp/opencode/personal-restart-4MKXGo/` (shipped) and `/tmp/opencode/personal-restart-36KExu/` (local), both write/read exit 0. `git diff --check` passed; branch and index left unchanged.
 
-## Normal-launch Linux acceptance (pending)
+## Normal-launch Linux acceptance (closed 2026-11-19)
+
+The user confirmed the manual items had been tested and asked to close them.
+This records scoped desktop acceptance, separate from the automated matrix.
 
 Using expendable Favorites, open **Favorites manager → Favorites**. Try **Copy
 to new favorite**, then open its named row and compare F1–F12. Use **Cancel** on
