@@ -9,6 +9,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     let group = catalog.groups.blocks.some(Boolean) ? "blocks" : (drawingIds.find(id => catalog.groups[id].some(Boolean)) || "all");
     let pages = Object.fromEntries(groupIds.map(id => [id, 0])), gridPages = Object.fromEntries(groupIds.map(id => [id, 0]));
     let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
+    let hiraganaActive = false, hiraganaPage = 0;
     let personal = personalState ? capturePersonalProfile(personalState) : null, personalSource = null, favouritePage = 0, assignment = null;
     const renderFailures = new Map();
     const pendingFavourites = new Set();
@@ -61,7 +62,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function setCompact(value) {
         root.dataset.compact = String(!!value);
     }
-    const entries = () => personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
+    const entries = () => hiraganaActive && !personalSource ? catalog.scripts.hiragana : personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
         (personal.banks.find(bank => `personal:bank:${bank.id}` === personalSource)?.slots || Array(12).fill(null)).map(personalEntry) :
         group === "all" ? catalog.all : group === "blocks" && catalog.blockBanks ? catalog.groups.blocks.filter(Boolean) : catalog.groups[group].filter(Boolean);
     const gridEntries = () => {
@@ -76,8 +77,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
     const totalBanks = () => personalSource ? Math.ceil(entries().length / 12) : group === "blocks" && catalog.blockBanks ? catalog.blockBanks.length : Math.ceil(entries().length / 12);
-    const activePage = () => personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
-    function setActivePage(value) { if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
+    const activePage = () => hiraganaActive && !personalSource ? hiraganaPage : personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
+    function setActivePage(value) { if (hiraganaActive && !personalSource) hiraganaPage = value; else if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
     const personalNavigation = () => ({kind: !personalSource ? "fixed" : personalSource === "personal:favourites" ? "favourites" : "custom",
         bankId: personalSource?.startsWith("personal:bank:") ? personalSource.slice(14) : null, page: personalSource === "personal:favourites" ? favouritePage : 0});
     function repairPersonalSource() {
@@ -90,7 +91,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function publishNavigation() { if (!personalSource) onNavigation?.(navigation()); if (personal) onPersonalNavigation?.(personalNavigation()); }
     function setGroup(value) {
         if (isBlocked() || !chooserOpen) return;
-        if (value === "all") { group = "all"; personalSource = null; }
+        if (value === "all") { group = "all"; personalSource = null; hiraganaActive = false; }
         else if (personal && (value === "personal:favourites" || personal.banks.some(bank => value === `personal:bank:${bank.id}`))) personalSource = value;
         else return;
         scriptFilter = "all";
@@ -99,13 +100,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
-        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage}; scriptFilter = "all";
+        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage, hiraganaActive, hiraganaPage}; scriptFilter = "all";
         if (key) {
             selectedKey = key;
             const location = locateEntry(entries(), key);
             if (location) gridPages[group] = location.gridPage;
         }
-        if (!personalSource) scriptFilter = drawingIds.includes(group) ? group : "all";
+        if (!personalSource) scriptFilter = hiraganaActive ? "hiragana" : drawingIds.includes(group) ? group : "all";
         chooserOpen = true; document.addEventListener("focusin", onFocusIn, true); document.addEventListener("keydown", onKeyDown, true);
         chooser.hidden = false; onChooserState?.(true); render();
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
@@ -120,7 +121,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         if (!chooserOpen) return;
         const ownedAssignment = assignment; assignment = null;
         previewGeneration++; pendingFavourites.clear();
-        if (restore && chooserOrigin) { group = chooserOrigin.navigation.group; pages = {...chooserOrigin.navigation.pages}; selectedKey = chooserOrigin.selectedKey; gridPages = {...chooserOrigin.gridPages}; personalSource = chooserOrigin.personalSource; favouritePage = chooserOrigin.favouritePage; scriptFilter = "all"; }
+        if (restore && chooserOrigin) { group = chooserOrigin.navigation.group; pages = {...chooserOrigin.navigation.pages}; selectedKey = chooserOrigin.selectedKey; gridPages = {...chooserOrigin.gridPages}; personalSource = chooserOrigin.personalSource; favouritePage = chooserOrigin.favouritePage; hiraganaActive = chooserOrigin.hiraganaActive; hiraganaPage = chooserOrigin.hiraganaPage; scriptFilter = "all"; }
         repairPersonalSource();
         chooserOpen = false; document.removeEventListener("focusin", onFocusIn, true); document.removeEventListener("keydown", onKeyDown, true); chooser.hidden = true; onChooserState?.(false); render();
         if (restore && !ownedAssignment) focusArtwork?.();
@@ -130,6 +131,10 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function choose(entry) {
         if (!chooserOpen || !entry || !entry.available || isBlocked() || renderFailures.has(entry.key)) return;
         if (assignment) { const callback = assignment.onChoose; close(true, true); callback?.(entry.key); return; }
+        if (!personalSource && group === "all" && scriptFilter === "hiragana") {
+            hiraganaActive = true;
+            hiraganaPage = Math.floor(catalog.scripts.hiragana.findIndex(item => item.key === entry.key) / 12);
+        } else if (hiraganaActive) hiraganaActive = false;
         const source = entries();
         let loc = locateEntry(source, entry.key);
         if (loc && !personalSource && group === "blocks" && catalog.blockBanks) {
@@ -351,7 +356,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             group = record.group; pages = Object.fromEntries(groupIds.map(key => [key, record.pages[key]])); render(); return true;
         },
         snapshot: () => ({...navigation(), chooserOpen}),
-        getActiveSource: () => personalSource || group,
+         getActiveSource: () => hiraganaActive && !personalSource ? "hiragana" : personalSource || group,
         updatePersonal(state) {
             if (disposed) return;
             personal = capturePersonalProfile(state);
@@ -372,7 +377,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             open(initialKey);
             if (!chooserOpen) return false;
             assignment = {onChoose, onCancel};
-            group = "all"; personalSource = null; scriptFilter = "all";
+            group = "all"; personalSource = null; hiraganaActive = false; scriptFilter = "all";
             const location = initialKey && locateEntry(catalog.all, initialKey);
             gridPages.all = location ? location.gridPage : 0;
             render();

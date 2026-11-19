@@ -191,6 +191,64 @@ app.whenReady().then(async () => {
     assert.deepEqual(await snapshot(), unchanged, "Choosing a character never types it");
     assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), "41");
 
+    // Ordinary Hiragana choices activate the matching row in a transient
+    // Hiragana source instead of using the entry's position in All characters.
+    await open();
+    await change("[data-bank-group]", "all");
+    await change("[data-script-filter]", "hiragana");
+    const hiragana = await js(`(() => {
+        const entries=[...document.querySelectorAll("[data-grid-entry]")];
+        return {count:Number(document.querySelector("[data-grid-counts]").textContent.match(/^\\d+/)[0]),
+            keys:entries.map(entry=>entry.dataset.key)};
+    })()`);
+    if (hiragana.count) {
+        assert.equal(hiragana.count, 88, "Shipped UAO profile exposes 88 Hiragana identities");
+        const finalEntry = `[data-grid-entry][data-key="${hiragana.keys.at(-1)}"]`;
+        const finalRowKeys = hiragana.keys.slice(-4);
+        assert.deepEqual(finalRowKeys, ["c77a", "c8b1", "c8b2", "c8b3"], "Final Hiragana row retains the four expected Big5 byte identities in chooser order");
+        const finalBytes = finalRowKeys.map(key => Buffer.from(key, "hex"));
+        await pointer(finalEntry);
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true);
+        assert.equal(await js("document.querySelector('[data-bank-page-label]').textContent"), "Bank 8 / 8");
+        assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), hiragana.keys.at(-1));
+        assert.deepEqual(await snapshot(), unchanged, "Selecting Hiragana changes the brush only, not artwork/history");
+        const finalRow = await js(`(() => [...document.querySelectorAll("[data-bank-slot]")].map(slot =>
+            slot.querySelector("[data-glyph]")?.dataset.key || null))()`);
+        assert.deepEqual(finalRow, [...finalRowKeys, null, null, null, null, null, null, null, null]);
+        assert.ok(finalBytes.every(bytes => bytes.length === 2), "Final Hiragana row retains the exact two-byte encodings");
+
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        assert.equal(await js("document.querySelector('[data-script-filter]').value"), "hiragana",
+            "Reopening from the Hiragana row preserves its Type");
+        await click("[data-chooser-cancel]");
+        assert.equal(await js("document.querySelector('[data-bank-page-label]').textContent"), "Bank 8 / 8",
+            "Cancel restores the active Hiragana row and page");
+        await click("[data-bank-next]");
+        assert.equal(await js("document.querySelector('[data-bank-page-label]').textContent"), "Bank 1 / 8",
+            "Hiragana bank navigation wraps using the Hiragana row count");
+        await change("[data-bank-page-input]", "8");
+        assert.equal(await js("document.querySelector('[data-bank-page-label]').textContent"), "Bank 8 / 8",
+            "Hiragana bank page accepts direct page selection");
+        await click("[data-bank-previous]");
+        assert.equal(await js("document.querySelector('[data-bank-page-label]').textContent"), "Bank 7 / 8");
+    } else {
+        assert.equal(configPath, path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json"),
+            "Only the intentionally empty local profile-v1 has no Hiragana entries");
+        assert.equal(await js("document.querySelector('[data-grid-counts]').textContent"), "0 characters, 0 pages");
+        await click("[data-chooser-cancel]");
+    }
+
+    await open();
+    await change("[data-bank-group]", "all");
+    await change("[data-script-filter]", "katakana");
+    const katakanaKey = await js("document.querySelector('[data-grid-entry]')?.dataset.key || null");
+    if (katakanaKey) {
+        await pointer(`[data-grid-entry][data-key="${katakanaKey}"]`);
+        assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), katakanaKey);
+        assert.match(await js("document.querySelector('[data-bank-page-label]').textContent"), /^Bank \d+ \/ 1657$/,
+            "Katakana choices retain the existing All characters source");
+    } else await click("[data-chooser-cancel]");
+
     for (const [width, height] of [[1280, 900], [800, 700]]) {
         win.setContentSize(width, height);
         for (const dark of [true, false]) {
