@@ -45,7 +45,7 @@ git diff --check
 ```
 
 - [x] Run `npm run test:big5-all` directly for final regression coverage. Keep later passes pending.
-- [ ] Record normal-launch Linux feedback on alignment and naming separately from automation.
+- [x] Record normal-launch Linux feedback on alignment and naming separately from automation.
 
 ## Execution and acceptance
 
@@ -65,5 +65,38 @@ git diff --check
 - Desktop check: launch with `npm start`; compare full and sparse chooser pages
   at the same window size, read the compact count and click hints, then check
   Favorites manager alignment, Choose/Replace labels, and cancel a named deletion.
-  This is pending, not implied by headless checks. Copy/Cut and Kana paging remain
-  separate follow-ups.
+  The user reported “beyond that, looks good,” requesting one correction to the
+  ordinary chooser hint: **Set active row**. This is scoped first-pass desktop
+  feedback, not per-case attestation or acceptance of the changed hint. The missing
+  **Copy to new favorite** and **Cut to new favorite** buttons are expected; those
+  actions and Kana paging remain separate follow-ups.
+- Wording follow-up on `421701b`: **Left-click: Set active row** replaces
+  **Set active** in ordinary browsing only. Assignment still says **Assign to
+  slot**. The exact hint assertion failed before the change and passed on both
+  configs afterward (`default-red.log`, `default-green.log`, `shipped-green.log`).
+  The aggregate result above belongs to the preceding layout state; it was not
+  rerun for this copy-only correction.
+
+## Approved follow-up: quiet favorite toggles
+
+The user reported a distracting bottom flash when right-clicking a character.
+The production interaction test confirmed the flash is routine “Saving personal
+banks…” feedback displayed during a gated toggle, not itself a save failure.
+The user approved hiding it only while adding or removing a favorite; the
+existing inversion, actual failure feedback and Retry/Discard remain.
+
+- [x] In `test/electron/personal-bank-interaction-tests.js`, gate real add/remove
+  preference writes and assert the bottom saving banner is hidden while each is
+  pending. Keep durable identity and real-failure recovery checks.
+- [x] In `app/big5/panel.js`, suppress routine saving feedback for the two
+  favorite operations, alongside already-quiet navigation. Do not change
+  the preference client or other operations' messages.
+- [x] Verify the production interaction suite sequentially on both existing
+  resource configs via the tracked headless wrapper, then review the diff.
+
+The gated assertion first failed on the routine saving text. After the change,
+both production interaction runs passed, including durable add/remove and real
+save-failure recovery. Logs: `/tmp/opencode/favorites-flash-profile-v1.log` and
+`/tmp/opencode/favorites-flash-default-config.log`. Scope review confirmed the
+condition covers only the `saving` phase and the three specified operations.
+Normal-launch confirmation of the original flash remains pending.

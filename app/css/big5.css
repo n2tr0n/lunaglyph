@@ -223,9 +223,16 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-navigation] ul { min-width: 0; max-width: 100%; list-style: none; margin: 8px 0; padding: 0; }
 [data-personal-manager] [data-personal-navigation] li { min-width: 0; margin: 3px 0; }
 [data-personal-manager] [data-personal-navigation] button { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+#big5-panel [data-personal-manager] [data-personal-navigation] button { margin-left: 0; margin-right: 0; }
 [data-personal-manager] [data-personal-name-field] { display: grid; gap: 5px; margin-top: auto; color: var(--personal-muted); font-size: 12px; }
 [data-personal-manager] [data-personal-create] { margin-top: 6px; }
 [data-personal-manager] [data-personal-favourite]:focus-visible { outline: 2px solid #83c6e9; outline-offset: 2px; }
+[data-personal-manager] [data-personal-transfer-actions] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+[data-personal-manager] [data-personal-transfer-form] { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 7px; margin: 0 0 10px; }
+[data-personal-manager] [data-personal-transfer-form] label { display: grid; min-width: 0; gap: 5px; color: var(--personal-muted); font-size: 12px; }
+[data-personal-manager] [data-personal-transfer-name] { box-sizing: border-box; width: 100%; min-width: 0; }
+[data-personal-manager] [data-personal-transfer-form] [role="alert"] { grid-column: 1 / -1; color: #e7aaaa; }
+[data-personal-manager] [data-personal-transfer-directions] { color: var(--personal-muted); font-size: 12px; }
 [data-personal-manager] [data-personal-navigation] button[aria-pressed="true"],
 [data-personal-manager] [data-personal-slot-select][aria-pressed="true"] { background: #345064; border-color: #56788f; color: #fff; }
 [data-personal-manager] [data-personal-editor],
@@ -235,6 +242,7 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-editor] h3 { min-width: 0; max-width: 100%; overflow-wrap: anywhere; margin: 0; font-size: 14px; font-weight: 500; }
 [data-personal-manager] [data-personal-name] { box-sizing: border-box; width: 100%; min-width: 0; margin: 8px 0; }
 [data-personal-slots] { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+[data-personal-slots] > p { grid-column: 1 / -1; color: var(--personal-muted); }
 [data-personal-slot] { min-width: 0; }
 [data-personal-slot-select] { box-sizing: border-box; display: flex; width: 100%; min-height: 64px; margin: 0 !important; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 5px 2px !important; }
 [data-personal-slot-select] small { color: var(--personal-muted); font-size: 10px; }
@@ -250,10 +258,13 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-actions] { display: contents; }
 [data-personal-manager] [data-personal-collection-actions],
 [data-personal-manager] [data-personal-slot-actions] { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+[data-personal-manager] [data-personal-move-actions] { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0 9px; padding: 0 9px; border-inline: 1px solid var(--personal-border); }
 [data-personal-manager] [data-personal-slot-actions] { margin-top: 12px; }
 [data-personal-manager] [data-personal-delete] { color: #e7aaaa; }
-[data-personal-delete-confirmation] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid #a96d6d; }
-[data-personal-delete-confirmation] > span { min-width: 0; flex: 1 1 100%; overflow-wrap: anywhere; }
+[data-personal-delete-confirmation] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; padding: 7px 9px; border-radius: 4px; background: color-mix(in srgb, #a96d6d 12%, var(--personal-bg)); }
+[data-personal-delete-confirmation] > span { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--personal-fg); }
+[data-personal-delete-confirmation] [data-destructive] { color: #e7aaaa; border-color: #a96d6d; }
+[data-personal-manager] [data-personal-delete-confirmation] :focus-visible { outline: 2px solid #83c6e9; outline-offset: 2px; }
 [data-personal-delete-confirmation][hidden] { display: none; }
 [data-personal-manager] > footer { display: flex; align-items: center; gap: 10px; border-top: 1px solid #3b4049; margin-top: 10px; padding-top: 9px; color: var(--personal-muted); }
 [data-personal-manager] > footer [data-personal-close] { margin-left: auto; }
@@ -262,6 +273,8 @@ body:not(.dark) [data-personal-manager] { --personal-bg: #f4f5f7; --personal-nav
 body:not(.dark) [data-personal-manager] [data-personal-navigation] { border-color: #c7ccd3; }
 body:not(.dark) [data-personal-manager] button:hover:not(:disabled) { background: #dce4ec; color: #25282e; }
 body:not(.dark) [data-personal-manager] [data-personal-delete] { color: #8e3333; }
+body:not(.dark) [data-personal-manager] [data-personal-delete-confirmation] [data-destructive] { color: #8e3333; border-color: #8e3333; }
+body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="alert"] { color: #8e3333; }
 @media (max-width: 720px) {
     [data-personal-manager] { inset: 10px; padding: 10px; width: calc(100vw - 20px); max-height: calc(100vh - 20px); }
     [data-personal-manager] [data-personal-workspace] { grid-template-columns: minmax(112px, 130px) minmax(0, 1fr); }

@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
-const {capturePersonalRecord, capturePersonalOperation, capturePersonalProfile, validatePersonalProfileHash} = require("./big5/personal-banks");
+const {capturePersonalRecord, capturePersonalOperation, capturePersonalProfile, validatePersonalProfileHash, captureTransferSlots} = require("./big5/personal-banks");
+const {isConfirmedPersonalNoncommit} = require("./big5/preference-store");
 const registered = new WeakMap();
 const channels = ["subscribe", "mutate", "unsubscribe"];
 const error = (code, message) => Object.assign(new Error(message), {code});
@@ -14,7 +15,8 @@ function captureWireOperation(value) {
         return value;
     };
     return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, key === "navigation" ?
-        Object.fromEntries(Object.entries(capturePersonalRecord(value, ["kind", "bankId", "page"])).map(([key, value]) => [key, primitive(value)])) : primitive(value)]));
+        Object.fromEntries(Object.entries(capturePersonalRecord(value, ["kind", "bankId", "page"])).map(([key, value]) => [key, primitive(value)])) :
+        data.type === "transferFavourites" && key === "sourceSlots" ? captureTransferSlots(value) : primitive(value)]));
 }
 function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProfile = () => null}) {
     if (!ipcMain || typeof ipcMain.handle !== "function" || [getDocument, read, mutate, lookupProfile].some(fn => typeof fn !== "function")) throw TypeError("Invalid personal-bank IPC dependencies");
@@ -106,9 +108,19 @@ function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProf
                     try {
                         check(record);
                         const profile = lookupProfile(record.profileHash);
-                        const state = capturePersonalProfile(await mutate(record.profileHash,
-                            {expectedRevision: request.expectedRevision, operation}, {authorize: () => authorized(record),
-                                lookupEntry: profile ? key => profile.lookup([...Buffer.from(key, "hex")]) : undefined}));
+                        let saved;
+                        try {
+                            saved = await mutate(record.profileHash,
+                                {expectedRevision: request.expectedRevision, operation}, {authorize: () => authorized(record),
+                                    lookupEntry: profile ? key => profile.lookup([...Buffer.from(key, "hex")]) : undefined});
+                        } catch (caught) {
+                            const rejected = failure(caught);
+                            if (operation.type !== "transferFavourites" || !isConfirmedPersonalNoncommit(caught)) return rejected;
+                            check(record);
+                            return {...rejected, subscriptionId: record.subscriptionId, profileHash: record.profileHash, requestId: request.requestId};
+                        }
+                        // After the store returns, an error is not proof of noncommit.
+                        const state = capturePersonalProfile(saved);
                         if (state.revision > request.expectedRevision) broadcast(record.profileHash, state);
                         check(record);
                         return {ok: true, subscriptionId: record.subscriptionId, profileHash: record.profileHash, requestId: request.requestId, state};

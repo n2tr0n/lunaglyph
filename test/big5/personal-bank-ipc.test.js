@@ -151,3 +151,62 @@ test("late read cannot subscribe a replaced document and invalidation removes it
     assert.equal((await pending).error.code, "UNAUTHORIZED");
     assert.equal(s.first.win.listenerCount("closed"), 0); assert.equal(s.first.sender.listenerCount("destroyed"), 0);
 });
+
+const transfer = sub => ({...request(sub), operation: {type: "transferFavourites", mode: "cut", name: "Cut row", sourceSlots: Array(12).fill(null)}});
+test("transfer receipt is owned, cached and joins the in-flight request once", async () => {
+    let entered, release, commits = 0;
+    const reached = new Promise(r => { entered = r; }), gate = new Promise(r => { release = r; });
+    const s = setup({write: async () => { entered(); await gate; }, commitSync: () => { commits++; }});
+    const a = await s.call("subscribe", s.first, {profileHash: hash}), original = transfer(a);
+    const sending = s.call("mutate", s.first, original);
+    await Promise.race([reached, sending.then(result => assert.equal(result.ok, true, result.error?.message))]);
+    const duplicate = s.call("mutate", s.first, transfer(a));
+    for (const changed of [{expectedRevision: 1}, {operation: {...original.operation, mode: "copy"}},
+        {operation: {...original.operation, sourceSlots: ["41", ...Array(11).fill(null)]}}]) {
+        const refusal = await s.call("mutate", s.first, {...original, ...changed});
+        assert.equal(refusal.error.code, "PERSONAL_BANK_INVALID"); assert.equal(refusal.requestId, undefined);
+    }
+    const unowned = await s.call("mutate", s.second, transfer(a));
+    assert.equal(unowned.error.code, "UNAUTHORIZED"); assert.equal(unowned.requestId, undefined);
+    original.operation.sourceSlots[0] = "8140";
+    release();
+    const result = await sending;
+    assert.equal(result.ok, true); assert.deepEqual(await duplicate, result);
+    assert.deepEqual(result.state.banks[0].slots, Array(12).fill(null));
+    assert.deepEqual(await s.call("mutate", s.first, transfer(a)), result);
+    assert.equal(commits, 1); assert.equal(s.messages.length, 1);
+});
+
+test("transfer distinguishes a confirmed refusal from loss of ownership after commit", async () => {
+    let s;
+    s = setup({commitSync: () => { s.docs[1] = {...s.docs[1]}; }});
+    const a = await s.call("subscribe", s.first, {profileHash: hash});
+    const peer = await s.call("subscribe", s.second, {profileHash: hash});
+    const invalidSlots = transfer(peer);
+    let reads = 0;
+    Object.defineProperty(invalidSlots.operation.sourceSlots, "0", {get() { reads++; return null; }});
+    assert.equal((await s.call("mutate", s.second, invalidSlots)).error.code, "PERSONAL_BANK_INVALID");
+    assert.equal(reads, 0);
+    const oversized = transfer(peer); oversized.operation.name = " ".repeat(17 * 1024) + "Cut";
+    assert.equal((await s.call("mutate", s.second, oversized)).error.code, "PERSONAL_BANK_LIMIT");
+    const forged = transfer(peer); forged.operation.sourceSlots[0] = "8140";
+    const rejected = await s.call("mutate", s.second, forged);
+    assert.equal(rejected.error.code, "PERSONAL_BANK_CONFLICT");
+    assert.equal(rejected.requestId, forged.requestId);
+    assert.equal(rejected.subscriptionId, peer.subscriptionId); assert.equal(rejected.profileHash, hash);
+    assert.deepEqual(await s.call("mutate", s.second, forged), rejected);
+    const lost = await s.call("mutate", s.first, transfer(a));
+    assert.equal(lost.error.code, "UNAUTHORIZED"); assert.equal(lost.requestId, undefined);
+    assert.equal(s.store.readPersonalBanks(hash).banks.length, 1);
+    assert.deepEqual(s.messages.map(message => message.id), [2]);
+});
+
+test("transfer never claims noncommit when a replacement adapter throws after writing", async () => {
+    let disk;
+    const s = setup({commitSync: (_from, _to, contents) => { disk = require("json5").parse(contents); throw Error("replacement acknowledgement lost"); }});
+    const sub = await s.call("subscribe", s.first, {profileHash: hash});
+    const value = transfer(sub), response = await s.call("mutate", s.first, value);
+    assert.equal(response.ok, false); assert.equal(response.requestId, undefined);
+    assert.equal(disk.big5_personal_character_banks.profiles[hash].banks[0].name, "Cut row");
+    assert.deepEqual(await s.call("mutate", s.first, value), response);
+});

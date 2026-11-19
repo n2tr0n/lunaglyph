@@ -279,6 +279,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
                 isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
+                confirmLeaveUnresolved: async () => {
+                    const generation = leaveGeneration, epoch = session.snapshot().documentEpoch;
+                    const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {
+                        message: "The favorite transfer may already have saved. Stay to retry checking it, or leave without resolving?",
+                        buttons: ["Stay", "Leave without resolving"], defaultId: 0, cancelId: 0}));
+                    return response === 1 && generation === leaveGeneration && epoch === session.snapshot().documentEpoch;
+                },
                 confirmDiscard: async () => {
                     const generation = leaveGeneration, epoch = session.snapshot().documentEpoch;
                     const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Personal character-bank changes are not saved. Discard them and leave?",

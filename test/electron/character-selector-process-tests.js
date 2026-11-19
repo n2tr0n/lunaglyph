@@ -13,6 +13,7 @@ app.whenReady().then(async () => {
     const main = require("../../app/moebius");
     const win = await main.new_document_window({backend: "big5", configPath});
     win.setContentSize(1280, 900);
+    win.webContents.debugger.attach("1.3");
     const controller = `require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready`;
     const helpers = JSON.stringify(path.resolve("test/electron/chooser-controls.js"));
     const js = source => win.webContents.executeJavaScript(source);
@@ -68,11 +69,15 @@ app.whenReady().then(async () => {
         await settle();
     };
     const pointer = async (selector, button = "left") => {
+        await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:"nearest",inline:"nearest"}); true`);
         const point = await rect(selector);
-        win.focus();
-        win.webContents.sendInputEvent({type: "mouseMove", ...point});
-        win.webContents.sendInputEvent({type: "mouseDown", ...point, button, clickCount: 1});
-        win.webContents.sendInputEvent({type: "mouseUp", ...point, button, clickCount: 1});
+        const buttonName = button === "left" ? "left" : button;
+        for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+            await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {
+                type, ...point, button: type === "mouseMoved" ? "none" : buttonName,
+                buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1, pointerType: "mouse"
+            });
+        }
         await settle();
     };
     const contextKey = async selector => {
@@ -104,7 +109,7 @@ app.whenReady().then(async () => {
     await settle();
     const unchanged = await snapshot();
     await open(); await ascii();
-    assert.equal(await js("document.querySelector('[data-grid-hint]').textContent"), "Left-click: Set active · Right-click: Add/remove favorite");
+    assert.equal(await js("document.querySelector('[data-grid-hint]').textContent"), "Left-click: Set active row · Right-click: Add/remove favorite");
     const glyph = '[data-grid-entry][data-key="41"]';
     await hover(glyph);
     await wait("!!document.querySelector('[data-entry-preview] canvas')", "Native hover preview renders");
@@ -277,12 +282,24 @@ app.whenReady().then(async () => {
                         const box=node.getBoundingClientRect(),hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
                         return {selector:s,visible:box.width>0&&box.height>0,hit:node===hit||node.contains(hit)};
                     });
+                    const nameField=manager.querySelector("[data-personal-name-field]").getBoundingClientRect();
+                    const sidebarButtons=[...manager.querySelectorAll("[data-personal-navigation] button")].map(node=>{
+                        const box=node.getBoundingClientRect(),style=getComputedStyle(node);
+                        return {left:box.left,right:box.right,marginLeft:style.marginLeft,marginRight:style.marginRight};
+                    });
                     const canvases=[...manager.querySelectorAll("canvas")].map(c=>({width:c.width,height:c.height,cssWidth:c.getBoundingClientRect().width,cssHeight:c.getBoundingClientRect().height}));
-                    return {controls,canvases,dialog:r.toJSON(),viewport:{width:innerWidth,height:innerHeight}};
+                    return {controls,sidebar:{left:nameField.left,right:nameField.right,buttons:sidebarButtons},canvases,dialog:r.toJSON(),viewport:{width:innerWidth,height:innerHeight}};
                 })()`);
                 for (const control of layout.controls) {
                     assert.equal(control.visible, true, `Manager ${control.selector} is visible`);
                     assert.equal(control.hit, true, `Manager ${control.selector} is reachable at ${width}px/${zoom}/${dark}`);
+                }
+                assert.ok(layout.sidebar.buttons.length > 0, "Manager sidebar buttons exist");
+                for (const button of layout.sidebar.buttons) {
+                    assert.ok(Math.abs(button.left-layout.sidebar.left)<0.5 && Math.abs(button.right-layout.sidebar.right)<0.5,
+                        `Sidebar button edges align with name field at ${width}px/${zoom}/${dark}: ${JSON.stringify({button,field:layout.sidebar})}`);
+                    assert.equal(button.marginLeft, "0px", "Sidebar button has no horizontal left margin");
+                    assert.equal(button.marginRight, "0px", "Sidebar button has no horizontal right margin");
                 }
                 if (width === 480 && zoom === 1.5 && dark) {
                     const nameLayout = await js(`(() => {
@@ -297,7 +314,27 @@ app.whenReady().then(async () => {
                     assert.ok(nameLayout.buttonScroll <= nameLayout.buttonWidth, "unbroken collection name wraps within its sidebar button");
                     assert.ok(nameLayout.buttonHit, "long-name sidebar collection remains hit-testable");
                     assert.ok(nameLayout.headingScroll <= nameLayout.headingWidth, "unbroken collection name wraps within editor heading");
-                    await click("[data-personal-delete]");
+                    const actionGroups = await js(`(() => {
+                        const actions=document.querySelector("[data-personal-collection-actions]"),
+                            move=actions.querySelector("[data-personal-move-actions]"),
+                            choose=document.querySelector("[data-personal-choose]");
+                        return {
+                            labels:[...actions.querySelectorAll(":scope > button")].map(button=>button.textContent),
+                            moveLabels:move?[...move.querySelectorAll("button")].map(button=>button.textContent):[],
+                            separated:!!move && move.previousElementSibling?.dataset.personalRename!==undefined && move.nextElementSibling?.dataset.personalDelete!==undefined,
+                            confirmationUnderHeader:document.querySelector("[data-personal-delete-confirmation]").parentElement===document.querySelector("[data-personal-editor]"),
+                            slot:choose.textContent,
+                            slotLabel:choose.getAttribute("aria-label")
+                        };
+                    })()`);
+                    assert.deepEqual(actionGroups.labels, ["Rename", "Delete"]);
+                    assert.deepEqual(actionGroups.moveLabels, ["Up", "Down"]);
+                    assert.equal(actionGroups.separated, true);
+                    assert.equal(actionGroups.confirmationUnderHeader, true);
+                    assert.match(actionGroups.slot, /^(Choose|Replace)$/);
+                    assert.doesNotMatch(actionGroups.slot, /F\d/);
+                    assert.match(actionGroups.slotLabel, /F\d/);
+                    await pointer("[data-personal-delete]");
                     const confirmation = await js(`(() => {
                         const section=document.querySelector("[data-personal-delete-confirmation]"),r=section.getBoundingClientRect();
                         return {visible:!section.hidden,text:section.textContent,buttons:[...section.querySelectorAll("button")].map(button=>{
@@ -308,10 +345,12 @@ app.whenReady().then(async () => {
                     })()`);
                     assert.equal(confirmation.visible, true);
                     assert.ok(confirmation.text.includes("X".repeat(64)), "inline confirmation retains the complete long name");
-                    assert.deepEqual(confirmation.buttons.map(button => button.label), ["Delete", "Cancel"]);
+                    assert.deepEqual(confirmation.buttons.map(button => button.label), ["Cancel", "Delete"]);
                     assert.ok(confirmation.buttons.every(button => button.visible && button.hit), `long-name confirmation actions remain reachable: ${JSON.stringify(confirmation.buttons)}`);
-                    await click("[data-personal-cancel-delete]");
+                    assert.equal(await js("document.activeElement.matches('[data-personal-cancel-delete]')"), true, "Cancel receives default focus");
+                    await pointer("[data-personal-cancel-delete]");
                     assert.equal(await js("document.querySelector('[data-personal-delete-confirmation]').hidden"), true, "safe Cancel retires the inline confirmation");
+                    assert.equal(await js("document.querySelector('[data-personal-select-bank]').textContent"), "X".repeat(64), "Cancel does not mutate the named bank");
                 }
                 assert.ok(layout.canvases.length > 0);
                 for (const canvas of layout.canvases) {
@@ -324,7 +363,13 @@ app.whenReady().then(async () => {
             }
         }
     }
+    const disposableBankId = await js(`document.querySelector('[data-personal-select-bank][aria-pressed="true"]').dataset.personalSelectBank`);
+    await pointer("[data-personal-delete]");
+    await pointer("[data-personal-confirm-delete]");
+    await wait(`!document.querySelector('[data-personal-select-bank="${disposableBankId}"]')`, "trusted Delete removes the disposable named bank");
     win.webContents.setZoomFactor(1); win.setContentSize(1280, 900);
+    await js(`document.querySelector("[data-personal-name]").value="Post-delete fixture"; true`);
+    await click("[data-personal-create]");
     await js("document.body.classList.add('dark'); true"); await settle();
     await capture("manager-native.png");
     await click("[data-personal-choose]");
@@ -342,5 +387,5 @@ app.whenReady().then(async () => {
     }
     assert.deepEqual(await snapshot(), unchanged, "All picker entry points preserve artwork/history");
     console.log(`PASS: character selector native glyphs, trusted favourites, immediate choose/assignment, modal ownership, themes/zoom/reachability and all tool entries; config=${configPath}; artifacts=${evidence}`);
-    clearTimeout(watchdog); win.destroy(); app.quit();
+    clearTimeout(watchdog); win.webContents.debugger.detach(); win.destroy(); app.quit();
 }).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

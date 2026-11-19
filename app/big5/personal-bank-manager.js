@@ -1,9 +1,9 @@
-const {resolvePersonalEntry} = require("./personal-banks");
+const {resolvePersonalEntry, captureFavouriteSlots, capturePersonalOperation} = require("./personal-banks");
 
-function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTypingColors, getState, mutate, chooseCharacter, onModalState, focusArtwork}) {
+function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTypingColors, getState, mutate, chooseCharacter, onModalState, focusArtwork, getTransferStatus = () => ({phase: "ready", pendingOperation: null, uncertainTransfer: false})}) {
     if (!root || !Array.isArray(catalog?.all) || typeof getState !== "function" || typeof mutate !== "function") throw new TypeError("Invalid personal bank manager inputs");
     const document = root.ownerDocument, view = document.defaultView;
-    let open = false, disposed = false, generation = 0, choiceGeneration = 0, bankId = null, slot = 0, confirmId = null, feedbackText = "";
+    let open = false, disposed = false, generation = 0, sessionGeneration = 0, choiceGeneration = 0, bankId = null, slot = 0, confirmId = null, feedbackText = "", transferIntent = null, transferOwner = null, transferError = "";
     const node = (tag, text, parent = root) => {
         const element = document.createElement(tag);
         if (text !== undefined) element.textContent = text;
@@ -26,6 +26,15 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     const navigation = node("nav", undefined, workspace); navigation.dataset.personalNavigation = "";
     const favouritesButton = node("button", "Favorites", navigation); favouritesButton.type = "button"; favouritesButton.dataset.personalShowFavourites = "";
     const favouriteList = node("div", undefined, workspace); favouriteList.dataset.personalFavourites = "";
+    const transferActions = node("div", undefined, favouriteList); transferActions.dataset.personalTransferActions = "";
+    const transferCopy = node("button", "Copy to new favorite", transferActions); transferCopy.type = "button"; transferCopy.dataset.personalTransferCopy = "";
+    const transferCut = node("button", "Cut to new favorite", transferActions); transferCut.type = "button"; transferCut.dataset.personalTransferCut = "";
+    const transferForm = node("form", undefined, favouriteList); transferForm.dataset.personalTransferForm = ""; transferForm.hidden = true;
+    const transferLabel = node("label", "Favorite name", transferForm);
+    const transferName = node("input", undefined, transferLabel); transferName.dataset.personalTransferName = ""; transferName.setAttribute("aria-label", "Favorite name");
+    const transferSubmit = node("button", "", transferForm); transferSubmit.type = "submit"; transferSubmit.dataset.personalTransferSubmit = "";
+    const transferCancel = node("button", "Cancel", transferForm); transferCancel.type = "button"; transferCancel.dataset.personalTransferCancel = "";
+    const transferLocalError = node("small", undefined, transferForm); transferLocalError.setAttribute("role", "alert");
     const bankList = node("ul", undefined, navigation); bankList.dataset.personalBanks = "";
     const nameField = node("label", "Favorite name", navigation); nameField.dataset.personalNameField = "";
     const nameInput = node("input", undefined, nameField); nameInput.dataset.personalName = ""; nameInput.setAttribute("aria-label", "Favorite name");
@@ -36,23 +45,28 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     const editorHeader = node("header", undefined, bankEditor); editorHeader.dataset.personalEditorHeader = "";
     const editorHeading = node("h3", "", editorHeader);
     const renameButton = node("button", "Rename"); renameButton.type = "button"; renameButton.dataset.personalRename = "";
+    const moveActions = node("div", undefined, editorHeader); moveActions.dataset.personalMoveActions = "";
     const upButton = node("button", "Up"); upButton.type = "button"; upButton.dataset.personalUp = "";
     const downButton = node("button", "Down"); downButton.type = "button"; downButton.dataset.personalDown = "";
     const deleteButton = node("button", "Delete"); deleteButton.type = "button"; deleteButton.dataset.personalDelete = "";
-    const deletion = node("div"); deletion.dataset.personalDeleteConfirmation = ""; deletion.hidden = true;
+    moveActions.append(upButton, downButton);
+    const deletion = node("div", undefined, bankEditor); deletion.dataset.personalDeleteConfirmation = ""; deletion.hidden = true;
     const deletionLabel = node("span", undefined, deletion);
-    const confirmButton = node("button", "Delete", deletion); confirmButton.type = "button"; confirmButton.dataset.personalConfirmDelete = "";
     const cancelButton = node("button", "Cancel", deletion); cancelButton.type = "button"; cancelButton.dataset.personalCancelDelete = "";
+    const confirmButton = node("button", "Delete", deletion); confirmButton.type = "button"; confirmButton.dataset.personalConfirmDelete = ""; confirmButton.dataset.destructive = "";
     const slotList = node("div", undefined, bankEditor); slotList.dataset.personalSlots = "";
     const chooseButton = node("button", "Choose character…"); chooseButton.type = "button"; chooseButton.dataset.personalChoose = "";
     const clearButton = node("button", "Clear slot"); clearButton.type = "button"; clearButton.dataset.personalClear = "";
     const actions = node("div", undefined, bankEditor); actions.dataset.personalActions = "";
     const collectionActions = node("div", undefined, editorHeader); collectionActions.dataset.personalCollectionActions = "";
-    collectionActions.append(renameButton, upButton, downButton, deleteButton, deletion);
+    collectionActions.append(renameButton, moveActions, deleteButton);
     const slotActions = node("div", undefined, actions); slotActions.dataset.personalSlotActions = "";
     slotActions.append(chooseButton, clearButton);
     const footer = node("footer", undefined, root);
     const saveNote = node("small", "Changes save immediately.", footer);
+    const transferDirections = node("small", "Close Favorites manager to reach the transfer recovery controls.", footer);
+    transferDirections.dataset.personalTransferDirections = ""; transferDirections.hidden = true;
+    transferDirections.setAttribute("role", "status");
     const feedback = node("div", undefined, footer); feedback.dataset.personalFeedback = ""; feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
     footer.appendChild(closeButton);
     let showFavourites = false, nameBankId = null, nameBaseline = "", renameIntent = null;
@@ -61,6 +75,64 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
 
     const selectedBank = state => state.banks.find(item => item.id === bankId) || null;
     function showError(error) { feedbackText = error?.message || String(error || "Unable to save personal bank change"); render(); }
+    function dismissTransfer(restoreFocus = false) {
+        const intent = transferIntent;
+        transferIntent = null; if (transferOwner === intent) transferOwner = null; transferError = "";
+        transferForm.hidden = true; transferActions.hidden = !showFavourites;
+        render();
+        if (restoreFocus && open && intent?.button?.isConnected) intent.button.focus();
+    }
+    function beginTransfer(mode, button) {
+        if (!open || disposed || !showFavourites || transferIntent || getTransferStatus().phase !== "ready") return;
+        const intent = {mode, sourceSlots: captureFavouriteSlots(getState().favourites), button, session: sessionGeneration, submitted: false};
+        transferIntent = intent; transferOwner = intent; transferError = ""; transferName.value = ""; transferForm.hidden = false; transferActions.hidden = true;
+        transferSubmit.textContent = mode === "copy" ? "Copy to new favorite" : "Cut to new favorite";
+        render();
+        transferName.focus();
+    }
+    async function submitTransfer(event) {
+        event.preventDefault();
+        const intent = transferIntent;
+        if (!intent || intent.submitted || intent.session !== sessionGeneration) return;
+        let operation;
+        try {
+            operation = capturePersonalOperation({type: "transferFavourites", mode: intent.mode, name: transferName.value, sourceSlots: intent.sourceSlots});
+        } catch (error) {
+            transferError = error?.message || "Enter a valid favorite name.";
+            render(); transferName.focus(); return;
+        }
+        if (getState().banks.some(bank => bank.name === operation.name)) {
+            transferError = "A favorite with that name already exists."; render(); transferName.focus(); return;
+        }
+        if (JSON.stringify(captureFavouriteSlots(getState().favourites)) !== JSON.stringify(intent.sourceSlots)) {
+            transferError = "Favorites changed. Cancel and start again."; render(); transferName.focus(); return;
+        }
+        const status = getTransferStatus();
+        if (status.phase !== "ready") { transferError = "Wait until saved changes finish before transferring Favorites."; render(); transferName.focus(); return; }
+        intent.submitted = true;
+        transferIntent = null; transferForm.hidden = true; transferActions.hidden = false; feedbackText = "";
+        render(); closeButton.focus();
+        try {
+            const result = await mutate(operation);
+            if (disposed || !open || sessionGeneration !== intent.session || transferOwner !== intent) return;
+            transferOwner = null;
+            if (!result?.ok) {
+                const latestStatus = getTransferStatus?.() || {};
+                if (latestStatus.pendingOperation?.type === "transferFavourites" || latestStatus.phase === "unsaved") {
+                    feedbackText = "";
+                } else showError(result?.error || "Unable to save Favorites transfer");
+                render();
+                return;
+            }
+            feedbackText = ""; render();
+        } catch (error) {
+            if (!disposed && open && sessionGeneration === intent.session && transferOwner === intent) {
+                transferOwner = null;
+                const latestStatus = getTransferStatus?.() || {};
+                if (latestStatus.pendingOperation?.type !== "transferFavourites") showError(error);
+            }
+        }
+    }
     async function apply(operation, token = generation) {
         if (disposed || !open || token !== generation) return;
         const rename = operation.type === "renameBank" ? {bankId: operation.bankId, name: operation.name, editGeneration: nameEditGeneration} : null;
@@ -120,6 +192,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         if (disposed) return;
         const state = getState();
         const active = document.activeElement;
+        const restoreTransferFocus = !!transferIntent && transferForm.contains(active);
         const focusField = ["personalFavouriteRemove", "personalFavourite", "personalSlotSelect", "personalSelectBank"].find(field => active?.dataset?.[field] !== undefined);
         const focusKey = focusField && active.dataset[focusField];
         const favouriteIndex = [...favouriteList.children].findIndex(item => item === active || item.contains(active));
@@ -140,8 +213,15 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
                 remove.setAttribute("aria-label", `Remove favourite bytes ${key.toUpperCase()} · ${reason}`);
                 remove.onclick = () => apply({type: "favouriteRemove", key}, token);
             });
-            identity.oncontextmenu = event => { event.preventDefault(); apply({type: "favouriteRemove", key}, token); };
+            identity.oncontextmenu = event => { event.preventDefault(); if (!transferIntent) apply({type: "favouriteRemove", key}, token); };
         }
+        favouriteList.append(transferActions, transferForm);
+        transferActions.hidden = !showFavourites || !!transferIntent;
+        transferForm.hidden = !showFavourites || !transferIntent;
+        transferLocalError.textContent = transferError;
+        const transferStatus = getTransferStatus();
+        transferDirections.hidden = !(transferStatus.phase === "unsaved" && transferStatus.pendingOperation?.type === "transferFavourites");
+        saveNote.hidden = !transferDirections.hidden;
         bankList.replaceChildren();
         if (!state.banks.length) node("li", "No personal banks yet.", bankList);
         for (const item of state.banks) {
@@ -158,7 +238,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         bankEditor.hidden = showFavourites;
         const bank = selectedBank(state);
         slotList.replaceChildren();
-        if (!bank) node("p", "Select or create a bank to manage its slots.", slotList);
+        if (!bank) node("p", "Create a favorite to get started.", slotList);
         else for (let index = 0; index < 12; index++) {
             const row = node("div", undefined, slotList); row.dataset.personalSlot = String(index);
             const select = node("button", undefined, row); select.type = "button"; select.dataset.personalSlotSelect = String(index);
@@ -172,10 +252,22 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         }
         const index = state.banks.findIndex(item => item.id === bankId);
         [renameButton, upButton, downButton, deleteButton, chooseButton, clearButton].forEach(control => { control.disabled = !bank; });
+        if (transferIntent) {
+            root.querySelectorAll("button, input").forEach(control => {
+                if (control !== closeButton && !control.matches("[data-personal-transfer-name], [data-personal-transfer-submit], [data-personal-transfer-cancel]")) control.disabled = true;
+            });
+        } else {
+            nameInput.disabled = createButton.disabled = false;
+            favouritesButton.disabled = false;
+            transferCopy.disabled = transferCut.disabled = transferStatus.phase !== "ready";
+        }
+        transferSubmit.disabled = !transferIntent || transferStatus.phase !== "ready";
+        transferCancel.disabled = !transferIntent;
         upButton.disabled = !bank || index <= 0;
         downButton.disabled = !bank || index >= state.banks.length - 1;
         clearButton.disabled = !bank || bank.slots[slot] === null;
-        chooseButton.textContent = bank?.slots[slot] ? `Replace F${slot + 1}` : `Choose F${slot + 1}`;
+        chooseButton.textContent = bank?.slots[slot] ? "Replace" : "Choose";
+        chooseButton.setAttribute("aria-label", `${bank?.slots[slot] ? "Replace character in" : "Choose character for"} slot F${slot + 1}`);
         deletion.hidden = !confirmId;
         feedback.textContent = feedbackText;
         editorHeading.textContent = bank ? bank.name : "Favorites";
@@ -189,10 +281,11 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             const nextFavourite = favouriteList.children[Math.min(favouriteIndex, favouriteList.children.length - 1)];
             (replacement || (showFavourites && nextFavourite?.hasAttribute("data-personal-favourite") ? nextFavourite : favouritesButton)).focus();
         }
+        if (restoreTransferFocus && !transferForm.hidden) (active.disabled ? transferName : active).focus();
     }
     function close() {
         if (!open || disposed) return;
-        open = false; generation++; choiceGeneration++; renameIntent = null; confirmId = null; deletion.hidden = true; root.hidden = true;
+        open = false; sessionGeneration++; generation++; choiceGeneration++; renameIntent = null; transferIntent = null; transferOwner = null; transferError = ""; confirmId = null; deletion.hidden = true; root.hidden = true;
         document.removeEventListener("keydown", keydown);
         view.removeEventListener("blur", blur);
         onModalState?.(false);
@@ -204,7 +297,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     }
     function keydown(event) {
         if (!open || event.defaultPrevented || !root.contains(event.target)) return;
-        if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
+        if (!transferIntent && ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu")) {
             const tile = event.target.closest?.("[data-personal-favourite]");
             if (tile) {
                 event.preventDefault();
@@ -212,9 +305,16 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
                 return;
             }
         }
-        if (event.key === "Escape") { event.preventDefault(); close(); return; }
+        if (event.key === "Escape") {
+            event.preventDefault();
+            if (transferIntent) dismissTransfer(true);
+            else close();
+            return;
+        }
         if (event.key !== "Tab") return;
-        const controls = [...root.querySelectorAll("button:not([disabled]), input:not([disabled]), [tabindex='0']")].filter(item => !item.closest("[hidden]"));
+        const controls = [...root.querySelectorAll(transferIntent
+            ? "[data-personal-transfer-name], [data-personal-transfer-submit]:not([disabled]), [data-personal-transfer-cancel]:not([disabled]), [data-personal-close]"
+            : "button:not([disabled]), input:not([disabled]), [tabindex='0']")].filter(item => !item.closest("[hidden]"));
         event.preventDefault();
         if (!controls.length) root.focus();
         else {
@@ -224,6 +324,16 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     }
 
     closeButton.onclick = close;
+    transferCopy.onclick = () => beginTransfer("copy", transferCopy);
+    transferCut.onclick = () => beginTransfer("cut", transferCut);
+    transferForm.onsubmit = submitTransfer;
+    transferName.onkeydown = event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            submitTransfer(event);
+        }
+    };
+    transferCancel.onclick = () => dismissTransfer(true);
     createButton.onclick = () => apply({type: "createBank", name: nameInput.value});
     renameButton.onclick = () => { if (bankId) apply({type: "renameBank", bankId, name: nameInput.value}); };
     upButton.onclick = () => { if (bankId) apply({type: "moveBank", bankId, delta: -1}); };
@@ -234,7 +344,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         confirmId = bank.id; deletionLabel.textContent = `Delete “${bank.name}”?`; deletion.hidden = false;
         cancelButton.focus();
     };
-    cancelButton.onclick = () => { confirmId = null; deletion.hidden = true; };
+    cancelButton.onclick = () => { confirmId = null; deletion.hidden = true; if (deleteButton.isConnected && !deleteButton.disabled) deleteButton.focus(); };
     confirmButton.onclick = () => {
         const capturedId = confirmId, token = generation;
         if (!capturedId || !getState().banks.some(item => item.id === capturedId)) return;
@@ -257,7 +367,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     };
     function openManager() {
         if (disposed || open) return;
-        open = true; generation++; choiceGeneration++; confirmId = null; root.hidden = false;
+        open = true; sessionGeneration++; generation++; choiceGeneration++; confirmId = null; root.hidden = false;
         document.addEventListener("keydown", keydown);
         view.addEventListener("blur", blur);
         onModalState?.(true); render(); root.focus();
@@ -271,7 +381,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         dispose() {
             if (disposed) return;
             const wasOpen = open;
-            disposed = true; open = false; generation++; choiceGeneration++; renameIntent = null; confirmId = null;
+            disposed = true; open = false; sessionGeneration++; generation++; choiceGeneration++; renameIntent = null; transferIntent = null; transferOwner = null; confirmId = null;
             document.removeEventListener("keydown", keydown); view.removeEventListener("blur", blur);
             root.replaceChildren();
             if (wasOpen) onModalState?.(false);

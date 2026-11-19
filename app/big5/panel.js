@@ -370,11 +370,18 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             const managerRoot = make("section", "big5-personal-manager");
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
+                getTransferStatus: () => personalClient.snapshot(),
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
                     onCancel: () => { args.onCancel?.(); if (!disposed && manager.isOpen()) managerRoot.focus(); }}),
-                onModalState: open => { sampleGeneration++; transitionGeneration++; updatePaletteState(); if (status) updateToolControls(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
+                onModalState: open => { sampleGeneration++; transitionGeneration++; updatePaletteState(); if (status) updateToolControls(); onChooserState(open || banks.snapshot().chooserOpen); },
+                focusArtwork: () => {
+                    const {phase, pendingOperation} = personalClient.snapshot();
+                    if (phase === "unsaved" && pendingOperation?.type === "transferFavourites" && !retry.hidden && !retry.disabled)
+                        retry.focus({preventScroll: true});
+                    else focusArtwork();
+                }});
             manage.onclick = async () => {
                 const epoch = status?.documentEpoch;
                 await finishFreehand();
@@ -383,8 +390,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             };
             banks.setManageControl(manage);
             const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
-            retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); }; discard.onclick = () => { if (recoveryAllowed()) personalClient.discard(); };
-            root.personalRecoveryState = () => { retry.disabled = discard.disabled = !recoveryAllowed(); };
+            retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); };
+            discard.onclick = () => { if (recoveryAllowed() && !personalClient.snapshot().uncertainTransfer) personalClient.discard(); };
+            root.personalRecoveryState = () => {
+                retry.disabled = !recoveryAllowed();
+                discard.disabled = retry.disabled || personalClient.snapshot().uncertainTransfer;
+            };
             function personalFocus(event) { if (manager.isOpen() && !banks.snapshot().chooserOpen && !managerRoot.contains(event.target)) managerRoot.focus(); }
             document.addEventListener("focusin", personalFocus);
             root.personalCleanup = () => { document.removeEventListener("focusin", personalFocus); recovery.dispose(); retry.onclick = discard.onclick = null; };
@@ -394,13 +405,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                 const nextCollections = JSON.stringify([value.effective.favourites, value.effective.banks]), nextNavigation = JSON.stringify(value.localNavigation);
                 if (collectionKey !== nextCollections) { banks.updatePersonal(value.effective); collectionKey = nextCollections; }
                 if (navigationKey !== nextNavigation && banks.restorePersonalNavigation(value.localNavigation)) navigationKey = nextNavigation;
-                personalFeedback.textContent = value.phase === "saving" && value.pendingOperation?.type === "navigate" ? "" : value.feedback;
+                const routineSaving = value.phase === "saving" && ["navigate", "favouriteAdd", "favouriteRemove"].includes(value.pendingOperation?.type);
+                personalFeedback.textContent = routineSaving ? "" : value.feedback;
                 // Retain keyboard ownership while Retry hides its busy controls;
                 // the attachment releases that focus only after resolution.
                 if (value.phase !== "unsaved" && [retry, discard].includes(document.activeElement)) recoveryRoot.focus({preventScroll: true});
                 retry.hidden = discard.hidden = value.phase !== "unsaved";
                 root.personalRecoveryState();
                 recovery.update(!!personalFeedback.textContent || value.phase === "unsaved");
+                if (value.phase === "unsaved" && value.pendingOperation?.type === "transferFavourites" &&
+                    document.activeElement === recoveryRoot && !retry.disabled) retry.focus({preventScroll: true});
                 manage.disabled = !["ready", "saving", "unsaved"].includes(value.phase) || !!status?.closed || !!status?.blockedReasons.length;
                 manager.update();
             };

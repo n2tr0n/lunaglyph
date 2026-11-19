@@ -126,7 +126,7 @@ async function persistenceWrite() {
     assert.equal(ui.session.snapshot().dirty, false); assert.equal(ui.session.snapshot().canUndo, false);
     return {id, otherId, keys, profileHash: ui.session.snapshot().state.profileHash};
 }
-async function persistenceRead({id, otherId, keys, admitted = false}) {
+async function persistenceRead({id, otherId, keys, admitted = false, transferId = null}) {
     const {ui, $, click, change, idle} = await environment(); await idle();
     assert.equal($('[data-bank-group]').value, `personal:bank:${id}`);
     assert.equal($('[data-bank-slot="0"] [data-glyph]').dataset.key, keys[0]);
@@ -137,8 +137,9 @@ async function persistenceRead({id, otherId, keys, admitted = false}) {
     openManager(); await idle();
     const banks = [...document.querySelectorAll('[data-personal-select-bank]')].map(n => [n.dataset.personalSelectBank, n.textContent]);
     assert.deepEqual(banks.slice(0, 2), [[otherId, 'Other renamed'], [id, 'Lines']]);
-    assert.equal(banks.length, admitted ? 3 : 2); if (admitted) assert.equal(banks[2][1], 'Admitted at Close');
-    assert.deepEqual([...document.querySelectorAll('[data-personal-favourite]')].map(n => n.dataset.personalFavourite), keys);
+    assert.equal(banks.length, (admitted ? 3 : 2) + Number(!!transferId)); if (admitted) assert.equal(banks[2][1], 'Admitted at Close');
+    if (transferId) assert.deepEqual(banks.at(-1), [transferId, 'Restart Cut']);
+    assert.deepEqual([...document.querySelectorAll('[data-personal-favourite]')].map(n => n.dataset.personalFavourite), transferId ? [] : keys);
     click('[data-personal-close]'); await chooseCollection(`personal:bank:${id}`); await idle();
     return true;
 }

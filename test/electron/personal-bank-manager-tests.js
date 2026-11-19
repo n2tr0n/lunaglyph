@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const {emptyPersonalProfile, reducePersonalBanks, resolvePersonalEntry} = require("../../app/big5/personal-banks");
+const {emptyPersonalProfile, reducePersonalBanks, resolvePersonalEntry, captureFavouriteSlots} = require("../../app/big5/personal-banks");
 const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createPersonalBankClient} = require("../../app/big5/personal-bank-client");
 let createPersonalBankManager = null;
@@ -90,6 +90,69 @@ async function renamePublications(catalog) {
     if (failures.length) assert.fail(`real-client rename publications:\n${failures.join("\n")}`);
 }
 
+async function initialEmptyManagerLayout(catalog) {
+    const host = document.createElement("div");
+    host.id = "big5-panel";
+    const root = document.createElement("div");
+    host.append(root);
+    document.body.append(host);
+    let state = emptyPersonalProfile(), id = 0;
+    const manager = createPersonalBankManager({root, catalog, getState: () => state,
+        mutate: async operation => {
+            state = reducePersonalBanks(state, operation, {createBankId: () => (++id).toString().repeat(32)}).state;
+            manager.update();
+            return {ok: true};
+        }});
+    manager.open();
+    const query = selector => root.querySelector(selector);
+    const compareSidebarAlignment = (width, hasSavedBank = false) => {
+        root.style.width = `${width}px`;
+        const buttons = [
+            query("[data-personal-show-favourites]"),
+            query("[data-personal-select-bank]"),
+            query("[data-personal-create]")
+        ].filter(Boolean);
+        assert.equal(buttons.length, hasSavedBank ? 3 : 2, "Favorites and Create remain available");
+        const rects = buttons.map(button => button.getBoundingClientRect());
+        assert.ok(Math.max(...rects.map(rect => rect.left)) - Math.min(...rects.map(rect => rect.left)) < 0.5,
+            `sidebar button left edges align at ${width}px: ${rects.map(rect => rect.left)}`);
+        assert.ok(Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.right)) < 0.5,
+            `sidebar button right edges align at ${width}px: ${rects.map(rect => rect.right)}`);
+        const nameField = query("[data-personal-name-field]").getBoundingClientRect();
+        assert.ok(buttons.every(button => {
+            const rect = button.getBoundingClientRect();
+            const style = getComputedStyle(button);
+            return Math.abs(rect.left - nameField.left) < 0.5 && Math.abs(rect.right - nameField.right) < 0.5 &&
+                style.marginLeft === "0px" && style.marginRight === "0px";
+        }), `sidebar button edges align with name field and have no horizontal margins at ${width}px`);
+        assert.ok(query("[data-personal-navigation]").scrollWidth <= query("[data-personal-navigation]").clientWidth,
+            `sidebar has no horizontal overflow at ${width}px`);
+    };
+    try {
+        assert.equal(query("[data-personal-slots] p")?.textContent, "Create a favorite to get started.");
+        const emptyHint = query("[data-personal-slots] p");
+        assert.ok(emptyHint, "empty custom-bank pane has a getting-started hint");
+        const slots = query("[data-personal-slots]").getBoundingClientRect();
+        const hint = emptyHint.getBoundingClientRect();
+        assert.ok(hint.width >= slots.width - 1, `empty hint spans slot workspace: ${hint.width}/${slots.width}`);
+        const mutedReference = document.createElement("span");
+        mutedReference.style.color = "var(--personal-muted)";
+        root.append(mutedReference);
+        assert.equal(getComputedStyle(emptyHint).color, getComputedStyle(mutedReference).color);
+        mutedReference.remove();
+        compareSidebarAlignment(740);
+        compareSidebarAlignment(390);
+        root.style.width = "";
+        query("[data-personal-name]").value = "Saved favorite";
+        query("[data-personal-create]").click();
+        compareSidebarAlignment(740, true);
+        compareSidebarAlignment(390, true);
+    } finally {
+        manager.dispose();
+        host.remove();
+    }
+}
+
 async function integrationCorrections(resources, catalog) {
     const failures = [];
     const check = (name, test) => { try { test(); } catch (error) { failures.push(`${name}: ${error.message}`); } };
@@ -124,7 +187,8 @@ async function integrationCorrections(resources, catalog) {
         assert.equal(query("[data-personal-rename]").textContent, "Rename");
         assert.equal(query("[data-personal-delete]").textContent, "Delete");
         assert.equal(query("[data-personal-actions]").querySelectorAll("button").length, 2);
-        assert.doesNotMatch(root.textContent, /copy|cut/i, "manager has no transfer action or placeholder copy");
+        assert.equal(query("[data-personal-transfer-copy]").closest("[hidden]") !== null, true, "transfer actions stay hidden outside Favorites");
+        assert.equal(query("[data-personal-transfer-cut]").closest("[hidden]") !== null, true, "transfer actions stay hidden outside Favorites");
         assert.ok(query("[data-personal-collection-actions]").contains(query("[data-personal-rename]")));
         assert.ok(query("[data-personal-slot-actions]").contains(query("[data-personal-choose]")));
     });
@@ -213,6 +277,10 @@ async function integrationCorrections(resources, catalog) {
     lastTile.dispatchEvent(tab);
     check("tile participates in modal keyboard trap", () => {
         assert.equal(tab.defaultPrevented, true);
+        assert.equal(document.activeElement, query("[data-personal-transfer-copy]"));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
+        assert.equal(document.activeElement, query("[data-personal-transfer-cut]"));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
         assert.equal(document.activeElement, query("[data-personal-close]"));
         document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
         assert.equal(document.activeElement, query("[data-personal-show-favourites]"));
@@ -237,6 +305,97 @@ async function integrationCorrections(resources, catalog) {
     if (failures.length) assert.fail(`manager integration corrections:\n${failures.join("\n")}`);
 }
 
+async function favouriteTransferManager(catalog) {
+    const original = ["41", "8140", "a440"];
+    let state = {...emptyPersonalProfile(), favourites: original.slice(), banks: []};
+    let resolveTransfer, submitted = [];
+    let transferStatus = {phase: "ready", pendingOperation: null, uncertainTransfer: false};
+    const root = document.createElement("div"); document.body.append(root);
+    const manager = createPersonalBankManager({root, catalog, getState: () => state, getTransferStatus: () => transferStatus,
+        mutate: operation => {
+            submitted.push(operation);
+            if (operation.type === "transferFavourites") return new Promise(resolve => { resolveTransfer = resolve; });
+            return Promise.resolve({ok: true});
+        }});
+    manager.open();
+    const click = selector => { const element = root.querySelector(selector); assert.ok(element, `missing ${selector}`); element.click(); return element; };
+    click("[data-personal-show-favourites]");
+    assert.ok(root.querySelector("[data-personal-transfer-copy]"));
+    assert.ok(root.querySelector("[data-personal-transfer-cut]"));
+    assert.equal(root.querySelector("[data-personal-transfer-copy]").textContent, "Copy to new favorite");
+    assert.equal(root.querySelector("[data-personal-transfer-cut]").textContent, "Cut to new favorite");
+    const normalName = root.querySelector("[data-personal-name]");
+    normalName.value = "Unsubmitted creation"; normalName.dispatchEvent(new Event("input", {bubbles: true}));
+    click("[data-personal-transfer-copy]");
+    const form = root.querySelector("[data-personal-transfer-form]");
+    const name = root.querySelector("[data-personal-transfer-name]");
+    assert.ok(form && name && document.activeElement === name, "opening transfer focuses its name-only form");
+    assert.equal(form.querySelectorAll("input").length, 1);
+    assert.equal(root.querySelector("[data-personal-transfer-submit]").textContent, "Copy to new favorite");
+    assert.equal(root.querySelector("[data-personal-transfer-cancel]").textContent, "Cancel");
+    assert.deepEqual(captureFavouriteSlots(state.favourites), ["41", "8140", "a440", ...Array(9).fill(null)]);
+    name.value = "Transferred"; name.dispatchEvent(new Event("input", {bubbles: true}));
+    state = {...state, revision: state.revision + 1}; manager.update();
+    assert.equal(name.value, "Transferred", "publication preserves transfer name");
+    name.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
+    assert.equal(document.activeElement, root.querySelector("[data-personal-transfer-submit]"), "Tab advances through the name-only form");
+    manager.update();
+    assert.equal(document.activeElement, root.querySelector("[data-personal-transfer-submit]"), "peer renders preserve focus on Submit");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: true, bubbles: true, cancelable: true}));
+    assert.equal(document.activeElement, name, "Shift+Tab returns to the transfer name");
+    name.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+    assert.equal(submitted.length, 1);
+    assert.deepEqual(submitted[0], {type: "transferFavourites", mode: "copy", name: "Transferred",
+        sourceSlots: ["41", "8140", "a440", ...Array(9).fill(null)]});
+    assert.equal(document.activeElement, root.querySelector("[data-personal-close]"), "submitting leaves a usable keyboard target while save is pending");
+    assert.equal(root.querySelector("[data-personal-create]").disabled, false, "submit restores existing Create action");
+    manager.close(); manager.open();
+    resolveTransfer({ok: false, error: {message: "late result"}});
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(root.querySelector("[data-personal-transfer-form]").hidden, true, "late completion cannot affect a reopened manager");
+
+    click("[data-personal-show-favourites]");
+    click("[data-personal-transfer-cut]");
+    const cutName = root.querySelector("[data-personal-transfer-name]");
+    cutName.value = "Cancelled"; cutName.dispatchEvent(new Event("input", {bubbles: true}));
+    cutName.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    assert.equal(root.querySelector("[data-personal-transfer-form]").hidden, true);
+    assert.equal(document.activeElement, root.querySelector("[data-personal-transfer-cut]"), "Escape restores initiating-action focus");
+    assert.equal(root.querySelector("[data-personal-create]").disabled, false, "Cancel restores existing Create action");
+    assert.equal(normalName.value, "Unsubmitted creation", "Cancel preserves the unrelated name draft");
+    click("[data-personal-transfer-cut]");
+    root.querySelector("[data-personal-transfer-name]").value = "  ";
+    click("[data-personal-transfer-submit]");
+    assert.equal(submitted.length, 1, "blank name is rejected locally");
+    assert.ok(root.querySelector("[data-personal-transfer-form]").textContent.length);
+    state = {...state, favourites: [...original, "43"]};
+    root.querySelector("[data-personal-transfer-name]").value = "Changed source";
+    click("[data-personal-transfer-submit]");
+    assert.equal(submitted.length, 1, "changed captured source is refused locally");
+    assert.equal(root.querySelector("[data-personal-transfer-form]").hidden, false, "source conflict keeps form open");
+    state = {...state, favourites: original.slice()};
+    state = {...state, banks: [{id: "9".repeat(32), name: "Existing", slots: Array(12).fill(null)}]};
+    root.querySelector("[data-personal-transfer-name]").value = "bad\u0001name";
+    click("[data-personal-transfer-submit]");
+    assert.equal(submitted.length, 1, "malformed name is rejected locally");
+    assert.equal(root.querySelector("[data-personal-transfer-form]").hidden, false, "local validation keeps form open");
+    root.querySelector("[data-personal-transfer-name]").value = "Existing";
+    click("[data-personal-transfer-submit]");
+    assert.equal(submitted.length, 1, "exact normalized duplicate is rejected");
+    root.querySelector("[data-personal-transfer-name]").value = "existing";
+    click("[data-personal-transfer-submit]");
+    assert.equal(submitted.length, 2, "name uniqueness remains case-sensitive");
+    assert.equal(submitted[1].name, "existing");
+
+    transferStatus = {phase: "unsaved", pendingOperation: {type: "transferFavourites"}, uncertainTransfer: true};
+    click('[data-personal-select-bank]');
+    manager.update();
+    const directions = root.querySelector("[data-personal-transfer-directions]");
+    assert.equal(directions.hidden, false, "recovery instructions remain visible on a custom bank");
+    assert.match(directions.textContent, /close.*recovery/i);
+    manager.dispose(); root.remove();
+}
+
 async function run() {
     assert.equal(typeof createPersonalBankManager, "function", "manager must export createPersonalBankManager before DOM behavior can run");
     console.log("manager test entered");
@@ -246,8 +405,10 @@ async function run() {
         {key: "a440", bytes: [0xa4, 0x40], width: 2, unicode: "中", available: true}
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
+    await initialEmptyManagerLayout(catalog);
     await renamePublications(catalog);
     await integrationCorrections(resources, catalog);
+    await favouriteTransferManager(catalog);
     let state = emptyPersonalProfile(), id = 0;
     const lookupEntry = key => catalog.all.find(entry => entry.key === key) || null;
     const mutate = async operation => {
@@ -325,9 +486,11 @@ async function run() {
     const stale = pendingChoices.shift();
     manager.close(); manager.open(); stale.onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.banks[0].slots[2], null, "late nested selection must not target reopened manager");
-    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Choose F3");
+    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Choose");
+    assert.equal(root.querySelector('[data-personal-choose]').getAttribute("aria-label"), "Choose character for slot F3");
     click('[data-personal-choose]'); pendingChoices.shift().onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));
-    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Replace F3");
+    click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Replace");
+    assert.equal(root.querySelector('[data-personal-choose]').getAttribute("aria-label"), "Replace character in slot F3");
     click('[data-personal-slot-select="1"]'); click('[data-personal-clear]'); await new Promise(resolve => setTimeout(resolve, 0));
     const managedBank = state.banks.find(bank => bank.id === bankId);
     assert.equal(managedBank.slots[1], null); assert.equal(managedBank.slots[2], "8140");

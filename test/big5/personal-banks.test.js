@@ -108,3 +108,38 @@ test("retained unknown and missing-glyph identities remain disabled, distinct an
     assert.throws(() => apply(blank(), {type: "favouriteAdd", key: "8140"}, {lookupEntry: () => null}), invalid);
     assert.deepEqual(apply(state, {type: "favouriteRemove", key: "8140"}).state.favourites, ["a440", "41"]);
 });
+
+test("transfer keeps unavailable bytes, aliases and empty positions without filling from the tail", () => {
+    const favourites = ["41", "8140", "a440", "a2cc", "a451"];
+    const short = {...blank(), favourites};
+    const slots = [...favourites, ...Array(7).fill(null)];
+    for (const mode of ["copy", "cut"]) {
+        const {state} = apply(short, {type: "transferFavourites", mode, name: " Lines ", sourceSlots: slots}, {lookupEntry: () => null});
+        assert.deepEqual(state.banks, [{id, name: "Lines", slots}]);
+        assert.deepEqual(state.favourites, mode === "copy" ? favourites : []);
+        assert.equal(state.revision, 1);
+        assert.deepEqual(short.favourites, ["41", "8140", "a440", "a2cc", "a451"]);
+        assert.throws(() => apply(state, {type: "assignSlot", bankId: id, slot: 1, key: "8140"}, {lookupEntry: () => null}), invalid);
+    }
+    const empty = Array(12).fill(null);
+    assert.deepEqual(apply(blank(), {type: "transferFavourites", mode: "cut", name: "Empty", sourceSlots: empty}).state.banks[0].slots, empty);
+    const first = ["41","42","43","44","45","46","47","48","49","4a","4b","4c"];
+    const full = {...blank(), favourites: [...first, "4d","4e","4f"], navigation: {kind: "favourites", bankId: null, page: 1}};
+    const {state} = apply(full, {type: "transferFavourites", mode: "cut", name: "Full", sourceSlots: first});
+    assert.deepEqual(state.banks[0].slots, first);
+    assert.deepEqual(state.favourites, ["4d","4e","4f"]);
+    assert.deepEqual(state.navigation, {kind: "favourites", bankId: null, page: 0});
+});
+
+test("transfer refuses changed source, forged positions and invalid bank creation", () => {
+    const sourceSlots = ["41", "42", ...Array(10).fill(null)], op = {type: "transferFavourites", mode: "cut", name: "New", sourceSlots};
+    const before = {...blank(), favourites: ["41", "42"]};
+    for (const slots of [["42", "41", ...Array(10).fill(null)], ["41", "42", "43", ...Array(9).fill(null)], ["43", ...sourceSlots.slice(1)]])
+        assert.throws(() => apply(before, {...op, sourceSlots: slots}), {code: "PERSONAL_BANK_CONFLICT"});
+    for (const change of [{sourceSlots: Array(12)}, {sourceSlots: sourceSlots.slice(1)}, {sourceSlots: ["a44", ...sourceSlots.slice(1)]}, {mode: "move"}, {count: 2}])
+        assert.throws(() => apply(before, {...op, ...change}), invalid);
+    const banks = Array.from({length: 64}, (_, n) => ({id: n.toString(16).padStart(32, "0"), name: `B${n}`, slots: Array(12).fill(null)}));
+    assert.throws(() => apply({...before, banks}, op), limit);
+    assert.throws(() => apply({...before, banks}, {...op, name: " B0 "}), invalid);
+    assert.deepEqual(before.favourites, ["41", "42"]);
+});

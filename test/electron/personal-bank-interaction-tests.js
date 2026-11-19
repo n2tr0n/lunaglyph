@@ -140,23 +140,38 @@ async function run({configPath}) {
         } finally { releaseNavigation(); asyncFs.writeFile = originalWrite; }
         await idle();
         await change('[data-bank-group]', `personal:bank:${bankId}`); await idle();
-        let releaseEdit, enteredEdit;
-        const editGate = new Promise(resolve => { releaseEdit = resolve; });
-        const editEntered = new Promise(resolve => { enteredEdit = resolve; });
-        asyncFs.writeFile = async (file, ...args) => {
-            if (String(file).startsWith(preferencesFile + '.') && String(file).endsWith('.tmp')) {
-                enteredEdit(); await editGate;
-            }
-            return originalWrite(file, ...args);
-        };
-        try {
-            const editOperation = js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`);
-            await editEntered;
-            assert.match(await js("document.getElementById('big5-personal-status').textContent"), /^Saving personal banks/,
-                'non-navigation personal edits retain their saving feedback');
-            releaseEdit(); await editOperation;
-        } finally { releaseEdit(); asyncFs.writeFile = originalWrite; }
-        await idle();
+        const savedBeforeToggle = require('json5').parse(fs.readFileSync(preferencesFile, 'utf8'));
+        const initiallyFavourite = savedBeforeToggle.big5_personal_character_banks.profiles[assignedProfile].favourites.includes('41');
+        for (const [expectedFavourite, label] of initiallyFavourite
+            ? [[false, 'removing a favourite'], [true, 'adding a favourite']]
+            : [[true, 'adding a favourite'], [false, 'removing a favourite']]) {
+            let releaseEdit, enteredEdit;
+            const editGate = new Promise(resolve => { releaseEdit = resolve; });
+            const editEntered = new Promise(resolve => { enteredEdit = resolve; });
+            asyncFs.writeFile = async (file, ...args) => {
+                if (String(file).startsWith(preferencesFile + '.') && String(file).endsWith('.tmp')) {
+                    enteredEdit(); await editGate;
+                }
+                return originalWrite(file, ...args);
+            };
+            try {
+                const editOperation = js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`);
+                await editEntered;
+                assert.equal(await js("document.getElementById('big5-personal-status').textContent"), '',
+                    `routine saving feedback stays hidden while ${label}`);
+                assert.equal(await js("document.getElementById('big5-personal-retry').hidden"), true,
+                    `Retry stays hidden while ${label}`);
+                assert.equal(await js("document.getElementById('big5-personal-discard').hidden"), true,
+                    `Discard stays hidden while ${label}`);
+                assert.equal(await js("document.getElementById('big5-notifications').hidden"), true,
+                    `the recovery attachment stays hidden while ${label}`);
+                releaseEdit(); await editOperation;
+            } finally { releaseEdit(); asyncFs.writeFile = originalWrite; }
+            await idle();
+            const saved = require('json5').parse(fs.readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
+            assert.equal(saved.big5_personal_character_banks.profiles[assignedProfile].favourites.includes('41'), expectedFavourite,
+                `${label} still persists the expected favourite state`);
+        }
         }
         await js(`${controller}.then(ui=>ui.command({type:'setTypingColors',fg:6,bg:3}))`);
         win.focus();
@@ -303,6 +318,93 @@ async function run({configPath}) {
         peer.focus(); await peer.webContents.executeJavaScript(`(async()=>{const ui=await ${controller};require(${JSON.stringify(chooserControls)}).openManager();await ui.idle();document.querySelector('[data-personal-delete]').click();document.querySelector('[data-personal-confirm-delete]').click();await ui.idle();return true})()`);
         await js('new Promise(resolve=>setTimeout(resolve,0))'); await idle();
         assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'Peer deletion falls back without recreating the active bank');
+        // Seed retained data before opening a fresh subscription, including an unavailable exact byte pair.
+        const prefs = require('../../app/prefs'), profileHash = identity.profileHash;
+        const {retainedKey} = require('./personal-bank-transfer-workflow');
+        const firstRow = ['41',retainedKey,'42','43','44','45','46','47','48','49','4a','4b'], tail = ['4c','4d'];
+        const seed = async operation => prefs.mutatePersonalBanks(profileHash, {expectedRevision: prefs.readPersonalBanks(profileHash).revision, operation});
+        for (const key of prefs.readPersonalBanks(profileHash).favourites) await seed({type: 'favouriteRemove', key});
+        for (const key of [...firstRow, ...tail]) await seed({type: 'favouriteAdd', key});
+        const transferWin = await create();
+        const transferJS = source => transferWin.webContents.executeJavaScript(source);
+        const transferIdle = () => transferJS(`${controller}.then(ui=>ui.idle())`);
+        const transferWorkflow = `require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-transfer-workflow.js'))})`;
+        const transferClick = selector => transferJS(`(()=>{const n=document.querySelector(${JSON.stringify(selector)});if(!n||n.disabled)throw Error('Missing or disabled transfer control: '+${JSON.stringify(selector)});n.click();return true})()`);
+        const transferState = () => require('json5').parse(fs.readFileSync(preferencesFile, 'utf8')).big5_personal_character_banks.profiles[profileHash];
+        const managerCollections = () => transferJS(`({favourites:[...document.querySelectorAll('[data-personal-favourite]')].map(n=>n.dataset.personalFavourite), names:[...document.querySelectorAll('[data-personal-select-bank]')].map(n=>n.textContent)})`);
+        const transferContext = () => transferJS(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo,typingColors:s.typingColors}})`);
+        const artBeforeTransfer = await transferContext(), beforeTransfer = transferState();
+        await transferJS(`${transferWorkflow}.start('copy')`);
+        await transferClick('[data-personal-transfer-cancel]'); await transferIdle();
+        assert.deepEqual(transferState(), beforeTransfer, 'Cancel does not save');
+        await transferClick('[data-personal-transfer-copy]'); await transferJS(`${transferWorkflow}.submit('Copied row')`); await transferIdle();
+        const copied = transferState();
+        assert.equal(copied.revision, beforeTransfer.revision + 1); assert.deepEqual(copied.favourites, [...firstRow, ...tail]);
+        assert.deepEqual(copied.banks.at(-1).slots, firstRow);
+
+        const tempWrite = file => String(file).startsWith(preferencesFile + '.') && String(file).endsWith('.tmp');
+        for (const decision of ['discard', 'retry']) {
+            asyncFs.writeFile = async (file, ...args) => {
+                if (tempWrite(file)) throw Error('transfer disk full');
+                return originalWrite(file, ...args);
+            };
+            try {
+                await transferClick('[data-personal-transfer-cut]'); await transferJS(`${transferWorkflow}.submit('Cut row')`); await transferIdle();
+            } finally { asyncFs.writeFile = originalWrite; }
+            assert.deepEqual(transferState(), copied);
+            assert.deepEqual(await managerCollections(), {favourites: [...firstRow, ...tail], names: copied.banks.map(bank => bank.name)});
+            assert.match(await transferJS("document.getElementById('big5-personal-status').textContent"), /transfer disk full/);
+            assert.equal(await transferJS("document.querySelector('[data-personal-transfer-directions]').hidden"), false);
+            assert.match(await transferJS("document.querySelector('[data-personal-transfer-directions]').textContent"), /close.*manager/i);
+            await transferClick('[data-personal-close]');
+            assert.equal(await transferJS('document.activeElement.id'), 'big5-personal-retry');
+            if (decision === 'discard') {
+                await transferClick('#big5-personal-discard'); await transferIdle();
+                assert.deepEqual(transferState(), copied);
+                await transferJS(`${transferWorkflow}.start('cut')`);
+                await transferClick('[data-personal-transfer-cancel]');
+            }
+        }
+        // Retry a known failure with a gated real write, then drop the successful reply.
+        let reachedWrite, releaseWrite;
+        const reachedTransfer = new Promise(resolve => { reachedWrite = resolve; });
+        const holdTransfer = new Promise(resolve => { releaseWrite = resolve; });
+        asyncFs.writeFile = async (file, ...args) => {
+            if (tempWrite(file)) { reachedWrite(); await holdTransfer; }
+            return originalWrite(file, ...args);
+        };
+        await transferJS(`(()=>{const ipc=require('electron').ipcRenderer, invoke=ipc.invoke;globalThis.transferRequests=[];ipc.invoke=async function(channel,...args){const result=await invoke.call(this,channel,...args);if(channel==='big5_personal_banks_mutate'&&args[0]?.operation?.type==='transferFavourites'){transferRequests.push(args[0]);if(transferRequests.length===1)throw Error('transfer acknowledgement lost')}return result};globalThis.restoreTransferInvoke=()=>{ipc.invoke=invoke};return true})()`);
+        try {
+            await transferClick('#big5-personal-retry'); await reachedTransfer;
+            // Opening the manager only awaits stroke admission, not the intentionally held write.
+            await transferJS(`(async()=>{require(${JSON.stringify(chooserControls)}).openManager();await new Promise(requestAnimationFrame);return true})()`);
+            await transferClick('[data-personal-show-favourites]');
+            assert.deepEqual(transferState(), copied);
+            assert.deepEqual(await managerCollections(), {favourites: [...firstRow, ...tail], names: copied.banks.map(bank => bank.name)});
+        } finally { releaseWrite(); asyncFs.writeFile = originalWrite; }
+        await transferIdle();
+        const cut = transferState();
+        assert.equal(cut.revision, copied.revision + 1); assert.deepEqual(cut.favourites, tail);
+        assert.deepEqual(cut.banks.at(-1).slots, firstRow);
+        assert.deepEqual(await managerCollections(), {favourites: [...firstRow, ...tail], names: copied.banks.map(bank => bank.name)});
+        await transferClick('[data-personal-close]');
+        assert.equal(await transferJS("document.getElementById('big5-personal-discard').disabled"), true);
+        const departure = [];
+        dialog.showMessageBox = async (_window, options) => { departure.push(options); return {response: 0}; };
+        try { assert.equal((await transferJS(`${controller}.then(ui=>ui.command({type:'close'}))`)).canceled, true); }
+        finally { dialog.showMessageBox = originalDialog; }
+        assert.deepEqual(departure[0].buttons, ['Stay', 'Leave without resolving']);
+        assert.equal(departure[0].defaultId, 0); assert.match(departure[0].message, /may already have saved/);
+        await transferClick('#big5-personal-retry'); await transferIdle();
+        const requests = await transferJS('restoreTransferInvoke(); transferRequests');
+        assert.equal(requests.length, 2); assert.deepEqual(requests[1], requests[0]);
+        assert.deepEqual(transferState(), cut, 'The acknowledged retry cannot replay Cut');
+        await transferJS(`${transferWorkflow}.start('copy')`);
+        assert.deepEqual(await managerCollections(), {favourites: tail, names: cut.banks.map(bank => bank.name)});
+        await transferClick('[data-personal-transfer-cancel]');
+        await transferJS(`${transferWorkflow}.readBank('Cut row')`);
+        assert.deepEqual(await transferContext(), artBeforeTransfer);
+        console.log('PASS: production atomic Favorites Copy/Cut/Cancel, known and uncertain recovery, exact unavailable bytes and untouched artwork');
         console.log('PASS: personal lost acknowledgement same-request reconciliation/local peer navigation/exact profile isolation/deleted active-bank fallback');
         console.log('PASS: personal real disk failure/Stay direct Open-Revert-Close-resources/Discard before artwork Cancel/two-window stale conflict and explicit Retry');
         console.log(`PASS: personal production pinned resource identity ${JSON.stringify(identity)}`);

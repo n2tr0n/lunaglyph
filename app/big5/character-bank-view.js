@@ -39,7 +39,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const content = el("div", undefined, chooser); content.className = "big5-character-content";
     const browse = el("div", undefined, content); browse.className = "big5-character-browse";
     const gridNode = el("div", undefined, browse); gridNode.className = "big5-character-grid"; gridNode.setAttribute("role", "grid");
-    const hint = el("p", "Left-click: Set active · Right-click: Add/remove favorite", browse); hint.className = "big5-character-hint"; hint.dataset.gridHint = "";
+    const hint = el("p", "Left-click: Set active row · Right-click: Add/remove favorite", browse); hint.className = "big5-character-hint"; hint.dataset.gridHint = "";
     const previewPane = el("aside", undefined, content); previewPane.className = "big5-character-preview";
     const entryPreview = el("div", undefined, previewPane); entryPreview.dataset.entryPreview = "";
     const detail = el("div", undefined, previewPane); detail.dataset.entryDetails = ""; detail.setAttribute("aria-live", "polite");
@@ -279,7 +279,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         renderedColors = JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0});
         const focusKey = chooserOpen && chooser.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
         const token = ++generation; refreshFeedback();
-        hint.textContent = assignment ? "Left-click: Assign to slot · Right-click: Add/remove favorite" : "Left-click: Set active · Right-click: Add/remove favorite";
+        hint.textContent = assignment ? "Left-click: Assign to slot · Right-click: Add/remove favorite" : "Left-click: Set active row · Right-click: Add/remove favorite";
         renderSlots(token); if (chooserOpen) renderGrid(token);
         applyControlState();
         if (focusKey && chooserOpen) {

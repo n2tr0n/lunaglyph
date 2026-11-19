@@ -84,9 +84,18 @@ function validatePersonalPreferences(value) {
 }
 const schemas = {
     favouriteAdd: ["type", "key"], favouriteRemove: ["type", "key"], createBank: ["type", "name"],
+    transferFavourites: ["type", "mode", "name", "sourceSlots"],
     renameBank: ["type", "bankId", "name"], deleteBank: ["type", "bankId"], moveBank: ["type", "bankId", "delta"],
     assignSlot: ["type", "bankId", "slot", "key"], navigate: ["type", "navigation"]
 };
+function captureFavouriteSlots(favourites) {
+    return freeze(Array.from({length: 12}, (_, index) => favourites[index] ?? null));
+}
+function captureTransferSlots(value) {
+    const slots = dense(value, 12);
+    if (slots.length !== 12) bad("Transfer requires exactly F1–F12");
+    return slots.map(value => value === null ? null : key(value));
+}
 function capturePersonalOperation(value) {
     const fields = record(value);
     if (typeof fields.type !== "string" || !Object.hasOwn(schemas, fields.type)) bad("Unknown personal-bank operation");
@@ -97,6 +106,11 @@ function capturePersonalOperation(value) {
     if (data.type === "assignSlot") { if (!Number.isInteger(data.slot) || data.slot < 0 || data.slot > 11) bad("Slot must be F1–F12"); op.slot = data.slot; }
     if (data.type === "moveBank") { if (data.delta !== -1 && data.delta !== 1) bad("Move a bank up or down one position"); op.delta = data.delta; }
     if (data.type === "navigate") op.navigation = navigation(data.navigation);
+    if (data.type === "transferFavourites") {
+        if (data.mode !== "copy" && data.mode !== "cut") bad("Invalid Favorites transfer mode");
+        op.mode = data.mode;
+        op.sourceSlots = captureTransferSlots(data.sourceSlots);
+    }
     return freeze(op);
 }
 function reducePersonalBanks(value, input, {createBankId, lookupEntry} = {}) {
@@ -108,16 +122,22 @@ function reducePersonalBanks(value, input, {createBankId, lookupEntry} = {}) {
         index = state.banks.findIndex(bank => bank.id === op.bankId);
         if (index < 0) fail("PERSONAL_BANK_TARGET_MISSING", "Personal bank no longer exists");
     }
+    const transferSlots = op.type === "transferFavourites" ? captureFavouriteSlots(before.favourites) : null;
+    if (transferSlots && !isDeepStrictEqual(transferSlots, op.sourceSlots))
+        fail("PERSONAL_BANK_CONFLICT", "Favorites F1–F12 changed. Start the transfer again to use the current row.");
     if (Object.hasOwn(op, "name") && state.banks.some((bank, i) => i !== index && bank.name === op.name)) bad("A bank with this name already exists");
     switch (op.type) {
         case "favouriteAdd": if (!state.favourites.includes(op.key)) { if (state.favourites.length === 1024) fail(LIMIT, "At most 1,024 favourites per profile"); state.favourites.push(op.key); } break;
         case "favouriteRemove": state.favourites = state.favourites.filter(key => key !== op.key); break;
-        case "createBank": {
+        case "createBank":
+        case "transferFavourites": {
             if (state.banks.length === 64) fail(LIMIT, "At most 64 custom banks per profile");
             let id;
             for (let attempt = 0; attempt < 3; attempt++) { id = bankId(createBankId()); if (!state.banks.some(bank => bank.id === id)) break; id = null; }
             if (!id) fail(LIMIT, "Unable to allocate a unique bank ID");
-            state.banks.push({id, name: op.name, slots: Array(12).fill(null)}); break;
+            state.banks.push({id, name: op.name, slots: transferSlots || Array(12).fill(null)});
+            if (op.mode === "cut") state.favourites = state.favourites.slice(12);
+            break;
         }
         case "renameBank": state.banks[index].name = op.name; break;
         case "deleteBank": state.banks.splice(index, 1); if (state.navigation.kind === "custom" && state.navigation.bankId === op.bankId) state.navigation = {kind: "favourites", bankId: null, page: 0}; break;
@@ -136,4 +156,5 @@ function resolvePersonalEntry(value, catalog) {
     return freeze({key: encoded, bytes, entry, available: !!entry?.available, reason: entry ? entry.reason : "UNMAPPED_CHARACTER"});
 }
 module.exports = {emptyPersonalProfile, capturePersonalOperation, validatePersonalPreferences, reducePersonalBanks, resolvePersonalEntry,
-    capturePersonalProfile: captureProfile, capturePersonalRecord: record, validatePersonalProfileHash: profileHash};
+    capturePersonalProfile: captureProfile, capturePersonalRecord: record, validatePersonalProfileHash: profileHash,
+    captureFavouriteSlots, captureTransferSlots};
