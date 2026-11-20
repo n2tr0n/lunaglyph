@@ -44,6 +44,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (["Blink", "Replace"].includes(freehand?.family) && (artworkInputBlocked() || getTool() !== freehand.tool || !freehand.owner())) finishFreehand();
         if (["blink", "half-block", "replace"].includes(line?.mode) && !lineOwned(line)) cancelLine();
         if (shapeHalfTool() && !line) refreshShapeHover();
+        if (!hover) { hoverArtwork(null); return; }
         const status = snapshot();
         if (!hover || !hoverAllowed(status) || hover.epoch !== status.documentEpoch) { hover = null; hoverArtwork(null); return; }
         hoverArtwork(hover.cell, status);

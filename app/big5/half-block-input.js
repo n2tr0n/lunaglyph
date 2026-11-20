@@ -33,6 +33,7 @@ function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSi
     function refresh() {
         if (disposed) return;
         if (active && !owned(active)) { interrupt(); return; }
+        if (!hover) { clear(); return; }
         const choice = active?.choice || getChoice(), status = snapshot();
         if (!hover || !choice || !choice.allowed() || isBlocked() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) { clear(); return; }
         onPreview({...hover,color:active?.color ?? choice.fg,documentEpoch:status.documentEpoch,profileHash:choice.profileHash});
