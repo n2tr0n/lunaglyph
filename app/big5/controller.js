@@ -15,7 +15,7 @@ const {createBankNavigationPersistence} = require("./bank-navigation");
 const {createPersonalBankClient} = require("./personal-bank-client");
 const {createPersonalBankLifecycle} = require("./personal-bank-lifecycle");
 const {createWorkspaceView} = require("../document/ui/workspace-view");
-const {createWorkspaceControls} = require("../document/ui/workspace-controls");
+const {createWorkspaceControls, bindWorkspaceZoom} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
 const $ = id => document.getElementById(id);
 const send = (channel, data = {}) => ipcRenderer.send(channel, {id: win.id, ...data});
@@ -602,6 +602,11 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     return {activate() {
         statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
+        const disposeWorkspaceZoom = bindWorkspaceZoom({document, viewport: elements.viewport,
+            canHandle: () => alive() && !setupChoosing && !settingsShell.isOpen() && !panel?.chooserOpen() &&
+                !nativeDialogPending && !leavePending && !pendingDocumentChanges && !input?.interactionBusy() &&
+                (!formFocused(document.activeElement) || input?.ownsFocus(document.activeElement)),
+            onCommand: type => handleCommand({type})});
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getBrushSize: () => drawBrushSize,
             getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
@@ -646,7 +651,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-             disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),

@@ -90,7 +90,7 @@ changes or authorization to implement backlog ideas.
 - [ ] **Fill Escape colour/attribute chooser:** add Moebius-style Escape access to the colour/attribute chooser while Fill is active. Track this separately from matching Fill's bucket behaviour.
 - [ ] **Fill Alt colour sampling:** deferred from the visible-colour Fill implementation. Consider Alt+left to sample foreground and Alt+right to sample background while staying in Fill, without changing artwork; design separately before implementation.
 - [x] **Character-picker overhaul — delivered scope closed 2026-11-19:** the user confirmed desktop testing and closure of the selector/Favorites workflow and accepted Hiragana toolbar paging. Focused Electron checks passed on both profiles; the final Hiragana aggregate passed with 1,406 configured core tests and the Electron/workflow groups (`/tmp/opencode/hiragana-paging-aggregate.log`). Katakana paging remains deferred until missing-glyph coverage is investigated under F5.6. Curated sets, unselected picker capabilities, and platform/BBS/release validation are not closed here.
-- [ ] **Resolution/scaling check — after zoom controls are complete:** verify 1:1 pixel rendering at 100% zoom, with the top glyph bar using 2:1 or another evenly divisible pixel-scaling ratio to keep glyphs crisp.
+- [x] **Workspace zoom and resolution/scaling — user accepted 2026-11-20:** Ctrl+wheel over the artwork viewport zooms the whole window, and middle-click there resets to 100%. Headless Linux compositor checks verified exact 1:1 artwork pixels at 100% on a 1× display and exact 1×/2× F-key glyph scaling at 100%/200% with both profiles. See the [zoom verification record](superpowers/plans/2026-11-19-workspace-zoom.md). HiDPI and other platforms were not validated.
 
 Missing-character/font coverage is tracked as explicit task **F5.6** in the
 [project specification](architecture/project-spec.md): audit unavailable identities,
@@ -146,9 +146,8 @@ remaining ideas are approved requirements.
 - **Favorites manager and character picker:** the delivered management and browsing
   scopes are closed above. The curated character set and F5.6 missing-glyph
   coverage remain open; the Katakana follow-up remains deferred.
-- **Resolution/scaling:** layout/high-zoom checks in accepted slices are narrower
-  than the proposed1:1 artwork/glyph scaling audit. Its zoom-controls prerequisite
-  and next task still need user agreement, not an inferred completion or deferral.
+- **Resolution/scaling — superseded:** the zoom controls and scoped 1× Linux
+  artwork/glyph scaling audit were subsequently completed and accepted above.
 
 No next implementation task is selected by this reconciliation. Agree ambiguous
 closures, any deferrals and the next bounded task with the user.
