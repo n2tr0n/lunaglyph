@@ -153,6 +153,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 - [AAC data research](aac-data-research.md) records symbol/byte declarations,
   mapping conflicts, palettes and font/rights evidence; consult for profile,
   repertoire and rendering experiments, not an approved AAC-derived profile.
+- [AAC and ansi.azure supplied handoff references](aac-azure-handoff-references.md)
+  routes later task-scoped reading of a distinct, user-supplied local bundle;
+  it is preliminary registration, not completed intake or approved design.
 - [FileFormat.Info research](fileformat-big5-research.md) records Java-labelled
   list/grid comparisons, variant identity differences and byte aliases; consult
   for codec/preservation experiments, not universal Big5 authority.
@@ -253,6 +256,11 @@ ANSI stream; control history and source retention requirements are explicitly as
 
 ### F5. Working rendering and font baseline
 
+Before font selection, font-face or geometric-rendering changes, consult the
+task-scoped [AAC and ansi.azure handoff references](aac-azure-handoff-references.md)
+and read the full relevant local documents. This routing note does not establish
+font evidence, licensing, or a rendering choice.
+
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
 | F5.1 Provide existing font research | User | Sources, notes, candidate names, and known licensing information. |
@@ -260,6 +268,7 @@ ANSI stream; control history and source retention requirements are explicitly as
 | F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
+| F5.6 Resolve missing-character rendering coverage | Joint | Audit the currently documented 741 unavailable encoded identities, distinguish mapping gaps from missing font glyphs, and agree a licensed coverage strategy. Implement and test approved supplementary glyph/font coverage without substituting character identities or changing original bytes; verify fixed-cell geometry, split colours, editable save/reopen and PNG output. Record any remaining exclusions explicitly. Select the approach during P5 font/rights refinement; validate distribution and all three platforms in P6. |
 
 **Gate:** a reproducible working visual configuration and legally viable font strategy
 enable meaningful comparisons. A tolerance must not hide placement, attribute,
@@ -330,6 +339,67 @@ and PNG early; P3 hardens them for the usable workflow. C is separate deferred B
 not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
 compatibility. IME remains optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
+
+### P5.1 delivery tracks
+
+The agreed [P5.1 UI refinement workflow](../superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md)
+coordinates layout/control-bank refinement (A) with an original Moebius
+menu/shortcut comparison (B). This records an approved user-guided process only;
+individual UI slices remain unselected and unapproved until separately designed
+with the user. B informs A but is not a prerequisite for starting a bounded A
+slice. Other P5 backlog items are not authorized by this workflow.
+
+#### Later P5 functionality — after the current upper-bars UI pass
+
+Schedule the following as a separately designed functional follow-up, not as
+implementation within the design/HTML-mockup sprint and not as P6 packaging work:
+
+- **Split-colour Colorize:** combine Draw's Colorize and Split color settings to
+  recolour existing characters without replacing their bytes/glyph identities.
+  On 2026-11-05 the user approved a bounded Draw integration: Split off paints
+  crossed physical cells with sidebar colours; Split on targets the existing
+  character from either half, using sidebar colours on the left and Right colours
+  on the right. One-cell characters use sidebar colours only, independent of the
+  selected brush width. FG/BG select changed channels; neither selected means no
+  edit/history. Preserve exact bytes, untouched attributes, stroke Undo/Redo,
+  editable save/reopen and PNG. See the [execution record](../superpowers/plans/2026-11-05-draw-colorize-execution.md)
+  for implementation, verification and separate desktop-acceptance status.
+- **Two-half Eyedropper sampling:** extend sampling of an existing split-colour
+  character to capture both halves' foreground/background pairs and populate the
+  appropriate Draw controls. The bounded design approved 2026-11-07 maps physical
+  left colours to sidebar FG/BG and physical right colours to Draw Right FG/BG,
+  independently of the clicked half. Split is on only for unequal pairs; single-cell
+  sampling duplicates colours and turns Split off. Preserve exact bytes, artwork,
+  history, previous-tool return and Colorize channel masks. See the [execution
+  record](../superpowers/plans/2026-11-07-two-half-eyedropper-execution.md) for
+  implementation/verification and separate desktop-feedback status. Readout wiring
+  and standalone Colorize retirement remain outside this slice.
+
+- **Retire standalone Colorize:** the user selected full removal as a later-P5
+  follow-up after this UI pass and after the replacement Draw colour-editing and
+  Eyedropper functionality is implemented and verified. Audit/remove the separate
+  sidebar entry/icon, old toolbar, redundant Apply colours workflow and obsolete
+  tool-specific code/routes/state, updating affected tests/docs and shortcuts as
+  applicable. Preserve shared painting operations and shape Colorize modes.
+
+  On 2026-11-14 the user approved staged execution: slice 1 removes standalone
+  Colorize and its exclusive controls/routes, replacing hidden checkbox-backed
+  shared channel state without changing Draw/shape painting semantics. Independent
+  Apply colours controls were retained in slice 1, as was the core `colors`
+  operation. See the
+  [slice-1 execution record](../superpowers/plans/2026-11-14-standalone-colorize-retirement-execution.md)
+  for verification/review and separately reported scoped Linux desktop acceptance
+  (“looks good, all ofit”). The separately approved slice 2 removes only redundant
+  Apply colours UI/exclusive state/CSS; retained Draw/shape controls and core
+  `colors` remain. Its [execution record](../superpowers/plans/2026-11-15-apply-colours-retirement-execution.md)
+  records completed automation/independent review separately from user-reported
+  scoped Linux desktop acceptance on 2026-11-15 (“accepted”). Both retirement
+  slices are accepted within that scope.
+  Obsolete shape-control cleanup is excluded; no broader release/platform approval
+  follows from either slice.
+
+Record the detailed tasks in [the P5 backlog](../final-polish.md). This schedules
+retirement; it does not authorize production deletions in the mockup sprint.
 
 ### P2 delivery slices
 

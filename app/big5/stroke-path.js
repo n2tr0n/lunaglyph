@@ -1,6 +1,6 @@
 "use strict";
 
-const MAX_CELLS = 24000;
+const {expandBrushFootprint} = require("./brush-footprint");
 const MAX_BATCH = 128;
 
 function integer(value) { return Number.isSafeInteger(value); }
@@ -22,31 +22,42 @@ function line(x0, y0, x1, y1) {
     return points;
 }
 
-function createStrokePath({columns, rows, width, origin} = {}) {
+function createStrokePath({columns, rows, width, origin, brushSize = 1} = {}) {
     if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
-        ![1, 2].includes(width) || !origin || !integer(origin.x) || !integer(origin.y) ||
+        ![1, 2].includes(width) || !integer(brushSize) || brushSize < 1 || brushSize > 9 ||
+        !origin || !integer(origin.x) || !integer(origin.y) ||
         origin.x < 0 || origin.x >= columns || origin.y < 0 || origin.y >= rows) {
         throw new TypeError("invalid stroke path configuration");
     }
     origin = {x: origin.x, y: origin.y};
-    const anchorCapacity = Math.min(MAX_CELLS, Math.ceil(columns / width) * rows + rows);
+    const minX = Math.floor((0 - origin.x) / width);
+    const maxX = Math.floor((columns - 1 - origin.x) / width);
+    const anchorCapacity = (maxX - minX + 1) * rows;
     const visited = new Uint8Array(anchorCapacity);
+    const centers = new Uint8Array(anchorCapacity);
     const queue = [];
     let head = 0;
     let previous = null;
     let open = true;
 
-    function enqueue(gx, y) {
-        const x = origin.x + gx * width;
-        // Anchors are indexed in the brush-grid domain; include the possible -1
-        // odd-origin slot without clamping it to a physical cell.
-        const minX = Math.floor((0 - origin.x) / width);
-        const maxX = Math.floor((columns - 1 - origin.x) / width);
-        if (gx < minX || gx > maxX || y < 0 || y >= rows) return;
+    function enqueueTarget(x, y) {
+        const gx = (x - origin.x) / width;
         const slot = y * (maxX - minX + 1) + (gx - minX);
         if (visited[slot]) return;
         visited[slot] = 1;
         queue.push(Object.freeze({x, y}));
+    }
+
+    function enqueue(gx, y) {
+        // Center visits and painted targets are distinct: a covered center can
+        // still extend the footprint beyond already painted cells.
+        if (gx < minX || gx > maxX || y < 0 || y >= rows) return;
+        const slot = y * (maxX - minX + 1) + (gx - minX);
+        if (centers[slot]) return;
+        centers[slot] = 1;
+        const x = origin.x + gx * width;
+        if (brushSize === 1) enqueueTarget(x, y);
+        else for (const point of expandBrushFootprint({x, y, columns, rows, unitWidth: width, size: brushSize})) enqueueTarget(point.x, point.y);
     }
 
     function appendGrid(gx, y) {
@@ -55,6 +66,9 @@ function createStrokePath({columns, rows, width, origin} = {}) {
         previous = {x: gx, y};
     }
 
+    // The begin command paints this origin; callers take(1) before pumping
+    // extensions, including the rest of a click-only footprint.
+    enqueueTarget(origin.x, origin.y);
     appendGrid(0, origin.y);
     return {
         push(point) {
@@ -108,9 +122,14 @@ function createEllipseTargets({columns, rows, width, origin, endpoint, fill} = {
         [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
         throw new TypeError("invalid ellipse path configuration");
     }
-    const gx = Math.floor((endpoint.x - origin.x) / width);
-    const left = Math.min(0, gx), top = Math.min(origin.y, endpoint.y);
-    const a = Math.abs(gx), b = Math.abs(endpoint.y - origin.y);
+    // Radius is an absolute physical distance before brush-grid quantization:
+    // odd two-cell deltas must have the same radius in either direction.
+    const rx = Math.floor(Math.abs(endpoint.x - origin.x) / width);
+    const ry = Math.abs(endpoint.y - origin.y);
+    const left = -rx, top = origin.y - ry;
+    const a = 2 * rx, b = 2 * ry;
+    // Valid in-grid endpoints bound this symmetric bitmap to 159 x 599.
+    // Rasterize the full oval before clipping, never recenter at canvas edges.
     const perimeter = new Uint8Array((a + 1) * (b + 1));
     const mark = (x, y) => { perimeter[y * (a + 1) + x] = 1; };
     // Doubled center-relative coordinates avoid half-integer centers. Round the
@@ -140,7 +159,12 @@ function createEllipseTargets({columns, rows, width, origin, endpoint, fill} = {
         let first = a, last = 0;
         for (let x = 0; x <= a; x++) if (perimeter[y * (a + 1) + x]) { first = Math.min(first, x); last = Math.max(last, x); }
         for (let x = 0; x <= a; x++) if (perimeter[y * (a + 1) + x] || (fill === "filled" && x >= first && x <= last)) {
-            targets.push(Object.freeze({x: origin.x + (left + x) * width, y: top + y}));
+            const physicalX = origin.x + (left + x) * width, physicalY = top + y;
+            // Keep the existing two-cell no-fit slots for planner skip/warning;
+            // Colorize and one-cell brushes must remain strictly inside the grid.
+            if (physicalX >= (width === 2 ? -1 : 0) && physicalX < columns && physicalY >= 0 && physicalY < rows) {
+                targets.push(Object.freeze({x: physicalX, y: physicalY}));
+            }
         }
     }
     return Object.freeze(targets);

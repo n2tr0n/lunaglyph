@@ -3,7 +3,8 @@ const {fail} = require("./util");
 
 // The planner and clipboard boundary share this bounded validation/copy authority.
 // Null profile performs structural transport validation only, not mapping validation.
-function copyBlock(input, profile = null, code = "INVALID_BLOCK") {
+function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion = null) {
+    if (![null, 1, 2].includes(legacyVersion)) fail(code, "Invalid legacy block version");
     const seen = new WeakSet();
     function visit(value) {
         if (seen.has(value)) fail(code, "Block data must not contain cycles or shared mutable records");
@@ -48,7 +49,9 @@ function copyBlock(input, profile = null, code = "INVALID_BLOCK") {
             if (!canonical) fail(code, "Legacy blocks must be dense");
             return null;
         }
-        const cell = record(value, ["owner", "bytes", "fg", "bg"]);
+        const cell = record(value, ["owner", "bytes", "fg", "bg", ...(legacyVersion === null ? ["blink"] : [])]);
+        if (legacyVersion !== null) cell.blink = false;
+        if (typeof cell.blink !== "boolean") fail(code, "Invalid block blink attribute");
         if (!Number.isInteger(cell.owner) || !Number.isInteger(cell.fg) || cell.fg < 0 || cell.fg > 15 || !Number.isInteger(cell.bg) || cell.bg < 0 || cell.bg > 7) fail(code, "Invalid block attributes or owner");
         if (cell.bytes !== null) {
             if (!Array.isArray(cell.bytes) || ![1, 2].includes(cell.bytes.length)) fail(code, "Invalid block byte length");

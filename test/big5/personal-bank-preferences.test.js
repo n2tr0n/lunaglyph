@@ -85,3 +85,35 @@ test("deleted target retries do not recreate banks and idempotent changes do not
     assert.deepEqual(store.readPersonalBanks(hash).banks, []);
     assert.equal((await store.mutatePersonalBanks(hash, {expectedRevision: 2, operation: {type: "favouriteRemove", key: "41"}})).revision, 2);
 });
+
+test("transfer publishes both changes in one replacement with one allocated ID", async t => {
+    const sync = require("node:fs");
+    const before = {...emptyPersonalProfile(), favourites: ["41", "8140"]};
+    const preferences = {big5_personal_character_banks: {version: 1, profiles: {[hash]: before}}};
+    const {file} = await setup(t, preferences);
+    let entered, release, replacements = 0, allocations = 0, fail = true;
+    const reached = new Promise(r => { entered = r; }), gate = new Promise(r => { release = r; });
+    const store = createBig5PreferenceStore({file, preferences, io: {
+        random: () => "owned", createExclusive: tmp => fs.open(tmp, "wx"), unlink: fs.unlink,
+        async write(tmp, contents) { await fs.writeFile(tmp, contents); entered(); await gate; if (fail) throw Error("before rename"); },
+        commitSync(tmp, dest, contents) {
+            sync.writeFileSync(tmp, contents); sync.renameSync(tmp, dest); replacements++;
+        }
+    }});
+    const sourceSlots = ["41", "8140", ...Array(10).fill(null)];
+    const op = {expectedRevision: 0, operation: {type: "transferFavourites", mode: "cut", name: "Saved", sourceSlots}};
+    const options = {createBankId: () => { allocations++; return id; }};
+    const disk = () => JSON5.parse(sync.readFileSync(file, "utf8")).big5_personal_character_banks.profiles[hash];
+    const pending = store.mutatePersonalBanks(hash, op, options);
+    const rejected = assert.rejects(pending, {code: "PERSONAL_BANK_SAVE_FAILED"});
+    await Promise.race([reached, rejected]);
+    assert.equal(allocations, 1, "The transfer starts and allocates before entering the write");
+    assert.deepEqual(store.readPersonalBanks(hash), before); assert.deepEqual(disk(), before);
+    release(); await rejected;
+    assert.equal(replacements, 0); assert.deepEqual(disk(), before); assert.deepEqual(store.readPersonalBanks(hash), before);
+    fail = false;
+    const saved = await store.mutatePersonalBanks(hash, op, options);
+    assert.equal(allocations, 2); assert.equal(replacements, 1);
+    assert.deepEqual(saved, {...before, revision: 1, favourites: [], banks: [{id, name: "Saved", slots: sourceSlots}]});
+    assert.deepEqual(disk(), saved);
+});

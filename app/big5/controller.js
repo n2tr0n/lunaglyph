@@ -1,6 +1,7 @@
 const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
+const {isDeepStrictEqual, types: {isProxy}} = require('node:util');
 const {writePng} = require("./png-io");
 const {createResourceRegistry} = require("./resources");
 const {loadResourceBundle} = require("./resource-bundle");
@@ -14,18 +15,35 @@ const {createBankNavigationPersistence} = require("./bank-navigation");
 const {createPersonalBankClient} = require("./personal-bank-client");
 const {createPersonalBankLifecycle} = require("./personal-bank-lifecycle");
 const {createWorkspaceView} = require("../document/ui/workspace-view");
-const {createWorkspaceControls} = require("../document/ui/workspace-controls");
+const {createWorkspaceControls, bindWorkspaceZoom} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
 const $ = id => document.getElementById(id);
 const send = (channel, data = {}) => ipcRenderer.send(channel, {id: win.id, ...data});
-let ui, stopped = false, delivery = Promise.resolve();
+let ui, settingsShell, setupChoosing = false, stopped = false, delivery = Promise.resolve();
+function settingsCommand(cmd) {
+    if (cmd?.type === 'showSettings') {
+        if (Object.keys(cmd).length === 1) {
+            if (ui?.session.snapshot().halfBlock || ui?.session.snapshot().line?.mode === 'half-block') ui.finishFreehand({retireReleased:true}).then(() => settingsShell?.open());
+            else settingsShell?.open();
+        }
+        return true;
+    }
+    if (cmd?.type === 'setGlyphBorderVisibility') {
+        const visible = cmd.visible;
+        if (Object.keys(cmd).length === 2 && typeof visible === 'boolean') settingsShell?.setVisible(visible);
+        return true;
+    }
+    return false;
+}
 let pendingDocumentChanges = 0;
 const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
+const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
+const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-command");
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -33,8 +51,13 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (settingsCommand(cmd)) return;
+    if (settingsShell?.isOpen()) {
+        if (cmd.type !== 'close') return;
+        settingsShell.idle().then(() => settingsShell.close()).then(closed => { if (closed) receive(cmd); }); return;
+    }
     // Stroke batches are local input/session work, never native menu IPC work.
-    if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type)) return;
+    if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
         const status = ui?.session.snapshot();
         if (!status || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
@@ -50,12 +73,12 @@ function receive(cmd) {
     // Before activation the sole possible target is the initial epoch-zero
     // document. Preserve setup's ordered prior edits without letting them run
     // on an already activated replacement when boot eventually drains.
-    const receipt = documentActions.has(cmd.type) ? (ui ? ui.nativeContext() :
+    const receipt = documentActions.has(cmd.type) ? (ui ? ui.nativeContext(cmd.type) :
         {documentEpoch: 0, authorized: !formFocused(document.activeElement)}) : null;
     if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
     const changesDocument = documentChanges.has(cmd.type);
-    if (changesDocument) pendingDocumentChanges++;
-    ui?.finishFreehand(); // Stop held input at native receipt, not delayed delivery.
+    if (changesDocument) { pendingDocumentChanges++; ui?.refreshToolControls(); }
+    ui?.finishFreehand({retireReleased: changesDocument}); // Stop held input at native receipt, not delayed delivery.
     queued.push({cmd, receipt, changesDocument});
     if (ui) drain();
 }
@@ -63,14 +86,14 @@ function drain() {
     for (const {cmd, receipt, changesDocument} of queued.splice(0)) delivery = delivery.then(() => {
         if (!alive()) return;
         if (receipt) {
-            const current = ui.nativeContext();
+            const current = ui.nativeContext(cmd.type);
             if (!current.authorized || current.documentEpoch !== receipt.documentEpoch) return;
         }
         return ui.handleCommand(cmd);
     }).catch(error => {
-        if (alive() && $("big5-error")) $("big5-error").textContent = error.message;
+        if (alive()) ui?.notify({message: error.message});
     }).finally(() => {
-        if (changesDocument) pendingDocumentChanges--;
+        if (changesDocument) { pendingDocumentChanges--; ui?.refreshToolControls(); }
         // A queued setup request is not complete until its actual session dispatch
         // settles (activation, rejection or cancellation), including error display.
         if (alive() && cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
@@ -83,6 +106,30 @@ ipcRenderer.on("big5_initialize", (event, candidate) => {
 
 async function boot() {
     document.body.dataset.backend = "big5";
+    const makeClient = () => require('./glyph-border-client').createGlyphBorderClient({
+        read: () => ipcRenderer.invoke('big5_settings_read', {id: win.id}),
+        write: request => ipcRenderer.invoke('big5_settings_write', {id: win.id, ...request}),
+        onChanged(listener) { const changed = (event, value) => listener(value); ipcRenderer.on('big5_settings_changed', changed); return () => ipcRenderer.removeListener('big5_settings_changed', changed); },
+        publish: snapshot => settingsShell?.publish(snapshot)});
+    let currentClient = makeClient();
+    const client = {
+        async start() {
+            const result = await currentClient.start();
+            if (!result?.ok && !currentClient.snapshot()) { currentClient.dispose(); currentClient = makeClient(); }
+            return result;
+        },
+        snapshot: () => currentClient.snapshot(), apply: (...request) => currentClient.apply(...request),
+        idle: () => currentClient.idle(), dispose: () => currentClient.dispose()
+    };
+    settingsShell = require('./settings-shell').createSettingsShell({document, client,
+        canOpen: () => alive() && !setupChoosing && !pendingDocumentChanges && (!ui || ui.settingsAllowed()),
+        onModalState: async open => {
+            const result = await ipcRenderer.invoke('big5_settings_modal', {id: win.id, open});
+            ui?.refreshToolControls();
+            if (result.ok) send('big5_form_focus', {focused: open || formFocused(document.activeElement)});
+            return result;
+        }, focusArtwork: () => ui?.focusArtwork()});
+    window.addEventListener('unload', () => settingsShell.dispose(), {once: true});
     const style = document.createElement("link"); style.rel = "stylesheet"; style.href = "../css/big5.css"; document.head.appendChild(style);
     const elements = Object.fromEntries(["viewport", "preview", "view_frame", "canvas_container", "ice_color_container", "blink_off_container", "blink_on_container", "zoom"].map(id => [id, $(id)]));
     const view = createWorkspaceView({elements});
@@ -99,6 +146,7 @@ async function boot() {
         attempting = true; choose.disabled = true;
         try {
             if (userSelected) {
+                setupChoosing = true;
                 const selected = await remote.dialog.showOpenDialog(win, {title: "Choose Big5 local configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
                 if (!alive() || selected.canceled) return;
                 configPath = selected.filePaths[0];
@@ -122,7 +170,7 @@ async function boot() {
             send("big5_ready"); drain(); resolveReady(ui);
         } catch (failure) {
             if (alive()) error.textContent = `${configPath || "Configuration"}: ${failure.message}`;
-        } finally { attempting = false; if (alive()) choose.disabled = false; }
+        } finally { setupChoosing = false; attempting = false; if (alive()) { choose.disabled = false; ui?.refreshToolControls(); } }
     }
     choose.onclick = () => attempt(null, true);
     send("big5_shell_ready");
@@ -134,26 +182,61 @@ async function boot() {
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
     const {profile, rendering, renderer} = defaultBundle;
+    const notificationView = require('./notification-view').createNotificationView({document,
+        focusArtwork: () => input?.focus(), allowed: () => alive() && !settingsShell.isOpen() && !panel?.chooserOpen()});
+    const notifier = {push: notificationView.store.push, attachPersistentFeedback: notificationView.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
+    let sourceWarningEpoch;
+    const statusView = require('./status-view').createStatusView({document});
+    window.addEventListener('unload', notificationView.dispose, {once: true});
+    window.addEventListener('unload', statusView.dispose, {once: true});
     const io = createProjectIO({resolveResources: async state => {
         const bundle = await registry.resolve(state);
         return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
     }});
     let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
     let leavePending = 0, leaveGeneration = 0;
+    let nativeDialogPending = 0, selectionStartPending = false;
+    // Window-local tool setting, independent of document/resource panel lifetimes.
+    let drawBrushSize = 1;
+    const setBrushSize = size => {
+        if (!Number.isSafeInteger(size) || size < 1 || size > 9) throw new TypeError("Invalid Draw brush size");
+        drawBrushSize = size;
+    };
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
-    const ordinaryFormFocused = target => !!panel?.chooserOpen() || (formFocused(target) && !input?.ownsFocus(target));
+    const ordinaryFormFocused = target => !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
+        !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
+    function selectionStartAllowed() {
+        const status = session.snapshot();
+        return alive() && !setupChoosing && !pendingDocumentChanges && !leavePending && !nativeDialogPending && !selectionStartPending &&
+            !ordinaryFormFocused(document.activeElement) && !panel?.toolChangeBusy() && !input?.interactionBusy() &&
+            !status.closed && !status.saving && !status.blockedReasons.length && status.selectionMode === 'rectangle' && !!status.rectangle && !status.preview;
+    }
+    async function nativeDialog(show) {
+        nativeDialogPending++;
+        refreshToolControls();
+        send('big5_form_focus', {focused: true});
+        try { return await show(); } finally {
+            nativeDialogPending--;
+            refreshToolControls();
+            if (alive()) send('big5_form_focus', {focused: !!nativeDialogPending || ordinaryFormFocused(document.activeElement)});
+        }
+    }
+    function refreshToolControls() { if (alive()) { panel?.refreshToolControls(); input?.refreshHover(); } }
     function refreshPanel(status) {
         const active = session.activeResources();
         const sameResources = active === panelResources || (active && panelResources &&
             active.profile === panelResources.profile && active.rendering === panelResources.rendering && active.renderer === panelResources.renderer);
         if (!panel || !sameResources) {
+            input?.clearHover();
             if (personalClient) retiredBankWrites = Promise.all([retiredBankWrites, personalClient.idle()]).then(() => undefined);
             personalLifecycle?.retire();
             if (bankNavigation) retiredBankWrites = Promise.all([retiredBankWrites, bankNavigation.writesIdle()]).then(() => undefined);
             bankNavigation?.dispose();
             if (panel) panel.dispose();
             panelResources = active;
+            settingsShell.setSampleRenderer(active && active.profile.lookup([0xa2, 0x62]) && active.renderer.glyphStatus([0xa2, 0x62]).available ?
+                () => active.renderer.renderGlyph({bytes: [0xa2, 0x62], attrs: [{fg: 7, bg: 0}, {fg: 7, bg: 0}], rendering: active.rendering}) : null);
             const ownedResources = panelResources, activeProfile = active?.profile || profile, activeRenderer = active?.renderer || renderer;
             let ownedPanel;
             const ownedClient = createPersonalBankClient({profileHash: activeProfile.fingerprint,
@@ -171,7 +254,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                     }
                 }, publish: value => { if (alive() && panel === ownedPanel && panelResources === ownedResources) ownedPanel.updatePersonal(value); }});
             personalClient = ownedClient;
-            const personalAllowed = () => alive() && !leavePending && !pendingDocumentChanges && personalClient === ownedClient;
+            const personalAllowed = () => alive() && !settingsShell.isOpen() && !leavePending && !pendingDocumentChanges && personalClient === ownedClient;
             const refusePersonal = () => Promise.resolve({ok: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Personal-bank input is unavailable during document departure"}});
             const panelClient = {...ownedClient,
                 submit: operation => personalAllowed() ? ownedClient.submit(operation) : refusePersonal(),
@@ -179,23 +262,34 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 retry: () => personalAllowed() ? ownedClient.retry() : refusePersonal(),
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
-                personalClient: panelClient, strokeBusy: () => !!input?.freehandBusy(),
-                renderer: active?.renderer || renderer, command, finishFreehand: () => input?.finishFreehand() || Promise.resolve(), focusArtwork: () => input?.focus(),
+                getBrushSize: () => drawBrushSize, setBrushSize,
+                personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
+                isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
+                renderer: active?.renderer || renderer, command, finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
+                    if (settingsShell.isOpen()) return;
                     const epoch = session.snapshot().documentEpoch;
-                    input?.activateBank(choice).then(result => {
+                    input?.activateBank(choice, true).then(result => {
                         if (result?.ok && alive() && epoch === session.snapshot().documentEpoch && !panel?.chooserOpen()) input.focus();
                     });
                 },
-                onNavigation: value => bankNavigation?.changed(value),
+                onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
+                onInputStateChanged: () => input?.refreshHover(),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement)})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
                 isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
+                confirmLeaveUnresolved: async () => {
+                    const generation = leaveGeneration, epoch = session.snapshot().documentEpoch;
+                    const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {
+                        message: "The favorite transfer may already have saved. Stay to retry checking it, or leave without resolving?",
+                        buttons: ["Stay", "Leave without resolving"], defaultId: 0, cancelId: 0}));
+                    return response === 1 && generation === leaveGeneration && epoch === session.snapshot().documentEpoch;
+                },
                 confirmDiscard: async () => {
                     const generation = leaveGeneration, epoch = session.snapshot().documentEpoch;
-                    const {response} = await remote.dialog.showMessageBox(win, {message: "Personal character-bank changes are not saved. Discard them and leave?",
-                        buttons: ["Stay", "Discard"], defaultId: 0, cancelId: 0});
+                    const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Personal character-bank changes are not saved. Discard them and leave?",
+                        buttons: ["Stay", "Discard"], defaultId: 0, cancelId: 0}));
                     return response === 1 && generation === leaveGeneration && epoch === session.snapshot().documentEpoch;
                 }});
             ownedClient.start();
@@ -205,54 +299,166 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 restore: value => ownedPanel.restoreBankNavigation(value), feedback: message => ownedPanel.bankFeedback(message)});
         }
         panel.update(status);
+        // Actual document activation owns source-warning arrival. Resource-only
+        // panel replacement and ordinary publications retain the same epoch.
+        if (sourceWarningEpoch !== status.documentEpoch) {
+            sourceWarningEpoch = status.documentEpoch;
+            (status.state.source?.diagnostics || []).forEach((message, index) =>
+                notifier.push({message, severity: 'warning', key: `source:${status.documentEpoch}:${index}`}));
+        }
+        input?.refreshHover();
+    }
+    let displayedArtwork = null, phaseVisible = true;
+    function showPhase(visible) {
+        phaseVisible = visible;
+        // A temporary last-flag removal has no hidden canvases, but must not
+        // reset the committed artwork's cadence if the candidate is canceled.
+        const showVisible = visible || !displayedArtwork?.hasBlink || session.snapshot().line?.mode === 'half-block';
+        elements.ice_color_container.style.display = showVisible ? "block" : "none";
+        elements.blink_off_container.style.display = showVisible ? "none" : "block";
+        elements.blink_on_container.style.display = "none";
+    }
+    const blinkClock = require("./blink-clock").createBlinkClock({now: () => performance.now(),
+        schedule: (callback, delay) => setTimeout(callback, delay), cancel: clearTimeout,
+        onPhase: showPhase, onError: () => notifier.push({message: "Blink animation unavailable; showing visible artwork.", severity: "warning", key: "blink-animation"})});
+    function updateBlinkClock() {
+        const status = session.snapshot();
+        blinkClock.update({epoch: status.documentEpoch, hasBlink: !!displayedArtwork?.hasBlink || (!!status.line && status.state.cells.some(cell => cell.blink)),
+            active: alive() && !status.closed && !status.blockedReasons.length && !document.hidden && document.hasFocus()});
+    }
+    window.addEventListener("focus", updateBlinkClock);
+    window.addEventListener("blur", updateBlinkClock);
+    document.addEventListener("visibilitychange", updateBlinkClock);
+    function disposeBlink() {
+        blinkClock.dispose();
+        window.removeEventListener("focus", updateBlinkClock); window.removeEventListener("blur", updateBlinkClock);
+        document.removeEventListener("visibilitychange", updateBlinkClock);
     }
     function showArtwork(render) {
+        displayedArtwork = render;
         if (!render) {
             const state = session.snapshot().state;
-            view.setArtwork({width: state.columns * 10, height: state.rows * 20, ice_color_collection: [], preview_collection: []});
+            view.setArtwork({width: state.columns * 10, height: state.rows * 20, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], preview_collection: []});
+            updateBlinkClock(); showPhase(true);
             outline.hidden = true; return;
         }
         const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
-        view.setArtwork({...render, ice_color_collection: render.canvases, preview_collection: previews});
+        view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [], blink_on_collection: [], preview_collection: previews});
+        updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
+    let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
+    let halfBlockShapeView = null, halfBlockShapeColumns = null, halfBlockShapeVisible = false;
+    function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
+    function previewHalfBlock(request) {
+        const generation = ++halfPreviewGeneration, resources = session.activeResources(), status = session.snapshot();
+        if (!resources) { clearHalfBlockPreview(); return; }
+        if (!halfBlockView || halfBlockViewResources !== resources || halfBlockViewColumns !== status.state.columns) {
+            halfBlockView?.dispose(); halfBlockViewResources = resources; halfBlockViewColumns = status.state.columns;
+            halfBlockView = require('./half-block-view').createHalfBlockView({layer: $('editing_layer'), statusRoot: $('toolbar'), ...resources, columns: status.state.columns});
+        }
+        try {
+            const tool = panel?.getTool(), shape = ['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(tool);
+            const choice = shape ? panel.captureShapeHalfBlockChoice() : null;
+            const before = {state: status.state, cursor: status.cursor, selection: status.selection, rectangle: status.rectangle};
+            const outcome = shape ? require('./half-block-shape-edit').planHalfBlockShape(before, {family: 'Line', origin: {x: request.x, hy: request.hy},
+                endpoint: {x: request.x, hy: request.hy}, color: request.color}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
+            halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state &&
+                (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
+        } catch { clearHalfBlockPreview(); }
+    }
     const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
+        halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
         if (!alive()) return;
         trace?.publication(status);
+        statusView.update(status);
         if (panel) refreshPanel(status);
         previewView.update(status);
+        if (status.line?.mode === 'half-block') {
+            clearHalfBlockPreview();
+            if (!halfBlockShapeView || halfBlockShapeColumns !== status.state.columns) {
+                halfBlockShapeView?.dispose(); halfBlockShapeColumns = status.state.columns;
+                halfBlockShapeView = require('./half-block-shape-view').createHalfBlockShapeView({layer: $('editing_layer'), statusRoot: $('toolbar'), columns: status.state.columns});
+            }
+            const line = status.line;
+            halfBlockShapeView.show({...line, isCurrent: () => alive() && session.snapshot().line?.render === line.render && session.snapshot().line?.version === line.version});
+        } else halfBlockShapeView?.clear();
+        if (status.closed) disposeBlink(); else updateBlinkClock();
+        // A no-op candidate installs no render, and an unchanged clock phase
+        // emits no callback. Enter/exit static shape presentation explicitly.
+        if (status.line?.mode === 'half-block' || halfBlockShapeVisible) {
+            halfBlockShapeVisible = status.line?.mode === 'half-block'; showPhase(phaseVisible);
+        }
+        $("insert_mode").textContent = status.editMode === "insert" ? "Ins" : "";
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
         send("big5_session_status", {path: status.projectPath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0,
-            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid});
+            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid, editMode: status.editMode});
     }});
     async function chooseDestination() {
-        const result = await remote.dialog.showSaveDialog(win, {defaultPath: session.snapshot().projectPath || "Untitled.mb5", filters: [{name: "Big5 editable project", extensions: ["mb5"]}]});
+        const result = await nativeDialog(() => remote.dialog.showSaveDialog(win, {defaultPath: session.snapshot().projectPath || "Untitled.mb5", filters: [{name: "Big5 editable project", extensions: ["mb5"]}]}));
         return result.canceled ? null : result.filePath;
     }
     async function confirm() {
-        const {response} = await remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 project?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1});
+        const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 project?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1}));
         return ["save", "cancel", "discard"][response];
     }
     function command(cmd, fillOwned) {
+        // Routing is itself part of capture: never read a caller's type getter
+        // or Proxy before deciding which strict local command family owns it.
+        if (!cmd || isProxy(cmd)) return Promise.resolve({ok:false,changed:false,error:{code:'INVALID_COMMAND',message:'Expected a data command'}});
+        const type = Object.getOwnPropertyDescriptor(cmd, 'type');
+        if (!type?.enumerable || !Object.hasOwn(type, 'value') || typeof type.value !== 'string') return Promise.resolve({ok:false,changed:false,error:{code:'INVALID_COMMAND',message:'Command type must be an own data field'}});
+        // A strictly captured local interrupt must revoke owned work even after a
+        // modal/departure blocker has made ordinary artwork commands unavailable.
+        if (halfBlockCommands.includes(type.value)) {
+            try { cmd = captureHalfBlockCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            if (cmd.type === 'interruptHalfBlock') return artworkCommand(cmd);
+        }
+        if (lineCommands.includes(type.value)) {
+            try { cmd = captureLineCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            // A captured local cancel revokes its matching owner even after a
+            // modal or document-departure blocker has closed ordinary admission.
+            if (cmd.type.startsWith('cancel')) return artworkCommand(cmd);
+        }
+        if (settingsCommand(cmd)) return Promise.resolve({ok: true});
+        if (selectionStarts.has(cmd.type)) {
+            if (!selectionStartAllowed()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Selection actions are currently unavailable'}});
+            selectionStartPending = true;
+            refreshToolControls();
+            return artworkCommand(cmd, fillOwned).then(result => {
+                if (result.ok && alive() && !ordinaryFormFocused(document.activeElement)) input?.focus();
+                return result;
+            }).finally(() => { selectionStartPending = false; refreshToolControls(); });
+        }
+        if (settingsShell.isOpen()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Close settings before artwork commands'}});
         if (documentChanges.has(cmd.type)) {
             const ownedLifecycle = personalLifecycle, epoch = session.snapshot().documentEpoch;
             const captured = {...cmd};
             leavePending++;
+            refreshToolControls();
             const task = (async () => {
                 if (!await ownedLifecycle.beforeLeave() || ownedLifecycle !== personalLifecycle || epoch !== session.snapshot().documentEpoch) return {ok: true, canceled: true, closed: false};
                 return artworkCommand(captured, fillOwned);
-            })().finally(() => { leavePending--; });
+            })().finally(() => { leavePending--; refreshToolControls(); });
             pending = Promise.all([pending, task]).then(() => undefined);
             return task;
         }
-        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || cmd.type === "fillColor")) {
+        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) || cmd.type === "fillColor")) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
         }
         return artworkCommand(cmd, fillOwned);
     }
     function artworkCommand(cmd, fillOwned) {
+        const halfBlock = halfBlockCommands.includes(cmd.type);
+        if (halfBlock) {
+            try { cmd = captureHalfBlockCommand(cmd); }
+            catch (error) { return Promise.resolve({ok:false,changed:false,error:{code:error.code,message:error.message}}); }
+            if (cmd.type !== 'interruptHalfBlock' && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined() || settingsShell.isOpen() || leavePending || nativeDialogPending)) return Promise.resolve({ok:false,changed:false,error:{code:'INPUT_ROUTE_DISABLED',message:'Half Block input is unavailable'}});
+        }
         const fill = cmd.type === "fillColor";
         if (fill) {
             try { cmd = require("./fill-edit").captureFillInput(cmd); }
@@ -267,7 +473,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 input?.cancelLine();
                 return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Line input is currently unavailable"}});
             }
-        } else input?.cancelLine();
+        } else if (session.snapshot().line?.mode !== 'half-block') input?.cancelLine();
         const freehand = strokeCommands.includes(cmd.type);
         if (freehand) {
             try { cmd = captureStrokeCommand(cmd); }
@@ -278,7 +484,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             try { cmd = require("./stamp-input").captureStampInput(cmd); }
             catch (error) { return Promise.resolve({ok: false, changed: false, error: {code: error.code, message: error.message}}); }
         }
-        if (["beginFreehand", "beginColorize"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
+        if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(cmd.type) && (pendingDocumentChanges || panel?.chooserOpen() || input?.quarantined())) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Drawing input is currently unavailable"}});
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
@@ -290,21 +496,45 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             panel.error(`${result.error.code}: ${result.error.message}`); return Promise.resolve(result);
         }
         const epoch = session.snapshot().documentEpoch;
+        const feedbackBefore = session.snapshot().inputFeedback.at(-1)?.id || 0;
         const ownedPanel = panel, ownedResources = session.activeResources();
         // Exact selection command fields are part of the session trust boundary.
         const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             cmd.type === "save" ? {chooseDestination, ...cmd} : cmd;
         const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
-        const task = (!freehand && input?.freehandBusy() ? input.finishFreehand().then(dispatch) : dispatch()).then(result => {
+        const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type) || cmd.type === 'setTypingColors'}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
             if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
-            const strokeWarning = session.snapshot().inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
-            if (["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning?.code) && line && !result.ok) panel.error(`${strokeWarning.code}: Preview discarded; artwork and history unchanged. ${result.error.code}: ${result.error.message}`);
-            else if (strokeWarning?.code === "COLORIZE_FAILED" && freehand && !result.ok) panel.error(`COLORIZE_FAILED: Drawing stopped; the last rendered part was kept. Undo removes it. ${result.error.code}: ${result.error.message}`);
-            else if (fill && result.refused) panel.error("Fill: click a space or invisible character with one flat colour; visible/split units are barriers. Artwork unchanged.");
-            else if (!strokeWarning || !result.ok) panel.error(result.ok ? "" : `${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
+            // Diagnostic publications already produce their own messages. Never
+            // infer command ownership from the latest global feedback record:
+            // another queued command may have published before this callback.
+            // Enrich Fill wording only when its returned diagnostics uniquely
+            // identify an event. Ambiguous identical events retain their own
+            // original notices rather than overwriting or duplicating either.
+            const diagnostics = result.diagnostics || [];
+            const records = diagnostics.length ? session.snapshot().inputFeedback.filter(record => record.id > feedbackBefore &&
+                record.originalText === result.originalText && isDeepStrictEqual(record.diagnostics, diagnostics)) : [];
+            const record = records.length === 1 ? records[0] : null;
+            const diagnosticIndex = record ? record.diagnostics.findIndex(d => d.code.startsWith('FILL_')) : -1;
+            const reportFill = message => { if (diagnosticIndex >= 0) panel.error(message, {severity: 'warning', key: `input:${session.snapshot().documentEpoch}:${record.id}:${diagnosticIndex}`}); };
+            if (fill && diagnostics.some(d => d.code === "FILL_SKIPPED")) {
+                const count = result.diagnostics.find(d => d.code === "FILL_SKIPPED").count;
+                reportFill(result.changed ? `Fill applied. ${count} cell(s) could not be represented safely and were left unchanged.` :
+                    `Fill: ${count} cell(s) could not be represented safely. Nothing was changed.`);
+            }
+            else if (fill && result.refused) {
+                const code = result.diagnostics?.[0]?.code;
+                reportFill(code === "FILL_NOT_REPRESENTABLE" ?
+                    "This fill cannot be represented with supported Big5 blocks without changing other artwork. Nothing was changed." :
+                    code === "FILL_BLOCK_UNAVAILABLE" ? "The active profile has no supported two-cell full block for this fill. Nothing was changed." :
+                    "Fill: ordinary visible text and unsupported shapes are barriers. Click a supported visible-colour region. Artwork unchanged.");
+            }
+            // A failed drawing operation may also have emitted a retained-work
+            // diagnostic. Its distinct underlying failure detail is useful,
+            // but a diagnostic-bearing input result is already fully reported.
+            else if (!result.ok && !diagnostics.length) panel.error(`${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
             return result;
         });
@@ -313,7 +543,12 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
-        await input?.finishFreehand();
+        if (settingsCommand(cmd)) return;
+        if (settingsShell.isOpen()) return;
+        const epoch = session.snapshot().documentEpoch;
+        if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
+        await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
+        if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
             (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type)) input?.resetForShortcut();
@@ -321,7 +556,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (cmd.type === "resolveResources") {
             const ownedLifecycle = personalLifecycle, epoch = session.snapshot().documentEpoch;
             if (!await ownedLifecycle.beforeLeave()) return;
-            const selected = await remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]});
+            const selected = await nativeDialog(() => remote.dialog.showOpenDialog(win, {title: "Resolve exact Big5 configuration", filters: [{name: "Local configuration", extensions: ["json"]}], properties: ["openFile"]}));
             if (selected.canceled || ownedLifecycle !== personalLifecycle || epoch !== session.snapshot().documentEpoch) return;
             try {
                 const bundle = await registry.register(selected.filePaths[0]);
@@ -333,14 +568,14 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             const destination = await chooseDestination(); if (!destination) return; cmd = {...cmd, destination};
         }
         if (cmd.type === "exportPng") {
-            const destination = await remote.dialog.showSaveDialog(win, {defaultPath: "Artwork.png", filters: [{name: "PNG", extensions: ["png"]}]});
+            const destination = await nativeDialog(() => remote.dialog.showSaveDialog(win, {defaultPath: "Artwork.png", filters: [{name: "PNG", extensions: ["png"]}]}));
             if (destination.canceled) return;
             const result = await command(cmd);
             if (result.ok) {
                 try {
                     if (path.extname(destination.filePath).toLowerCase() !== ".png" || destination.filePath === session.snapshot().sourcePath || destination.filePath === session.snapshot().projectPath) throw Error("PNG export requires a separate .png destination");
                     const saved = await writePng({destination: destination.filePath, bytes: result.bytes});
-                    if (saved.cleanupError) panel.error(`PNG saved, but temporary file cleanup failed: ${saved.cleanupError.message}`);
+                    if (saved.cleanupError) panel.error(`PNG saved, but temporary file cleanup failed: ${saved.cleanupError.message}`, {severity: 'warning'});
                 } catch (error) {
                     panel.error(`PNG export failed: ${error.message}${error.cleanupError ? `; temporary file cleanup failed: ${error.cleanupError.message}` : ""}`);
                 }
@@ -353,16 +588,36 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             // Closing the document first prevents new artist navigation meanwhile.
             await retiredBankWrites; await bankNavigation?.writesIdle();
             await personalLifecycle?.idle(); personalLifecycle?.retire();
+            notificationView.dispose();
+            statusView.dispose();
             stopped = true; queued.length = 0; send("big5_close_ready");
         }
+        else if (cmd.type === 'close') send('big5_close_canceled');
         return result;
     }
-    const painted = await renderer.render(session.snapshot().state);
-    if (!alive()) return;
+    let painted;
+    try { painted = await renderer.render(session.snapshot().state); }
+    catch (error) { notificationView.dispose(); statusView.dispose(); throw error; }
+    if (!alive()) { notificationView.dispose(); statusView.dispose(); return; }
     return {activate() {
+        statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
+        const disposeWorkspaceZoom = bindWorkspaceZoom({document, viewport: elements.viewport,
+            canHandle: () => alive() && !setupChoosing && !settingsShell.isOpen() && !panel?.chooserOpen() &&
+                !nativeDialogPending && !leavePending && !pendingDocumentChanges && !input?.interactionBusy() &&
+                (!formFocused(document.activeElement) || input?.ownsFocus(document.activeElement)),
+            onCommand: type => handleCommand({type})});
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
-            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(),
+            getBrushSize: () => drawBrushSize,
+            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+            hoverArtwork: (cell, status) => {
+                if (!cell) { panel?.updateHover(null); return; }
+                const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
+                const owner = unit.y * status.state.columns + unit.x;
+                panel?.updateHover({bytes: [...unit.bytes], fg: attrs.fg, bg: attrs.bg,
+                    attrs: Array.from({length: unit.width}, (_, i) => { const {fg, bg} = status.state.cells[owner + i]; return {fg, bg}; })});
+            },
+            getTool: () => panel?.getTool() || "select", getStampChoice: () => panel?.getStampChoice(), getDrawingChoice: () => panel?.getDrawingChoice(), getColorizeChoice: () => panel?.getColorizeChoice(), getReplaceChoice: () => panel?.getReplaceChoice(),
             getRectangleFill: () => panel?.getRectangleFill() || "outline",
             getEllipseFill: () => panel?.getEllipseFill() || "outline",
              captureLineOwner: () => {
@@ -376,13 +631,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return (cell, admitted) => session.sampleArtwork({...cell, documentEpoch: status.documentEpoch, profileHash: status.state.profileHash}, sample =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && admitted() && accept(sample));
             },
-            captureFill: () => {
-                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), choice = ownedPanel?.captureFill();
+            captureFill: intent => {
+                const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), choice = ownedPanel?.captureFill(intent);
                 if (!choice) return null;
-                return (cell, admitted) => command({type: "fillColor", ...cell, bg: choice.bg, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
+                return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen()});
+            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || settingsShell.isOpen() || selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
                 eligible: event => {
@@ -392,15 +647,17 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 }, emit: report => send("big5_selection_trace", {report})});
             trace.publication(session.snapshot());
         }
-        const focus = () => { if (alive()) send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); };
+        const focus = () => { if (alive()) { refreshToolControls(); send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement)}); } };
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
-            trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, finishFreehand: () => input.finishFreehand(),
-            nativeContext: () => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined()}),
-             idle: async () => { await delivery; await input.idle(); await pending; await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+        return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
+            settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
+            nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&
+                (!selectionStarts.has(type) || selectionStartAllowed())}),
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => {

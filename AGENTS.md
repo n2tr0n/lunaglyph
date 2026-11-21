@@ -157,6 +157,9 @@ Use the completed supplementary intakes when relevant; do not repeat acquisition
   [AAC data research](docs/architecture/aac-data-research.md).
 - Big5 variant differences, list-versus-grid interpretation and byte aliases:
   [FileFormat.Info research](docs/architecture/fileformat-big5-research.md).
+- For later font/rendering, split-colour clipping, or exact-file rights and
+  attribution work, follow the task-scoped reading order and limits in the
+  [AAC and ansi.azure supplied handoff references](docs/architecture/aac-azure-handoff-references.md).
 
 These reports are research observations, not approved mapping/rendering profiles
 or proven BBS behavior. Original materials and detailed analysis remain ignored

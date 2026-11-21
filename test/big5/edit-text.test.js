@@ -110,19 +110,19 @@ test("delete_resolves_cursor_against_shifted_pair_and_overwrite_preserves_expose
     assert.deepEqual(del.snapshot.cursor, {x: 0, y: 0, preferredX: 0});
     const overwrite = planTextEdit(createEditorSnapshot(state, {x: 1, y: 0}, profile), {type: "type", bytes: [65], fg: 6, bg: 3}, profile);
     assert.deepEqual(overwrite.snapshot.state.cells.slice(1, 3), [
-        {owner: 1, bytes: [65], fg: 6, bg: 3}, {owner: 2, bytes: [32], fg: 4, bg: 1}
+        {owner: 1, bytes: [65], fg: 6, bg: 3, blink: false}, {owner: 2, bytes: [32], fg: 4, bg: 1, blink: false}
     ]);
 });
 
 test("overwriting_ascii_and_pair_left_half_preserves_uncovered_right_cell_attrs", () => {
     const {state, profile} = editingFixture();
-    state.cells[0] = {owner: 0, bytes: [67], fg: 1, bg: 2};
+    state.cells[0] = {owner: 0, bytes: [67], fg: 1, bg: 2, blink: false};
     const snapshot = createEditorSnapshot(state, {x: 0, y: 0}, profile);
     const result = planTextEdit(snapshot, {type: "type", bytes: [0xa2, 0x69], fg: 6, bg: 3}, profile);
     assert.deepEqual(result.snapshot.state.cells.slice(0, 3), [
-        {owner: 0, bytes: [0xa2, 0x69], fg: 6, bg: 3},
-        {owner: 0, bytes: null, fg: 6, bg: 3},
-        {owner: 2, bytes: [32], fg: 4, bg: 1}
+        {owner: 0, bytes: [0xa2, 0x69], fg: 6, bg: 3, blink: false},
+        {owner: 0, bytes: null, fg: 6, bg: 3, blink: false},
+        {owner: 2, bytes: [32], fg: 4, bg: 1, blink: false}
     ]);
 });
 

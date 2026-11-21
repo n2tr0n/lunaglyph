@@ -12,7 +12,7 @@ async function run() {
     app.once("browser-window-created", (event, win) => {
         win.webContents.once("did-start-loading", () => {
             ipcMain.emit("big5_session_status", {sender: win.webContents}, {id: win.id, path: null, sourcePath: null, dirty: true, saving: false, canUndo: false, canRedo: false, blocked: false,
-                selectionMode: "unit", hasRectangle: false, previewValid: false});
+                selectionMode: "unit", hasRectangle: false, previewValid: false, editMode: "overwrite"});
             registered = win.getTitle().startsWith("* ");
         });
     });

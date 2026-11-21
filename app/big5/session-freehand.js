@@ -3,11 +3,16 @@ const {isDeepStrictEqual} = require("node:util");
 const {fail} = require("./util");
 const {planFreehandBatch} = require("./stroke-edit");
 const {planColorizeBatch} = require("./colorize-edit");
+const {planBlinkBatch} = require("./blink-edit");
+const {createReplaceWork, planReplaceWorkBatch} = require("./replace-work");
 
 // Admission is synchronous; artwork and history mutate only inside the session queue.
 function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoch, publish, feedback}) {
     let admission = null, active = null, lastId = 0, ended = null;
-    const family = command => command.type.endsWith("Colorize") ? "Colorize" : "Freehand";
+    const family = command => {
+        for (const name of ["Freehand", "Colorize", "Blink", "Replace"]) if ([`begin${name}`, `extend${name}`, `end${name}`].includes(command.type)) return name;
+        fail("INVALID_COMMAND", "Unknown stroke family");
+    };
     const begins = command => command.type === `begin${family(command)}`;
     const extendsStroke = command => command.type === `extend${family(command)}`;
     const same = (a, b) => a && b && family(a) === family(b) && a.strokeId === b.strokeId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
@@ -17,7 +22,7 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
     function checkTargets(command, brush) {
         const {columns, rows} = getHistory().snapshot().state;
         const targets = begins(command) ? [command.origin] : command.targets;
-        const width = family(brush) === "Colorize" ? 1 : brush.bytes.length;
+        const width = family(brush) === "Freehand" ? brush.bytes.length : 1;
         for (const {x, y} of targets) if (x < -1 || (x === -1 && width !== 2) || x >= columns || y >= rows || (x - brush.origin.x) % width !== 0) fail("INVALID_COMMAND", "Target outside anchored stroke grid");
     }
     function admit(command) {
@@ -52,11 +57,16 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
     function stopAdmission() { if (admission) admission.open = false; }
     function effectiveSnapshot() { return active?.working || getHistory().snapshot(); }
     function snapshot() { return active ? Object.freeze({strokeId: active.command.strokeId, changed: !isDeepStrictEqual(active.base.state, active.working.state), render: active.render}) : null; }
-    function finish() {
+    function finish({failed = false} = {}) {
         stopAdmission();
         if (active) {
             const changed = !isDeepStrictEqual(active.base.state, active.working.state);
             if (changed) getHistory().commit({snapshot: active.working, transaction: {before: active.base, after: active.working}, diagnostics: []});
+            if (family(active.command) === "Replace") {
+                const diagnostics = failed ? [{code:"REPLACE_FAILED"}] : [];
+                if (active.replaceSummary?.darkenedCells) diagnostics.push({code:"REPLACE_DARKENED",cells:active.replaceSummary.darkenedCells,convertedPairs:active.replaceSummary.convertedPairs});
+                if (diagnostics.length) feedback(diagnostics);
+            }
             ended = active.command; active = null;
             admission = null; publish();
         } else if (admission) { ended = admission.command; admission = null; }
@@ -77,20 +87,27 @@ function createFreehandCoordinator({getHistory, getProfile, getRenderer, getEpoc
         if (!same(active?.command, command)) fail("INVALID_STROKE", "Stroke was finished");
         const stroke = active;
         try {
+            if (begins(command) && family(command) === "Replace") stroke.replaceWork = createReplaceWork(stroke.base, {from:command.from,to:command.to}, getProfile());
             const targets = (begins(command) ? [command.origin] : command.targets).filter(p => !stroke.visited.has(`${p.x},${p.y}`));
             if (!targets.length) return {ok: true, changed: false};
-            const colorize = family(stroke.command) === "Colorize";
-            const brush = colorize ? {paintFg: stroke.command.paintFg, paintBg: stroke.command.paintBg, fg: stroke.command.fg, bg: stroke.command.bg} :
-                {bytes: stroke.command.bytes, ...(stroke.command.attrs ? {attrs: stroke.command.attrs} : {fg: stroke.command.fg, bg: stroke.command.bg})};
-            const result = (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
+            const colorize = family(stroke.command) === "Colorize", blink = family(stroke.command) === "Blink", replace = family(stroke.command) === "Replace";
+            const brush = colorize ? {paintFg: stroke.command.paintFg, paintBg: stroke.command.paintBg, fg: stroke.command.fg, bg: stroke.command.bg,
+                ...(stroke.command.right ? {right: stroke.command.right} : {})} :
+                blink || replace ? null : {bytes: stroke.command.bytes, ...(stroke.command.attrs ? {attrs: stroke.command.attrs} : {fg: stroke.command.fg, bg: stroke.command.bg})};
+            const result = replace ? planReplaceWorkBatch(stroke.replaceWork, targets) :
+                blink ? planBlinkBatch(stroke.working, {blink: stroke.command.blink, targets}, getProfile()) :
+                (colorize ? planColorizeBatch : planFreehandBatch)(stroke.working, {brush, targets}, getProfile());
             const render = result.transaction ? await getRenderer().render(result.snapshot.state) : stroke.render;
             for (const p of targets) stroke.visited.add(`${p.x},${p.y}`);
             stroke.working = result.snapshot; stroke.render = render;
+            if (replace) { stroke.replaceWork = result.work; stroke.replaceSummary = result.summary; }
             if (result.skipped.length && !stroke.warned) { feedback([{code: "FREEHAND_NO_FIT"}]); stroke.warned = true; }
             publish();
             return {ok: true, changed: !!result.transaction};
         } catch (error) {
-            feedback([{code: family(stroke.command) === "Colorize" ? "COLORIZE_FAILED" : "FREEHAND_FAILED"}]); finish(); throw error;
+            if (family(stroke.command) === "Replace") finish({failed:true});
+            else { feedback([{code: `${family(stroke.command).toUpperCase()}_FAILED`}]); finish(); }
+            throw error;
         }
     }
     return {admit, execute, finish, stopAdmission, snapshot, effectiveSnapshot,

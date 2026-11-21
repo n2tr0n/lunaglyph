@@ -11,14 +11,17 @@ const {applyOperation} = require("./operations");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
+const {captureColourSelection} = require("./colour-selection");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {createLineCoordinator} = require("./session-line");
 const {captureFillInput, planFill} = require("./fill-edit");
+const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
+const {createHalfBlockCoordinator} = require("./session-half-block");
 
-function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true}) {
+function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
@@ -33,12 +36,15 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
     const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands]);
-    const snapshot = () => Object.freeze({...freehandCoordinator.effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
+    const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
+    const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
+    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
+        halfBlock: halfBlockCoordinator.snapshot(),
         // Retain the existing render-only Lines slot for all three endpoint shapes.
         line: lineCoordinator.snapshot(),
-        blockedReasons, saving, closed, dirty: history.isDirty(freehandCoordinator.effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (freehandCoordinator.snapshot()?.changed || history.canUndo()), canRedo: !selectionCoordinator.preview() && !freehandCoordinator.snapshot()?.changed && history.canRedo(),
+        blockedReasons, saving, closed, dirty: history.isDirty(effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
     const publish = () => { revision++; notify(snapshot()); };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
@@ -46,13 +52,23 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         getTypingColors: () => typingColors, clipboard, publish, feedback});
     const freehandCoordinator = createFreehandCoordinator({getHistory: () => history, getProfile: () => profile,
         getRenderer: () => renderer, getEpoch: () => documentEpoch, publish, feedback});
-    const lineCoordinator = createLineCoordinator({getHistory: () => history, getProfile: () => profile,
-        getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard() {
+    const halfBlockCoordinator = createHalfBlockCoordinator({getHistory: () => history, getProfile: () => profile,
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, getResources: () => resources,
+        inputAllowed: halfBlockInputAllowed, publish, feedback, guard({admission = false} = {}) {
             requireUsable();
-            if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
+            selectionCoordinator.guard("stampEncoded");
+            if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
+            if (freehandCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
+        }});
+    const lineCoordinator = createLineCoordinator({getHistory: () => history, getProfile: () => profile,
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard({admission = true} = {}) {
+            requireUsable();
+            if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
             selectionCoordinator.guard("stampEncoded");
             if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             if (freehandCoordinator.hasStroke()) fail("SESSION_BUSY", "Another drawing stroke owns artwork");
+            if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
         }});
     const activeResources = () => resources;
     const codecResources = bundle => bundle && ({profile: bundle.profile,
@@ -60,7 +76,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         runtimeFingerprint: bundle.rendering.runtimeFingerprint});
     function validateResources(state, bundle, legacyResources) {
         if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
-        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: 1, state})), () => legacyResources || codecResources(bundle));
+        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").PROJECT_VERSION, state})), () => legacyResources || codecResources(bundle));
         const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
         if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
         validateState(state, bundle.profile);
@@ -120,7 +136,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
         blockedReasons = candidate.blockedReasons;
-        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset();
+        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
         resources = candidate.resources;
         profile = resources?.profile; rendering = resources?.rendering; renderer = resources?.renderer;
         publish();
@@ -201,10 +217,11 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     async function editCommand(command) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
+        if (halfBlockCommands.includes(command.type)) return halfBlockCoordinator.execute(command);
         if (lineCommands.includes(command.type)) return lineCoordinator.execute(command);
         if (strokeCommands.includes(command.type)) {
             requireUsable();
-            if (["beginFreehand", "beginColorize"].includes(command.type)) {
+            if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(command.type)) {
                 selectionCoordinator.guard("stampEncoded");
                 if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
             }
@@ -227,8 +244,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             history.move(moveCursor(history.snapshot(), command.action, profile)); publish(); return {ok: true, changed: false};
         }
         if (command.type === "setTypingColors") {
-            if (!Number.isInteger(command.fg) || command.fg < 0 || command.fg > 15 || !Number.isInteger(command.bg) || command.bg < 0 || command.bg > 7) fail("INVALID_COMMAND", "Invalid typing colours");
-            typingColors = freeze({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
+            typingColors = captureColourSelection({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
         }
         if (command.type === "setEditMode") {
             if (!["overwrite", "insert"].includes(command.mode)) fail("INVALID_COMMAND", "Invalid edit mode");
@@ -255,7 +271,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             let planned;
             if (command.type === "typeEncoded") {
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Encoded input belongs to different document resources");
-                planned = {type: "type", bytes: command.bytes, mode: editMode, ...typingColors};
+                planned = {type: "type", bytes: command.bytes, mode: command.mode || editMode, ...typingColors};
             } else if (command.type === "commitText") {
                 if (!Number.isInteger(command.documentEpoch) || command.documentEpoch !== documentEpoch) fail("STALE_INPUT", "Input belongs to a different document activation");
                 const prepared = prepareTextInput(command.text, profile);
@@ -302,6 +318,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "setTypingColors") {
+                if (![Object.prototype, null].includes(Object.getPrototypeOf(command))) fail("INVALID_COMMAND", "Invalid typing colour command");
+                const fields = Object.getOwnPropertyDescriptors(command);
+                if (Reflect.ownKeys(fields).length !== 3 || ["type", "fg", "bg"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid typing colour fields");
+                command = freeze({type:type.value, ...captureColourSelection({fg:fields.fg.value, bg:fields.bg.value})});
+            }
+            if (halfBlockCommands.includes(type.value)) {
+                command = halfBlockCoordinator.admit(captureHalfBlockCommand(command));
+                if (!command) return Promise.resolve({ok: true, changed: false});
+            }
             if (lineCommands.includes(type.value)) {
                 command = lineCoordinator.admit(captureLineCommand(command));
                 if (!command) return Promise.resolve({ok: true, changed: false});
@@ -311,7 +337,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (strokeCommands.includes(type.value)) {
                 command = captureStrokeCommand(command);
                 requireUsable();
-                if (["beginFreehand", "beginColorize"].includes(command.type)) {
+                if (["beginFreehand", "beginColorize", "beginBlink", "beginReplace"].includes(command.type)) {
+                    if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
                     if (destructivePending) fail("SESSION_BUSY", "A destructive lifecycle action is pending");
                     selectionCoordinator.guard("stampEncoded");
                     if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before drawing");
@@ -329,7 +356,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         // Control changes keep a captured click's destination. Artwork commands
         // and destructive receipt revoke it immediately, before queue delivery.
         if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
-        if (!lineCommands.includes(command.type)) lineCoordinator.cancel();
+        if (!lineCommands.includes(command.type)) {
+            if (lineCoordinator.snapshot()?.mode === 'half-block') {
+                const finish = lineCoordinator.finishForCommand({retireReleased: ["open", "revert", "close", "resolveResources", "setTypingColors"].includes(command.type)});
+                edits = edits.then(() => finish);
+            } else lineCoordinator.cancel();
+        }
+        if (!halfBlockCommands.includes(command.type) && halfBlockCoordinator.hasStroke()) {
+            halfBlockCoordinator.stopAdmission({retireReleased: ["open", "revert", "resolveResources"].includes(command.type)});
+            edits = edits.then(() => halfBlockCoordinator.finish());
+        }
         if (!strokeCommands.includes(command.type) && freehandCoordinator.hasStroke()) {
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
@@ -351,7 +387,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         cancelFill();
         lineCoordinator.cancel();
         freehandCoordinator.stopAdmission();
-        const pending = edits.then(() => freehandCoordinator.finish());
+        halfBlockCoordinator.stopAdmission({retireReleased: true});
+        const pending = edits.then(() => { freehandCoordinator.finish(); halfBlockCoordinator.finish(); });
         edits = pending.catch(() => undefined);
         return lifecycle.then(async () => { await pending; return prepareOpenCandidate(file, kind); });
     }
@@ -365,7 +402,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             if (typeof inputAllowed !== "function" || inputAllowed() !== true) fail("STALE_INPUT", "Fill input ownership changed");
             selectionCoordinator.guard("stampEncoded");
             if (history.snapshot().rectangle) fail("RECTANGLE_ACTIVE", "Deselect before filling");
-            if (freehandCoordinator.hasStroke() || lineCoordinator.snapshot()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
+            if (freehandCoordinator.hasStroke() || lineCoordinator.snapshot() || halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
             if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Fill belongs to different document resources");
             if (token !== undefined && (token !== fillGeneration || history !== ownedHistory || resources !== ownedResources || history.snapshot() !== before)) fail("STALE_INPUT", "Artwork changed after Fill receipt");
         }
@@ -380,14 +417,20 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             guard();
             const {refused, ...result} = planFill(before, command, profile);
             if (refused) {
-                feedback([{code: "FILL_BARRIER", x: command.x, y: command.y}]); publish();
-                return {ok: true, changed: false, refused: true};
+                feedback(result.diagnostics); publish();
+                return {ok: true, changed: false, refused: true, diagnostics: result.diagnostics};
             }
-            if (!result.transaction) return {ok: true, changed: false};
+            if (!result.transaction) {
+                if (result.diagnostics.length) { feedback(result.diagnostics); publish(); }
+                return {ok: true, changed: false, ...(result.diagnostics.length ? {diagnostics:result.diagnostics} : {})};
+            }
             const painted = await ownedResources.renderer.render(result.snapshot.state);
             guard();
-            history.commit(result); publish();
-            return {ok: true, changed: true, render: painted};
+            // Fill notices are local operation feedback, not text-input history
+            // diagnostics. Keep the history admission contract unchanged.
+            history.commit({...result, diagnostics: []});
+            feedback(result.diagnostics); publish();
+            return {ok: true, changed: true, render: painted, ...(result.diagnostics.length ? {diagnostics:result.diagnostics} : {})};
         });
         edits = pending.catch(() => undefined);
         return pending.catch(resultError).finally(() => { if (pendingFill === receipt) pendingFill = null; });
@@ -397,6 +440,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     // No renderer, history, cursor or selection operation is involved.
     function sampleArtwork(request, accept) {
         lineCoordinator.cancel();
+        if (halfBlockCoordinator.hasStroke()) {
+            halfBlockCoordinator.stopAdmission(); edits = edits.then(() => halfBlockCoordinator.finish());
+        }
         function guard() {
             requireUsable();
             if (destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
@@ -422,22 +468,24 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             guard();
             const state = history.snapshot().state, unit = unitAt(state, request.x, request.y);
             if (!renderer.glyphStatus?.(unit.bytes).available) fail("MISSING_GLYPH", "Pinned face cannot render the sampled character");
-            const {fg, bg} = state.cells[request.y * state.columns + request.x];
-            const sample = freeze({bytes: [...unit.bytes], profileHash: profile.fingerprint, fg, bg});
+            const owner = unit.y * state.columns + unit.x;
+            const attrs = state.cells.slice(owner, owner + unit.width).map(({fg, bg}) => ({fg, bg}));
+            const sample = freeze({bytes: [...unit.bytes], profileHash: profile.fingerprint, attrs});
             if (accept(sample) !== true) fail("STALE_INPUT", "Sample input or panel ownership changed");
-            typingColors = freeze({fg, bg}); publish(); return {ok: true, changed: false};
+            typingColors = freeze({...attrs[0]}); publish(); return {ok: true, changed: false};
         });
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
-    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, snapshot, activeResources, async activate(candidate) {
+    function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
+    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources, async activate(candidate) {
         cancelFill();
         lineCoordinator.cancel();
-        if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
+        if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
         const priorEdits = edits;
         destructivePending++;
         const pending = lifecycle.then(async () => {
             await priorEdits;
-            if (closed || history.isDirty() || freehandCoordinator.hasStroke() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
+            if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving) fail("INVALID_LIFECYCLE", "Work changed before direct activation");
             return activateCandidate(candidate);
         });
         lifecycle = pending.catch(() => undefined);

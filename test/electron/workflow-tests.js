@@ -2,6 +2,43 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPNG = require("upng-js");
+async function recolourPair(ui, x, y) {
+    await require('./tool-controls').selectTool('draw-colorize');
+    const {changeDrawingControl: change, setColorizeChannels} = require('./draw-controls');
+    await change('big5-drawing-split', true); await setColorizeChannels(true, true);
+    for (const [id, value] of [['left-fg',9],['left-bg',4],['right-fg',14],['right-bg',2]]) await change('big5-drawing-'+id, value);
+    const contents = require('@electron/remote').getCurrentWebContents();
+    ui.controls.actualSize();
+    document.getElementById('viewport').scrollTop = y * 20;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = document.getElementById('canvas_container').getBoundingClientRect(), state = ui.session.snapshot().state;
+    const point = {x: Math.round(rect.left+(x+.5)*rect.width/state.columns), y: Math.round(rect.top+(y+.5)*rect.height/state.rows), button:'left', clickCount:1};
+    assert.ok(document.getElementById('canvas_container').contains(document.elementFromPoint(point.x,point.y)), 'Native recolour target hits visible artwork');
+    for (const type of ['mouseDown','mouseUp']) {
+        contents.sendInputEvent({type,...point});
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    await ui.idle();
+    await require('./tool-controls').selectTool('select');
+}
+async function drawA269At(ui, x, y) {
+    const key = "a269", entries = ui.session.activeResources().profile.entries();
+    const index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
+    assert.ok(index >= 0, "a269 is present in the active profile");
+    await ui.command({type: "select", x, y});
+    await ui.idle();
+    await require("./chooser-controls").chooseCollection("all", document, key);
+    const page = document.querySelector("[data-bank-page-input]");
+    page.value = String(Math.floor(index / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
+    await ui.idle();
+    const glyph = document.querySelector(`[data-bank-slot] [data-glyph][data-key="${key}"]`);
+    assert.ok(glyph, "a269 is available in the lower character bank");
+    glyph.click(); await ui.idle();
+    const after = ui.session.snapshot();
+    assert.deepEqual(after.state.cells[y * 80 + x].bytes, [0xa2, 0x69]);
+    assert.deepEqual(after.state.cells[y * 80 + x + 1].bytes, null);
+    assert.deepEqual(after.cursor, {x: x + 2, y, preferredX: x + 2});
+}
 async function run({id, rawPath, scratch}) {
     const ui = await require("../../app/big5/controller").ready;
     const raw = await fs.readFile(rawPath);
@@ -15,12 +52,11 @@ async function run({id, rawPath, scratch}) {
     await ui.idle(); assert.deepEqual(ui.session.snapshot().selection, {x, y, half: 0});
     assert.deepEqual(ui.session.snapshot().cursor, {x, y, preferredX: x + 1});
     assert.equal(document.activeElement.id, "big5-text-input");
-    document.getElementById("big5-glyph-a269").click(); document.getElementById("big5-replace").click(); await ui.idle();
+    await drawA269At(ui, x, y);
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
+    await ui.command({type: "select", x, y}); await ui.idle();
     const replaced = ui.session.snapshot().state;
-    document.getElementById("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
-    document.getElementById("big5-apply").click(); await ui.idle();
+    await recolourPair(ui, x, y);
     const edited = ui.session.snapshot().state;
     assert.deepEqual([edited.cells[index].fg, edited.cells[index].bg, edited.cells[index + 1].fg, edited.cells[index + 1].bg], [9, 4, 14, 2]);
     await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, replaced);
@@ -75,7 +111,7 @@ async function inspectAuthentic({expected, rawPath, tall = false}) {
     assert.equal(snapshot.sourcePath, rawPath);
     assert.equal(snapshot.state.source.bytesBase64, (await fs.readFile(rawPath)).toString("base64"));
     assert.deepEqual(snapshot.state.source.diagnostics, expected.diagnostics);
-    assert.deepEqual(warnings(), expected.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.diagnostics);
     assert.equal(bundle.profile.fingerprint, expected.profileHash);
     for (const key of ["fontHash", "faceIndex", "baselinePx", "geometryVersion", "runtimeFingerprint"]) {
         assert.equal(bundle.rendering[key], expected[key], key);
@@ -100,7 +136,6 @@ async function inspectAuthentic({expected, rawPath, tall = false}) {
     }
     return snapshot.state;
 }
-function warnings() { return Array.from(document.querySelectorAll("#big5-source-warnings li"), e => e.textContent); }
 async function artworkPng(ui) {
     const before = ui.session.snapshot();
     ui.controls.zoomIn(); document.getElementById("viewport").scrollTop = 120;
@@ -125,25 +160,22 @@ async function editAndSave({file}) {
     const index = before.cells.findIndex(c => c.bytes?.length === 2);
     assert.ok(index >= 0);
     const x = index % 80, y = Math.floor(index / 80);
-    await ui.command({type: "select", x, y});
-    document.getElementById("big5-glyph-a269").click();
-    document.getElementById("big5-replace").click(); await ui.idle();
+    await drawA269At(ui, x, y);
     assert.deepEqual(ui.session.snapshot().state.cells[index].bytes, [0xa2, 0x69]);
-    document.getElementById("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) document.getElementById(`big5-${name}`).value = value;
-    document.getElementById("big5-apply").click(); await ui.idle();
+    await ui.command({type: "select", x, y}); await ui.idle();
+    await recolourPair(ui, x, y);
     const edited = ui.session.snapshot().state;
     assert.deepEqual([edited.cells[index].fg, edited.cells[index].bg, edited.cells[index + 1].fg, edited.cells[index + 1].bg], [9, 4, 14, 2]);
     await ui.command({type: "undo"}); await ui.command({type: "undo"});
     assert.deepEqual(ui.session.snapshot().state, before);
     await ui.command({type: "redo"}); await ui.command({type: "redo"});
     assert.deepEqual(ui.session.snapshot().state, edited);
-    assert.deepEqual(warnings(), before.source.diagnostics);
+    assert.deepEqual(ui.session.snapshot().state.source, before.source);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
     assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, edited);
     return edited;
 }
-async function exactReopen({file, expected, profileHash}) {
+async function exactReopen({file, expected, profileHash, afterNotificationId = 0}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     assert.equal(ui.session.snapshot().projectPath, file);
     assert.deepEqual(ui.session.snapshot().state, expected);
@@ -151,14 +183,14 @@ async function exactReopen({file, expected, profileHash}) {
     const bundle = ui.session.activeResources();
     assert.equal(bundle.profile.fingerprint, profileHash);
     assert.deepEqual(bundle.rendering, expected.rendering);
-    assert.deepEqual(warnings(), expected.source.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.source.diagnostics, afterNotificationId);
     const index = expected.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
     await ui.command({type: "colors", x, y, target: "right", bg: (expected.cells[index + 1].bg + 1) % 16});
     assert.equal(ui.session.snapshot().dirty, true);
     await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
     assert.equal(ui.session.snapshot().dirty, false);
-    assert.deepEqual(warnings(), expected.source.diagnostics);
+    assert.deepEqual(ui.session.snapshot().state.source, expected.source);
     const png = await artworkPng(ui);
-    return {profileHash: bundle.profile.fingerprint, picker: Array.from(document.querySelectorAll("#big5-picker button"), e => e.id), width: png.width, height: png.height};
+    return {profileHash: bundle.profile.fingerprint, bankKeys: bundle.profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), width: png.width, height: png.height};
 }
 module.exports = {run, reopen, inspectAuthentic, editAndSave, exactReopen};

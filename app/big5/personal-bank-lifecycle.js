@@ -1,4 +1,4 @@
-function createPersonalBankLifecycle({client, finishStroke, confirmDiscard, isCurrent}) {
+function createPersonalBankLifecycle({client, finishStroke, confirmDiscard, confirmLeaveUnresolved, isCurrent}) {
     let retired = false, leaving = null;
     const current = () => !retired && isCurrent();
     function beforeLeave() {
@@ -8,7 +8,12 @@ function createPersonalBankLifecycle({client, finishStroke, confirmDiscard, isCu
             await finishStroke();
             await client.idle();
             if (!current()) return false;
-            if (client.snapshot().phase !== "unsaved") return true;
+            const state = client.snapshot();
+            if (state.phase !== "unsaved") return true;
+            if (state.uncertainTransfer) {
+                const leave = await confirmLeaveUnresolved?.();
+                return current() && leave === true;
+            }
             const discard = await confirmDiscard();
             if (!current() || discard !== true) return false;
             client.discard(); return true;

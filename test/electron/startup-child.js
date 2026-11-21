@@ -26,7 +26,7 @@ app.whenReady().then(async () => {
         while (Date.now() < deadline) {
             win = BrowserWindow.getAllWindows()[0];
             if (win && !win.webContents.isLoading()) {
-                setup = await win.webContents.executeJavaScript(`(() => {const e=document.getElementById('big5-setup-error'); return e && {error:e.textContent,hidden:document.getElementById('big5-setup').hidden,disabled:document.getElementById('big5-setup-choose').disabled,panel:!!document.getElementById('big5-picker')};})()`);
+                setup = await win.webContents.executeJavaScript(`(() => {const e=document.getElementById('big5-setup-error'); return e && {error:e.textContent,hidden:document.getElementById('big5-setup').hidden,disabled:document.getElementById('big5-setup-choose').disabled,panel:!!document.getElementById('big5-bank-host')};})()`);
                 if (setup?.error) break;
             }
             await new Promise(resolve => setTimeout(resolve, 20));

@@ -1,39 +1,52 @@
+const {openChooser} = require("./chooser-controls");
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const {ipcRenderer} = require("electron");
 
-// These assertions catch sampled colours leaking into typing, settings edits
+// These assertions catch artwork selection leaking into typing, settings edits
 // mutating history, feedback disappearing on refresh, and unsafe HTML rendering.
 async function panel({scratch}) {
     const ui = await require("../../app/big5/controller").ready;
     await ui.idle();
     const $ = id => document.getElementById(id);
     const snap = () => ui.session.snapshot();
-    const settings = () => [$("big5-typing-fg")?.value, $("big5-typing-bg")?.value, $("big5-edit-mode")?.value];
-    const sourceWarnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
-    const inputWarnings = () => $("big5-input-warnings").textContent;
+    const settings = () => [$("big5-typing-fg")?.dataset.colorIndex, $("big5-typing-bg")?.dataset.colorIndex, snap().editMode];
+    const sourceWarnings = () => snap().state.source.diagnostics;
+    const inputWarnings = () => [...$("big5-notification-list").querySelectorAll('[data-severity="warning"]')].map(node => node.textContent).join("");
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
+    const {selectTool} = require("./tool-controls");
+    const stampAt = async (x, y) => {
+        const state = snap().state, rect = $("canvas_container").getBoundingClientRect();
+        const input = {button: "left", type: "mouseDown", x: Math.round(rect.left + (x + .5) * rect.width / state.columns), y: Math.round(rect.top + (y + .5) * rect.height / state.rows)};
+        await ipcRenderer.invoke("p2b-test-native", {events: [input, {...input, type: "mouseUp"}]}); await ui.idle();
+    };
     const text = value => ok({type: "commitText", text: value, documentEpoch: snap().documentEpoch});
-    const choose = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); };
+    const choose = (id, value) => { if (id === "big5-typing-fg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).click(); return; } if (id === "big5-typing-bg") { $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true})); return; } $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); };
     let groups = 0;
     const pass = name => { groups++; console.log(`PASS: panel ${groups} ${name}`); };
 
     assert.deepEqual(settings(), ["7", "0", "overwrite"], "Production panel must expose independent default typing controls");
+    assert.equal($("big5-edit-mode"), null, "Edit mode is controlled by Insert/menu, not a panel dropdown");
+    assert.equal($("insert_mode").textContent, "", "Overwrite mode leaves the status slot blank");
+    assert.equal($("right_info").contains($("insert_mode")), true, "Insert indicator remains in the far-right status slot");
+    assert.notEqual(getComputedStyle($("insert_mode")).display, "none", "Big5 styling leaves the status slot visible");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: false}, "Menu starts enabled and reflects overwrite mode");
     assert.ok($("big5-bank-host")?.querySelector("button"), "Production panel mounts the reviewed fixed-bank prototype");
     const bankHost = $("big5-bank-host");
-    const bankGroup = bankHost.querySelector("[data-bank-group]");
-    bankGroup.value = "all"; bankGroup.dispatchEvent(new Event("change", {bubbles: true}));
-    bankHost.querySelector("[data-slot-label]").click();
+    await require("./chooser-controls").openChooserReady(bankHost);
+    require("./chooser-controls").selectCollection("all", bankHost);
     const gridPageInput = bankHost.querySelector("[data-grid-page-input]");
     gridPageInput.value = "2"; gridPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     bankHost.querySelector("[data-chooser-cancel]").click();
-    $("big5-stamp").click(); await ui.idle();
-    assert.deepEqual(snap().state.cells[0].bytes, [162, 98], "Chooser browsing and Cancel retain the original Stamp choice");
+    await selectTool("stamp"); await stampAt(0, 0);
+    assert.deepEqual(snap().state.cells[0].bytes, [35], "Chooser browsing and Cancel retain the default # drawing brush");
     await ok({type: "undo"});
     const beforeBanks = snap();
-    bankHost.querySelector("[data-slot-label]").click();
+    await require("./chooser-controls").openChooserReady(bankHost);
+    require("./chooser-controls").selectCollection("all", bankHost);
     $("big5-text-input").focus();
     assert.equal(ui.nativeContext().authorized, false, "Chooser blocks native commands even after forced artwork focus");
     assert.equal((await ui.command({type: "commitText", text: "B", documentEpoch: snap().documentEpoch})).ok, false);
@@ -43,7 +56,7 @@ async function panel({scratch}) {
     await ui.idle();
     assert.deepEqual(snap(), beforeBanks, "Grid navigation/selection must not mutate artwork, context or history");
     assert.equal(bankHost.querySelector('[data-glyph][data-key="41"]').classList.contains("chosen"), true);
-    $("big5-stamp").click(); await ui.idle();
+    await selectTool("stamp"); await stampAt(0, 0);
     assert.deepEqual(snap().state.cells[0].bytes, [65], "Existing Stamp uses exact selected ASCII with one cell of attributes");
     await ok({type: "undo"});
     const beforeGlyphClick = snap();
@@ -52,9 +65,13 @@ async function panel({scratch}) {
     assert.equal(snap().cursor.x, 1, "Glyph click advances one cell exactly once");
     await ok({type: "undo"});
     assert.deepEqual(snap().state, beforeGlyphClick.state, "One Undo restores glyph-click artwork");
-    assert.deepEqual(Array.from($("big5-typing-fg").options, o => Number(o.value)), Array.from({length: 16}, (_, i) => i));
-    assert.deepEqual(Array.from($("big5-typing-bg").options, o => Number(o.value)), Array.from({length: 8}, (_, i) => i));
-    assert.deepEqual(Array.from($("big5-edit-mode").options, o => [o.value, o.textContent]), [["overwrite", "Overwrite"], ["insert", "Insert"]]);
+    assert.equal($("big5-typing-fg").dataset.colorIndex, "7", "Foreground preview exposes its selected identity");
+    assert.equal($("big5-typing-bg").dataset.colorIndex, "0", "Background preview exposes its selected identity");
+    assert.deepEqual(Array.from($("big5-typing-palette").querySelectorAll("[data-typing-color]"), b => Number(b.dataset.typingColor)), [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15], "Moebius display order retains all canonical colour identities");
+    const beforeBright = snap();
+    choose("big5-typing-bg", 8); await ui.idle(); assert.equal(snap().typingColors.bg, 8, "Bright BG remains a raw transient selection");
+    assert.deepEqual(snap().state, beforeBright.state); assert.equal(snap().canRedo, beforeBright.canRedo, "Selection alone preserves artwork and Redo");
+    choose("big5-typing-bg", 0); await ui.idle();
     pass("independent defaults and valid options");
 
     // A scratch-only editable fixture gives source diagnostics a distinct,
@@ -66,26 +83,28 @@ async function panel({scratch}) {
     value.state.source = {bytesBase64: raw.toString("base64"), sha256: crypto.createHash("sha256").update(raw).digest("hex"),
         importProfileId: ui.session.activeResources().profile.id, diagnostics: ["INCOMPLETE_ESCAPE_TAIL at byte offset 1: retained incomplete final escape; not rendered"]};
     await fs.writeFile(fixture, JSON.stringify(value));
-    $("big5-bank-host").querySelector("[data-chooser-open]").click();
+    $("big5-dismiss-notifications").click();
+    openChooser($("big5-bank-host"));
     await ok({type: "open", path: fixture, kind: "project"});
     assert.equal($("big5-bank-host").querySelector("[data-chooser]").hidden, true, "Successful same-profile Open invalidates the chooser");
     assert.equal(ui.nativeContext().authorized, true, "Closed chooser does not strand artwork/native authorization");
     const source = snap().state.source, sourceText = sourceWarnings();
+    require('./source-warning-assertions').assertSourceArrival(document, sourceText);
     await ok({type: "colors", x: 0, y: 0, target: "whole", fg: 12, bg: 3});
-    assert.equal($("big5-left-fg").value, "12");
-    assert.equal($("big5-left-bg").value, "3");
+    assert.deepEqual([snap().state.cells[0].fg, snap().state.cells[0].bg], [12, 3]);
+    const beforeNavigation = snap();
     await ok({type: "navigate", dx: 1, dy: 0});
-    $("big5-split").click();
-    choose("big5-left-fg", 9); choose("big5-right-fg", 14);
+    assert.deepEqual(snap().state, beforeNavigation.state);
+    assert.equal(snap().canUndo, beforeNavigation.canUndo); assert.equal(snap().canRedo, beforeNavigation.canRedo);
     assert.deepEqual(settings(), ["7", "0", "overwrite"]);
     assert.deepEqual(snap().typingColors, {fg: 7, bg: 0});
-    pass("movement and sampled split controls do not change typing");
+    pass("selected-unit colour edits and movement do not change sidebar typing settings/history");
 
     await ok({type: "undo"}); assert.equal(snap().canRedo, true);
     const before = snap();
     // Queue all three DOM commands without waiting: fg/bg must retain both
     // choices, rather than deriving the second command from stale session data.
-    choose("big5-typing-fg", 6); choose("big5-typing-bg", 2); choose("big5-edit-mode", "insert");
+    choose("big5-typing-fg", 6); choose("big5-typing-bg", 2); assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu"), {enabled: true, checked: true}); await ui.idle();
     await ui.idle();
     assert.deepEqual(snap().typingColors, {fg: 6, bg: 2}); assert.equal(snap().editMode, "insert");
     assert.deepEqual(snap().state, before.state); assert.equal(snap().canRedo, true);
@@ -94,7 +113,9 @@ async function panel({scratch}) {
     assert.deepEqual(snap().state.cells[0].bytes, [65]);
     assert.deepEqual([snap().state.cells[0].fg, snap().state.cells[0].bg], [6, 2], "Typing uses chosen settings, not sampled split colours");
     await ok({type: "undo"}); await ok({type: "redo"});
-    assert.deepEqual(settings(), ["6", "2", "insert"]);
+    assert.deepEqual(settings(), ["6", "2", "insert"]); assert.equal($("insert_mode").textContent, "Ins");
+    await ipcRenderer.invoke("p2b-test-toggle-insert-menu"); await ui.idle(); assert.equal($("insert_mode").textContent, "");
+    await ipcRenderer.invoke("p2b-test-toggle-insert-menu"); await ui.idle(); assert.equal($("insert_mode").textContent, "Ins");
     pass("ordered settings preserve artwork and redo, survive text/history");
 
     await ok({type: "moveCursor", action: {type: "point", x: 2, y: 0}});
@@ -103,18 +124,19 @@ async function panel({scratch}) {
     assert.match(warning, /SUBSTITUTED_INPUT/); assert.ok(warning.includes("😀"));
     assert.match(warning, /U\+1F600/); assert.match(warning, /position 1\b/);
     assert.match(warning, /column 3\b/); assert.match(warning, /row 1\b/);
-    assert.equal($("big5-input-warnings").getAttribute("role"), "status");
-    assert.equal($("big5-input-warnings").getAttribute("aria-live"), "polite");
-    assert.equal(getComputedStyle($("big5-input-warnings")).overflowY, "auto");
-    assert.equal(getComputedStyle($("big5-input-warnings")).maxHeight, "64px");
-    assert.equal($("toolbar").contains($("big5-input-warnings")), true);
-    assert.equal($("canvas_container").contains($("big5-input-warnings")), false);
-    assert.ok($("big5-dismiss-input-warnings").textContent.trim());
+    assert.equal($("big5-notification-list").getAttribute("role"), "log");
+    assert.equal($("big5-notification-list").getAttribute("aria-live"), "polite");
+    assert.equal(getComputedStyle($("big5-notification-list")).overflowY, "auto");
+    assert.ok(parseFloat(getComputedStyle($("big5-notification-list")).maxHeight) <= 220);
+    assert.equal($("toolbar").contains($("big5-notification-list")), false);
+    assert.equal($("big5-notifications").contains($("big5-notification-list")), true);
+    assert.equal($("canvas_container").contains($("big5-notification-list")), false);
+    assert.ok($("big5-dismiss-notifications").textContent.trim());
     const saved = path.join(scratch, "panel-saved.mb5");
     await ok({type: "navigate", dx: 1, dy: 0});
     await ok({type: "saveAs", destination: saved});
     await ok({type: "save"}); await ok({type: "undo"}); await text("B");
-    $("big5-typing-fg").focus(); await ui.idle();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); await ui.idle();
     assert.equal(inputWarnings(), warning);
     assert.deepEqual(sourceWarnings(), sourceText); assert.deepEqual(snap().state.source, source);
     pass("warning provenance survives navigation/save/undo/success/focus");
@@ -123,11 +145,11 @@ async function panel({scratch}) {
     await text(submitted);
     assert.equal(snap().inputFeedback.length, 2);
     assert.ok(inputWarnings().includes(warning)); assert.ok(inputWarnings().includes(submitted));
-    assert.equal($("big5-input-warnings").querySelector("script"), null);
+    assert.equal($("big5-notification-list").querySelector("script"), null);
     assert.equal(window.__p2bInjected, undefined);
     assert.deepEqual(sourceWarnings(), sourceText);
-    $("big5-dismiss-input-warnings").click(); await ui.idle();
-    assert.equal(inputWarnings(), ""); assert.equal(snap().inputFeedback.length, 0);
+    $("big5-dismiss-notifications").click(); await ui.idle();
+    assert.equal(inputWarnings(), ""); assert.equal(snap().inputFeedback.length, 2, "Visual dismissal retains core diagnostics");
     assert.deepEqual(sourceWarnings(), sourceText);
     pass("feedback accumulates, renders literal submitted text, dismisses separately");
 
@@ -138,9 +160,14 @@ async function panel({scratch}) {
     assert.equal(canceled.canceled, true); assert.equal(inputWarnings(), retained);
     assert.deepEqual(settings(), ["6", "2", "insert"]);
     await ok({type: "open", path: fixture, kind: "project", confirm: async () => "discard"});
-    assert.equal(inputWarnings(), ""); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
+    assert.ok(inputWarnings().startsWith(retained), "Activation retains already visible notifications");
+    assert.deepEqual(require('./source-warning-assertions').bottomWarnings(document).slice(-sourceText.length), sourceText, 'actual reopen appends source warning');
+    assert.equal(snap().inputFeedback.length, 0); assert.deepEqual(settings(), ["6", "2", "overwrite"]);
+    assert.equal($("insert_mode").textContent, "", "Successful activation clears the Insert status indicator");
+    const resetMenu = await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false);
+    assert.equal(resetMenu.checked, false, "Successful activation clears the menu check state");
     assert.deepEqual(sourceWarnings(), sourceText);
-    pass("only successful activation clears feedback and resets mode");
+    pass("successful activation clears core feedback and resets mode without clearing visible notifications");
 
     const blocked = JSON.parse(await fs.readFile(fixture, "utf8"));
     blocked.state.rendering.fontHash = "f".repeat(64);
@@ -206,7 +233,7 @@ async function input({scratch}) {
     pass("owned focus and native ordinary exactly once");
 
     const empty = artwork(); await down("B"); await up("B"); assert.deepEqual(artwork(), empty);
-    $("big5-typing-fg").focus(); click(); await ui.idle();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     await native({text: "十"}); await unchanged(empty, "Unarmed insertText cannot commit");
     await down("A"); await native({text: "一"}); await up("A");
     assert.deepEqual(snap().state.cells[0].bytes, [0xa4, 0x40]); assert.equal(snap().cursor.x, 2);
@@ -220,7 +247,7 @@ async function input({scratch}) {
     assert.equal(substitution.originalText, "十");
     assert.equal(substitution.diagnostics[0].code, "SUBSTITUTED_INPUT");
     assert.equal(substitution.diagnostics[0].original, "十");
-    assert.ok($("big5-input-warnings").textContent.includes("十"));
+    assert.ok($("big5-notification-list").textContent.includes("十"));
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
     pass("native committed Big5 and multi-character one Undo");
 
@@ -250,9 +277,9 @@ async function input({scratch}) {
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
     pass("composition active and trailing quarantine fresh-key release");
 
-    composition("compositionstart"); $("big5-typing-bg").focus(); click(); await ui.idle();
+    composition("compositionstart"); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     key(); pair(); await unchanged(before, "Blur/refocus during active composition does not release it");
-    composition("compositionend", ""); $("big5-typing-bg").focus(); click(); await ui.idle(); pair();
+    composition("compositionend", ""); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle(); pair();
     await unchanged(before, "Canceled empty composition stays quarantined across refocus");
     key(); pair({data: "C"}); await ui.idle(); assert.deepEqual(snap().state.cells[0].bytes, [67]); await ok({type: "undo"});
     pass("composition cancellation and focus quarantine");
@@ -308,7 +335,7 @@ async function input({scratch}) {
     assert.equal(canceled.canceled, true); assert.equal(snap().documentEpoch, epoch);
     event("input", {data: "H"}); await ui.idle(); assert.deepEqual(snap().state.cells[1].bytes, [72]);
     await ok({type: "undo"}); await ok({type: "undo"});
-    key(); event("beforeinput", {data: "G"}); $("big5-typing-fg").focus(); click(); await ui.idle();
+    key(); event("beforeinput", {data: "G"}); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus(); click(); await ui.idle();
     const loss = artwork(); event("input", {data: "G"}); await unchanged(loss, "Focus loss clears pending data");
     key(); event("beforeinput", {data: "I"}); $("big5-text-input").value = "pending-I";
     const retainedEpoch = snap().documentEpoch;
@@ -330,15 +357,15 @@ async function input({scratch}) {
     pass("failed Open and Save preserve epoch focus loss clears pending");
 
     await ok({type: "commitText", text: "Z", documentEpoch: snap().documentEpoch});
-    const edited = artwork(); $("big5-typing-fg").focus();
-    $("big5-typing-fg").dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
+    const edited = artwork(); $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").focus();
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
     await ui.handleCommand({type: "undo"}); await unchanged(edited, "Ordinary form cannot invoke artwork undo");
     document.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
     await unchanged(edited, "Document-delivered fallback must respect actual ordinary form focus");
     await native({events: [{type: "keyDown", keyCode: "Z", modifiers: ["control"]}, {type: "keyUp", keyCode: "Z", modifiers: ["control"]}]});
     await unchanged(edited, "Native ordinary form accelerator cannot undo artwork");
-    $("big5-typing-fg").dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
-    $("big5-typing-fg").dispatchEvent(new InputEvent("input", {data: "A", inputType: "insertText", bubbles: true}));
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new KeyboardEvent("keydown", {key: "a", bubbles: true}));
+    $("big5-typing-palette").querySelector("[data-typing-color=\"7\"]").dispatchEvent(new InputEvent("input", {data: "A", inputType: "insertText", bubbles: true}));
     await unchanged(edited, "Ordinary form cannot type artwork");
     click(); await ui.idle(); key("z", {ctrlKey: true}); await ui.idle(); assert.deepEqual(snap().state, initial.state);
     pass("ordinary forms protected owned sink renderer undo fallback");
@@ -347,8 +374,10 @@ async function input({scratch}) {
     click(1); await ui.idle(); assert.deepEqual(snap().selection, {x: 0, y: 0, half: 0}); assert.equal(snap().cursor.preferredX, 1);
     key("ArrowRight", {shiftKey: true}); await ui.idle(); assert.equal(snap().rectangle.focus.x, 2);
     key("Home"); await ui.idle(); assert.equal(snap().cursor.x, 0);
-    key("Insert", {shiftKey: true}); await ui.idle(); assert.equal(snap().editMode, "overwrite");
-    key("Insert"); await ui.idle(); assert.equal(snap().editMode, "insert");
+    key("Insert", {shiftKey: true}); await ui.idle(); assert.equal(snap().editMode, "overwrite"); assert.equal($("insert_mode").textContent, "");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: false}, "Keyboard overwrite updates menu check state");
+    key("Insert"); await ui.idle(); assert.equal(snap().editMode, "insert"); assert.equal($("insert_mode").textContent, "Ins");
+    assert.deepEqual(await ipcRenderer.invoke("p2b-test-toggle-insert-menu", false), {enabled: true, checked: true}, "Keyboard Insert updates menu check state");
     const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}); $("big5-text-input").dispatchEvent(tab); assert.equal(tab.defaultPrevented, false);
     const outline = $("big5-selection"); await ok({type: "select", x: 1, y: 0}); assert.equal(outline.style.left, "0px"); assert.equal(outline.style.width, "20px");
     assert.deepEqual(snap().selection, {x: 0, y: 0, half: 1}, "Explicit split-half selection remains available");
@@ -374,7 +403,7 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     const {ipcRenderer} = require("electron");
     const $ = id => document.getElementById(id), snap = () => ui.session.snapshot();
     const context = () => ({state: snap().state, cursor: snap().cursor, selection: snap().selection});
-    const warnings = () => Array.from($("big5-source-warnings").children, e => e.textContent);
+    const warnings = () => snap().state.source.diagnostics;
     const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
     const native = async action => { await ipcRenderer.invoke("p2b-test-native", action); await ui.idle(); };
     const key = async keyCode => native({events: [{type: "keyDown", keyCode}, {type: "keyUp", keyCode}]});
@@ -389,8 +418,14 @@ async function authentic({id, rawPath, file, expectedProfile}) {
             clientX: rect.left + (x + .5) * rect.width / state.columns, clientY: rect.top + (y + .5) * rect.height / state.rows}));
         await ui.idle();
     };
-    const choose = async (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); await ui.idle(); };
+    const choose = async (id, value) => {
+        if (id === "big5-typing-fg") $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).click();
+        else if (id === "big5-typing-bg") $("big5-typing-palette").querySelector(`[data-typing-color="${value}"]`).dispatchEvent(new MouseEvent("mousedown", {button: 2, bubbles: true}));
+        else { $(id).value = value; $(id).dispatchEvent(new Event("change", {bubbles: true})); }
+        await ui.idle();
+    };
     const initial = snap().state, raw = await fs.readFile(rawPath), sourceWarnings = warnings();
+    require('./source-warning-assertions').assertSourceArrival(document, sourceWarnings);
     assert.equal(snap().sourcePath, rawPath);
     assert.equal(initial.source.bytesBase64, raw.toString("base64"));
     assert.equal(initial.profileHash, expectedProfile);
@@ -408,8 +443,8 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     const edit = async action => { const before = context(); await action(); const after = context(); assert.notDeepEqual(after.state, before.state); transactions.push({before, after}); };
     await edit(() => type("A"));
     const ascii = structuredClone(initial);
-    ascii.cells[index] = {owner: index, bytes: [65], fg: 6, bg: 3};
-    ascii.cells[index + 1] = {owner: index + 1, bytes: [32], fg: initial.cells[index + 1].fg, bg: initial.cells[index + 1].bg};
+    ascii.cells[index] = {blink: false, owner: index, bytes: [65], fg: 6, bg: 3};
+    ascii.cells[index + 1] = {blink: false, owner: index + 1, bytes: [32], fg: initial.cells[index + 1].fg, bg: initial.cells[index + 1].bg};
     assert.deepEqual(snap().state, ascii, "ASCII overwrite preserves exact untouched cells and residual half attributes");
     await ok({type: "undo"}); assert.deepEqual(context(), transactions[0].before);
     await ok({type: "redo"}); assert.deepEqual(context(), transactions[0].after);
@@ -418,29 +453,45 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     await edit(() => type("一"));
     const inserted = structuredClone(beforeInsert), rowEnd = (y + 1) * initial.columns;
     // Independently shift captured original cells; never decode/re-encode aliases.
-    inserted.cells[index] = {owner: index, bytes: [0xa4, 0x40], fg: 6, bg: 3};
-    inserted.cells[index + 1] = {owner: index, bytes: null, fg: 6, bg: 3};
+    inserted.cells[index] = {blink: false, owner: index, bytes: [0xa4, 0x40], fg: 6, bg: 3};
+    inserted.cells[index + 1] = {blink: false, owner: index, bytes: null, fg: 6, bg: 3};
     for (let i = index; i < rowEnd - 2; i++) {
         const c = beforeInsert.cells[i], owner = beforeInsert.cells[c.owner];
-        inserted.cells[i + 2] = c.owner + owner.bytes.length <= rowEnd - 2 ? {...c, owner: c.owner + 2} : {owner: i + 2, bytes: [32], fg: 6, bg: 3};
+        inserted.cells[i + 2] = c.owner + owner.bytes.length <= rowEnd - 2 ? {...c, owner: c.owner + 2} : {blink: false, owner: i + 2, bytes: [32], fg: 6, bg: 3};
     }
     assert.deepEqual(snap().state, inserted, "Insert retains shifted aliases/half attributes, removes overflowing whole units, never wraps");
-    await point(x, y); $("big5-split").click();
-    for (const [name, value] of [["left-fg", 9], ["left-bg", 4], ["right-fg", 14], ["right-bg", 2]]) $("big5-" + name).value = value;
-    await edit(async () => { $("big5-apply").click(); await ui.idle(); });
+    await point(x, y);
+    await require('./tool-controls').selectTool('draw-colorize');
+    const {changeDrawingControl: change, setColorizeChannels} = require('./draw-controls');
+    await change('big5-drawing-split', true); await setColorizeChannels(true, true);
+    for (const [id, value] of [['left-fg',9],['left-bg',4],['right-fg',14],['right-bg',2]]) await change('big5-drawing-'+id, value);
+    await edit(async () => {
+        $('viewport').scrollTop = y * 20;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = $("canvas_container").getBoundingClientRect(), state = snap().state;
+        const p = {x:Math.round(rect.left+(x+.5)*rect.width/state.columns),y:Math.round(rect.top+(y+.5)*rect.height/state.rows),button:'left',clickCount:1};
+        assert.ok($('canvas_container').contains(document.elementFromPoint(p.x,p.y)), `Native recolour target must hit artwork: ${JSON.stringify({id,x,y,p,hit:document.elementFromPoint(p.x,p.y)?.id,viewport:[$('viewport').scrollTop,innerHeight],tool:$('big5-panel').dataset.activeTool})}`);
+        await native({events:[{type:'mouseDown',...p},{type:'mouseUp',...p}]});
+    });
     const split = structuredClone(inserted);
     Object.assign(split.cells[index], {fg: 9, bg: 4}); Object.assign(split.cells[index + 1], {fg: 14, bg: 2});
     assert.deepEqual(snap().state, split);
+    const beforeRestore = snap();
+    await require('./tool-controls').selectTool('select');
+    await choose('big5-typing-fg',6); await choose('big5-typing-bg',3);
+    assert.deepEqual(snap().state, beforeRestore.state);
+    assert.equal(snap().canUndo, beforeRestore.canUndo); assert.equal(snap().canRedo, beforeRestore.canRedo);
+    assert.equal(snap().dirty, beforeRestore.dirty, 'Restoring typing context adds no artwork history');
     await edit(() => key("Delete"));
     const deleted = structuredClone(split);
     for (let i = index; i < rowEnd - 2; i++) deleted.cells[i] = {...split.cells[i + 2], owner: split.cells[i + 2].owner - 2};
-    for (let i = rowEnd - 2; i < rowEnd; i++) deleted.cells[i] = {owner: i, bytes: [32], fg: 6, bg: 3};
+    for (let i = rowEnd - 2; i < rowEnd; i++) deleted.cells[i] = {blink: false, owner: i, bytes: [32], fg: 6, bg: 3};
     assert.deepEqual(snap().state, deleted, "Delete removes complete pair, shifts exact bytes and attrs, fills typing-colour tail");
-    await key("Right"); assert.equal(snap().cursor.x, x + 1, "Native Right must move to the next owner before Backspace");
+    await key("Right"); assert.equal(snap().cursor.x, x + 1, `Native Right must move to the next owner before Backspace: ${JSON.stringify({actual:snap().cursor,x,want:x+1,focus:document.activeElement?.id})}`);
     await edit(() => key("Backspace"));
     const backspaced = structuredClone(deleted);
     for (let i = index; i < rowEnd - 1; i++) backspaced.cells[i] = {...deleted.cells[i + 1], owner: deleted.cells[i + 1].owner - 1};
-    backspaced.cells[rowEnd - 1] = {owner: rowEnd - 1, bytes: [32], fg: 6, bg: 3};
+    backspaced.cells[rowEnd - 1] = {blink: false, owner: rowEnd - 1, bytes: [32], fg: 6, bg: 3};
     assert.deepEqual(snap().state, backspaced);
     const beforeEnter = snap().state; await key("Enter");
     assert.deepEqual(snap().state, beforeEnter); assert.deepEqual(snap().cursor, {x: 0, y: y + 1, preferredX: 0});
@@ -469,7 +520,7 @@ async function authenticReopen({id, file, expected, scratch}) {
     assert.deepEqual(snap().typingColors, {fg: 7, bg: 0}); assert.deepEqual(snap().inputFeedback, []);
     assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    assert.deepEqual(Array.from(document.querySelectorAll("#big5-source-warnings li"), e => e.textContent), expected.source.diagnostics);
+    require('./source-warning-assertions').assertSourceArrival(document, expected.source.diagnostics);
     const nativeRows = id === "B5-0018" ? [99, 100, 199, 200, 265] : [0];
     for (const y of nativeRows) {
         const canvas = document.getElementById("canvas_container"), rect = canvas.getBoundingClientRect();
@@ -548,7 +599,7 @@ async function activation({original, expanded, originalState, expandedState}) {
     await ok({type: "open", path: expanded, kind: "project"});
     const pending = snap(); event("input"); event("beforeinput"); event("input"); await ui.idle(); assert.deepEqual(snap().state, expandedState); assert.deepEqual(snap().cursor, pending.cursor); assert.equal(snap().canUndo, false);
     await nativeType("十"); assert.deepEqual(snap().state.cells[0].bytes, [0xa4, 0x51]); await ok({type: "undo"});
-    $("big5-bank-host").querySelector("[data-chooser-open]").click();
+    openChooser($("big5-bank-host"));
     await ok({type: "open", path: original, kind: "project"});
     assert.equal($("big5-bank-host").querySelector("[data-chooser]").hidden, true);
     assert.equal(ui.nativeContext().authorized, true, "Cross-profile replacement clears outgoing chooser authorization");
@@ -563,12 +614,19 @@ async function activation({original, expanded, originalState, expandedState}) {
     assert.deepEqual(snap().state, originalState); assert.equal(snap().canUndo, false);
     await nativeType("十"); assert.deepEqual(snap().state.cells[0].bytes, [63]); assert.equal(snap().inputFeedback.at(-1).diagnostics[0].code, "SUBSTITUTED_INPUT");
     await ok({type: "setEditMode", mode: "insert"}); await ok({type: "setTypingColors", fg: 6, bg: 3});
-    const before = snap(), resources = ui.session.activeResources(), feedback = $("big5-input-warnings").textContent;
+    const before = snap(), resources = ui.session.activeResources();
+    const notices = () => [...$("big5-notification-list").children].map(node => ({id: node.dataset.notificationId, text: node.textContent}));
+    const feedback = notices();
     const failed = await ui.command({type: "open", path: original + ".absent", kind: "project"}); assert.equal(failed.ok, false);
+    const afterFailure = notices();
+    for (const prior of feedback) assert.deepEqual(afterFailure.find(item => item.id === prior.id), prior, "Failed Open retains earlier warnings");
+    const added = afterFailure.filter(item => !feedback.some(prior => prior.id === item.id));
+    assert.equal(added.length, 1, "Failed Open adds its own notification without replacing prior warnings");
+    assert.ok(added[0].text.includes(original + ".absent")); assert.ok(added[0].text.includes(failed.error.code));
     const canceled = await ui.command({type: "open", path: expanded, kind: "project", confirm: async () => "cancel"}); assert.equal(canceled.canceled, true);
     const after = snap();
     for (const field of ["state", "cursor", "selection", "typingColors", "editMode", "inputFeedback", "documentEpoch", "dirty", "canUndo", "canRedo", "projectPath"]) assert.deepEqual(after[field], before[field], field);
-    assert.equal(ui.session.activeResources(), resources); assert.equal($("big5-input-warnings").textContent, feedback);
+    assert.equal(ui.session.activeResources(), resources); assert.deepEqual(notices(), afterFailure, "Canceled Open adds no error and retains the earlier notices");
     await ok({type: "undo"}); assert.deepEqual(snap().state, originalState); assert.equal(snap().dirty, false);
     console.log("PASS: authentic cross-profile pending/composition quarantine, active-profile native conversion, failed/canceled activation preservation");
     return {groups: 3};

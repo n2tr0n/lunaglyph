@@ -21,6 +21,8 @@ async function rendererCase({mode, destination}) {
     const UPNG = require("upng-js");
     const ui = await require("../../app/big5/controller").ready;
     const before = ui.session.snapshot();
+    const notices = () => [...document.getElementById('big5-notification-list').children].map(node => ({id: node.dataset.notificationId, text: node.textContent}));
+    const earlier = notices();
     const writeFile = fs.writeFile, open = fs.open, unlink = fs.unlink;
     const toBlob = HTMLCanvasElement.prototype.toBlob;
     const fault = Object.assign(Error("Injected partial PNG write"), {code: "PNG_WRITE_FAULT"});
@@ -51,7 +53,11 @@ async function rendererCase({mode, destination}) {
         HTMLCanvasElement.prototype.toBlob = toBlob;
     }
     assert.deepEqual(ui.session.snapshot(), before, "PNG delivery must preserve artwork, history, paths, dirty state and selection");
-    const message = document.getElementById("big5-error").textContent;
+    const afterNotices = notices();
+    for (const prior of earlier) assert.deepEqual(afterNotices.find(item => item.id === prior.id), prior, "PNG actions retain earlier notifications");
+    const added = afterNotices.filter(item => !earlier.some(prior => prior.id === item.id));
+    assert.equal(added.length, ["success", "cancel"].includes(mode) ? 0 : 1, "This PNG outcome adds only its own notification, if any");
+    const message = added.map(item => item.text).join('\n');
     if (["partial", "encoding", "cancel", "invalid"].includes(mode)) {
         await assert.rejects(fs.stat(destination), {code: "ENOENT"}, "Failure/cancellation must not leave a destination");
         if (mode === "partial") assert.match(message, /PNG export failed:.*Injected partial PNG write/);

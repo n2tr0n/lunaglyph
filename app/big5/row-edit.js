@@ -4,9 +4,11 @@ const {validateState} = require("./model");
 
 function editRow(state, plan, profile) {
     try { validateState(state, profile); } catch (error) { fail("INVALID_EDIT", error.message); }
-    if (!plan || typeof plan !== "object" || Array.isArray(plan) || Reflect.ownKeys(plan).some(k => !["type", "x", "y", "bytes", "fg", "bg"].includes(k))) fail("INVALID_EDIT", "Invalid row edit");
+    if (!plan || typeof plan !== "object" || Array.isArray(plan) || Reflect.ownKeys(plan).some(k => !["type", "x", "y", "bytes", "fg", "bg", "blink"].includes(k))) fail("INVALID_EDIT", "Invalid row edit");
     if (["type", "x", "y", "fg", "bg"].some(k => !Object.hasOwn(plan, k)) || (plan.type !== "delete" && !Object.hasOwn(plan, "bytes"))) fail("INVALID_EDIT", "Incomplete row edit");
     const {type, x, y, fg, bg} = plan;
+    const blink = Object.hasOwn(plan, "blink") ? plan.blink : false;
+    if (typeof blink !== "boolean") fail("INVALID_EDIT", "Invalid row Blink");
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= state.columns || y < 0 || y >= state.rows || !["overwrite", "insert", "delete"].includes(type) || !Number.isInteger(fg) || fg < 0 || fg > 15 || !Number.isInteger(bg) || bg < 0 || bg > 7) fail("INVALID_EDIT", "Invalid row edit");
     const start = y * state.columns;
     if (state.cells[start + x].owner !== start + x) fail("INVALID_EDIT", "Row edit position must be a unit owner");
@@ -26,13 +28,13 @@ function editRow(state, plan, profile) {
     const units = [];
     for (let i = 0; i < source.length;) {
         const w = source[i].bytes.length;
-        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg}))});
+        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
         i += w;
     }
     const removed = [];
     const record = (u, reason) => removed.push({x: u.x, y, bytes: u.bytes, attrs: u.attrs, reason});
     const fresh = Array(state.columns);
-    const space = (i, attrs) => { fresh[i] = {owner: start + i, bytes: [32], ...attrs}; };
+    const space = (i, attrs) => { fresh[i] = {owner: start + i, bytes: [32], ...attrs, blink: false}; };
     const at = state.cells[start + x].owner - start;
     if (type === "delete") {
         const target = units.find(u => u.x === at);
@@ -52,7 +54,7 @@ function editRow(state, plan, profile) {
                 for (let i = u.x; i < u.x + u.bytes.length; i++) if (i < x || i >= end) space(i, u.attrs[i - u.x]);
             } else put(u, u.x, fresh, start);
         }
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg}))}, x, fresh, start);
+        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
     } else {
         for (const u of [...units].reverse()) {
             if (u.x < x) put(u, u.x, fresh, start);
@@ -60,7 +62,7 @@ function editRow(state, plan, profile) {
             else record(u, "edge");
         }
         for (let i = 0; i < state.columns; i++) if (!fresh[i]) space(i, {fg, bg});
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg}))}, x, fresh, start);
+        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
     }
     const next = structuredClone(state);
     next.cells.splice(start, state.columns, ...fresh);

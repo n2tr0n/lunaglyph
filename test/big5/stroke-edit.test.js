@@ -8,8 +8,8 @@ const p = profile();
 function fixture() {
     const state = structuredClone(createBlank({columns: 8, rows: 2, profile: p, rendering: rendering()}));
     for (const i of [2, 4]) {
-        state.cells[i] = {owner: i, bytes: [164, 64], fg: 9, bg: 4};
-        state.cells[i + 1] = {owner: i, bytes: null, fg: 14, bg: 2};
+        state.cells[i] = {owner: i, bytes: [164, 64], fg: 9, bg: 4, blink: false};
+        state.cells[i + 1] = {owner: i, bytes: null, fg: 14, bg: 2, blink: false};
     }
     return createEditorSnapshot(state, {x: 4, y: 0}, p);
 }
@@ -18,8 +18,8 @@ test("ASCII at a physical right half clears only its owner half with the old col
     const before = fixture();
     const result = planFreehandBatch(before, {brush: {bytes: [65], fg: 6, bg: 3}, targets: [{x: 3, y: 0}]}, p);
     const want = structuredClone(before);
-    want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4};
-    want.state.cells[3] = {owner: 3, bytes: [65], fg: 6, bg: 3};
+    want.state.cells[2] = {owner: 2, bytes: [32], fg: 9, bg: 4, blink: false};
+    want.state.cells[3] = {owner: 3, bytes: [65], fg: 6, bg: 3, blink: false};
     assert.deepEqual(result.snapshot, want);
     assert.deepEqual(result.transaction, {before, after: want});
     assert.deepEqual(fixture(), before);
@@ -31,8 +31,8 @@ test("a pair spanning two old pairs clears both outer halves and repairs context
     const result = planFreehandBatch(before, {brush: {bytes: [162, 98], fg: 6, bg: 3}, targets: [{x: 3, y: 0}]}, p);
     const want = structuredClone(before);
     want.state.cells.splice(2, 4,
-        {owner: 2, bytes: [32], fg: 9, bg: 4}, {owner: 3, bytes: [162, 98], fg: 6, bg: 3},
-        {owner: 3, bytes: null, fg: 6, bg: 3}, {owner: 5, bytes: [32], fg: 14, bg: 2});
+        {owner: 2, bytes: [32], fg: 9, bg: 4, blink: false}, {owner: 3, bytes: [162, 98], fg: 6, bg: 3, blink: false},
+        {owner: 3, bytes: null, fg: 6, bg: 3, blink: false}, {owner: 5, bytes: [32], fg: 14, bg: 2, blink: false});
     want.cursor.x = 3; want.selection.x = 3; want.selection.half = 0;
     assert.deepEqual(result.snapshot, want);
     validateEditorSnapshot(result.snapshot, p);

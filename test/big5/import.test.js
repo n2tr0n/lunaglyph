@@ -49,7 +49,7 @@ test("tail_warnings_preserve_physical_rows_and_limits", () => {
             const state = parse(Buffer.concat([prefix, Buffer.from(tail)]));
             assert.equal(state.columns, 80); assert.equal(state.rows, 24);
             assert.equal(state.cells.length, 80 * 24);
-            assert.deepEqual(unitAt(state, 79, 0), {x: 78, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0}, {fg: 1, bg: 4}]});
+            assert.deepEqual(unitAt(state, 79, 0), {x: 78, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0, blink: false}, {fg: 1, bg: 4, blink: false}]});
             assert.deepEqual(state.cells, parse(prefix).cells);
             const maximum = Buffer.from(delimiter.repeat(299));
             assert.equal(parse(Buffer.concat([maximum, Buffer.from(tail)])).rows, 300);
@@ -61,7 +61,7 @@ test("tail_warnings_preserve_physical_rows_and_limits", () => {
 test("SGR between bytes preserves lead/trail attributes and exact original stream", () => {
     const bytes = Buffer.concat([Buffer.from([0xa4]), sgr("31;44"), Buffer.from([0x40])]);
     const state = parse(bytes);
-    assert.deepEqual(unitAt(state, 1, 0), {x: 0, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0}, {fg: 1, bg: 4}]});
+    assert.deepEqual(unitAt(state, 1, 0), {x: 0, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0, blink: false}, {fg: 1, bg: 4, blink: false}]});
     assert.equal(state.source.bytesBase64, bytes.toString("base64"));
     assert.equal(state.source.sha256, crypto.createHash("sha256").update(bytes).digest("hex"));
     assert.equal(Object.isFrozen(state.source), true);
@@ -69,8 +69,8 @@ test("SGR between bytes preserves lead/trail attributes and exact original strea
 
 test("multiple interbyte SGR preserve original lead attrs; reset and brightness are explicit", () => {
     const state = parse(Buffer.concat([sgr("1;32;41"), Buffer.from([0xa2]), sgr("31"), sgr(";34;47"), Buffer.from([0x69]), sgr(""), Buffer.from("A")]));
-    assert.deepEqual(unitAt(state, 0, 0).attrs, [{fg: 10, bg: 1}, {fg: 4, bg: 7}]);
-    assert.deepEqual(unitAt(state, 2, 0).attrs, [{fg: 7, bg: 0}]);
+    assert.deepEqual(unitAt(state, 0, 0).attrs, [{fg: 10, bg: 1, blink: false}, {fg: 4, bg: 7, blink: false}]);
+    assert.deepEqual(unitAt(state, 2, 0).attrs, [{fg: 7, bg: 0, blink: false}]);
 });
 
 test("physical rows own advance, including exact-width rows and trailing empty rows", () => {
@@ -91,7 +91,7 @@ test("unsupported bytes and controls fail with source offsets instead of substit
         [[0x81, 0x40], "UNMAPPED_PAIR", 0], [[0xa4, 10], "INCOMPLETE_PAIR", 0],
         [[13], "UNSUPPORTED_CONTROL", 0], [[9], "UNSUPPORTED_CONTROL", 0],
         [Buffer.from("\x1b[2H"), "UNSUPPORTED_CONTROL", 0],
-        [sgr("5"), "UNSUPPORTED_SGR", 0], [sgr("22"), "UNSUPPORTED_SGR", 0], [sgr("90"), "UNSUPPORTED_SGR", 0],
+        [sgr("6"), "UNSUPPORTED_SGR", 0], [sgr("22"), "UNSUPPORTED_SGR", 0], [sgr("90"), "UNSUPPORTED_SGR", 0],
         [Buffer.from("A".repeat(81)), "ROW_OVERFLOW", 80],
         [Buffer.concat([Buffer.from("A".repeat(79)), Buffer.from([0xa2, 0x69])]), "ROW_OVERFLOW", 79],
         [Buffer.alloc(2 * 1024 * 1024 + 1, 32), "RESOURCE_LIMIT", 2 * 1024 * 1024],

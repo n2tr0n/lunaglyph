@@ -16,7 +16,7 @@ async function run() {
         choice.bytes[0] = 161; choice.fg = 1; choice.bg = 0;
         await input.idle();
         await ipcRenderer.invoke("stamp_test_pointer", {type: "mouseUp", x: 105, y: 5, button: "left", clickCount: 1}); await input.idle();
-        assert.deepEqual(s.snapshot().state.cells[10], {owner: 10, bytes: [162, 204], fg: 6, bg: 3}, "Trusted pointer Stamp must preserve captured alias and colours instead of moving cursor");
+        assert.deepEqual(s.snapshot().state.cells[10], {blink: false, owner: 10, bytes: [162, 204], fg: 6, bg: 3}, "Trusted pointer Stamp must preserve captured alias and colours instead of moving cursor");
         assert.deepEqual(s.snapshot().cursor, before.cursor);
         await s.dispatch({type: "undo"}); assert.deepEqual(s.snapshot().state, before.state);
         blocked = true; await click(20); assert.deepEqual(s.snapshot().state, before.state);

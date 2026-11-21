@@ -22,11 +22,11 @@ async function setup(t, options = {}) {
         font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint})});
     let state = createBlank({columns: 6, rows: 2, profile: p, rendering: r});
     for (const command of [
-        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0}]},
-        {type: "place", x: 1, y: 0, bytes: [0xa4, 0x40], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]},
-        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4}]},
-        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5}, {fg: 9, bg: 6}]},
-        {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1}]}
+        {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0, blink: false}]},
+        {type: "place", x: 1, y: 0, bytes: [0xa4, 0x40], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]},
+        {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4, blink: false}]},
+        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: false}]},
+        {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1, blink: false}]}
     ]) state = applyOperation(state, command, p).state;
     const file = path.join(dir, "fixture.mb5");
     await realIO.save({state, profile: p, destination: file});
@@ -39,6 +39,37 @@ const context = s => { const {state, cursor, selection} = s.snapshot(); return {
 const point = (s, x, y = 0) => s.dispatch({type: "moveCursor", action: {type: "point", x, y}});
 const text = (s, value, epoch = s.snapshot().documentEpoch) => s.dispatch({type: "commitText", text: value, documentEpoch: epoch});
 const cells = s => s.snapshot().state.cells.map(c => [c.bytes, c.fg, c.bg]);
+
+test("bank click overwrite preserves typing mode, advances by width and stops at row edge with undo/redo", async t => {
+    const {s} = await setup(t);
+    await s.dispatch({type: "setEditMode", mode: "insert"});
+    await s.dispatch({type: "setTypingColors", fg: 12, bg: 3});
+    const click = bytes => s.dispatch({type: "typeEncoded", bytes, mode: "overwrite", profileHash: s.snapshot().state.profileHash, documentEpoch: s.snapshot().documentEpoch});
+    const before = context(s);
+    assert.equal((await click([65])).ok, true);
+    assert.deepEqual(s.snapshot().state.cells[0].bytes, [65]);
+    assert.deepEqual(s.snapshot().state.cells[1].bytes, [164, 64], "Overwrite does not shift the following character");
+    assert.equal(s.snapshot().cursor.x, 1);
+    assert.equal(s.snapshot().editMode, "insert");
+    assert.equal((await click([164, 64])).ok, true);
+    assert.equal(s.snapshot().cursor.x, 3);
+    assert.deepEqual(s.snapshot().state.cells.slice(1, 3).map(c => [c.fg, c.bg]), [[12, 3], [12, 3]]);
+    await s.dispatch({type: "undo"}); await s.dispatch({type: "undo"});
+    assert.deepEqual(context(s), before);
+    await s.dispatch({type: "redo"}); await s.dispatch({type: "redo"});
+    assert.equal(s.snapshot().cursor.x, 3);
+    await point(s, 4, 1);
+    assert.equal((await click([164, 64])).ok, true);
+    assert.deepEqual(s.snapshot().cursor, {x: 4, y: 1, preferredX: 4});
+    await point(s, 3, 1); await click([65]); await click([65]); await click([65]);
+    assert.equal(s.snapshot().cursor.x, 5);
+    const edge = context(s);
+    assert.equal((await click([164, 64])).ok, true);
+    assert.deepEqual(context(s), edge, "Two-cell glyph cannot fit at the last cell");
+    await click([66]);
+    assert.equal(s.snapshot().cursor.x, 5);
+    assert.equal(s.snapshot().cursor.y, 1);
+});
 
 test("ordinary point snaps continuation with half zero; preferred column survives vertical movement", async t => {
     const {s} = await setup(t);
@@ -171,7 +202,7 @@ test("ordered settings are captured when queued typing executes and bad actions/
     assert.ok((await Promise.all(commands)).every(r => r.ok));
     assert.deepEqual(cells(s).slice(6, 8), [[[65], 6, 3], [[66], 12, 2]]);
     const before = s.snapshot();
-    for (const command of [{type: "setTypingColors", fg: 16, bg: 0}, {type: "setTypingColors", fg: 1, bg: 8},
+    for (const command of [{type: "setTypingColors", fg: 16, bg: 0}, {type: "setTypingColors", fg: 1, bg: 16},
         {type: "setEditMode", mode: "Insert"}, {type: "moveCursor", action: {type: "point", x: 1.5, y: 0}},
         {type: "moveCursor", action: {type: "left", x: 0}}, {type: "navigate", dx: 1, dy: 1},
         {type: "paste", tokens: []}]) {

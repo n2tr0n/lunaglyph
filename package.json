@@ -8,6 +8,7 @@
   },
   "main": "app/moebius.js",
   "scripts": {
+    "test:big5-settings": "electron test/electron/settings-harness.js",
     "test:big5": "node --test test/big5/*.test.js",
     "test:big5-banks": "node scripts/test-big5-banks.js",
     "test:big5-stamp": "electron test/electron/stamp-harness.js",

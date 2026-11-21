@@ -39,13 +39,17 @@ function applyOperation(state, op, profile) {
             }
             const attrs = op.attrs === undefined ? Array.from({length: entry.width}, () => ({fg: 7, bg: 0})) : op.attrs;
             if (!Array.isArray(attrs) || attrs.length !== entry.width || Array.from(attrs).some(a => !a || typeof a !== "object")) fail("INVALID_OPERATION", "Placement needs one colour pair per cell");
-            for (let i = 0; i < entry.width; i++) after.cells[owner + i] = {owner, bytes: i === 0 ? [...entry.bytes] : null, fg: attrs[i].fg, bg: attrs[i].bg};
+            for (let i = 0; i < entry.width; i++) {
+                const blink = Object.hasOwn(attrs[i], "blink") ? attrs[i].blink : false;
+                if (typeof blink !== "boolean") fail("INVALID_OPERATION", "Placement Blink must be Boolean");
+                after.cells[owner + i] = {owner, bytes: i === 0 ? [...entry.bytes] : null, fg: attrs[i].fg, bg: attrs[i].bg, blink};
+            }
         }
     }
     validateState(after, profile);
     const sameCells = after.cells.every((cell, i) => {
         const before = state.cells[i];
-        return cell.owner === before.owner && cell.fg === before.fg && cell.bg === before.bg &&
+        return cell.owner === before.owner && cell.fg === before.fg && cell.bg === before.bg && cell.blink === before.blink &&
             (cell.bytes === null ? before.bytes === null : Array.isArray(before.bytes) &&
                 cell.bytes.length === before.bytes.length && cell.bytes.every((byte, j) => byte === before.bytes[j]));
     });

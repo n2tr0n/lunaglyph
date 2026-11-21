@@ -1,0 +1,144 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const {app} = require('electron');
+require('../../app/big5/runtime').configureSoftwareRuntime(app);
+app.setAppPath(path.resolve(__dirname, '../..'));
+app.setPath('userData', fs.mkdtempSync('/tmp/opencode/select-text-bar-'));
+const configPath = path.resolve(process.env.MOEB5_SELECT_CONFIG || process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/default-config.json');
+const check = process.env.MOEB5_SELECT_CHECK || 'all';
+const watchdog = setTimeout(() => { console.error('Select/Text timeout; STOP, no retry'); app.exit(1); }, 115000);
+app.whenReady().then(async () => {
+    const main = require('../../app/moebius');
+    const win = await main.new_document_window({backend: 'big5', configPath});
+    const controller = `require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready`;
+    const js = source => win.webContents.executeJavaScript(source);
+    const idle = () => js(`${controller}.then(ui=>ui.idle())`);
+    const frame = () => js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    const click = async selector => {
+        assert.equal(await js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});if(!node||node.disabled||node.closest('[hidden]'))return false;node.click();return true})()`), true, `Reachable control ${selector}`);
+        await idle(); await frame();
+    };
+    const change = async (selector, value) => {
+        await js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        await idle(); await frame();
+    };
+    const snapshot = () => js(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle,typingColors:s.typingColors,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo}})`);
+    await idle(); await frame();
+    const before = await snapshot();
+    if (['all', 'layout'].includes(check)) {
+        for (const width of [1200, 800, 533]) {
+            win.setContentSize(width + 348, 900); await frame();
+            const layout = await js(`(()=>{
+                const panel=document.getElementById('big5-panel'), toolbar=document.getElementById('toolbar');
+                const bank=document.querySelector('.big5-bank-strip'), slots=[...document.querySelectorAll('[data-bank-slot]')];
+                const pages=document.querySelector('[data-bank-page-input]');
+                const a=toolbar.getBoundingClientRect(), b=bank.getBoundingClientRect();
+                const parts=[...slots,document.querySelector('.big5-bank-controls')].map(node=>node.getBoundingClientRect());
+                return {height:a.height,width:a.width,compact:document.getElementById('big5-bank-host').dataset.compact,
+                    slots:slots.length,slotBounds:parts.map(rect=>rect.toJSON()),bar:a.toJSON(),bank:b.toJSON(),
+                    groupCenter:(Math.min(...parts.map(r=>r.left))+Math.max(...parts.map(r=>r.right)))/2,
+                    selectorInToolbar:!!bank.querySelector('select'),numeralSize:getComputedStyle(pages).fontSize,
+                    sampledAbsent:document.getElementById('big5-colors')===null,applyAbsent:document.getElementById('big5-apply')===null,
+                    overflow:panel.scrollWidth>panel.clientWidth};
+            })()`);
+            assert.equal(layout.compact, 'true', 'Select/Text opts into compact bank presentation');
+            assert.equal(layout.slots, 12);
+            assert.ok(layout.height >= 58 && layout.height <= 180, `bounded compact toolbar at ${width}: ${layout.height}`);
+            if (width === 1200) assert.equal(layout.height, 58);
+            assert.equal(layout.numeralSize, '18px');
+            assert.equal(layout.sampledAbsent, true); assert.equal(layout.applyAbsent, true);
+            assert.equal(layout.selectorInToolbar, false);
+            assert.ok(Math.abs(layout.groupCenter - (layout.bar.left + layout.bar.right) / 2) <= 1, `all F pairs and paging are centered together in the actual toolbar at ${width}: ${JSON.stringify(layout)}`);
+            assert.equal(layout.overflow, false, 'narrow compact bar wraps without unreachable horizontal overflow');
+            for (const rect of layout.slotBounds) {
+                assert.ok(rect.left >= layout.bar.left && rect.right <= layout.bar.right && rect.top >= layout.bar.top && rect.bottom <= layout.bar.bottom, 'every complete F-key/glyph pair and paging group remains in toolbar bounds');
+            }
+            console.log(`PASS: Select/Text ${width}px toolbar ${layout.height}px high; F pairs+paging center ${layout.groupCenter}, toolbar center ${(layout.bar.left + layout.bar.right) / 2}`);
+            if (process.env.MOEB5_SELECT_ARTIFACTS) {
+                const directory=path.resolve(process.env.MOEB5_SELECT_ARTIFACTS);fs.mkdirSync(directory,{recursive:true});
+                const rect=await js("(()=>{const r=document.getElementById('toolbar').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+                fs.writeFileSync(path.join(directory, `select-${width}.png`), (await win.webContents.capturePage(rect)).toPNG());
+            }
+        }
+        for (const dark of [false, true]) {
+            await js(`document.body.classList.toggle('dark',${dark});true`);
+            await frame();
+            assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
+            if (!dark) {
+                const contrasts=await js(`(()=>{
+                    const channels=s=>s.match(/[\\d.]+/g).map(Number);
+                    const background=channels(getComputedStyle(document.getElementById('toolbar')).backgroundColor);
+                    const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+                    return ['[data-slot-label]','[data-bank-page-input]','[data-bank-page-total]'].map(selector=>{
+                        const fg=channels(getComputedStyle(document.querySelector(selector)).color),alpha=fg[3]??1;
+                        const actual=fg.slice(0,3).map((v,i)=>v*alpha+background[i]*(1-alpha));
+                        const a=luminance(actual),b=luminance(background);
+                        return {selector,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+                    });
+                })()`);
+                for (const item of contrasts) assert.ok(item.contrast>=3, `compact light-theme ${item.selector} stays readable: ${item.contrast}`);
+            }
+            if (process.env.MOEB5_SELECT_ARTIFACTS) {
+                const rect=await js("(()=>{const r=document.getElementById('toolbar').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+                fs.writeFileSync(path.join(path.resolve(process.env.MOEB5_SELECT_ARTIFACTS), `select-${dark?'dark':'light'}.png`), (await win.webContents.capturePage(rect)).toPNG());
+            }
+        }
+        win.webContents.setZoomFactor(1.5); await frame();
+        assert.equal(await js("document.getElementById('big5-panel').scrollWidth <= document.getElementById('big5-panel').clientWidth"), true, '150% zoom remains reachable');
+        win.webContents.setZoomFactor(1); win.setContentSize(1280, 900); await frame();
+        for (const tool of ['freehand', 'draw-colorize', 'line', 'rectangle', 'ellipse', 'fill', 'eyedropper', 'select']) {
+            await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool(${JSON.stringify(tool)}, {idle:()=>${controller}.then(ui=>ui.idle())})`);
+            await frame();
+            const result = await js(`({compact:document.getElementById('big5-bank-host').dataset.compact,height:document.getElementById('toolbar').getBoundingClientRect().height,font:getComputedStyle(document.querySelector('[data-bank-page-input]')).fontSize})`);
+            assert.equal(result.compact, String(tool === 'select'));
+            if (tool !== 'select') {
+                assert.equal(result.font, '20px', `other tool bank typography unchanged: ${tool}`);
+                assert.equal(result.height, ['fill','eyedropper','freehand','draw-colorize','line','rectangle','ellipse'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
+            }
+        }
+        console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');
+    }
+    if (['all', 'chooser'].includes(check)) {
+        assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), false, 'collection selector is usable inside chooser');
+        assert.equal(await js("document.getElementById('big5-personal-manage').closest('[data-chooser]') !== null"), true, 'management entry belongs inside chooser');
+        await click('#big5-personal-manage');
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true, 'browse chooser closes before manager starts');
+        assert.equal(await js("document.getElementById('big5-personal-manager').hidden"), false);
+        assert.equal((await js(`${controller}.then(ui=>ui.command({type:'commitText',text:'x'}))`)).ok, false, 'manager continues to block artwork edits');
+        await click('[data-personal-create]'); // Blank-name validation must not destroy modal state.
+        await js("document.querySelector('[data-personal-name]').value='Select bar test';true");
+        await click('[data-personal-create]');
+        await click('[data-personal-choose]');
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'assignment chooser remains available from manager');
+        assert.equal(await js("document.getElementById('big5-personal-manage').hidden"), true, 'assignment chooser cannot recurse into Favorites manager');
+        await js("document.getElementById('big5-personal-manage').click();true"); await idle();
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'hidden management action cannot disrupt assignment');
+        await js("globalThis.selectBarEscape=new Promise(resolve=>document.addEventListener('keydown',e=>{if(e.key==='Escape')resolve(e.isTrusted)},{once:true,capture:true}));void 0");
+        win.focus();win.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
+        assert.equal(await js('selectBarEscape'), true);
+        win.webContents.sendInputEvent({type: 'keyUp', keyCode: 'Escape'});await idle();await frame();
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true);
+        assert.equal(await js("document.getElementById('big5-personal-manager').hidden"), false, 'Escape closes assignment, not its manager');
+        await click('[data-personal-close]');
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        await change('[data-bank-group]', 'all');
+        await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).toggleFavourite('20');true`); await idle();
+        await change('[data-bank-group]', 'personal:favourites');
+        await click('[data-grid-entry][data-key="20"]');
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).toggleFavourite('20');true`); await idle();
+        await click('[data-chooser-cancel]');
+        assert.equal(await js("document.querySelectorAll('[data-empty-slot]').length"), 12);
+        await click('[data-bank-slot="0"] [data-slot-label]');
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'empty labels preserve chooser access');
+        await click('[data-chooser-cancel]');
+        assert.equal(await js("document.querySelector('[data-bank-slot=\"0\"] [data-slot-label]').disabled"), false, 'empty F label re-enables on chooser close');
+        assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'cancel restores empty source');
+        console.log('PASS: visible chooser/manager handoff and empty-bank recovery');
+    }
+    assert.deepEqual(await snapshot(), before, 'toolbar, chooser and manager interactions preserve complete artwork/history');
+    clearTimeout(watchdog); win.destroy(); app.quit();
+}).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

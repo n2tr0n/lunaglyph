@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const {ipcRenderer} = require("electron"), UPNG = require("upng-js");
 const {environment} = require("./artist-workflow-ui");
+const {openManager} = require("./chooser-controls");
 
 async function resume({file, expected, verifyOnly = false, calibration}) {
     const {ui, $, ok, tool, change, pointer} = await environment();
@@ -10,12 +11,13 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     assert.equal(s.rectangle, null); assert.equal(s.preview, null);
     assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    assert.equal($("#big5-drawing-split").checked, false);
-    for (const side of ["left", "right"]) { assert.equal($("#big5-drawing-" + side + "-fg").value, "7"); assert.equal($("#big5-drawing-" + side + "-bg").value, "0"); }
+    assert.equal(require('./draw-controls').splitEnabled(), false);
+    assert.equal(require('./draw-controls').rightIndex('fg'), '7'); assert.equal(require('./draw-controls').rightIndex('bg'), '0');
+    assert.deepEqual(s.typingColors,{fg:7,bg:0});
     if (verifyOnly) { console.log("PASS: artist second genuine reopen exact state/resources/fresh history"); return expected; }
     const want = structuredClone(expected), bg = expected.cells[0].bg === 5 ? 2 : 5;
     want.cells[0].bg = bg;
-    await tool("colorize"); await change("#big5-colorize-fg", false); await change("#big5-colorize-bg", true);
+    await tool("draw-colorize"); await require('./draw-controls').setColorizeChannels(false,true);
     await ok({type: "setTypingColors", fg: 14, bg});
     const before = ui.session.snapshot(); await pointer("mouseDown", 0, 0); await pointer("mouseUp", 0, 0);
     assert.deepEqual(ui.session.snapshot().state, want, "Continued physical BG-only edit"); assert.equal(ui.session.snapshot().dirty, true);
@@ -23,7 +25,7 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     for (const field of ["cursor", "selection", "rectangle"]) assert.deepEqual(ui.session.snapshot()[field], before[field]);
     await ok({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, want); assert.equal(ui.session.snapshot().dirty, true);
     if (calibration !== "save") await ok({type: "save"});
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 1, state: want}, "Continued second save disk state");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: want}, "Continued second save disk state");
     assert.equal(ui.session.snapshot().dirty, false);
     console.log("PASS: artist genuine reopen/continued BG/history/second durable save"); return want;
 }
@@ -55,7 +57,7 @@ async function verifyPng({destination, calibration}) {
     const floating = $("#big5-floating-preview").firstChild; assert.ok(floating && floating.width > 0 && floating.height > 0);
     assert.ok(floating.getContext("2d").getImageData(0, 0, floating.width, floating.height).data.some(value => value !== 0));
     await exportAndCheck("floating"); await ok({type: "cancelPreview"}); await ok({type: "deselect"});
-    click("#big5-personal-manage"); await idle();
+    openManager(); await idle();
     const manager = $("#big5-personal-manager"); assert.equal(manager.hidden, false); assert.ok(manager.getBoundingClientRect().width > 0);
     if ($("[data-personal-choose]").disabled) {
         const before = ui.session.snapshot();
@@ -85,7 +87,7 @@ async function comparison({file}) {
             for (const [suffix, value] of [["left-fg", 12], ["left-bg", 1], ["right-fg", 3], ["right-bg", 6]]) await change("#big5-drawing-" + suffix, value);
         }
         const x = 2 + 6 * (n % 4), y = 2 + 3 * Math.floor(n / 4), i = y * want.columns + x;
-        want.cells[i] = {owner: i, bytes, ...attrs[0]}; want.cells[i + 1] = {owner: i, bytes: null, ...attrs[1]};
+        want.cells[i] = {blink: false, owner: i, bytes, ...attrs[0]}; want.cells[i + 1] = {blink: false, owner: i, bytes: null, ...attrs[1]};
         await pointer("mouseDown", x, y); await pointer("mouseUp", x, y);
         assert.deepEqual(ui.session.snapshot().state, want, `Comparison literal encoded cells ${n + 1}`);
         examples.push({number: n + 1, hex, unicode, x, y, width: 2, attrs, available: true, userResult: "pending", drawerSettings: "unknown"});

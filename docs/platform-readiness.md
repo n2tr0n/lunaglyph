@@ -7,6 +7,13 @@ constraints early; revalidate relevant checks for changes made in P7 or P8.
 
 ## Readiness checklist
 
+For exact-file font/mapping redistribution, notices, and acknowledgements,
+consult the task-scoped [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md)
+and read the full relevant available local documents before the review. Their
+claims require independent verification; missing dependencies need explicit
+evidence/acquisition follow-up. This is not licensing clearance or permission
+to reuse local assets.
+
 - [ ] Validate packaging, rendering/fonts, and artist workflows on Linux, Windows,
   and macOS. Publish accurate supported-profile limits without implying BBS
   compatibility; OS-level IME remains optional future work.
@@ -38,6 +45,18 @@ constraints early; revalidate relevant checks for changes made in P7 or P8.
   runs without private maintenance files or ignored local resources. Preserve
   required attribution/licences; separately agree cleanup/repository-operation
   scope. This does not authorize publication.
+
+## macOS testing host option
+
+Scaleway advertises an Apple silicon Mac mini M4 (16 GB RAM, 512 GB SSD) at
+[€0.24/hour (€5.76/24h, excluding taxes)](https://www.scaleway.com/en/pricing/apple-silicon/),
+with a 24-hour minimum (checked 2026-10-25). Recheck pricing and stock before
+booking. Its dashboard provides preconfigured remote desktop connection details,
+usable from Windows with a compatible VNC/ARD viewer; see [Scaleway's connection
+guide](https://www.scaleway.com/en/docs/apple-silicon/how-to/access-remote-desktop-mac-mini/).
+This is an untested candidate, not a rented host or platform acceptance: ARM64
+testing does not establish Intel macOS support, remote latency limits drawing
+responsiveness assessment, and it grants no release authorization.
 
 P6 completion establishes readiness evidence only. It does not authorize public
 release; no automatic release occurs at P6 or P8.

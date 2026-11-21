@@ -110,7 +110,7 @@ async function placements({scratch}) {
     const file = require("node:path").join(scratch, "revision-native-placements.mb5");
     await ok({type: "deselect"}); await ok({type: "saveAs", destination: file});
     const project = JSON.parse(await require("node:fs/promises").readFile(file, "utf8"));
-    project.state.cells = project.state.cells.map((_, owner) => ({owner, bytes: [32], fg: 7, bg: 0}));
+    project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
     await require("node:fs/promises").writeFile(file, JSON.stringify(project));
     await ok({type: "open", path: file, kind: "project"});
     await ok({type: "place", x: 77, y: 0, bytes: [65], attrs: [{fg: 3, bg: 4}]});
@@ -119,23 +119,23 @@ async function placements({scratch}) {
     const before = snap(), beforeState = before.state;
     const key = async key => { $("big5-text-input").focus(); $("big5-text-input").dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await ui.idle(); };
     for (const kind of ["copy", "move"]) {
-        $(`big5-${kind}-block`).click(); await ui.idle(); assert.equal(snap().preview.kind, kind);
+        await key(kind === "copy" ? "c" : "m"); assert.equal(snap().preview.kind, kind);
         await key("ArrowRight"); await key("ArrowRight"); assert.deepEqual(snap().preview.position, {x: 79, y: 0}); assert.equal(snap().preview.valid, true);
         const expected = structuredClone(beforeState);
-        if (kind === "move") for (const owner of [77,78,79]) expected.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
-        else expected.cells[78] = {owner: 78, bytes: [32], fg: 9, bg: 4}; // Destination whole-glyph spill.
-        expected.cells[79] = {owner: 79, bytes: [65], fg: 3, bg: 4};
+        if (kind === "move") for (const owner of [77,78,79]) expected.cells[owner] = {blink: false, owner, bytes: [32], fg: 7, bg: 0};
+        else expected.cells[78] = {blink: false, owner: 78, bytes: [32], fg: 9, bg: 4}; // Destination whole-glyph spill.
+        expected.cells[79] = {blink: false, owner: 79, bytes: [65], fg: 3, bg: 4};
         await key("Enter"); assert.equal(snap().preview, null); assert.deepEqual(snap().state, expected);
         await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode: "Z", modifiers: ["control"]}, {type: "keyUp", keyCode: "Z", modifiers: ["control"]}]}); await ui.idle();
         assert.deepEqual(snap().state, beforeState); assert.deepEqual(snap().rectangle, before.rectangle);
     }
-    $("big5-copy-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    await key("c"); await ok({type: "positionPreview", x: 100, y: 100});
     const nofit = snap(); assert.equal(nofit.preview.valid, false); await key("Enter"); assert.deepEqual(snap(), nofit);
     await key("Escape"); assert.deepEqual(snap().state, beforeState);
-    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100});
+    await key("m"); await ok({type: "positionPreview", x: 100, y: 100});
     assert.equal(snap().preview.valid, true); await key("Escape"); assert.deepEqual(snap().state, beforeState);
-    $("big5-move-block").click(); await ui.idle(); await ok({type: "positionPreview", x: 100, y: 100}); await key("Enter");
-    const cleared = structuredClone(beforeState); for (const owner of [77,78,79]) cleared.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+    await key("m"); await ok({type: "positionPreview", x: 100, y: 100}); await key("Enter");
+    const cleared = structuredClone(beforeState); for (const owner of [77,78,79]) cleared.cells[owner] = {blink: false, owner, bytes: [32], fg: 7, bg: 0};
     assert.deepEqual(snap().state, cleared); assert.equal(snap().rectangle, null);
     await ok({type: "undo"}); assert.deepEqual(snap().state, beforeState); await ok({type: "redo"}); assert.deepEqual(snap().state, cleared);
     return "PASS: native production clipped Copy/overlapping Move/dropped glyph/Undo/no-fit Copy cancel/offgrid Move clear/cancel/Redo";

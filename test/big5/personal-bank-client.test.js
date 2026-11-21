@@ -120,3 +120,84 @@ test('availability ingress and retirement preserve captured admitted write but s
     await saving; await f.client.idle();
     assert.equal((await f.client.submit({type: 'favouriteAdd', key: '42'})).ok, false);
 });
+
+const slots = ['41','42','43','44','45','46','47','48','49','4a','4b','4c'];
+const cut = sourceSlots => ({type: 'transferFavourites', mode: 'cut', name: 'Lines', sourceSlots});
+const owned = request => ({profileHash: hash, subscriptionId, requestId: request.requestId});
+const savedCut = {revision: 1, favourites: ['4d'], banks: [{id: bankId, name: 'Lines', slots}], navigation: emptyPersonalProfile().navigation};
+
+test('transfer never publishes a proposal or an early broadcast as confirmation', async () => {
+    const before = {...emptyPersonalProfile(), favourites: [...slots, '4d']};
+    const f = setup(before), held = gate(); await f.client.start(); f.setMode(() => held.promise);
+    const response = f.client.submit(cut(slots));
+    assert.deepEqual(f.client.snapshot().effective, before);
+    f.peer(savedCut);
+    assert.deepEqual(f.client.snapshot().effective, before);
+    held.resolve({ok: true, ...owned(f.calls[0]), state: savedCut});
+    assert.equal((await response).ok, true);
+    assert.deepEqual(f.client.snapshot().effective, savedCut);
+});
+
+test('known transfer retry rechecks captured slots and carries forward peer changes only beyond them', async () => {
+    for (const changed of [false, true]) {
+        const source = changed ? ['41', ...Array(11).fill(null)] : slots;
+        const before = {...emptyPersonalProfile(), favourites: changed ? ['41'] : [...slots, '4d']};
+        const f = setup(before); await f.client.start();
+        f.setMode(request => ({ok: false, ...owned(request), error: {code: 'PERSONAL_BANK_SAVE_FAILED', message: 'disk'}, state: before}));
+        assert.equal((await f.client.submit(cut(source))).ok, false);
+        assert.deepEqual(f.client.snapshot().effective, before);
+        assert.equal(f.client.snapshot().uncertainTransfer, false);
+        const peer = {...before, revision: 1, favourites: [...before.favourites, '4e']};
+        f.peer(peer); f.setMode(null);
+        const result = await f.client.retry();
+        if (changed) {
+            assert.equal(result.error.code, 'PERSONAL_BANK_CONFLICT'); assert.equal(f.calls.length, 1);
+            f.client.discard(); assert.equal(f.client.snapshot().phase, 'ready');
+            assert.deepEqual(f.client.snapshot().effective, peer);
+        } else {
+            assert.equal(result.ok, true); assert.notEqual(f.calls[1].requestId, f.calls[0].requestId);
+            assert.equal(f.calls[1].expectedRevision, 1);
+            assert.deepEqual(f.calls[1].operation, f.calls[0].operation);
+            assert.deepEqual(result.state.favourites, ['4d', '4e']);
+        }
+    }
+});
+
+test('uncertain transfer keeps the same receipt and does not roll back newer peer state', async () => {
+    for (const reply of [
+        () => { throw Error('lost'); }, () => undefined,
+        () => { throw Object.assign(Error('transport rejection is not a receipt'), {known: true}); },
+        () => ({ok: false, error: {code: 'PERSONAL_BANK_SAVE_FAILED', message: 'uncorrelated'}}),
+        request => ({ok: false, ...owned(request), error: Object.assign([], {code: 'PERSONAL_BANK_SAVE_FAILED', message: 'not a record'})}),
+        request => ({ok: false, ...owned(request), error: {code: 'PERSONAL_BANK_SAVE_FAILED', message: 'unexpected fields'}, extra: true}),
+        request => ({ok: true, ...owned(request), state: {bad: true}})
+    ]) {
+        const before = {...emptyPersonalProfile(), favourites: [...slots, '4d']};
+        const f = setup(before); await f.client.start();
+        const newer = {...savedCut, revision: 2, favourites: ['4d', '4e']};
+        f.setMode(request => {
+            f.saved.set(request.requestId, {ok: true, ...owned(request), state: savedCut});
+            f.peer(savedCut); f.peer(newer); return reply(request);
+        });
+        assert.equal((await f.client.submit(cut(slots))).ok, false);
+        assert.equal(f.client.snapshot().uncertainTransfer, true);
+        assert.deepEqual(f.client.snapshot().effective, before);
+        f.client.discard();
+        assert.equal(f.client.snapshot().phase, 'unsaved');
+        assert.equal((await f.client.submit(cut(slots))).ok, false);
+        assert.equal((await f.client.retry()).ok, true);
+        assert.deepEqual(f.calls[1], f.calls[0]);
+        assert.deepEqual(f.client.snapshot().effective, newer);
+    }
+});
+
+test('uncertain delivery can become a confirmed noncommit before a fresh retry', async () => {
+    const before = {...emptyPersonalProfile(), favourites: ['41']}, f = setup(before); await f.client.start();
+    f.setMode(() => { throw Error('not delivered'); });
+    await f.client.submit(cut(['41', ...Array(11).fill(null)]));
+    f.setMode(request => ({ok: false, ...owned(request), error: {code: 'PERSONAL_BANK_SAVE_FAILED', message: 'disk'}, state: before}));
+    await f.client.retry();
+    assert.deepEqual(f.calls[0], f.calls[1]); assert.equal(f.client.snapshot().uncertainTransfer, false);
+    f.setMode(null);
+    assert.equal((await f.client.retry()).ok, true); assert.notEqual(f.calls[1].requestId, f.calls[2].requestId);
+});

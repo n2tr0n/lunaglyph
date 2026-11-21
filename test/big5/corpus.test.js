@@ -50,7 +50,7 @@ test("tail_warning_distinct_from_blocked_sgr", async t => {
     const f = await fixture(t, Buffer.from("A\x1b["));
     const r = (await assessCorpus(f.options)).fixtures[0]; assert.equal(r.status, "supported-with-diagnostics");
     assert.match(r.diagnostics[0], /INCOMPLETE_ESCAPE_TAIL/);
-    const g = await fixture(t, Buffer.from("A\x1b[5m")); const b = (await assessCorpus(g.options)).fixtures[0];
+    const g = await fixture(t, Buffer.from("A\x1b[6m")); const b = (await assessCorpus(g.options)).fixtures[0];
     assert.equal(b.status, "blocked"); assert.equal(b.diagnostics[0].code, "UNSUPPORTED_SGR"); assert.equal(b.diagnostics[0].offset, 1);
     assert.equal(b.glyphCoverage.complete, false); assert.equal(b.candidatePath, undefined);
 });
@@ -166,7 +166,7 @@ test("changed_resource_or_source_fails", async t => {
     }
 });
 test("blocked_outcome_change_requires_review", async t => {
-    const f = await reviewedFixture(t, Buffer.from("A\x1b[5m")), row = f.acceptance.fixtures[0];
+    const f = await reviewedFixture(t, Buffer.from("A\x1b[6m")), row = f.acceptance.fixtures[0];
     row.status = "blocked"; row.diagnostics = [{code: "UNSUPPORTED_SGR", offset: 1}]; await f.saveAcceptance();
     assert.equal((await verifyCorpus(f.options)).fixtures[0].status, "blocked");
     for (const reason of [{code: "ROW_OVERFLOW", offset: 1}, {code: "UNSUPPORTED_SGR", offset: 2}]) {

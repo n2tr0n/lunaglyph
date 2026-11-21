@@ -4,8 +4,18 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const JSON5 = require("json5");
 const {validateProfileHash, validateBankNavigation, validateBankPreferences} = require("./bank-preferences");
+const {dataRecord} = require("./bank-preferences");
+const {captureGlyphBorders, readGlyphBorders} = require("./glyph-border-settings");
 const {emptyPersonalProfile, capturePersonalOperation, capturePersonalRecord, validatePersonalProfileHash,
     validatePersonalPreferences, reducePersonalBanks} = require("./personal-banks");
+
+function commitPreferenceSync(from, to, contents) {
+    syncFs.writeFileSync(from, contents);
+    // No work follows a successful local rename inside the default adapter.
+    syncFs.renameSync(from, to);
+}
+const confirmedPersonalNoncommits = new WeakSet();
+const isConfirmedPersonalNoncommit = error => confirmedPersonalNoncommits.has(error);
 
 function createBig5PreferenceStore({file, preferences, io = {
     read: file => fs.readFile(file, "utf8"),
@@ -13,17 +23,47 @@ function createBig5PreferenceStore({file, preferences, io = {
     write: (file, contents) => fs.writeFile(file, contents),
     // No event-loop yield between fresh snapshot, replacement and publication:
     // legacy prefs.set is synchronous and therefore cannot interleave here.
-    commitSync: (from, to, contents) => {
-        syncFs.writeFileSync(from, contents);
-        syncFs.renameSync(from, to);
-    },
+    commitSync: commitPreferenceSync,
     unlink: file => fs.unlink(file),
     random: () => crypto.randomBytes(12).toString("hex")
 }}) {
     const current = preferences;
     let pending = Promise.resolve();
+    let glyphRevision = 0;
+    function readGlyphBorderSettings() {
+        return {revision: glyphRevision, settings: readGlyphBorders(current.big5_glyph_borders)};
+    }
+    function rememberGlyphBorderSettings(value, authorize = () => true) {
+        let request, settings;
+        try {
+            request = dataRecord(value, ["expectedRevision", "settings"]);
+            if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0) throw Error("Invalid expected revision");
+            settings = captureGlyphBorders(request.settings);
+        } catch (cause) {
+            return Promise.reject(Object.assign(Error("Invalid glyph border request", {cause}), {code: "GLYPH_BORDER_INVALID"}));
+        }
+        const result = pending.then(async () => {
+            try {
+                if (!authorize()) throw Object.assign(Error("Settings write is no longer authorized"), {code: "UNAUTHORIZED"});
+                if (request.expectedRevision !== glyphRevision) throw Object.assign(Error("Glyph borders changed in another window; review before retrying"), {code: "GLYPH_BORDER_CONFLICT"});
+                const before = readGlyphBorderSettings().settings;
+                if (before.visible === settings.visible && before.color === settings.color) return readGlyphBorderSettings();
+                await transaction(() => ({big5_glyph_borders: {...settings}}), authorize);
+                glyphRevision++;
+                return readGlyphBorderSettings();
+            } catch (cause) {
+                const error = ["UNAUTHORIZED", "GLYPH_BORDER_CONFLICT", "GLYPH_BORDER_INVALID"].includes(cause.code) ? cause :
+                    Object.assign(Error(`Glyph borders were not saved: ${cause.message}`, {cause}), {code: "GLYPH_BORDER_SAVE_FAILED"});
+                if (cause.cleanupError) error.cleanupError = cause.cleanupError;
+                error.snapshot = readGlyphBorderSettings();
+                throw error;
+            }
+        });
+        pending = result.catch(() => {});
+        return result;
+    }
     function peek(key) { return current[key]; }
-    async function transaction(changes, authorize = () => true) {
+    async function transaction(changes, authorize = () => true, markPossibleReplacement = () => {}) {
         const check = () => { if (!authorize()) throw Object.assign(new Error("Preference write is no longer authorized"), {code: "UNAUTHORIZED"}); };
         function snapshot() {
             const clone = JSON5.parse(JSON5.stringify(current));
@@ -42,7 +82,11 @@ function createBig5PreferenceStore({file, preferences, io = {
             // Promise; adapters implement write + rename in one synchronous turn.
             check();
             const update = changes(), contents = JSON5.stringify({...JSON5.parse(JSON5.stringify(current)), ...update}, undefined, "  ");
-            io.commitSync(temporary, file, contents); owned = false;
+            // A custom adapter could replace the file and then throw.
+            if (io.commitSync !== commitPreferenceSync) markPossibleReplacement();
+            io.commitSync(temporary, file, contents);
+            markPossibleReplacement();
+            owned = false;
             Object.assign(current, update);
         } catch (error) {
             if (owned) {
@@ -93,21 +137,22 @@ function createBig5PreferenceStore({file, preferences, io = {
         } catch (error) { return Promise.reject(error); }
         const result = pending.then(async () => {
             const check = () => { if (!authorize()) throw Object.assign(Error("Personal-bank write is no longer authorized"), {code: "UNAUTHORIZED"}); };
-            let next, allocatedId;
+            let next, allocatedId, possibleReplacement = false;
             const changes = () => {
                 const saved = validatePersonalPreferences(current.big5_personal_character_banks);
                 const before = saved.profiles[profileHash] || emptyPersonalProfile();
                 if (before.revision !== request.expectedRevision) throw Object.assign(Error("Personal banks changed in another window; review before retrying"), {code: "PERSONAL_BANK_CONFLICT", state: before});
                 const reduced = reducePersonalBanks(before, operation, {createBankId: allocatedId ? () => allocatedId : createBankId, lookupEntry});
                 next = reduced.state;
-                if (operation.type === "createBank" && reduced.changed) allocatedId = next.banks[next.banks.length - 1].id;
+                if ((operation.type === "createBank" || operation.type === "transferFavourites") && reduced.changed)
+                    allocatedId = next.banks[next.banks.length - 1].id;
                 if (!reduced.changed) return null;
                 return {big5_personal_character_banks: validatePersonalPreferences({version: 1, profiles: {...saved.profiles, [profileHash]: next}})};
             };
             try {
                 check();
                 if (!changes()) return next;
-                await transaction(changes, authorize);
+                await transaction(changes, authorize, () => { possibleReplacement = true; });
                 return next;
             } catch (error) {
                 const known = ["UNAUTHORIZED", "PERSONAL_BANK_INVALID", "PERSONAL_BANK_LIMIT", "PERSONAL_BANK_CONFLICT", "PERSONAL_BANK_TARGET_MISSING"];
@@ -117,13 +162,15 @@ function createBig5PreferenceStore({file, preferences, io = {
                     error = failure;
                 }
                 try { error.state = readPersonalBanks(profileHash); } catch { /* Preserve malformed records without publishing defaults. */ }
+                if (!possibleReplacement) confirmedPersonalNoncommits.add(error);
                 throw error;
             }
         });
         pending = result.catch(() => {});
         return result;
     }
-    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation, readPersonalBanks, mutatePersonalBanks});
+    return Object.freeze({peek, rememberBig5Config, readBankNavigation, rememberBankNavigation, readPersonalBanks, mutatePersonalBanks,
+        readGlyphBorderSettings, rememberGlyphBorderSettings});
 }
 
-module.exports = {createBig5PreferenceStore};
+module.exports = {createBig5PreferenceStore, isConfirmedPersonalNoncommit};

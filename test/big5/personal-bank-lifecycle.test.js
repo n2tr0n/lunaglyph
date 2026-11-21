@@ -40,3 +40,24 @@ test('old_profile_callbacks_cannot_assign or discard after stroke drain/late con
     const prompt = late.lifecycle.beforeLeave(); await new Promise(resolve => setImmediate(resolve)); late.activate(); answer.resolve(true);
     assert.equal(await prompt, false); assert.equal(late.counts().discards, 0);
 });
+
+test('uncertain transfer departure waits, defaults to Stay, and never discards', async () => {
+    const held = gate(), late = gate();
+    let decide = () => false, prompts = 0, discards = 0, disposed = 0;
+    const client = {snapshot: () => ({phase: 'unsaved', uncertainTransfer: true}),
+        idle: () => held.promise, discard: () => { discards++; }, dispose: () => { disposed++; }};
+    const options = {client, finishStroke: async () => {}, isCurrent: () => true,
+        confirmDiscard: () => assert.fail('uncertainty is not a failed write'),
+        confirmLeaveUnresolved: () => { prompts++; return decide(); }};
+    const create = require(file).createPersonalBankLifecycle, lifecycle = create(options);
+    const leaving = lifecycle.beforeLeave();
+    await Promise.resolve(); assert.equal(prompts, 0);
+    held.resolve(); assert.equal(await leaving, false);
+    decide = () => true;
+    assert.equal(await lifecycle.beforeLeave(), true); assert.equal(discards, 0);
+    decide = () => late.promise;
+    const retiring = lifecycle.beforeLeave();
+    await new Promise(resolve => setImmediate(resolve)); lifecycle.retire(); late.resolve(true);
+    assert.equal(await retiring, false); assert.equal(disposed, 1); assert.equal(discards, 0);
+    assert.equal(await create({...options, confirmLeaveUnresolved: undefined}).beforeLeave(), false);
+});

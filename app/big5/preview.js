@@ -9,6 +9,7 @@ function createPreview({layer, outline, showArtwork}) {
     function install(render) { if (render !== displayed) { displayed = render; showArtwork(render); } }
     function update(status) {
         if (status.freehand?.render) committed = status.freehand.render;
+        if (status.halfBlock?.render) committed = status.halfBlock.render;
         const preview = status.preview;
         floating.hidden = !preview; spills.hidden = !preview;
         extensions.hidden = !!preview || !status.rectangle || !!status.blockedReasons.length || status.closed;

@@ -3,6 +3,7 @@ const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {validateEditorSnapshot} = require("./edit-cursor");
 const {editRow} = require("./row-edit");
+const {characterAttrs} = require("./colour-selection");
 
 function object(value, allowed, code = "INVALID_EDIT") {
     if (!value || typeof value !== "object" || Array.isArray(value) || Reflect.ownKeys(value).some(k => typeof k !== "string" || !allowed.includes(k))) fail(code, "Malformed text edit");
@@ -12,7 +13,7 @@ function array(value) {
     for (let i = 0; i < value.length; i++) if (!Object.hasOwn(value, i)) fail("INVALID_EDIT", "Sparse token list");
 }
 function attrs(command) {
-    if (!Number.isInteger(command.fg) || command.fg < 0 || command.fg > 15 || !Number.isInteger(command.bg) || command.bg < 0 || command.bg > 7) fail("INVALID_EDIT", "Invalid text colours");
+    if (!Number.isInteger(command.fg) || command.fg < 0 || command.fg > 15 || !Number.isInteger(command.bg) || command.bg < 0 || command.bg > 15) fail("INVALID_EDIT", "Invalid text colours");
 }
 function validateToken(token, profile) {
     object(token, ["bytes", "original", "index", "break"]);
@@ -37,6 +38,7 @@ function planTextEdit(snapshot, command, profile) {
     object(command, ["type", "mode", "bytes", "tokens", "fg", "bg", "originalText"]);
     if (!Object.hasOwn(command, "type") || !["type", "paste", "delete", "backspace", "enter"].includes(command.type)) fail("INVALID_EDIT", "Unknown text edit");
     attrs(command);
+    const colors = characterAttrs({fg:command.fg, bg:command.bg});
     if (Object.hasOwn(command, "originalText") && typeof command.originalText !== "string") fail("INVALID_EDIT", "Invalid original text");
     const mode = Object.hasOwn(command, "mode") ? command.mode : "overwrite";
     if (!(["overwrite", "insert"].includes(mode)) || (command.type !== "type" && command.type !== "paste" && Object.hasOwn(command, "mode"))) fail("INVALID_EDIT", "Invalid edit mode");
@@ -55,7 +57,7 @@ function planTextEdit(snapshot, command, profile) {
     const diagnostics = [];
     let x = snapshot.cursor.x, y = snapshot.cursor.y;
     const apply = (op, px, py, bytes) => {
-        const result = editRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), fg: command.fg, bg: command.bg}, profile);
+        const result = editRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
         state.cells.splice(0, state.cells.length, ...result.state.cells);
     };
     if (command.type === "type" || command.type === "paste") {

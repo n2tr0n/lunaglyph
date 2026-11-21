@@ -11,7 +11,7 @@ const {createRectangle} = require("../../app/big5/selection");
 
 function shapedBlock(profile) {
     return {columns: 3, rows: 1, profileId: profile.id, profileHash: profile.fingerprint, reference: {x: 1, y: 0}, cells: [
-        null, {owner: 1, bytes: [0xa2, 0x69], fg: 3, bg: 0}, {owner: 1, bytes: null, fg: 4, bg: 1}
+        null, {owner: 1, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false}, {owner: 1, bytes: null, fg: 4, bg: 1, blink: false}
     ]};
 }
 
@@ -81,7 +81,7 @@ test("copyBlock_requires_explicit_reference_for_holes_and_preserves_legacy_dense
     delete hole.reference;
     assert.throws(() => copyBlock(hole, profile), {code: "INVALID_BLOCK"});
     const dense = {...hole, columns: 2, cells: [
-        {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0}, {owner: 0, bytes: null, fg: 4, bg: 1}
+        {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false}, {owner: 0, bytes: null, fg: 4, bg: 1, blink: false}
     ]};
     assert.deepEqual(copyBlock(dense, profile), dense);
     assert.equal(Object.hasOwn(copyBlock(dense, profile), "reference"), false);
@@ -90,6 +90,7 @@ test("copyBlock_requires_explicit_reference_for_holes_and_preserves_legacy_dense
 for (const kind of ["hole", "explicit-reference", "shaped-reference"]) test(`v1_parser_rejects_${kind}_at_actual_transport_boundary`, () => {
     const {profile} = editingFixture();
     const block = shapedBlock(profile);
+    for (const cell of block.cells) if (cell !== null) delete cell.blink;
     if (kind === "hole") delete block.reference;
     if (kind === "explicit-reference") block.cells[0] = {owner: 0, bytes: [32], fg: 7, bg: 0};
     const encoded = Buffer.from(JSON.stringify({format: "moeb5ius-clipboard", version: 1, block})).toString("base64");
@@ -105,8 +106,8 @@ test("copyBlock_detaches_shape_and_preserves_distinct_aliases_and_half_colours",
     second.cells[2].fg = 1; second.cells[2].bg = 5;
     assert.equal(profile.lookup(first.cells[1].bytes).unicode, profile.lookup(second.cells[1].bytes).unicode);
     const copied = copyBlock(first, profile), alias = copyBlock(second, profile);
-    assert.deepEqual(copied.cells, [null, {owner: 1, bytes: [0xa4, 0x51], fg: 3, bg: 0}, {owner: 1, bytes: null, fg: 4, bg: 1}]);
-    assert.deepEqual(alias.cells, [null, {owner: 1, bytes: [0xa2, 0xcc], fg: 6, bg: 2}, {owner: 1, bytes: null, fg: 1, bg: 5}]);
+    assert.deepEqual(copied.cells, [null, {owner: 1, bytes: [0xa4, 0x51], fg: 3, bg: 0, blink: false}, {owner: 1, bytes: null, fg: 4, bg: 1, blink: false}]);
+    assert.deepEqual(alias.cells, [null, {owner: 1, bytes: [0xa2, 0xcc], fg: 6, bg: 2, blink: false}, {owner: 1, bytes: null, fg: 1, bg: 5, blink: false}]);
     first.reference.x = 0; first.cells[1].bytes[1] = 0xcc; first.cells[2].fg = 0;
     assert.deepEqual(copied.reference, {x: 1, y: 0});
     assert.deepEqual(copied.cells[1].bytes, [0xa4, 0x51]);
@@ -163,15 +164,15 @@ test("task2_dense_pair_clear_writes_literal_black_spaces", () => {
     const selected = createEditorSnapshot(state, {x:1,y:0}, profile, require("../../app/big5/selection").createRectangle(state,{x:1,y:0},{x:2,y:0},profile));
     const result = planBlockEdit(selected,{type:"clearRectangle"},profile);
     assert.deepEqual(result.snapshot.state.cells.slice(1,3), [
-        {owner:1,bytes:[32],fg:7,bg:0},{owner:2,bytes:[32],fg:7,bg:0}
+        {owner:1,bytes:[32],fg:7,bg:0, blink: false},{owner:2,bytes:[32],fg:7,bg:0, blink: false}
     ]);
     assert.deepEqual(result.snapshot.state.cells.slice(3),state.cells.slice(3));
 });
 
 // Supplemental planner coverage added after Task 2 implementation, not RED-first
 // evidence. Expected cells/contexts below are literal or independently assembled.
-function black(owner) { return {owner, bytes: [32], fg: 7, bg: 0}; }
-function cell(owner, bytes, fg, bg) { return {owner, bytes, fg, bg}; }
+function black(owner) { return {owner, bytes: [32], fg: 7, bg: 0, blink: false}; }
+function cell(owner, bytes, fg, bg) { return {owner, bytes, fg, bg, blink: false}; }
 function blankSetup() {
     const {state, profile} = setup();
     state.cells = state.cells.map((_, i) => black(i));
@@ -332,16 +333,16 @@ for (const move of [false, true]) for (const clipped of [false, true]) test(`tas
 
 test("task2_clipped_move_clears_omitted_source_and_undo_redo_restore_literal_cells", () => {
     const {profile,state}=setup();
-    state.cells[0]={owner:0,bytes:[65],fg:2,bg:3};
+    state.cells[0]={owner:0,bytes:[65],fg:2,bg:3, blink: false};
     const {createRectangle}=require("../../app/big5/selection");
     const context=createRectangle(state,{x:0,y:0},{x:2,y:0},profile);
     const initial=createEditorSnapshot(state,{x:0,y:0},profile,context);
     const block=extractBlock(state,context,profile);
     const result=planBlockEdit(initial,{type:"moveRectangle",source:context,block,x:5,y:0},profile);
     assert.deepEqual(result.snapshot.state.cells.slice(0,3),[
-        {owner:0,bytes:[32],fg:7,bg:0},{owner:1,bytes:[32],fg:7,bg:0},{owner:2,bytes:[32],fg:7,bg:0}
+        {owner:0,bytes:[32],fg:7,bg:0, blink: false},{owner:1,bytes:[32],fg:7,bg:0, blink: false},{owner:2,bytes:[32],fg:7,bg:0, blink: false}
     ]);
-    assert.deepEqual(result.snapshot.state.cells[5],{owner:5,bytes:[65],fg:2,bg:3});
+    assert.deepEqual(result.snapshot.state.cells[5],{owner:5,bytes:[65],fg:2,bg:3, blink: false});
     const history=createEditHistory(initial,profile); history.commit(result);
     assert.deepEqual(history.undo(),initial); assert.deepEqual(history.redo(),result.snapshot);
 });
@@ -364,7 +365,7 @@ test("task2_fully_off_grid_copy_is_noop_but_move_clears_all_source_to_black", ()
     assert.equal(copy.transaction,null);
     const moved=planBlockEdit(initial,{type:"moveRectangle",source,block,x:20,y:20},profile);
     assert.deepEqual(moved.snapshot.state.cells.slice(1,3),[
-        {owner:1,bytes:[32],fg:7,bg:0},{owner:2,bytes:[32],fg:7,bg:0}
+        {owner:1,bytes:[32],fg:7,bg:0, blink: false},{owner:2,bytes:[32],fg:7,bg:0, blink: false}
     ]);
     assert.ok(moved.transaction);
     assert.deepEqual(getBlockEditMetadata(moved),{spill:[],placed:null,omittedUnits:1,clipped:true});
@@ -374,16 +375,16 @@ test("block_extract_place_preserves_literal_alias_bytes_and_independent_half_att
     const {profile, state, snapshot} = setup();
     const block = extractBlock(state, rect(1, 0, 2, 1), profile);
     assert.deepEqual(block, {columns: 2, rows: 1, profileId: profile.id, profileHash: profile.fingerprint, cells: [
-        {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0},
-        {owner: 0, bytes: null, fg: 4, bg: 1}
+        {owner: 0, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false},
+        {owner: 0, bytes: null, fg: 4, bg: 1, blink: false}
     ]});
     const alias = {...block, cells: [
-        {owner: 0, bytes: [0xa2, 0xcc], fg: 6, bg: 2},
-        {owner: 0, bytes: null, fg: 1, bg: 5}
+        {owner: 0, bytes: [0xa2, 0xcc], fg: 6, bg: 2, blink: false},
+        {owner: 0, bytes: null, fg: 1, bg: 5, blink: false}
     ]};
     const placed = planBlockEdit(snapshot, {type: "placeBlock", block: alias, x: 3, y: 0}, profile);
-    assert.deepEqual(placed.snapshot.state.cells.slice(3, 5).map(c => ({owner:c.owner, bytes:c.bytes, ...attrs(c)})), [
-        {owner:3, bytes:[0xa2,0xcc], fg:6,bg:2}, {owner:3,bytes:null,fg:1,bg:5}
+    assert.deepEqual(placed.snapshot.state.cells.slice(3, 5), [
+        {owner:3, bytes:[0xa2,0xcc], fg:6,bg:2, blink: false}, {owner:3,bytes:null,fg:1,bg:5, blink: false}
     ]);
     assert.equal(placed.snapshot.rectangle.bounds.x, 3);
     assert.deepEqual(placed.snapshot.rectangle.bounds, rect(3,0,2,1));
@@ -391,7 +392,7 @@ test("block_extract_place_preserves_literal_alias_bytes_and_independent_half_att
 
 test("copyBlock_preserves_explicit_reference_and_distinguishes_holes_from_continuations", () => {
     const {profile}=editingFixture();
-    const b={columns:3,rows:1,profileId:profile.id,profileHash:profile.fingerprint,reference:{x:1,y:0},cells:[null,{owner:1,bytes:[0xa2,0x69],fg:3,bg:0},{owner:1,bytes:null,fg:4,bg:1}]};
+    const b={columns:3,rows:1,profileId:profile.id,profileHash:profile.fingerprint,reference:{x:1,y:0},cells:[null,{owner:1,bytes:[0xa2,0x69],fg:3,bg:0, blink: false},{owner:1,bytes:null,fg:4,bg:1, blink: false}]};
     assert.deepEqual(copyBlock(b,profile),b);
     assert.throws(()=>copyBlock({...b,cells:[null,b.cells[1],null]},profile),{code:"INVALID_BLOCK"});
 });
@@ -401,12 +402,12 @@ test("narrow_multiline_block_rebases_owners_for_extract_place_move_and_history",
     const source = rect(0,0,3,2);
     const block = extractBlock(state, source, profile);
     assert.deepEqual(block, {columns:3,rows:2,profileId:profile.id,profileHash:profile.fingerprint,cells:[
-        {owner:0,bytes:[32],fg:7,bg:0},
-        {owner:1,bytes:[0xa2,0x69],fg:3,bg:0},
-        {owner:1,bytes:null,fg:4,bg:1},
-        {owner:3,bytes:[0xa2,0x69],fg:2,bg:0},
-        {owner:3,bytes:null,fg:5,bg:2},
-        {owner:5,bytes:[32],fg:7,bg:0}
+        {owner:0,bytes:[32],fg:7,bg:0, blink: false},
+        {owner:1,bytes:[0xa2,0x69],fg:3,bg:0, blink: false},
+        {owner:1,bytes:null,fg:4,bg:1, blink: false},
+        {owner:3,bytes:[0xa2,0x69],fg:2,bg:0, blink: false},
+        {owner:3,bytes:null,fg:5,bg:2, blink: false},
+        {owner:5,bytes:[32],fg:7,bg:0, blink: false}
     ]});
     const placement = planBlockEdit(snapshot,{type:"placeBlock",block,x:3,y:0},profile);
     assert.deepEqual(placement.snapshot.state.cells.slice(3,6).map(c => [c.owner,c.bytes,c.fg,c.bg]),[

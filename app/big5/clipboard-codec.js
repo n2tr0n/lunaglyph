@@ -2,6 +2,7 @@
 const {prepareTextInput} = require("./text-input");
 const {fail} = require("./util");
 const {copyBlock} = require("./block");
+const {characterAttrs, cleanupAttrs} = require("./colour-selection");
 const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, dataRecord, captureRepresentations, parseEnvelope} = require("./clipboard-envelope");
 function blockText(block, profile) {
     const rows = [];
@@ -18,7 +19,7 @@ function blockText(block, profile) {
 }
 function encodeClipboard(input, profile) {
     // Validate before touching caller fields: legacy dense callers still exist
-    // until live shape activation, but every new transport emits canonical v2.
+    // until live shape activation, but every new transport emits canonical v3.
     let block = copyBlock(input, profile, "INVALID_CLIPBOARD");
     if (!Object.hasOwn(block, "reference")) {
         block = copyBlock({...block, reference: {x: 0, y: 0}}, profile, "INVALID_CLIPBOARD");
@@ -61,7 +62,8 @@ function decodeClipboard(input, profile, typingColors) {
     }
     if (text === "") return null;
     const {fg, bg} = dataRecord(typingColors, ["fg", "bg"]);
-    if (!Number.isInteger(fg) || fg < 0 || fg > 15 || !Number.isInteger(bg) || bg < 0 || bg > 7) fail("INVALID_CLIPBOARD", "Invalid typing colours");
+    if (!Number.isInteger(fg) || fg < 0 || fg > 15 || !Number.isInteger(bg) || bg < 0 || bg > 15) fail("INVALID_CLIPBOARD", "Invalid typing colours");
+    const authored = characterAttrs({fg,bg}), padding = cleanupAttrs({fg,bg});
     const lines = externalRows(text), prepared = [];
     let columns = 1;
     for (const line of lines) {
@@ -81,12 +83,12 @@ function decodeClipboard(input, profile, typingColors) {
         let x = 0;
         for (const token of tokens) {
             const owner = y * columns + x;
-            cells.push({owner, bytes: [...token.bytes], fg, bg});
-            if (token.bytes.length === 2) cells.push({owner, bytes: null, fg, bg});
+            cells.push({owner, bytes: [...token.bytes], ...authored});
+            if (token.bytes.length === 2) cells.push({owner, bytes: null, ...authored});
             if (token.original !== undefined) diagnostics.push({code: "UNSUPPORTED_TEXT_SCALAR", row: y, column: x, tokenIndex: token.index, original: token.original, substitute: "?"});
             x += token.bytes.length;
         }
-        while (x < columns) { cells.push({owner: y * columns + x, bytes: [32], fg, bg}); x++; }
+        while (x < columns) { cells.push({owner: y * columns + x, bytes: [32], ...padding}); x++; }
     });
     const block = copyBlock({columns, rows, profileId: profile.id, profileHash: profile.fingerprint, reference: {x: 0, y: 0}, cells}, profile, "INVALID_CLIPBOARD");
     return {block, diagnostics, originalText: text};

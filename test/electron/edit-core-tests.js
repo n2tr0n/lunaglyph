@@ -95,14 +95,14 @@ async function run({scratch, verified}) {
         commit({type: "type", mode: "insert", bytes: [65], fg: 9, bg: 4});
         assert.deepEqual(h.snapshot().state.cells.slice(owner + 1, owner + 3), state.cells.slice(owner, owner + 2).map(c => ({...c, owner: owner + 1})), `${id}: row shift retains exact bytes and both attributes`);
         commit({type: "type", mode: "overwrite", bytes: [66], fg: 10, bg: 2});
-        assert.deepEqual(h.snapshot().state.cells[owner + 1], {owner: owner + 1, bytes: [66], fg: 10, bg: 2});
+        assert.deepEqual(h.snapshot().state.cells[owner + 1], {blink: false, owner: owner + 1, bytes: [66], fg: 10, bg: 2});
         const beforeBatch = h.snapshot();
         commit({type: "paste", mode: "overwrite", tokens: [{bytes: [67]}, {bytes: [...cell.bytes]}], fg: 15, bg: 1});
         const edited = h.snapshot();
         assert.deepEqual(edited.state.cells.slice(owner + 2, owner + 5), [
-            {owner: owner + 2, bytes: [67], fg: 15, bg: 1},
-            {owner: owner + 3, bytes: [...cell.bytes], fg: 15, bg: 1},
-            {owner: owner + 3, bytes: null, fg: 15, bg: 1}
+            {blink: false, owner: owner + 2, bytes: [67], fg: 15, bg: 1},
+            {blink: false, owner: owner + 3, bytes: [...cell.bytes], fg: 15, bg: 1},
+            {blink: false, owner: owner + 3, bytes: null, fg: 15, bg: 1}
         ], `${id}: both prepared encoded tokens must be applied`);
         assert.deepEqual(h.undo(), beforeBatch, `${id}: batch is one undo`);
         assert.deepEqual(h.redo(), edited);
@@ -118,7 +118,7 @@ async function run({scratch, verified}) {
         assert.deepEqual(reopened.blockedReasons, []); assert.deepEqual(reopened.state, edited.state);
         const continued = createEditHistory(createEditorSnapshot(reopened.state, {x, y}, profile), profile);
         continued.commit(planTextEdit(continued.snapshot(), {type: "type", bytes: [68], fg: 11, bg: 3}, profile));
-        assert.deepEqual(continued.snapshot().state.cells[owner], {owner, bytes: [68], fg: 11, bg: 3});
+        assert.deepEqual(continued.snapshot().state.cells[owner], {blink: false, owner, bytes: [68], fg: 11, bg: 3});
         assert.deepEqual(continued.undo().state, edited.state); assert.equal(continued.isDirty(), false);
         assert.deepEqual(await rgba(renderer, continued.snapshot().state), editedPng, `${id}: reopened continued-edit Undo artwork-only PNG RGBA`);
         h.undo(); h.undo(); h.undo(); assert.equal(h.canUndo(), false);

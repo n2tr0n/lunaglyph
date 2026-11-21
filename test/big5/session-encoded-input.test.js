@@ -21,7 +21,7 @@ const point = (s, x) => s.dispatch({type: "moveCursor", action: {type: "point", 
 
 for (const mode of ["overwrite", "insert"]) test(`encoded aliases retain exact bytes, typing colours and one complete Undo in ${mode}`, async () => {
     const {s, encoded} = setup();
-    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]});
     await s.dispatch({type: "setTypingColors", fg: 6, bg: 3});
     await s.dispatch({type: "setEditMode", mode});
     const before = context(s);
@@ -38,7 +38,7 @@ for (const mode of ["overwrite", "insert"]) test(`encoded aliases retain exact b
 
 test("encoded ASCII clears split continuation with original attrs; edge refusal and no-op retain redo", async () => {
     const {s, encoded} = setup();
-    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2}, {fg: 4, bg: 1}]});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]});
     const before = context(s);
     assert.equal((await s.dispatch(encoded([65]))).ok, true);
     assert.deepEqual(s.snapshot().state.cells.slice(0, 2).map(c => [c.bytes, c.fg, c.bg]), [[[65], 7, 0], [[32], 4, 1]]);
@@ -59,8 +59,12 @@ test("encoded payload validation rejects extra fields, accessors, sparse/named a
     const accessor = [65]; Object.defineProperty(accessor, "0", {get() { throw Error("getter must not run"); }, enumerable: true});
     const hidden = encoded([65]); Object.defineProperty(hidden, "extra", {value: true});
     const getter = encoded([65]); Object.defineProperty(getter, "bytes", {get() { throw Error("getter must not run"); }, enumerable: true});
+    const modeGetter = encoded([65]); Object.defineProperty(modeGetter, "mode", {get() { throw Error("getter must not run"); }, enumerable: true});
+    const hiddenMode = encoded([65]); Object.defineProperty(hiddenMode, "mode", {value: "overwrite"});
     for (const cmd of [encoded([]), encoded([0]), encoded([256]), encoded([164, 32]), encoded([129, 64]), encoded(sparse), encoded(named), encoded(accessor),
-        {...encoded([65]), extra: 1}, hidden, getter, {...encoded([65]), profileHash: "0".repeat(64)}, {...encoded([65]), documentEpoch: -1}]) {
+        {...encoded([65]), extra: 1}, hidden, getter, modeGetter, hiddenMode,
+        ...[undefined, null, "insert", false, {}].map(mode => ({...encoded([65]), mode})),
+        {...encoded([65]), profileHash: "0".repeat(64)}, {...encoded([65]), documentEpoch: -1}]) {
         const before = s.snapshot(), result = await s.dispatch(cmd);
         assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), before);
         assert.notEqual(result.error.message, "getter must not run");

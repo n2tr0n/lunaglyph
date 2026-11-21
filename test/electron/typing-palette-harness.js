@@ -1,0 +1,20 @@
+const {app, BrowserWindow} = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const {pathToFileURL} = require("node:url");
+require("../../app/big5/runtime").configureSoftwareRuntime(app);
+app.setAppPath(path.resolve(__dirname, "../.."));
+const scratch = fs.mkdtempSync("/tmp/opencode/moeb5-typing-palette-");
+app.setPath("userData", scratch);
+const watchdog = setTimeout(() => { console.error("Typing palette harness timeout"); app.exit(1); }, 120000);
+app.whenReady().then(async () => {
+    console.log("Typing palette harness ready");
+    const win = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false}});
+    const css = path.resolve(__dirname, "../../app/css/big5.css");
+    const html = path.join(scratch, "typing-palette-harness.html");
+    fs.writeFileSync(html, `<html><head><link rel="stylesheet" href="${pathToFileURL(css).href}"></head><body></body></html>`);
+    await win.loadFile(html);
+    const result = await win.webContents.executeJavaScript(`Promise.resolve().then(() => require(${JSON.stringify(path.resolve(__dirname, "typing-palette-tests.js"))}).run()).then(value => ({ok: true, value}), error => ({ok: false, error: error.stack || String(error)}))`);
+    if (!result.ok) throw Error(result.error);
+    console.log(result.value); win.destroy(); clearTimeout(watchdog); app.quit();
+}).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

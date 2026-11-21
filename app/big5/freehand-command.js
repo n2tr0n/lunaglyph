@@ -41,9 +41,18 @@ function captureFreehandCommand(command) {
     return freeze(value);
 }
 const {colorizeCommands, captureColorizeCommand} = require("./colorize-command");
-const strokeCommands = Object.freeze([...freehandCommands, ...colorizeCommands]);
+const {blinkCommands, captureBlinkCommand} = require("./blink-command");
+const {replaceCommands, captureReplaceCommand} = require("./replace-command");
+const strokeCommands = Object.freeze([...freehandCommands, ...colorizeCommands, ...blinkCommands, ...replaceCommands]);
 function captureStrokeCommand(command) {
+    if (isProxy(command)) fail("INVALID_COMMAND", "Stroke command must not be a proxy");
     const type = command && Object.getOwnPropertyDescriptor(command, "type");
-    return type && Object.hasOwn(type, "value") && colorizeCommands.includes(type.value) ? captureColorizeCommand(command) : captureFreehandCommand(command);
+    if (type && Object.hasOwn(type, "value")) {
+        if (colorizeCommands.includes(type.value)) return captureColorizeCommand(command);
+        if (blinkCommands.includes(type.value)) return captureBlinkCommand(command);
+        if (replaceCommands.includes(type.value)) return captureReplaceCommand(command);
+        if (freehandCommands.includes(type.value)) return captureFreehandCommand(command);
+    }
+    fail("INVALID_COMMAND", "Unknown stroke family");
 }
 module.exports = {captureFreehandCommand, freehandCommands, MAX_FREEHAND_BATCH, strokeCommands, captureStrokeCommand};

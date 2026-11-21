@@ -104,8 +104,8 @@ test("pointer_home_end_resolve_owners", () => {
     assert.deepEqual(point.cursor, {x: 1, y: 0, preferredX: 2});
     assert.deepEqual(point.selection, {x: 1, y: 0, half: 0});
     assert.equal(moveCursor(point, {type: "home"}, profile).cursor.x, 0);
-    state.cells[10] = {owner: 10, bytes: [0xa2, 0x69], fg: 2, bg: 0};
-    state.cells[11] = {owner: 10, bytes: null, fg: 5, bg: 2};
+    state.cells[10] = {owner: 10, bytes: [0xa2, 0x69], fg: 2, bg: 0, blink: false};
+    state.cells[11] = {owner: 10, bytes: null, fg: 5, bg: 2, blink: false};
     const end = moveCursor(createEditorSnapshot(state, {x: 0, y: 1}, profile), {type: "end"}, profile);
     assert.equal(end.cursor.x, 4);
 });

@@ -48,6 +48,13 @@ No claims extend to Windows/macOS release validation, packaging, or BBS/export.
 
 ## P5 product refinement and polish; P6 readiness handoff
 
+The agreed [P5.1 UI refinement workflow](2026-10-19-p5-1-ui-refinement-workflow.md)
+defines a user-guided process, not approval of individual UI changes. Begin
+P5.1.A with a read-only visible-control/bank inventory, ask which bank the user
+wants first, and review that slice's design before edits. Conduct P5.1.B as a
+separate read-only original Moebius menu/shortcut comparison; it need not block
+the first A slice.
+
 P5 is product refinement and polish. The current release sequence is
 P5 refinement → P6 platform and distribution readiness → P7 collaboration → P8 solo
 browser drawer → separate public release only if the user explicitly decides it is
@@ -110,7 +117,9 @@ Recheck Git status, branch and log. Then review the P5/P6 sections of
 `docs/architecture/aac-data-research.md` for font/mapping provenance and rights.
 Use existing local evidence/research; do not repeat completed intake.
 
-**Next action:** after early P5 rights/portability screening, select a prioritized
-bounded P5 refinement slice and review its design before implementation. Read the
-P5 backlog and P6 readiness checklist. Do not treat this handoff as authorization
-for product implementation, packaging, publication, or repository visibility changes.
+**Next action:** begin P5.1.A with the read-only visible-control/bank inventory,
+then ask the user which bank to address first and review the selected slice design.
+Perform P5.1.B as a separate read-only original Moebius menu/shortcut comparison;
+it need not block the first A slice. Follow the linked workflow and read the P5
+backlog and P6 readiness checklist. Do not treat this handoff as authorization for
+product implementation, packaging, publication, or repository visibility changes.

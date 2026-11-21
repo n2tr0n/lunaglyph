@@ -9,7 +9,7 @@ async function bankInput(ui, bytes) {
     const entries = ui.session.activeResources().profile.entries();
     const position = entries.findIndex(entry => entry.bytes.length === bytes.length && entry.bytes.every((byte, i) => byte === bytes[i]));
     assert.ok(position >= 0);
-    const group = document.querySelector("[data-bank-group]"); group.value = "all"; group.dispatchEvent(new Event("change", {bubbles: true}));
+    await require("./chooser-controls").chooseCollection("all", document, Buffer.from(bytes).toString("hex"));
     const page = document.querySelector("[data-bank-page-input]"); page.value = String(Math.floor(position / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
     document.getElementById("big5-text-input").focus();
     await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${position % 12 + 1}`); await ui.idle();
@@ -21,14 +21,14 @@ async function combinedShape({id, bytes, ui, ok, calibration}) {
     const is503 = id === "B5-0021", x = is503 ? 71 : 10, y = is503 ? 1 : 0;
     const base = ui.session.snapshot().state, width = 80 - (x - 1);
     const asciiIndex = y * 80 + x, pairIndex = (y + 1) * 80 + x - 1, droppedIndex = is503 ? 153 : 91;
-    const ascii = {owner: asciiIndex, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
-    const pair = {owner: pairIndex, bytes: is503 ? [162, 120] : [162, 121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
+    const ascii = {blink: false, owner: asciiIndex, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
+    const pair = {blink: false, owner: pairIndex, bytes: is503 ? [162, 120] : [162, 121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
     assert.equal(base.columns, 80);
     assert.deepEqual(base.cells[asciiIndex], ascii);
     assert.deepEqual(base.cells.slice(pairIndex, pairIndex + 2), [pair, {...pair, bytes: null}]);
     assert.deepEqual(base.cells.slice(droppedIndex, droppedIndex + 2), is503 ?
-        [{owner: 153, bytes: [162, 105], fg: 7, bg: 7}, {owner: 153, bytes: null, fg: 7, bg: 7}] :
-        [{owner: 91, bytes: [162, 171], fg: 15, bg: 0}, {owner: 91, bytes: null, fg: 8, bg: 7}]);
+        [{blink: false, owner: 153, bytes: [162, 105], fg: 7, bg: 7}, {blink: false, owner: 153, bytes: null, fg: 7, bg: 7}] :
+        [{blink: false, owner: 91, bytes: [162, 171], fg: 15, bg: 0}, {blink: false, owner: 91, bytes: null, fg: 8, bg: 7}]);
     const transactions = [];
     const transact = async (action, expected, label) => {
         const before = context(ui.session.snapshot()); await action();
@@ -38,8 +38,8 @@ async function combinedShape({id, bytes, ui, ok, calibration}) {
     await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "moveCursor", action: {type: "point", x: droppedIndex % 80, y: Math.floor(droppedIndex / 80)}});
     const stamped = structuredClone(base);
-    stamped.cells[droppedIndex] = {owner: droppedIndex, bytes: [...bytes], fg: 6, bg: 3};
-    stamped.cells[droppedIndex + 1] = {owner: droppedIndex, bytes: null, fg: 6, bg: 3};
+    stamped.cells[droppedIndex] = {blink: false, owner: droppedIndex, bytes: [...bytes], fg: 6, bg: 3};
+    stamped.cells[droppedIndex + 1] = {blink: false, owner: droppedIndex, bytes: null, fg: 6, bg: 3};
     await transact(() => bankInput(ui, bytes), stamped, "Combined bank stamp has an independent full-state oracle");
     const ordinary = structuredClone(stamped);
     for (const index of [pairIndex, pairIndex + 1]) Object.assign(ordinary.cells[index], {fg: 2, bg: 0});
@@ -54,7 +54,7 @@ async function combinedShape({id, bytes, ui, ok, calibration}) {
         mask: [false, ...Array(width - 1).fill(true), ...Array(width).fill(true)]});
     const copied = structuredClone(split), moved = structuredClone(split);
     for (const row of [y, y + 1]) for (let px = row === y ? x : x - 1; px < 80; px++) {
-        const owner = row * 80 + px; moved.cells[owner] = {owner, bytes: [32], fg: 7, bg: 0};
+        const owner = row * 80 + px; moved.cells[owner] = {blink: false, owner, bytes: [32], fg: 7, bg: 0};
     }
     for (const expected of [copied, moved]) {
         const a = y * 80 + 79, p = (y + 1) * 80 + 78;
@@ -82,7 +82,7 @@ async function combinedShape({id, bytes, ui, ok, calibration}) {
         if (calibration !== "move") await ok({type: "placePreview"});
     }, moved, "Combined clipped overlapping Move clears full source, including omitted bank glyph");
     assert.deepEqual(moved.cells.slice(droppedIndex, droppedIndex + 2),
-        [droppedIndex, droppedIndex + 1].map(owner => ({owner, bytes: [32], fg: 7, bg: 0})));
+        [droppedIndex, droppedIndex + 1].map(owner => ({blink: false, owner, bytes: [32], fg: 7, bg: 0})));
     for (const transaction of [...transactions].reverse()) {
         await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), transaction.before);
     }
@@ -111,7 +111,7 @@ async function exercise({id, combined, calibration, rawPath, file, expectedProfi
     await bankInput(ui, bytes);
     const after = ui.session.snapshot();
     assert.deepEqual(after.state.cells[index].bytes, bytes);
-    assert.deepEqual(after.state.cells[index + 1], {owner: index, bytes: null, fg: 7, bg: 0});
+    assert.deepEqual(after.state.cells[index + 1], {blink: false, owner: index, bytes: null, fg: 7, bg: 0});
     assert.deepEqual(after.state.cells.slice(0, y * initial.columns), initial.cells.slice(0, y * initial.columns));
     assert.deepEqual(after.state.cells.slice((y + 1) * initial.columns), initial.cells.slice((y + 1) * initial.columns));
     assert.deepEqual(after.state.source, initial.source);
@@ -157,8 +157,8 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         await ok({type: "moveCursor", action: {type: "point", x: index % expected.columns, y: Math.floor(index / expected.columns)}});
         const before = context(ui.session.snapshot());
         continuedState = structuredClone(expected);
-        continuedState.cells[index] = {owner: index, bytes: [...bytes], fg: 6, bg: 3};
-        continuedState.cells[index + 1] = {owner: index, bytes: null, fg: 6, bg: 3};
+        continuedState.cells[index] = {blink: false, owner: index, bytes: [...bytes], fg: 6, bg: 3};
+        continuedState.cells[index + 1] = {blink: false, owner: index, bytes: null, fg: 6, bg: 3};
         await bankInput(ui, bytes);
         assert.deepEqual(ui.session.snapshot().state, continuedState);
         const after = context(ui.session.snapshot());

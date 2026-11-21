@@ -10,7 +10,7 @@ test("original synthetic ordinary/split/ASCII/Han/alias panel survives the edita
     const raw = Buffer.from([65, 0xa4, 0x40, 0xa2, 27, 91, 51, 49, 59, 52, 52, 109, 0xcc, 32, 32, 32]);
     const initial = importAnsi(raw, p, r), h = createHistory(initial);
     const edit = op => h.commit(applyOperation(h.snapshot(), op, p));
-    edit({type: "place", x: 5, y: 0, bytes: [0xa2, 0xab], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
+    edit({type: "place", x: 5, y: 0, bytes: [0xa2, 0xab], attrs: [{fg: 9, bg: 4, blink: false}, {fg: 14, bg: 2, blink: false}]});
     edit({type: "colors", x: 4, y: 0, target: "split", attrs: [{fg: 1, bg: 2}, {fg: 15, bg: 7}]});
     const changed = h.snapshot(); h.undo(); h.redo(); assert.deepEqual(h.snapshot(), changed);
     assert.deepEqual(h.snapshot().cells[3].bytes, [0xa2, 0xcc]);

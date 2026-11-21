@@ -1,7 +1,7 @@
 "use strict";
 const {fail, parseJson} = require("./util");
 const {copyBlock} = require("./block");
-const FORMAT = "moeb5ius-clipboard", VERSION = 2;
+const FORMAT = "moeb5ius-clipboard", VERSION = 3;
 const MAX_JSON = 2 * 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024, MAX_HTML = 4 * 1024 * 1024;
 function dataRecord(value, fields) {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_CLIPBOARD", "Malformed clipboard record");
@@ -110,13 +110,13 @@ function parseEnvelope(html, profile = null) {
     let parsed;
     try { parsed = parseJson(bytes, MAX_JSON); } catch { fail("INVALID_CLIPBOARD", "Malformed clipboard JSON"); }
     const payload = dataRecord(parsed, ["format", "version", "block"]);
-    if (payload.format !== FORMAT || ![1, VERSION].includes(payload.version)) fail("INCOMPATIBLE_CLIPBOARD", "Unsupported clipboard format or version");
+    if (payload.format !== FORMAT || ![1, 2, VERSION].includes(payload.version)) fail("INCOMPATIBLE_CLIPBOARD", "Unsupported clipboard format or version");
     // Check version-specific own fields before the shared authority: v1 may not
     // smuggle in reference/holes, and v2 must not infer a missing reference.
     const fields = ["columns", "rows", "profileId", "profileHash", "cells"];
-    if (payload.version === VERSION) fields.push("reference");
+    if (payload.version !== 1) fields.push("reference");
     payload.block = dataRecord(payload.block, fields);
-    payload.block = copyBlock(payload.block, profile, "INVALID_CLIPBOARD");
+    payload.block = copyBlock(payload.block, profile, "INVALID_CLIPBOARD", payload.version === VERSION ? null : payload.version);
     // Keep semantic version 1 for native readback comparison, but expose the new
     // canonical block to consumers. Only validated legacy dense data reaches here.
     if (payload.version === 1) payload.block.reference = {x: 0, y: 0};

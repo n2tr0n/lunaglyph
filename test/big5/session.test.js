@@ -340,7 +340,7 @@ test("allowlist, invalid edits and no-ops cannot mutate or publish dirty state",
     assert.equal((await s.dispatch({type: "colors", x: 0, y: 0, target: "whole", fg: 7})).changed, false);
     assert.deepEqual(s.snapshot().state, before); assert.equal(s.snapshot().dirty, false);
     assert.equal(notifications.some(status => status.dirty), false);
-    await s.dispatch({type: "place", x: 0, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 7, bg: 0}, {fg: 15, bg: 7}]});
+    await s.dispatch({type: "place", x: 0, y: 0, bytes: [0xa2, 0x69], attrs: [{fg: 7, bg: 0, blink: false}, {fg: 15, bg: 7, blink: false}]});
     await s.dispatch({type: "select", x: 1, y: 0});
     assert.deepEqual(s.snapshot().selection, {x: 0, y: 0, half: 1});
     await s.dispatch({type: "undo"}); assert.equal(s.snapshot().dirty, false);

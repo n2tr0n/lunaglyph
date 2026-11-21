@@ -3,6 +3,7 @@ const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createCharacterCatalog} = require("../../app/big5/character-banks");
 const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 const {emptyPersonalProfile, reducePersonalBanks} = require("../../app/big5/personal-banks");
+const {commitCollection, selectCollection, toggleFavourite} = require("./chooser-controls");
 async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const complete = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
@@ -39,7 +40,7 @@ async function run({configPath}) {
             for (let j = 0; j < i; j++) assert.equal(intersects(rect, rects[j]), false, `F${i + 1} must not overlap F${j + 1} at ${width}px`);
         }
     };
-    const select = value => { const input = host.querySelector("[data-bank-group]"); input.value = value; input.dispatchEvent(new Event("change", {bubbles: true})); };
+    const select = value => commitCollection(value, host);
     const click = selector => { const node = host.querySelector(selector); assert.ok(node, `Missing ${selector}`); assert.equal(node.disabled, false, `${selector}: ${node.title}`); node.click(); };
     const turn = () => new Promise(resolve => setTimeout(resolve, 0));
     select("all"); await turn();
@@ -49,12 +50,17 @@ async function run({configPath}) {
     assert.equal(view.getActiveSource(), `personal:bank:${id}`);
     assert.equal(view.getBankSlot(0), null); assert.deepEqual(view.getBankSlot(1), {bytes: [65], profileHash: profile.fingerprint});
     assert.equal(host.querySelectorAll("[data-bank-slot]").length, 12);
+    assert.deepEqual(selections.at(-1), {bytes: [65], profileHash: profile.fingerprint}, "committing a source chooses its exact glyph without typing");
+    selections.length = 0;
+    selectCollection("ascii", host);
+    assert.equal(selections.length, 0, "browsing a source does not change the brush");
+    click('[data-chooser-cancel]');
     click('[data-bank-slot="1"] [data-glyph]'); assert.deepEqual(activations[0].bytes, [65]);
-    assert.equal(selections.length, 0, "Source switches do not change the brush");
+    assert.deepEqual(selections.pop(), {bytes: [65], profileHash: profile.fingerprint}, "toolbar glyph selects the exact brush it activates");
     click('[data-bank-slot="1"] [data-slot-label]');
     assert.equal(host.querySelector("[data-chooser]").hidden, false);
     assert.equal(host.querySelector('[data-grid-entry].chosen').dataset.key, "41");
-    click('[data-favourite-action="41"]'); await turn();
+    toggleFavourite("41", host); await turn();
     assert.deepEqual(personal.favourites, ["41"]); assert.equal(activations.length, 1); assert.equal(selections.length, 0);
     assert.equal(host.querySelector("[data-chooser]").hidden, false, "Favourite action does not close chooser");
     click('[data-chooser-cancel]'); assert.equal(view.getActiveSource(), `personal:bank:${id}`);
@@ -94,7 +100,7 @@ async function run({configPath}) {
     assert.equal(demo.manager.isOpen(), true, "Escape closes nested chooser, not its manager");
     assert.equal(document.querySelector("[data-chooser]").hidden, true);
     document.querySelector("[data-personal-choose]").click();
-    document.querySelector('[data-favourite-action="41"]').click(); await turn();
+    toggleFavourite("41"); await turn();
     document.querySelector('[data-grid-entry][data-key="41"]').click(); await turn();
     assert.equal(demo.getState().banks[0].slots[1], "41", "Favouriting inside the nested chooser must not invalidate its unchanged assignment target");
     assert.equal(demo.getState().banks[0].slots[0], null);

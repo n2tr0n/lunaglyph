@@ -11,12 +11,12 @@ const edit = (h, op) => h.commit(applyOperation(h.snapshot(), op, p));
 test("complete undo/redo restores aliases, ownership and both half colours", () => {
     const before = blank();
     const h = createHistory(before);
-    edit(h, {type: "place", x: 0, y: 0, bytes: [0xa2, 0xcc], attrs: [{fg: 15, bg: 1}, {fg: 8, bg: 7}]});
+    edit(h, {type: "place", x: 0, y: 0, bytes: [0xa2, 0xcc], attrs: [{fg: 15, bg: 1, blink: false}, {fg: 8, bg: 7, blink: false}]});
     assert.deepEqual(unitAt(h.snapshot(), 0, 0).bytes, [0xa2, 0xcc]);
     edit(h, {type: "colors", x: 1, y: 0, target: "right", fg: 2, bg: 3});
     edit(h, {type: "replace", x: 1, y: 0, bytes: [0xa4, 0x51]});
     const after = h.snapshot();
-    assert.deepEqual(unitAt(after, 1, 0).attrs, [{fg: 15, bg: 1}, {fg: 2, bg: 3}]);
+    assert.deepEqual(unitAt(after, 1, 0).attrs, [{fg: 15, bg: 1, blink: false}, {fg: 2, bg: 3, blink: false}]);
     h.undo();
     assert.deepEqual(unitAt(h.snapshot(), 0, 0).bytes, [0xa2, 0xcc]);
     h.undo(); h.undo();

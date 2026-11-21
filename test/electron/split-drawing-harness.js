@@ -4,6 +4,7 @@ require("../../app/big5/runtime").configureSoftwareRuntime(app);
 app.setAppPath(path.resolve(__dirname, "../..")); app.setPath("userData", fs.mkdtempSync("/tmp/opencode/split-drawing-"));
 const at = process.argv.indexOf("--config"), configPath = path.resolve(at < 0 ? process.env.MOEB5_LOCAL_CONFIG : process.argv[at + 1]);
 const watchdog = setTimeout(() => { console.error("Split drawing timeout; STOP, no retry"); app.exit(1); }, 115000);
+let completed = false; app.on("before-quit", event => { if (!completed) event.preventDefault(); });
 app.whenReady().then(async () => {
     const Module = require("node:module"), load = Module._load;
     Module._load = function(request, parent, ...args) {
@@ -15,6 +16,10 @@ app.whenReady().then(async () => {
     };
     let main; try { main = require("../../app/moebius"); } finally { Module._load = load; }
     const owned = new Set();
+    const finish = async mode => {
+        for (const win of [...owned]) { if (!win.isDestroyed()) { const closed = new Promise(resolve => win.once("closed", resolve)); win.destroy(); await closed; } owned.delete(win); }
+        completed = true; console.log(`PASS: Split drawing ${mode} mode complete`); clearTimeout(watchdog); app.quit();
+    };
     ipcMain.handle("split_drawing_pointer", async (event, input) => {
         const win = BrowserWindow.fromWebContents(event.sender);
         assert.ok(owned.has(win)); assert.equal(event.senderFrame, event.sender.mainFrame); assert.equal(win.isFocused(), true);
@@ -32,8 +37,11 @@ app.whenReady().then(async () => {
     assert.equal(identity.rendering.fontHash, "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");
     assert.equal(identity.rendering.faceIndex, 0); assert.equal(identity.rendering.runtimeFingerprint, "linux-electron-28.0.0-chrome-120.0.6099.56-software");
     console.log(`PASS: Split drawing pinned resource identity ${JSON.stringify(identity)}`);
-    if (!process.argv.includes("--authentic")) await invoke(keeper, "interactions");
+    let mode;
+    if (process.argv.includes('--draw-controls')) { mode = "draw-controls"; await invoke(keeper, 'drawControlsInteractions'); }
+    else if (!process.argv.includes("--authentic")) { mode = "interaction"; await invoke(keeper, "interactions"); }
     else {
+        mode = "authentic";
         const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
         const hash = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
         for (const id of ["B5-0021", "B5-0012"]) {
@@ -45,5 +53,5 @@ app.whenReady().then(async () => {
             assert.equal(hash(rawPath), record.sha256_before); console.log(`PASS: Split drawing ${id} two genuine Close/reopens and original SHA256 ${record.sha256_before}`);
         }
     }
-    keeper.destroy(); clearTimeout(watchdog); app.quit();
+    await finish(mode);
 }).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

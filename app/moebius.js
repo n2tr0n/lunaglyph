@@ -58,14 +58,19 @@ async function new_document_window(options = {}) {
         }
         const win_pos = win.getPosition();
         last_win_pos = win_pos;
-        const doc = docs[win.id] = {win, backend: "big5", diagnoseSelection, menu: menu.document_menu(win, prefs.get("debug")), edited: false,
+        const settingsSnapshot = prefs.readGlyphBorderSettings();
+        const doc = docs[win.id] = {win, backend: "big5", diagnoseSelection, settingsOpen: false, settingsSaving: false, glyphBorderSettings: settingsSnapshot,
+            menu: menu.document_menu(win, prefs.get("debug"), settingsSnapshot, prefs.readGlyphBorderSettings), edited: false,
             saving: false, ready: false, closeRequested: false, win_pos, destroyed: false};
         // One main-owned accelerator route. preventDefault also suppresses the
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
             if (doc.destroyed || doc.formFocused || input.isComposing || input.alt || !(darwin ? input.meta : input.control)) return;
-            const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo"}[input.key.toLowerCase()];
+            const key = input.key.toLowerCase();
+            if (key === "y" && (darwin || !input.control || input.meta || input.shift)) return;
+            const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo",
+                ...(!darwin && key === "y" && !input.shift ? {y: "redo"} : {})}[key];
             if (!id) return;
             event.preventDefault();
             const item = doc.menu.getMenuItemById(id);
@@ -80,7 +85,9 @@ async function new_document_window(options = {}) {
         win.on("close", event => {
             if (!doc.destroyed) {
                 event.preventDefault();
-                doc.closeRequested = true;
+                if (doc.settingsSaving) return;
+                if (doc.settingsOpen) doc.closeAfterSettings = true;
+                else doc.closeRequested = true;
                 if (doc.shellReady) win.send("big5_command", {type: "close"});
             } else cleanup(win.id);
         });
@@ -107,13 +114,22 @@ registerBig5BankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
 registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     read: prefs.readPersonalBanks, mutate: prefs.mutatePersonalBanks, lookupProfile: hash => knownBankProfiles.get(hash) || null});
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
+require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]?.nativeActionPending ? null : docs[id], listDocuments: () => Object.values(docs),
+    read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings,
+    modalChanged(changed) {
+        if (changed.closeAfterSettings && !changed.settingsOpen && !changed.settingsSaving) {
+            changed.closeRequested = true; changed.closeAfterSettings = false;
+        }
+        const snapshot = prefs.readGlyphBorderSettings();
+        for (const doc of Object.values(docs)) { doc.glyphBorderSettings = snapshot; menu.update_state(doc); }
+    }});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
-    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid"]) ||
+    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode"]) ||
         !["dirty", "saving", "canUndo", "canRedo", "blocked", "hasRectangle", "previewValid"].every(key => typeof status[key] === "boolean") ||
         !["unit", "rectangle", "preview"].includes(status.selectionMode) ||
         (status.selectionMode === "rectangle" && !status.hasRectangle) || (status.selectionMode === "unit" && status.hasRectangle) ||
-        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo))) return;
+        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo)) || !["overwrite", "insert"].includes(status.editMode)) return;
     try {
         if (status.path !== null && classifyFile(status.path).kind !== "project") return;
         if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
@@ -121,6 +137,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     const doc = big5Window(event, status.id); if (!doc) return;
     for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
+    doc.editMode = status.editMode;
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
         hasRectangle: status.hasRectangle, previewValid: status.previewValid});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
@@ -146,6 +163,14 @@ electron.ipcMain.on("big5_close_ready", (event, payload) => {
     const doc = big5Window(event, payload.id); if (!doc || !doc.closeRequested) return;
     doc.destroyed = true; doc.win.close();
 });
+electron.ipcMain.on('big5_close_canceled', (event, payload) => {
+    event.returnValue = false;
+    if (!event.senderFrame || event.senderFrame.detached || event.senderFrame !== event.sender.mainFrame) return;
+    if (!payloadKeys(payload, ['id'])) return;
+    const doc = big5Window(event, payload.id);
+    if (!doc || !doc.closeRequested || doc.settingsSaving) return;
+    doc.closeRequested = false; doc.closeAfterSettings = false; menu.update_state(doc);
+});
 electron.ipcMain.on("big5_shell_ready", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"])) return;
@@ -159,7 +184,28 @@ electron.ipcMain.on("big5_ready", (event, payload) => {
     if (doc && doc.shellReady) { doc.ready = true; menu.update_state(doc); }
 });
 
-menu.on("new_document", () => new_document_window());
+function settleNativeAction(doc) {
+    if (docs[doc.win.id] !== doc) return;
+    doc.nativeActionPending = false;
+    const snapshot = prefs.readGlyphBorderSettings();
+    doc.glyphBorderSettings = snapshot;
+    menu.update_state(doc);
+    // The admission predicate deliberately excludes this document from settings
+    // broadcasts while New/Open is pending. Catch up from committed main
+    // authority when that restriction ends; do not relax write authorization.
+    if (doc.backend !== 'big5' || !doc.shellReady || doc.destroyed || doc.closeRequested ||
+        doc.win.isDestroyed() || doc.win.webContents.isDestroyed()) return;
+    try { doc.win.webContents.mainFrame?.send('big5_settings_changed', snapshot); }
+    catch { /* A disappearing recipient cannot invalidate committed settings. */ }
+}
+async function startNew(win) {
+    const doc = win && docs[win.id];
+    if (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.nativeActionPending)) return;
+    if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
+    try { return await new_document_window(); }
+    finally { if (doc) settleNativeAction(doc); }
+}
+menu.on('new_document', startNew);
 function check_if_file_is_already_open(file) {
     for (const id of Object.keys(docs)) {
         if (!docs[id].win.isDestroyed() && [docs[id].file, docs[id].sourcePath, docs[id].requestPath].some(value => value && canonical(value) === file)) {
@@ -194,25 +240,31 @@ function show_open_error(file, error) {
 }
 async function open(win, current = false) {
     if (win && (!docs[win.id] || win.isDestroyed())) return;
-    const files = electron.dialog.showOpenDialogSync(win, {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]});
-    if (!files) return;
-    const seen = new Set();
-    for (const file of files) {
-        if (current && win) {
-            try {
-                const selected = classifyFile(file), key = canonical(selected.path);
-                if (seen.has(key)) continue; seen.add(key);
-                if (!win.isDestroyed()) win.send("big5_command", {type: "open", ...selected});
-            } catch (error) { show_open_error(file, error); }
-        } else await open_file(file);
-    }
+    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].nativeActionPending)) return;
+    const doc = win && docs[win.id];
+    if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
+    try {
+        const files = electron.dialog.showOpenDialogSync(win, {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]});
+        if (!files) return;
+        const seen = new Set();
+        for (const file of files) {
+            if (current && win) {
+                try {
+                    const selected = classifyFile(file), key = canonical(selected.path);
+                    if (seen.has(key)) continue; seen.add(key);
+                    if (!win.isDestroyed()) win.send("big5_command", {type: "open", ...selected});
+                } catch (error) { show_open_error(file, error); }
+            } else await open_file(file);
+        }
+    } finally { if (doc) settleNativeAction(doc); }
 }
 menu.on("open", open);
 menu.on("open_in_current_window", win => open(win, true));
 for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"]) || !big5Window(event, payload.id)) return;
-    if (channel === "open") open(docs[payload.id].win); else new_document_window();
+    if (docs[payload.id].settingsOpen || docs[payload.id].settingsSaving) return;
+    if (channel === "open") open(docs[payload.id].win); else startNew(docs[payload.id].win);
 });
 menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688, ...frameless}));
 

@@ -9,7 +9,7 @@ app.setAppPath(path.resolve(__dirname, "../.."));
 const scratch = fs.mkdtempSync("/tmp/opencode/moeb5-editing-");
 app.setPath("userData", scratch);
 let completed = false;
-const stages = process.argv.filter(arg => ["--panel", "--input", "--authentic"].includes(arg));
+const stages = process.argv.filter(arg => ["--panel", "--input", "--authentic", "--palette", "--toolbox"].includes(arg));
 console.log(JSON.stringify({scratch, userData: app.getPath("userData"), stages, config: process.env.MOEB5_LOCAL_CONFIG,
     display: process.env.DISPLAY, xauthority: process.env.XAUTHORITY,
     runtime: require("../../app/big5/runtime").runtimeFingerprint(process.versions, process.platform),
@@ -36,27 +36,61 @@ app.on("browser-window-created", (event, win) => {
 app.whenReady().then(async () => {
     assert.ok(process.env.MOEB5_LOCAL_CONFIG, "Mandatory headless resource configuration");
     assert.ok(stages.length <= 1, "Select one stage or use default combined run");
-    const main = require("../../app/moebius");
+    const Module = require("node:module"), load = Module._load;
+    Module._load = function (request, parent, ...args) {
+        const result = load.call(this, request, parent, ...args);
+        if (request !== "electron" || parent?.filename !== path.resolve("app/window.js")) return result;
+        return {...result, BrowserWindow: class extends BrowserWindow {
+            constructor(options) { super({...options, webPreferences: {...options.webPreferences, preload: path.resolve(__dirname, "freehand-fault-preload.js")}}); }
+        }};
+    };
+    let main;
+    try { main = require("../../app/moebius"); } finally { Module._load = load; }
+    const menu = require("../../app/menu"), documentMenus = new Map(), originalDocumentMenu = menu.document_menu;
+    menu.document_menu = function (win, ...args) {
+        const realMenu = originalDocumentMenu.call(this, win, ...args); documentMenus.set(win.id, realMenu); return realMenu;
+    };
     const owned = new Set();
     ipcMain.handle("p2b-test-native", async (event, action) => {
         const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win));
+        assert.equal(event.senderFrame, event.sender.mainFrame);
         if (action.text !== undefined) await event.sender.insertText(action.text);
         else for (const input of action.events) event.sender.sendInputEvent(input);
         await event.sender.executeJavaScript("void 0");
     });
+    ipcMain.handle("p2b-test-toggle-insert-menu", (event, click = true) => {
+        const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win));
+        const item = documentMenus.get(win.id)?.getMenuItemById("toggle_insert_mode"); assert.ok(item);
+        if (click) { assert.equal(item.enabled, true, "Only enabled native menu items may be clicked"); item.click(); }
+        return {enabled: item.enabled, checked: item.checked};
+    });
+    ipcMain.handle("p2b-test-size", (event, size) => {
+        const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win)); assert.equal(event.senderFrame, event.sender.mainFrame);
+        const [width, height] = win.getSize(); win.setMinimumSize(800, 320); win.setSize(size.width, size.height);
+        return {width, height};
+    });
+    ipcMain.handle("p2b-test-open-menu", async (event, {file, cancel = false}) => {
+        const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win)); assert.equal(event.senderFrame, event.sender.mainFrame);
+        const item = documentMenus.get(win.id)?.getMenuItemById("open_in_current_window"); assert.ok(item); assert.equal(item.enabled, true);
+        const {dialog} = require("electron"), original = dialog.showOpenDialogSync, message = dialog.showMessageBox;
+        dialog.showOpenDialogSync = () => [file];
+        if (cancel) dialog.showMessageBox = async () => { dialog.showMessageBox = message; return {response: 1}; };
+        try { item.click(); } finally { dialog.showOpenDialogSync = original; }
+        await event.sender.executeJavaScript("void 0");
+    });
     const modulePath = path.resolve(__dirname, "editing-tests.js");
-    const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
+    const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(method === "toolbox" ? path.resolve(__dirname, "toolbox-tests.js") : method === "palette" ? path.resolve(__dirname, "typing-palette-production-tests.js") : modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     const idle = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`);
     // Keep a clean ordinary window alive: Linux production quits when its final
     // window closes. Every authentic document still uses genuine Close below.
     const keeper = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); await idle(keeper);
-    for (const stage of stages.length ? stages.map(s => s.slice(2)) : ["panel", "input", "authentic"]) {
+    for (const stage of stages.length ? stages.map(s => s.slice(2)) : ["toolbox", "palette", "panel", "input", "authentic"]) {
         if (stage !== "authentic") {
             const win = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); owned.add(win);
             const result = await call(win, stage, {scratch});
-            assert.equal(result.marker, stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
-            assert.equal(result.groups, stage === "panel" ? 8 : 10);
+            assert.equal(result.marker, stage === "toolbox" ? "PASS: contextual toolbox production interactions" : stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
+            assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 8 : 10);
             console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
             win.destroy(); owned.delete(win); continue;
         }
@@ -84,8 +118,8 @@ app.whenReady().then(async () => {
         const preserved = inventory();
         // Reuse the established read-only verifier; no assets or candidates copied.
         console.log("STAGE: mandatory accepted corpus/resource verification");
-        const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("scripts/big5-corpus.js"))}).verifyCorpus({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
-        assert.equal(verified, 31); console.log("PASS: 31 immutable accepted corpus outcomes/resources");
+        const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
+        assert.equal(verified, 31); console.log("PASS: 31 immutable corpus identities; 28 frozen exact renders, 2 retained exclusions, B5-0022 newly supported Blink without a frozen-pixel approval claim");
         function registryConfig(name, root, auxiliary) {
             const config = JSON.parse(fs.readFileSync(root));
             for (const key of ["profilePath", "fontPath"]) config[key] = path.resolve(path.dirname(root), config[key]);

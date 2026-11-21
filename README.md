@@ -37,9 +37,26 @@ Startup and New open a Big5 workspace. Ordinary **File → Open…** supports `.
 import and `.mb5` editable-project reopen. **Open in Current Window…** uses the
 dirty-work confirmation; other formats fail explicitly. Saved projects select
 their exact resources independently of the default for new documents/imports.
-Click a unit, choose a picker glyph, then **Stamp into spaces** or **Replace unit**.
-Colour controls change artwork only on **Apply colours**; enable **Split colours**
-for independent halves. Undo/redo, editable save/reopen and artwork-only PNG work
+Left-click a lower F1–F12 glyph to select it and overwrite at the blue cursor with
+Typing colours. The cursor advances by character width without wrapping; a
+two-cell character that cannot fit is not placed. **Choose character…** browses
+without placing; the selected character also supplies the drawing tools.
+For colour editing, use **Draw → Colorize** (or a shape's Colorize toggle) with
+sidebar FG/BG and the bar's channel buttons. Draw **Split** off paints touched
+physical cells; on uses sidebar-left and **Right** colours for the existing pair.
+The redundant Apply colours form has been removed; shared/core colour operations
+remain. **Replace** in Draw, Line, Rectangle and Ellipse finds the exact sidebar
+BG colour and replaces it with FG on targeted physical cells. Shape Replace
+retains outline/filled styles and does not expand a touched Big5 half to the
+whole character. Safe space/block conversion keeps brights where possible without
+recolouring an untargeted partner; necessary fallback darkens without adding Blink.
+Shape previews leave no trail and commit one Undo step on release; cancellation
+discards them. The five-part normal-launch Linux checklist received scoped
+user-reported acceptance (“approved”); see the
+[shape Replace record](docs/superpowers/plans/2026-11-15-shape-replace-execution.md)
+for this acceptance separately from verification. No broader platform or release
+acceptance is implied.
+Undo/redo, editable save/reopen and artwork-only PNG work
 in this narrow Linux workflow. It is not full drawing tools, Chinese IME, clipboard,
 collaboration/network services, or BBS ANSI export. ANSI import is read-only source
 input; the supported editable save is `.mb5`, and PNG export is artwork-only.
@@ -125,7 +142,10 @@ release workflows. MoeB5ius is pre-alpha; no packaged release or Windows/macOS
 validation is claimed.
 
 ## Acknowledgements
-* Uses modified Google's Material Icons. https://material.io/icons/
+* Sidebar icons are from [Google Material Icons](https://github.com/google/material-design-icons),
+  modified by the upstream [Moebius project](https://github.com/blocktronics/moebius).
+  Material Icons are licensed under the [Apache License, version 2.0](https://github.com/google/material-design-icons/blob/master/LICENSE);
+  remixes are permitted under that license.
 * Contains ANSI art by Alpha King (Blocktronics), Filth (Blocktronics) and burps (FUEL)
 * Included fonts:
   * Topaz originally appeared in Amiga Workbench, courtesy of Commodore Int.

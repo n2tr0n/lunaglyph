@@ -48,7 +48,7 @@ function planFreehandBatch(before, plan, profile) {
             const oldWidth = state.cells[owner].bytes.length;
             for (let i = owner; i < owner + oldWidth; i++) {
                 const {fg, bg} = state.cells[i];
-                state.cells[i] = {owner: i, bytes: [32], fg, bg};
+                state.cells[i] = {owner: i, bytes: [32], fg, bg, blink: false};
             }
         }
         state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};

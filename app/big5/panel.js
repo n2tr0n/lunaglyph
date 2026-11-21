@@ -1,51 +1,107 @@
-const {unitAt} = require("./model");
 const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
 const {createCharacterBankView} = require("./character-bank-view");
-const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
+const {captureDrawingAttrs} = require("./drawing-attributes");
+const {characterAttrs, previewColours} = require("./colour-selection");
 const {createPersonalBankManager} = require("./personal-bank-manager");
-function createPanel({profile, rendering, renderer, command, personalClient, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}}) {
+const {createTypingPalette} = require("./typing-palette");
+const {createToolState} = require("./tool-state");
+const {createToolboxView} = require("./toolbox-view");
+const {createDrawBarView} = require("./draw-bar-view");
+const {feedbackExplanation} = require('./notification-catalog');
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+    const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
+    notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
-    const picker = document.createElement("div"); picker.id = "big5-picker"; root.appendChild(picker);
-    let choice = profile.picker()[0], status, banks, bankCatalog;
+    const toolState = createToolState(), getTool = () => toolState.snapshot().tool;
+    const shapeStyles = {rectangle: "outline", ellipse: "outline"};
+    let status, banks, bankCatalog, pendingPalette = 0, paletteGeneration = 0;
     const make = (tag, id, text, parent = root) => { const e = document.createElement(tag); e.id = id; if (text) e.textContent = text; parent.appendChild(e); return e; };
-    for (const entry of profile.picker()) {
-        const b = make("button", `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`, entry.unicode, picker);
-        b.title = `${entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()}`;
-        b.onclick = () => { choice = entry; for (const c of picker.children) c.classList.toggle("chosen", c === b); };
+    const hoverFields = make("div", "big5-fill-hover"); hoverFields.hidden = true;
+    const hoverValues = ["Code", "Foreground", "Background"].map(name => {
+        const label = make("label", `big5-fill-hover-${name.toLowerCase()}-label`, null, hoverFields);
+        make("span", `big5-fill-hover-${name.toLowerCase()}-caption`, `${name}: `, label);
+        const preview = make("span", `big5-fill-hover-${name.toLowerCase()}-preview`, null, label);
+        preview.className = "big5-fill-preview"; preview.setAttribute("aria-hidden", "true");
+        const value = make("output", `big5-fill-hover-${name.toLowerCase()}`, "—", label);
+        if (name === "Code") value.title = "Exact encoded bytes, shown in hexadecimal.";
+        return value;
+    });
+    const hoverPreviews = hoverValues.map(value => value.previousSibling), hoverWork = new Set();
+    const eyedropperReadout = make("div", "big5-eyedropper-readout"); eyedropperReadout.hidden = true;
+    for (const [key, name, wellName] of [["code", "Code", "glyph"], ["foreground", "Foreground", "colour"], ["background", "Background", "colour"]]) {
+        const group = make("div", `big5-eyedropper-${key}`, null, eyedropperReadout);
+        group.className = "big5-eyedropper-readout-group";
+        group.title = key === "code" ? "Exact encoded bytes in hexadecimal with no prefix." : `${name} in physical left / right order when different.`;
+        group.setAttribute("aria-label", `${name}: no artwork cell hovered.`);
+        make("span", `big5-eyedropper-${key}-label`, `${name}:`, group);
+        make("output", `big5-eyedropper-${key}-value`, "—", group);
+        const well = make("span", `big5-eyedropper-${key}-${wellName}`, null, group);
+        well.className = `big5-eyedropper-well${key === "code" ? " big5-eyedropper-glyph-well" : " big5-eyedropper-colour-well"}`;
+        well.setAttribute("aria-hidden", "true");
     }
-    if (picker.firstChild) picker.firstChild.classList.add("chosen");
-    const controls = make("div", "big5-colors");
-    const splitLabel = make("label", "big5-split-label", "Split colours / 雙色字 ", controls);
-    const split = make("input", "big5-split", null, splitLabel); split.type = "checkbox";
-    const left = make("span", "big5-left", null, controls), right = make("span", "big5-right", null, controls);
-    function swatch(id, count, initial, parent, label) {
-        const l = make("label", `${id}-label`, label, parent), select = make("select", id, null, l);
-        for (let i = 0; i < count; i++) { const opt = document.createElement("option"); opt.value = i; opt.textContent = `${i} · #${rendering.palette[i]}`; opt.style.backgroundColor = `#${rendering.palette[i]}`; opt.style.color = i < 7 ? "white" : "black"; select.appendChild(opt); }
-        select.value = initial; return select;
+    let hoverGeneration = 0, hoverKey = null;
+    function updateHover(sample) {
+        if (disposed) return;
+        const eyedropper = getTool() === "eyedropper";
+        if ((!eyedropper && getTool() !== "fill") || !toolAllowed() || transitionWork.size) sample = null;
+        const pair = channel => {
+            const [left, right = left] = sample.attrs;
+            return left[channel] === right[channel] ? String(left[channel]) : `${left[channel]} / ${right[channel]}`;
+        };
+        const values = sample ? [Buffer.from(sample.bytes).toString("hex").toUpperCase(), eyedropper ? pair("fg") : String(sample.fg), eyedropper ? pair("bg") : String(sample.bg)] : ["—", "—", "—"];
+        const valueNodes = eyedropper ? [...eyedropperReadout.querySelectorAll("output")] : hoverValues;
+        const previews = eyedropper ? [...eyedropperReadout.querySelectorAll(".big5-eyedropper-well")] : hoverPreviews;
+        valueNodes.forEach((value, i) => { if (value.textContent !== values[i]) value.textContent = values[i]; });
+        if (eyedropper) [...eyedropperReadout.children].forEach((group, i) => group.setAttribute("aria-label", `${["Code", "Foreground", "Background"][i]}: ${sample ? values[i] : "no artwork cell hovered"}.`));
+        for (const [i, channel] of [[1, "fg"], [2, "bg"]]) {
+            const [left, right = left] = sample?.attrs || [];
+            const split = eyedropper && sample && left[channel] !== right[channel];
+            previews[i].style.backgroundColor = sample ? `#${rendering.palette[eyedropper ? left[channel] : sample[channel]]}` : "";
+            previews[i].style.backgroundImage = split ? `linear-gradient(to right, #${rendering.palette[left[channel]]} 50%, #${rendering.palette[right[channel]]} 50%)` : "";
+        }
+        // Resource identity is scoped to this panel. Copy the narrow request now,
+        // never read a later document or physical half after the async boundary.
+        const request = sample && {bytes: [...sample.bytes], attrs: sample.attrs.map(({fg, bg}) => ({fg, bg})), rendering};
+        const key = request && JSON.stringify([getTool(), request.bytes, request.attrs]);
+        if (key === hoverKey) return;
+        hoverKey = key;
+        const generation = ++hoverGeneration;
+        hoverPreviews[0].replaceChildren();
+        eyedropperReadout.querySelector(".big5-eyedropper-glyph-well").replaceChildren();
+        if (!request || !renderer) return;
+        const work = Promise.resolve().then(() => renderer.renderGlyph(request)).then(result => {
+            if (!disposed && generation === hoverGeneration) previews[0].replaceChildren(result.canvas);
+        }).catch(() => {
+            if (!disposed && generation === hoverGeneration) {
+                previews[0].replaceChildren(); showError("Glyph preview unavailable; artwork editing remains available.", {severity: 'warning'});
+            }
+        }).finally(() => hoverWork.delete(work));
+        hoverWork.add(work);
     }
-    const lf = swatch("big5-left-fg", 16, 7, left, "Fg "), lb = swatch("big5-left-bg", 8, 0, left, "Bg ");
-    const rf = swatch("big5-right-fg", 16, 7, right, "Right fg "), rb = swatch("big5-right-bg", 8, 0, right, "Right bg ");
-    right.hidden = true; split.onchange = () => { right.hidden = !split.checked; };
-    const attrs = () => [{fg: Number(lf.value), bg: Number(lb.value)}, {fg: Number(split.checked ? rf.value : lf.value), bg: Number(split.checked ? rb.value : lb.value)}];
-    const selected = () => ({x: status.selection.x, y: status.selection.y});
-    const stamp = make("button", "big5-stamp", "Stamp into spaces"), replace = make("button", "big5-replace", "Replace unit"), apply = make("button", "big5-apply", "Apply colours");
-    stamp.onclick = () => command({type: "place", ...selected(), bytes: choice.bytes, attrs: attrs().slice(0, choice.width)});
-    replace.onclick = () => command({type: "replace", ...selected(), bytes: choice.bytes});
-    apply.onclick = () => command(split.checked ? {type: "colors", ...selected(), target: "split", attrs: attrs()} : {type: "colors", ...selected(), target: "whole", ...attrs()[0]});
     const typing = make("div", "big5-typing-controls");
-    make("span", "big5-typing-label", "Typing colours ", typing);
-    const tf = swatch("big5-typing-fg", 16, 7, typing, "Fg "), tb = swatch("big5-typing-bg", 8, 0, typing, "Bg ");
-    const modeLabel = make("label", "big5-edit-mode-label", "Mode ", typing);
-    const mode = make("select", "big5-edit-mode", null, modeLabel);
-    const toolLabel = make("label", "big5-tool-label", "Artwork tool ", typing);
-    const tool = make("select", "big5-tool-mode", null, toolLabel);
-    for (const [value, label] of [["select", "Select / Text"], ["stamp", "Stamp (click once)"], ["freehand", "Freehand (overwrite)"], ["colorize", "Colorize"], ["fill", "Fill — colour bucket"], ["eyedropper", "Eyedropper (sample once)"], ["line-character", "Line — Character"], ["line-colorize", "Line — Colorize"], ["rectangle-character", "Rectangle — Character"], ["rectangle-colorize", "Rectangle — Colorize"], ["ellipse-character", "Ellipse — Character"], ["ellipse-colorize", "Ellipse — Colorize"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; tool.appendChild(option);
-    }
-    const channels = make("div", "big5-colorize-channels", null, typing); channels.hidden = true;
-    const fgLabel = make("label", "big5-colorize-fg-label", "Paint FG ", channels), bgLabel = make("label", "big5-colorize-bg-label", "Paint BG ", channels);
-    const paintFg = make("input", "big5-colorize-fg", null, fgLabel), paintBg = make("input", "big5-colorize-bg", null, bgLabel);
-    paintFg.type = paintBg.type = "checkbox"; paintFg.checked = true; paintBg.checked = false;
+    const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
+    const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
+    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"), onDraw: () => requestTool("freehand"), onTool: id => {
+        if (["line", "rectangle", "ellipse"].includes(id)) {
+            const current = getTool();
+            return requestTool(current.startsWith(`${id}-`) ? current : `${id}-character`);
+        }
+        return requestTool(id);
+    }, onShapeStyle: family => requestShapeStyle(family, shapeStyles[family] === "outline" ? "filled" : "outline")});
+    const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
+        isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
+        onChange: colors => queueTypingColors(colors),
+        onFeedback: message => showError(message, {severity: 'warning'})});
+    const typingColors = () => typingPalette.getColors();
+    const shapeModeLabel = make("label", "big5-shape-mode-label", "Shape mode ", typing);
+    const shapeMode = make("select", "big5-shape-mode", null, shapeModeLabel);
+    for (const [value, label] of [["character", "Character"], ["colorize", "Colorize"]]) { const option = document.createElement("option"); option.value = value; option.textContent = label; shapeMode.appendChild(option); }
+    shapeMode.onchange = () => { const family = getTool().split("-")[0]; if (["line", "rectangle", "ellipse"].includes(family)) requestTool(`${family}-${shapeMode.value}`); };
+    const drawControls = make("div", "big5-draw-controls", null, typing);
+    const lineControls = make("div", "big5-line-controls", null, typing);
+    const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
+    const ellipseControls = make("div", "big5-ellipse-controls", null, typing);
+    let paintFg = true, paintBg = false;
     const fillLabel = make("label", "big5-rectangle-fill-label", "Rectangle style ", typing);
     const fill = make("select", "big5-rectangle-fill", null, fillLabel);
     for (const [value, label] of [["outline", "Outline"], ["filled", "Filled"]]) {
@@ -59,211 +115,353 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
     }
     ellipseFillLabel.hidden = true;
     function updateToolControls() {
-        channels.hidden = !["colorize", "line-colorize", "rectangle-colorize", "ellipse-colorize"].includes(tool.value);
-        fillLabel.hidden = !["rectangle-character", "rectangle-colorize"].includes(tool.value);
-        ellipseFillLabel.hidden = !["ellipse-character", "ellipse-colorize"].includes(tool.value);
+        if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
+        root.dataset.activeTool = getTool();
+        banks?.setCompact(getTool() === "select");
+        const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
+        shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool() || ellipseTool();
+        shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
+        hoverFields.hidden = getTool() !== "fill";
+        eyedropperReadout.hidden = getTool() !== "eyedropper";
+        fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
+        drawControls.hidden = !drawingTool();
+        lineControls.hidden = !lineTool();
+        rectangleControls.hidden = !rectangleTool();
+        ellipseControls.hidden = !ellipseTool();
+        if (status) {
+            const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
+            toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
+            shapeMode.disabled = disabled;
+            fill.disabled = ellipseFill.disabled = disabled;
+        }
+        fillLabel.hidden = true;
+        ellipseFillLabel.hidden = true;
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
-        if (status) updateGuidance();
+        updateCompactHeight();
+        root.personalRecoveryState?.();
+        onInputStateChanged();
     }
-    function finishControlChange() { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) focusArtwork(); }); }
-    let previousTool = "select", lastTool = "select", sampleGeneration = 0;
-    tool.onchange = () => {
+    function updateCompactHeight() {
+        if (!disposed && root.isConnected && getTool() === "fill") {
+            document.body.style.setProperty("--big5-fill-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
+        } else if (!disposed && root.isConnected && getTool() === "eyedropper") {
+            document.body.style.setProperty("--big5-eyedropper-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
+        } else if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
+            document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
+        }
+    }
+    let previousTool = "select", sampleGeneration = 0, transitionGeneration = 0;
+    const transitionWork = new Set(), brushSizeWork = new Set();
+    const baseToolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
+    const drawingPopupOpen = () => [drawView, lineView, rectangleView, ellipseView].some(view => view.popupOpen());
+    const toolAllowed = () => baseToolAllowed() && !drawingPopupOpen();
+    const invalidateTools = () => { transitionGeneration++; drawingGeneration++; updateHover(null); onHoverInvalidated(); };
+    window.addEventListener("blur", invalidateTools);
+    function requestShapeStyle(family, style) {
+        const current = getTool();
+        return requestTool(current.startsWith(`${family}-`) ? current : `${family}-character`, {family, style});
+    }
+    function requestTool(next, shapeStyle) {
+        try { createToolState().selectTool(next); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
+        drawingGeneration++;
+        // Even a no-op invalidates a competing in-flight intent.
+        const generation = ++transitionGeneration, epoch = status?.documentEpoch;
+        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(next) || status.selectionMode === "unit");
+        if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
+        if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
-        if (tool.value === "eyedropper" && lastTool !== "eyedropper") previousTool = lastTool;
-        lastTool = tool.value; updateToolControls(); finishControlChange();
-    };
+        let drain;
+        try { drain = finishFreehand(); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
+        const work = Promise.resolve(drain).then(result => {
+            if (disposed || generation !== transitionGeneration || epoch !== status?.documentEpoch || !allowed()) return false;
+            if (result === false || result?.ok === false) {
+                showError(result?.error?.message || "Drawing could not finish; tool unchanged."); return false;
+            }
+            if (next === "eyedropper") previousTool = getTool();
+            if (shapeStyle) shapeStyles[shapeStyle.family] = shapeStyle.style;
+            toolState.selectTool(next); updateToolControls(); focusArtwork(); return true;
+        }).catch(error => {
+            if (!disposed && generation === transitionGeneration && epoch === status?.documentEpoch) showError(error.message);
+            return false;
+        }).finally(() => { transitionWork.delete(work); if (!disposed) updateToolControls(); });
+        transitionWork.add(work); updateToolControls(); return work;
+    }
     function cancelEyedropper() {
-        if (tool.value !== "eyedropper") return false;
-        sampleGeneration++; tool.value = lastTool = previousTool;
+        if (getTool() !== "eyedropper") return false;
+        sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
         updateToolControls(); return true;
     }
-    paintFg.onchange = paintBg.onchange = fill.onchange = ellipseFill.onchange = finishControlChange;
-    const drawing = make("div", "big5-drawing-controls", null, typing); drawing.hidden = true;
-    const drawingLabel = make("label", "big5-drawing-split-label", "Split drawing ", drawing);
-    const drawingSplit = make("input", "big5-drawing-split", null, drawingLabel); drawingSplit.type = "checkbox";
-    const drawingPairs = make("div", "big5-drawing-pairs", null, drawing); drawingPairs.hidden = true;
-    const dlf = swatch("big5-drawing-left-fg", 16, 7, drawingPairs, "Left FG "), dlb = swatch("big5-drawing-left-bg", 8, 0, drawingPairs, "Left BG ");
-    const drf = swatch("big5-drawing-right-fg", 16, 7, drawingPairs, "Right FG "), drb = swatch("big5-drawing-right-bg", 8, 0, drawingPairs, "Right BG ");
-    const rightUnused = make("span", "big5-drawing-right-unused", "Right unused for a one-cell character", drawingPairs); rightUnused.hidden = true;
-    const brush = make("div", "big5-stamp-character", null, typing); brush.setAttribute("role", "status");
-    let stampChoice = null, brushGeneration = 0, disposed = false, brushColors = null, manager;
+    fill.onchange = () => requestShapeStyle("rectangle", fill.value);
+    ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
+    let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
+    let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
-    const favourite = personalClient ? make("button", "big5-personal-favourite", "Add brush to favourites", typing) : null;
-    function updateFavourite() {
-        if (!favourite) return;
-        const state = personalClient.snapshot(), key = stampChoice && Buffer.from(stampChoice.bytes).toString("hex");
-        favourite.textContent = state.effective.favourites.includes(key) ? "Remove brush from favourites" : "Add brush to favourites";
-        favourite.disabled = !key || state.phase !== "ready" || modalOpen() || !!status?.closed || !!status?.blockedReasons.length;
+    function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || drawingPopupOpen()}); }
+    const drawView = createDrawBarView({root: drawControls, palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
+        isAllowed: () => baseToolAllowed() && drawingTool() && status.selectionMode === "unit",
+        onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onColorize: () => requestTool(getTool() === "draw-colorize" ? toolState.snapshot().drawMode : "draw-colorize"),
+        onBlink: () => requestTool(getTool() === "draw-blink" ? toolState.snapshot().drawMode : "draw-blink"),
+        onReplace: () => requestTool(getTool() === "draw-replace" ? toolState.snapshot().drawMode : "draw-replace"),
+        onHalfBlock: () => requestTool(getTool() === "draw-half-block" ? toolState.snapshot().drawMode : "draw-half-block"),
+        onBrushSize: delta => {
+            if (![-1, 1].includes(delta) || !drawingTool() || getTool() === "stamp") return;
+            changeDrawing(() => setBrushSize(Math.max(1, Math.min(9, getBrushSize() + delta))),
+                () => drawingTool() && getTool() !== "stamp", {deferBrushInvalidation: true});
+        },
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
+                () => owner === transitionGeneration && getTool() === 'draw-colorize');
+        },
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
+        onFeedback: message => showError(message, {severity:'warning'})});
+    const lineView = createDrawBarView({root: lineControls, family: 'line', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
+        isAllowed: () => baseToolAllowed() && lineTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
+        onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
+        onColorize: () => requestTool(getTool() === "line-colorize" ? "line-character" : "line-colorize"),
+        onBlink: () => requestTool(getTool() === "line-blink" ? "line-character" : "line-blink"),
+        onReplace: () => requestTool(getTool() === "line-replace" ? "line-character" : "line-replace"),
+        onHalfBlock: () => requestTool(getTool() === "line-half-block" ? "line-character" : "line-half-block"),
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
+                () => owner === transitionGeneration && getTool() === 'line-colorize');
+        },
+        onFeedback: message => showError(message, {severity:'warning'})});
+    const rectangleView = createDrawBarView({root: rectangleControls, family: 'rectangle', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
+        isAllowed: () => baseToolAllowed() && rectangleTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
+        onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
+        onColorize: () => requestTool(getTool() === "rectangle-colorize" ? "rectangle-character" : "rectangle-colorize"),
+        onBlink: () => requestTool(getTool() === "rectangle-blink" ? "rectangle-character" : "rectangle-blink"),
+        onReplace: () => requestTool(getTool() === "rectangle-replace" ? "rectangle-character" : "rectangle-replace"),
+        onHalfBlock: () => requestTool(getTool() === "rectangle-half-block" ? "rectangle-character" : "rectangle-half-block"),
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
+                () => owner === transitionGeneration && getTool() === 'rectangle-colorize');
+        },
+        onFeedback: message => showError(message, {severity:'warning'})});
+    const ellipseView = createDrawBarView({root: ellipseControls, family: 'ellipse', palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
+        isAllowed: () => baseToolAllowed() && ellipseTool() && status.selectionMode === "unit",
+        onSplit: () => changeDrawing(() => { drawingSplit = !drawingSplit; }),
+        onRight: (channel, index) => changeDrawing(() => { drawingRight = {...drawingRight, [channel]: index}; }),
+        onPopupState: open => { updatePaletteState(); if (status && !disposed) updateToolControls(); onChooserState(open || modalOpen()); }, focusArtwork,
+        onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
+        onColorize: () => requestTool(getTool() === "ellipse-colorize" ? "ellipse-character" : "ellipse-colorize"),
+        onBlink: () => requestTool(getTool() === "ellipse-blink" ? "ellipse-character" : "ellipse-blink"),
+        onReplace: () => requestTool(getTool() === "ellipse-replace" ? "ellipse-character" : "ellipse-replace"),
+        onHalfBlock: () => requestTool(getTool() === "ellipse-half-block" ? "ellipse-character" : "ellipse-half-block"),
+        onChannel: channel => {
+            const owner = transitionGeneration;
+            changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
+                () => owner === transitionGeneration && getTool() === 'ellipse-colorize');
+        },
+        onFeedback: message => showError(message, {severity:'warning'})});
+    function changeDrawing(change, ownsIntent = () => true, {deferBrushInvalidation = false} = {}) {
+        const intent = ++drawingIntent;
+        // Size is captured by the path, not a brush attribute. Let a normally
+        // released Half Block drain before invalidating its captured choice.
+        // Held input still interrupts synchronously through finishFreehand.
+        const generation = deferBrushInvalidation ? drawingGeneration : ++drawingGeneration, owner = transitionGeneration, epoch = status?.documentEpoch;
+        if (!toolAllowed() || status.selectionMode !== "unit" || !ownsIntent()) return;
+        // A size intent doesn't own a new input route. Track its drain for idle,
+        // not as a tool-change blocker which would revoke released Half Block.
+        // The existing stroke/pump still prevents a fresh press until it ends.
+        const workSet = deferBrushInvalidation ? brushSizeWork : transitionWork;
+        const task = Promise.resolve(finishFreehand()).then(result => {
+            if (disposed || intent !== drawingIntent || generation !== drawingGeneration || owner !== transitionGeneration || epoch !== status?.documentEpoch || !toolAllowed() || !ownsIntent() || result === false || result?.ok === false) return;
+            if (deferBrushInvalidation) drawingGeneration++;
+            change(); updateToolControls(); focusArtwork();
+        }).catch(error => { if (!disposed) showError(error.message); }).finally(() => { workSet.delete(task); if (!disposed) updateToolControls(); });
+        workSet.add(task); updateToolControls();
     }
-    const drawingTool = () => ["stamp", "freehand"].includes(tool.value);
+    updatePaletteState();
+    const drawingTool = () => ["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(getTool());
+    const lineTool = () => ["line-character", "line-colorize", "line-blink", "line-half-block", "line-replace"].includes(getTool());
+    const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block", "rectangle-replace"].includes(getTool());
+    const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block", "ellipse-replace"].includes(getTool());
     function drawingAttrs(entry) {
-        return drawingSplit.checked ? captureDrawingAttrs([{fg: Number(dlf.value), bg: Number(dlb.value)}, {fg: Number(drf.value), bg: Number(drb.value)}].slice(0, entry.width), entry.width) :
-            uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
+        const selections = drawingSplit ? [typingColors(), drawingRight].slice(0, entry.width) : Array.from({length:entry.width}, () => typingColors());
+        return captureDrawingAttrs(selections.map(characterAttrs), entry.width);
     }
-    const previewAttrs = entry => drawingTool() ? drawingAttrs(entry) : uniformDrawingAttrs(Number(tf.value), Number(tb.value), entry.width);
-    const brushKey = entry => `${tool.value}:${JSON.stringify(previewAttrs(entry))}`;
+    const previewAttrs = entry => drawingTool() || lineTool() || rectangleTool() || ellipseTool() ? drawingAttrs(entry) : Array.from({length:entry.width}, () => characterAttrs(typingColors()));
+    const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;
     function updateDrawingControls() {
-        drawing.hidden = !drawingTool(); drawingPairs.hidden = !drawingSplit.checked;
-        const unused = stampChoice?.width === 1;
-        rightUnused.hidden = !drawingSplit.checked || !unused;
-        drf.disabled = drb.disabled = !!unused || !!status?.blockedReasons.length || !!status?.closed || (status && status.selectionMode !== "unit");
+        drawView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [], split: drawingSplit, right: drawingRight,
+            brushSize: getBrushSize(), brushSizeAvailable: drawingTool() && getTool() !== "stamp",
+            colorize: getTool() === 'draw-colorize', blink: getTool() === 'draw-blink', replace: getTool() === 'draw-replace', paintFg, paintBg,
+            halfBlock: getTool() === 'draw-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: drawingTool()});
+        lineView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'line-colorize', blink: getTool() === 'line-blink', replace: getTool() === 'line-replace', paintFg, paintBg,
+            halfBlock: getTool() === 'line-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: lineTool()});
+        rectangleView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'rectangle-colorize', blink: getTool() === 'rectangle-blink', replace: getTool() === 'rectangle-replace', paintFg, paintBg,
+            halfBlock: getTool() === 'rectangle-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: rectangleTool()});
+        ellipseView.update({entry: stampChoice, attrs: stampChoice ? drawingAttrs(stampChoice) : [],
+            split: drawingSplit, right: drawingRight, colorize: getTool() === 'ellipse-colorize', blink: getTool() === 'ellipse-blink', replace: getTool() === 'ellipse-replace', paintFg, paintBg,
+            halfBlock: getTool() === 'ellipse-half-block', halfBlockAvailable: require('./half-block-edit').halfBlockAvailability(profile).available,
+            disabled: !baseToolAllowed() || status?.selectionMode !== "unit", active: ellipseTool()});
     }
-    drawingSplit.onchange = dlf.onchange = dlb.onchange = drf.onchange = drb.onchange = () => { finishControlChange(); updateToolControls(); };
     const defaultStamp = () => profile.lookup([35]);
     function paintBrush(entry, available = entry && renderer?.glyphStatus(entry.bytes).available) {
-        stampChoice = entry; const generation = ++brushGeneration;
-        updateFavourite();
-        brush.replaceChildren();
-        make("span", "big5-stamp-character-label", available ? `Stamp character: ${entry.unicode === " " ? "Space" : entry.unicode} · ${Buffer.from(entry.bytes).toString("hex").toUpperCase()} · ${entry.width} cell${entry.width === 1 ? "" : "s"} (choose in character chooser)` : "Stamp character unavailable in pinned font", brush);
+        stampChoice = entry;
         brushColors = entry ? brushKey(entry) : null;
         updateDrawingControls();
-        if (!available) { stampChoice = null; updateFavourite(); return; }
-        const payload = {bytes: [...entry.bytes], rendering, attrs: previewAttrs(entry)};
-        Promise.resolve().then(() => renderer.renderGlyph(payload)).then(result => {
-            if (disposed || generation !== brushGeneration) return;
-            const canvas = result.canvas || result; canvas.setAttribute("aria-hidden", "true"); brush.prepend(canvas);
-        }).catch(() => {
-            if (disposed || generation !== brushGeneration) return;
-            stampChoice = null; updateFavourite(); brush.textContent = "Stamp character preview unavailable — choose another character";
-        });
+        if (!available) { stampChoice = null; return; }
     }
     paintBrush(defaultStamp());
-    for (const [value, label] of [["overwrite", "Overwrite"], ["insert", "Insert"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; mode.appendChild(option);
+    // Typing palette captures the complete colour pair before queuing commands.
+    // Draw/shape Split and Right settings remain transient artwork settings.
+    function queueTypingColors(colors) {
+        const generation = paletteGeneration, epoch = status.documentEpoch;
+        const retireShape = ['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(getTool());
+        if (retireShape) drawingGeneration++; // Receipt is irreversible even if colours return before render completion.
+        pendingPalette++;
+        const settled = () => {
+            if (disposed || generation !== paletteGeneration || epoch !== status.documentEpoch) return;
+            if (--pendingPalette === 0) typingPalette.update({colors: status.typingColors});
+        };
+        Promise.resolve(finishFreehand({retireReleased: retireShape})).then(() => {
+            if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) return command({type: "setTypingColors", ...colors});
+        }).then(settled, error => {
+            if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) showError(error.message);
+            settled();
+        });
     }
-    // Capture both DOM choices synchronously, before queued session refreshes.
-    // Sampled split controls remain exclusively for explicit artwork operations.
-    tf.onchange = tb.onchange = () => command({type: "setTypingColors", fg: Number(tf.value), bg: Number(tb.value)});
-    mode.onchange = () => command({type: "setEditMode", mode: mode.value});
     if (renderer) {
         const host = make("div", "big5-bank-host");
-        const selectChoice = bytes => {
-            const entry = profile.lookup(bytes);
-            if (entry) {
-                choice = entry;
-                for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(bytes).toString("hex")}`);
-            }
-        };
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
+            compact: getTool() === "select",
             beforeOpen: () => {
-                if (disposed || modalOpen()) return false;
+                if (!toolAllowed()) return false;
                 if (!strokeBusy()) return true;
-                const epoch = status?.documentEpoch;
-                return finishFreehand().then(() => !disposed && epoch === status?.documentEpoch && !modalOpen());
+                const epoch = status?.documentEpoch, generation = transitionGeneration;
+                return finishFreehand().then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
             },
             personalState: personalClient?.snapshot().effective,
             onPersonalOperation: operation => personalClient.submit(operation),
+            personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
-            renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => status?.typingColors || {fg: 7, bg: 0},
+            renderGlyph: renderer.renderGlyph, rendering, getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})),
             onActivate: activateBank,
-            onSelect: ({bytes}) => { const epoch = status?.documentEpoch; finishFreehand().then(() => { if (!disposed && epoch === status?.documentEpoch) { selectChoice(bytes); paintBrush(profile.lookup(bytes)); } }); },
-            onNavigation, onChooserState: open => { sampleGeneration++; if (open) finishFreehand(); updateFavourite(); onChooserState(open || !!manager?.isOpen()); },
+             onSelect: ({bytes}) => { const epoch = status?.documentEpoch, generation = ++drawingGeneration; finishFreehand().then(() => { if (!disposed && generation === drawingGeneration && epoch === status?.documentEpoch) paintBrush(profile.lookup(bytes)); }); },
+            onNavigation, onChooserState: open => { sampleGeneration++; transitionGeneration++; if (open) finishFreehand(); updatePaletteState(); if (status) updateToolControls(); onChooserState(open || !!manager?.isOpen()); },
             focusArtwork: () => { if (!manager?.isOpen()) focusArtwork(); }});
         if (personalClient) {
-            const manage = make("button", "big5-personal-manage", "Manage banks…");
-            const personalFeedback = make("div", "big5-personal-status"); personalFeedback.setAttribute("role", "status");
-            const retry = make("button", "big5-personal-retry", "Retry personal change"), discard = make("button", "big5-personal-discard", "Discard personal change");
+            const manage = make("button", "big5-personal-manage", "Favorites manager");
+            const recoveryRoot = document.createElement("section"); recoveryRoot.setAttribute("aria-label", "Personal bank save recovery"); recoveryRoot.tabIndex = -1;
+            const personalFeedback = make("div", "big5-personal-status", null, recoveryRoot); personalFeedback.setAttribute("role", "status");
+            const retry = make("button", "big5-personal-retry", "Retry personal change", recoveryRoot), discard = make("button", "big5-personal-discard", "Discard personal change", recoveryRoot);
+            const recovery = notifier.attachPersistentFeedback(recoveryRoot);
             const managerRoot = make("section", "big5-personal-manager");
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
-                getTypingColors: () => status?.typingColors || {fg: 7, bg: 0}, getState: () => personalClient.snapshot().effective,
+                getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
+                getTransferStatus: () => personalClient.snapshot(),
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
                     onCancel: () => { args.onCancel?.(); if (!disposed && manager.isOpen()) managerRoot.focus(); }}),
-                onModalState: open => { sampleGeneration++; updateFavourite(); onChooserState(open || banks.snapshot().chooserOpen); }, focusArtwork});
+                onModalState: open => { sampleGeneration++; transitionGeneration++; updatePaletteState(); if (status) updateToolControls(); onChooserState(open || banks.snapshot().chooserOpen); },
+                focusArtwork: () => {
+                    const {phase, pendingOperation} = personalClient.snapshot();
+                    if (phase === "unsaved" && pendingOperation?.type === "transferFavourites" && !retry.hidden && !retry.disabled)
+                        retry.focus({preventScroll: true});
+                    else focusArtwork();
+                }});
             manage.onclick = async () => {
                 const epoch = status?.documentEpoch;
                 await finishFreehand();
-                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length && !banks.snapshot().chooserOpen) manager.open();
+                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length &&
+                    !manager.isOpen() && banks.closeForManagement()) manager.open();
             };
-            favourite.onclick = () => {
-                const key = stampChoice && Buffer.from(stampChoice.bytes).toString("hex");
-                if (!key || modalOpen() || disposed) return;
-                personalClient.submit({type: personalClient.snapshot().effective.favourites.includes(key) ? "favouriteRemove" : "favouriteAdd", key});
+            banks.setManageControl(manage);
+            const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
+            retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); };
+            discard.onclick = () => { if (recoveryAllowed() && !personalClient.snapshot().uncertainTransfer) personalClient.discard(); };
+            root.personalRecoveryState = () => {
+                retry.disabled = !recoveryAllowed();
+                discard.disabled = retry.disabled || personalClient.snapshot().uncertainTransfer;
             };
-            retry.onclick = () => personalClient.retry(); discard.onclick = () => personalClient.discard();
             function personalFocus(event) { if (manager.isOpen() && !banks.snapshot().chooserOpen && !managerRoot.contains(event.target)) managerRoot.focus(); }
             document.addEventListener("focusin", personalFocus);
-            root.personalCleanup = () => document.removeEventListener("focusin", personalFocus);
+            root.personalCleanup = () => { document.removeEventListener("focusin", personalFocus); recovery.dispose(); retry.onclick = discard.onclick = null; };
             let collectionKey, navigationKey;
             root.personalUpdate = value => {
+                if (disposed) return;
                 const nextCollections = JSON.stringify([value.effective.favourites, value.effective.banks]), nextNavigation = JSON.stringify(value.localNavigation);
                 if (collectionKey !== nextCollections) { banks.updatePersonal(value.effective); collectionKey = nextCollections; }
                 if (navigationKey !== nextNavigation && banks.restorePersonalNavigation(value.localNavigation)) navigationKey = nextNavigation;
-                personalFeedback.textContent = value.feedback;
+                const routineSaving = value.phase === "saving" && ["navigate", "favouriteAdd", "favouriteRemove"].includes(value.pendingOperation?.type);
+                personalFeedback.textContent = routineSaving ? "" : value.feedback;
+                // Retain keyboard ownership while Retry hides its busy controls;
+                // the attachment releases that focus only after resolution.
+                if (value.phase !== "unsaved" && [retry, discard].includes(document.activeElement)) recoveryRoot.focus({preventScroll: true});
                 retry.hidden = discard.hidden = value.phase !== "unsaved";
+                root.personalRecoveryState();
+                recovery.update(!!personalFeedback.textContent || value.phase === "unsaved");
+                if (value.phase === "unsaved" && value.pendingOperation?.type === "transferFavourites" &&
+                    document.activeElement === recoveryRoot && !retry.disabled) retry.focus({preventScroll: true});
                 manage.disabled = !["ready", "saving", "unsaved"].includes(value.phase) || !!status?.closed || !!status?.blockedReasons.length;
-                manager.update(); updateFavourite();
+                manager.update();
             };
             root.personalUpdate(personalClient.snapshot());
         }
     }
-    const blockControls = make("div", "big5-block-controls"), blockButtons = {};
-    for (const [id, label, type] of [["copy", "Copy", "copySelection"], ["cut", "Cut", "cutSelection"], ["paste", "Paste", "beginPaste"],
-        ["select-all", "Select All", "selectAll"], ["clear", "Clear selection", "clearSelection"], ["copy-block", "Copy block", "beginCopyBlock"],
-        ["move-block", "Move block", "beginMoveBlock"], ["place-preview", "Place (Enter)", "placePreview"], ["cancel-preview", "Cancel (Escape)", "cancelPreview"]]) {
-        const button = make("button", `big5-${id}`, label, blockControls);
-        button.onclick = async () => { const result = await command({type}); if (result.ok) focusArtwork(); }; blockButtons[id] = button;
-    }
-    const guidance = make("div", "big5-mode-guidance", null, blockControls); guidance.setAttribute("role", "status");
-    function updateGuidance() {
-        const next = status, previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
-        guidance.textContent = previewing ? `${next.preview.kind} preview · cell ${next.preview.position.x + 1},${next.preview.position.y + 1} · ${next.preview.valid ? "Click/Enter to place" : "No whole character fits — reposition or cancel"} · arrows move by cells; Escape cancels` :
-            rectangle ? `${next.rectangle.bounds.columns} × ${next.rectangle.bounds.rows} cells selected · Copy/Cut/Clear or Copy block/Move block; Escape deselects. Typing and colour edits disabled.` : tool.value === "fill" ? "Fill: spaces/invisible characters only · Typing BG. Click once to fill matching flat colour up/down/left/right; visible characters are barriers. One Undo per fill." : "Select/Text: drag or Shift+arrows to select. Stamp: click into spaces. Freehand: drag to overwrite; one Undo per stroke. Split drawing: dedicated left/right FG/BG for Stamp/Freehand only; ASCII uses Left. Otherwise drawing uses Typing colours. Colorize: paint enabled Typing colours on each cell/half; one Undo per stroke. Eyedropper: click once to sample character and Typing colours, then return; Escape cancels. Line/Rectangle/Ellipse: drag to preview, release to place; leaving artwork or Escape discards. Rectangle/Ellipse use inclusive opposite bounding corners, Outline or Filled. Character uses Typing colours on both new halves; Colorize paints enabled channels on physical cells.";
-    }
-    const info = make("span", "big5-info"), error = make("div", "big5-error"); error.setAttribute("role", "alert");
-    const showError = message => {
-        error.textContent = message || "";
-        if (!message) return;
-        const panelRect = root.getBoundingClientRect(), errorRect = error.getBoundingClientRect();
-        if (errorRect.bottom > panelRect.bottom) root.scrollTop += errorRect.bottom - panelRect.bottom;
-        else if (errorRect.top < panelRect.top) root.scrollTop -= panelRect.top - errorRect.top;
-    };
-    const warnings = make("ul", "big5-source-warnings");
-    const feedback = make("ul", "big5-input-warnings"); feedback.setAttribute("role", "status"); feedback.setAttribute("aria-live", "polite");
-    feedback.setAttribute("aria-label", "Input warnings");
-    const dismiss = make("button", "big5-dismiss-input-warnings", "Dismiss input warnings");
-    dismiss.onclick = () => command({type: "dismissInputFeedback"});
+    const info = make("span", "big5-info");
+    const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     document.getElementById("toolbar").appendChild(root);
-    let selectedOwner = null, selectedState = null;
+    const compactObserver = new ResizeObserver(updateCompactHeight);
+    compactObserver.observe(root);
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
-        warnings.replaceChildren(...(next.state.source?.diagnostics || []).map(message => {
-            const item = document.createElement("li"); item.textContent = message; return item;
-        }));
-        tf.value = next.typingColors.fg; tb.value = next.typingColors.bg; mode.value = next.editMode;
+        if (activated || next.closed || next.blockedReasons.length) { paletteGeneration++; pendingPalette = 0; }
+        if (!pendingPalette) typingPalette.update({colors: next.typingColors});
         if (activated) {
             manager?.close();
-            sampleGeneration++; previousTool = lastTool = tool.value = "select"; fill.value = ellipseFill.value = "outline"; paintFg.checked = true; paintBg.checked = false;
-            drawingSplit.checked = false; dlf.value = drf.value = "7"; dlb.value = drb.value = "0"; paintBrush(defaultStamp());
+              sampleGeneration++; transitionGeneration++; toolState.reset(); previousTool = "select"; shapeStyles.rectangle = shapeStyles.ellipse = "outline"; paintFg = true; paintBg = false;
+             drawingGeneration++; drawingSplit = false; drawingRight = {fg: 7, bg: 0}; paintBrush(defaultStamp());
         }
         updateToolControls();
-        feedback.replaceChildren(...next.inputFeedback.flatMap(record => record.diagnostics.map(diagnostic => {
-            const item = document.createElement("li"), parts = [`#${record.id} · ${diagnostic.code}`];
-            if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
-            const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
-            if (original !== undefined) {
-                const points = Array.from(original, c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
-                parts.push(`original ${JSON.stringify(original)} (${points})`);
-            }
-            if (diagnostic.tokenIndex !== undefined) parts.push(`position ${diagnostic.tokenIndex + 1}`);
-            if (diagnostic.x !== undefined) parts.push(`column ${diagnostic.x + 1}`);
-            if (diagnostic.y !== undefined) parts.push(`row ${diagnostic.y + 1}`);
-            item.textContent = parts.join(" · "); return item;
-        })));
-        dismiss.hidden = !next.inputFeedback.length;
-        const strokeWarning = next.inputFeedback.at(-1)?.diagnostics.find(d => ["FREEHAND_NO_FIT", "FREEHAND_FAILED", "COLORIZE_FAILED", "LINE_NO_FIT", "LINE_FAILED", "RECTANGLE_NO_FIT", "RECTANGLE_FAILED", "ELLIPSE_NO_FIT", "ELLIPSE_FAILED"].includes(d.code));
-        if (strokeWarning) showError(strokeWarning.code.endsWith("NO_FIT") ? `${strokeWarning.code}: Character skipped where it cannot fit; drawing does not wrap.` : ["LINE_FAILED", "RECTANGLE_FAILED", "ELLIPSE_FAILED"].includes(strokeWarning.code) ? `${strokeWarning.code}: Preview discarded; artwork and history unchanged.` : `${strokeWarning.code}: Drawing stopped; the last rendered part was kept. Undo removes it.`);
-        const unit = unitAt(next.state, next.selection.x, next.selection.y), owner = unit.y * next.state.columns + unit.x;
-        if (selectedOwner !== owner || selectedState !== next.state) {
-            const a = next.state.cells[owner], b = next.state.cells[owner + (unit.width === 2 ? 1 : 0)];
-            lf.value = a.fg; lb.value = a.bg; rf.value = b.fg; rb.value = b.bg;
-            selectedOwner = owner; selectedState = next.state;
+        for (const record of next.inputFeedback) {
+            if (record.id <= notifier.feedbackCursor.lastId) continue;
+            record.diagnostics.forEach((diagnostic, index) => {
+                const parts = [`#${record.id} · ${diagnostic.code}`, feedbackExplanation(diagnostic.code)];
+                if (diagnostic.code === 'REPLACE_DARKENED') parts.push(`${diagnostic.cells} cell(s) required a dark counterpart`);
+                if (diagnostic.code === 'HALF_BLOCK_SHAPE_SUMMARY') {
+                    if (diagnostic.approximated) parts.push(`${diagnostic.approximated} quarter(s) approximated ${diagnostic.requested} → ${diagnostic.actual}`);
+                    if (diagnostic.skipped) parts.push(`${diagnostic.skipped} quarter(s) skipped`);
+                }
+                if (record.originalText !== undefined) parts.push(`submitted ${JSON.stringify(record.originalText)}`);
+                const original = diagnostic.original ?? (diagnostic.tokenIndex !== undefined ? Array.from(record.originalText || "")[diagnostic.tokenIndex] : record.originalText);
+                if (original !== undefined) {
+                    const points = Array.from(original, c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
+                    parts.push(`original ${JSON.stringify(original)} (${points})`);
+                }
+                if (diagnostic.tokenIndex !== undefined) parts.push(`position ${diagnostic.tokenIndex + 1}`);
+                if (diagnostic.x !== undefined) parts.push(`column ${diagnostic.x + 1}`);
+                if (diagnostic.y !== undefined) parts.push(`row ${diagnostic.y + 1}`);
+                showError(parts.join(" · "), {severity: 'warning', key: `input:${next.documentEpoch}:${record.id}:${index}`});
+            });
+            notifier.feedbackCursor.lastId = record.id;
         }
-        info.textContent = `${next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "Big5"} · ${next.dirty ? "Unsaved" : "Clean"}${next.saving ? " · Saving…" : ""} · selected half ${next.selection.half + 1}`;
+        info.textContent = next.blockedReasons.length ? "Blocked: " + next.blockedReasons.join(", ") : "";
+        info.hidden = !next.blockedReasons.length;
+        info.dataset.critical = String(!!next.blockedReasons.length);
         for (const control of root.querySelectorAll("button, select, input")) control.disabled = !!next.blockedReasons.length || next.closed;
         const unavailable = !!next.blockedReasons.length || next.closed;
         if (banks) {
@@ -271,52 +469,72 @@ function createPanel({profile, rendering, renderer, command, personalClient, str
             if (unavailable) for (const control of root.querySelectorAll("#big5-bank-host button, #big5-bank-host select, #big5-bank-host input")) control.disabled = true;
         }
         if (personalClient) root.personalUpdate(personalClient.snapshot());
-        const previewing = next.selectionMode === "preview", rectangle = next.selectionMode === "rectangle";
-        for (const control of [stamp, replace, apply, split, lf, lb, rf, rb]) control.disabled = unavailable || previewing || rectangle;
-        for (const control of [drawingSplit, dlf, dlb, drf, drb]) control.disabled = unavailable || previewing || rectangle;
+        updatePaletteState();
         updateDrawingControls();
-        for (const [id, button] of Object.entries(blockButtons)) {
-            const placement = ["place-preview", "cancel-preview"].includes(id);
-            button.hidden = placement !== previewing;
-            button.disabled = unavailable || (placement ? !previewing || (id === "place-preview" && !next.preview.valid) :
-                previewing || (!["paste", "select-all"].includes(id) && !rectangle));
-        }
+        if (!toolAllowed()) transitionGeneration++;
+        updateToolControls();
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
-    getTool: () => tool.value,
-    getRectangleFill: () => fill.value,
-    getEllipseFill: () => ellipseFill.value,
+    getTool,
+    updateHover,
+    refreshToolControls: () => { if (!disposed) updateToolControls(); },
+    toolChangeBusy: () => transitionWork.size > 0,
+    idle: async () => { while (transitionWork.size || brushSizeWork.size || hoverWork.size) await Promise.all([...transitionWork, ...brushSizeWork, ...hoverWork]); await drawView.idle(); await lineView.idle(); await rectangleView.idle(); await ellipseView.idle(); },
+    getRectangleFill: () => shapeStyles.rectangle,
+    getEllipseFill: () => shapeStyles.ellipse,
     cancelEyedropper,
-    captureFill() {
+    captureFill(intent) {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && tool.value === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
-        return allowed() ? {bg: Number(tb.value), profileHash: profile.fingerprint, allowed} : null;
+        const allowed = () => !disposed && generation === sampleGeneration && epoch === status?.documentEpoch && getTool() === "fill" && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length;
+        return allowed() && intent?.button === 0 ? {color: typingColors().fg, profileHash: profile.fingerprint, allowed} : null;
     },
     captureSample() {
         const generation = sampleGeneration, epoch = status?.documentEpoch;
-        if (disposed || tool.value !== "eyedropper" || modalOpen() || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
+        if (disposed || getTool() !== "eyedropper" || modalOpen() || status?.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return null;
         return sample => {
-            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || tool.value !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
+            if (disposed || generation !== sampleGeneration || epoch !== status?.documentEpoch || getTool() !== "eyedropper" || modalOpen() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || sample.profileHash !== profile.fingerprint) return false;
             const entry = profile.lookup(sample.bytes); if (!entry) return false;
-            choice = entry;
-            for (const button of picker.children) button.classList.toggle("chosen", button.id === `big5-glyph-${Buffer.from(entry.bytes).toString("hex")}`);
             // The owning session already checked this exact renderer's glyph.
-            tf.value = sample.fg; tb.value = sample.bg; cancelEyedropper(); paintBrush(entry, true); return true;
+            const [left, right = left] = sample.attrs;
+            drawingRight = {...right}; drawingSplit = left.fg !== right.fg || left.bg !== right.bg;
+            typingPalette.update({colors: {...left}}); cancelEyedropper(); paintBrush(entry, true); return true;
         };
     },
+    captureHalfBlockChoice: () => {
+        if (disposed || getTool() !== 'draw-half-block' || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
+        const generation = transitionGeneration, colors = typingColors(), epoch = status.documentEpoch, drawing = drawingGeneration;
+        return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch && getTool() === 'draw-half-block' && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
+    },
+    captureShapeHalfBlockChoice: () => {
+        const tool = getTool();
+        if (disposed || !['line-half-block', 'rectangle-half-block', 'ellipse-half-block'].includes(tool) || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
+        const generation = transitionGeneration, drawing = drawingGeneration, colors = typingColors(), epoch = status.documentEpoch;
+        return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration &&
+            epoch === status?.documentEpoch && getTool() === tool && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
+    },
+    getReplaceChoice: () => !disposed && ['draw-replace', 'line-replace', 'rectangle-replace', 'ellipse-replace'].includes(getTool()) && toolAllowed() && status?.selectionMode === "unit" ?
+        {profileHash: profile.fingerprint, from: typingColors().bg, to: typingColors().fg} : null,
     getColorizeChoice: () => !disposed && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
-        {profileHash: profile.fingerprint, paintFg: paintFg.checked, paintBg: paintBg.checked, fg: Number(tf.value), bg: Number(tb.value)} : null,
+        {profileHash: profile.fingerprint, paintFg, paintBg, ...typingColors(),
+            ...((getTool() === 'draw-colorize' || lineTool() || rectangleTool() || ellipseTool()) && drawingSplit ? {right: {...drawingRight}} : {})} : null,
     getStampChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
-        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, fg: Number(tf.value), bg: Number(tb.value)} : null,
+        {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, ...typingColors()} : null,
     getDrawingChoice: () => stampChoice && !modalOpen() && status?.selectionMode === "unit" && !status.closed && !status.blockedReasons.length ?
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
     bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
-    bankFeedback: message => banks?.update({feedback: message}),
-     chooserOpen: modalOpen, error: showError, dispose() {
-         disposed = true; brushGeneration++;
+    bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
+     chooserOpen: () => modalOpen() || drawingPopupOpen(), error: showError, dispose() {
+           updateHover(null); disposed = true; hoverGeneration++;
+             transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
+          compactObserver.disconnect();
+           document.body.style.removeProperty("--big5-select-toolbar-height");
+            document.body.style.removeProperty("--big5-fill-toolbar-height");
+            document.body.style.removeProperty("--big5-eyedropper-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
+         typingPalette.dispose(); paletteRoot.remove();
+         fallback?.dispose();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
         root.remove();

@@ -1,5 +1,5 @@
 const {randomBytes} = require("node:crypto");
-const {capturePersonalOperation, capturePersonalProfile, emptyPersonalProfile, reducePersonalBanks, validatePersonalProfileHash} = require("./personal-banks");
+const {capturePersonalRecord, capturePersonalOperation, capturePersonalProfile, emptyPersonalProfile, reducePersonalBanks, validatePersonalProfileHash} = require("./personal-banks");
 const {freeze} = require("./util");
 
 function createPersonalBankClient({profileHash, transport, lookupEntry, publish = () => {}}) {
@@ -8,7 +8,10 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
     let phase = "loading", feedback = "", pending = null, subscriptionId = null, disposed = false, initial, work = Promise.resolve();
     let navigated = false, early = [];
     const failure = (code, message) => ({ok: false, error: {code, message}});
-    const snapshot = () => freeze({canonical, effective, phase, pendingOperation: pending?.operation || null, feedback, localNavigation});
+    const isTransfer = attempt => attempt?.operation.type === "transferFavourites";
+    const uncertainTransfer = () => isTransfer(pending) && pending.unknown;
+    const snapshot = () => freeze({canonical, effective, phase, pendingOperation: pending?.operation || null, feedback, localNavigation,
+        uncertainTransfer: uncertainTransfer()});
     function repairNavigation() {
         if (localNavigation.kind === "custom" && !effective.banks.some(bank => bank.id === localNavigation.bankId)) localNavigation = {kind: "favourites", bankId: null, page: 0};
         if (localNavigation.kind === "favourites") localNavigation = {...localNavigation, page: Math.min(localNavigation.page, Math.max(0, Math.ceil(effective.favourites.length / 12) - 1))};
@@ -17,7 +20,7 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
     function accept(value) {
         const state = capturePersonalProfile(value);
         if (state.revision >= canonical.revision) canonical = state;
-        if (!pending) effective = canonical;
+        if (!pending || (isTransfer(pending) && phase === "unsaved" && !pending.unknown)) effective = canonical;
     }
     const removeListener = transport.onChanged(value => {
         if (disposed || value?.profileHash !== profileHash) return;
@@ -52,41 +55,61 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
     }
     function attempt(reconcile = false) {
         const owned = pending;
+        const transfer = isTransfer(owned);
         if (!reconcile) {
             try {
-                effective = proposal(owned.operation, owned.draftId);
+                const proposed = proposal(owned.operation, owned.draftId);
+                effective = transfer ? canonical : proposed;
                 owned.request = freeze({subscriptionId, requestId: randomBytes(16).toString("hex"), expectedRevision: canonical.revision, operation: owned.operation});
             } catch (error) {
+                if (transfer) effective = canonical;
                 phase = "unsaved"; feedback = `Unsaved personal-bank change — ${error.message}`; notify();
                 return Promise.resolve(failure(error.code || "PERSONAL_BANK_INVALID", error.message));
             }
         }
         phase = "saving"; feedback = "Saving personal banks…"; notify();
         // Invoke synchronously: admission/capture precedes any stroke or lifecycle waits.
-        let response;
+        let response, transferNoncommit = false;
         try { response = transport.mutate(owned.request); } catch (error) { response = Promise.reject(error); }
         const task = Promise.resolve(response).then(result => {
-            if (result?.ok && (result.profileHash !== profileHash || result.subscriptionId !== subscriptionId || result.requestId !== owned.request.requestId)) throw Error("Personal-bank reply ownership mismatch");
-            if (result?.state) accept(result.state);
+            if ((transfer || result?.ok) && (result?.profileHash !== profileHash || result?.subscriptionId !== subscriptionId || result?.requestId !== owned.request.requestId)) throw Error("Personal-bank reply ownership mismatch");
+            if (transfer) {
+                if (result.ok === true) {
+                    if (capturePersonalProfile(result.state).revision !== owned.request.expectedRevision + 1)
+                        throw Error("Personal-bank transfer reply revision mismatch");
+                } else {
+                    const fields = ["ok", "profileHash", "subscriptionId", "requestId", "error"];
+                    const refused = capturePersonalRecord(result, Object.hasOwn(result, "state") ? [...fields, "state"] : fields);
+                    const {code, message} = capturePersonalRecord(refused.error, ["code", "message"]);
+                    if (refused.ok !== false || typeof code !== "string" || !code || typeof message !== "string")
+                        throw Error("Invalid personal-bank transfer reply");
+                }
+            }
+            if (transfer ? Object.hasOwn(result, "state") : result?.state) accept(result.state);
             if (!result?.ok) {
+                transferNoncommit = transfer;
                 owned.unknown = false;
                 throw Object.assign(Error(result?.error?.message || "Personal-bank save failed"), {known: true, code: result?.error?.code});
             }
             if (!result.state) throw Error("Personal-bank reply has no saved state");
             if (pending !== owned) return result;
-            if (owned.draftId && localNavigation.bankId === owned.draftId) {
+            if (!transfer && owned.draftId && localNavigation.bankId === owned.draftId) {
                 const bank = result.state.banks.find(bank => bank.name === owned.operation.name);
                 if (bank) localNavigation = {...localNavigation, bankId: bank.id};
             }
             pending = null; effective = canonical; phase = "ready"; feedback = ""; notify();
             return {ok: true, state: effective};
         }).catch(error => {
+            const known = transfer ? transferNoncommit : error?.known;
+            const code = (known || !transfer) && error?.code || "UNKNOWN_OUTCOME";
+            const message = error?.message || "No valid personal-bank reply";
             if (pending === owned) {
-                owned.unknown = !error.known; phase = "unsaved";
-                feedback = `Unsaved personal-bank change — ${error.code || "UNKNOWN_OUTCOME"}: ${error.message}${owned.unknown ? ". Retry will reconcile the same request." : ". Retry or discard."}`;
+                owned.unknown = !known; phase = "unsaved";
+                if (transfer && known) effective = canonical;
+                feedback = `${transfer && owned.unknown ? "Favorite transfer outcome unknown" : "Unsaved personal-bank change"} — ${code}: ${message}${owned.unknown ? ". Retry will reconcile the same request." : ". Retry or discard."}`;
                 notify();
             }
-            return failure(error.code || "UNKNOWN_OUTCOME", error.message);
+            return failure(code, message);
         });
         work = task.then(() => undefined); return task;
     }
@@ -95,10 +118,11 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
         let operation, draftId, proposed;
         try {
             operation = capturePersonalOperation(value);
-            draftId = operation.type === "createBank" ? randomBytes(16).toString("hex") : null;
+            draftId = operation.type === "createBank" || operation.type === "transferFavourites" ? randomBytes(16).toString("hex") : null;
             proposed = proposal(operation, draftId);
         } catch (error) { return Promise.resolve(failure(error.code || "PERSONAL_BANK_INVALID", error.message)); }
-        pending = {operation, draftId, unknown: false}; effective = proposed;
+        pending = {operation, draftId, unknown: false};
+        if (!isTransfer(pending)) effective = proposed;
         return attempt();
     }
     function setLocalNavigation(value) {
@@ -118,7 +142,7 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
             return attempt(pending.unknown);
         },
         discard() {
-            if (phase !== "unsaved") return;
+            if (phase !== "unsaved" || uncertainTransfer()) return;
             pending = null; effective = canonical; phase = "ready"; feedback = ""; notify();
         },
         idle: async () => { await initial; await work; },

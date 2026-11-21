@@ -11,8 +11,8 @@ test("expands_staggered_edges_to_fixed_point", () => {
 
 test("canonical_drag_shrinks_from_raw_endpoints_without_cascading_staggered_rows", () => {
     const {state, profile} = editingFixture();
-    state.cells[8] = {owner: 8, bytes: [0xa2, 0x69], fg: 1, bg: 0};
-    state.cells[9] = {owner: 8, bytes: null, fg: 4, bg: 1};
+    state.cells[8] = {owner: 8, bytes: [0xa2, 0x69], fg: 1, bg: 0, blink: false};
+    state.cells[9] = {owner: 8, bytes: null, fg: 4, bg: 1, blink: false};
     const wide = createRectangle(state, {x: 0, y: 0}, {x: 4, y: 1}, profile);
     assert.deepEqual(wide.bounds, {x: 0, y: 0, columns: 5, rows: 2});
     const narrow = createRectangle(state, {x: 2, y: 0}, {x: 2, y: 1}, profile);
@@ -27,8 +27,8 @@ test("canonical_drag_shrinks_from_raw_endpoints_without_cascading_staggered_rows
 
 test("canonical_select_all_and_last_column_units_have_literal_masks", () => {
     const {state, profile} = editingFixture();
-    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 6, bg: 1};
-    state.cells[5] = {owner: 4, bytes: null, fg: 2, bg: 5};
+    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 6, bg: 1, blink: false};
+    state.cells[5] = {owner: 4, bytes: null, fg: 2, bg: 5, blink: false};
     assert.deepEqual(createRectangle(state, {x: 5, y: 0}, {x: 5, y: 0}, profile).footprint,
         {x: 4, y: 0, columns: 2, rows: 1, mask: [true, true]});
     assert.deepEqual(createRectangle(state, {x: 0, y: 0}, {x: 5, y: 1}, profile).footprint,
@@ -106,7 +106,7 @@ test("canonical_geometry_copies_callers_and_retains_cleared_and_postplacement_sh
     assert.deepEqual(normalized, expected);
     assert.equal(Object.isFrozen(context.footprint.mask), false);
     const cleared = structuredClone(state);
-    for (let i = 0; i < cleared.cells.length; i++) cleared.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 0};
+    for (let i = 0; i < cleared.cells.length; i++) cleared.cells[i] = {owner: i, bytes: [32], fg: 7, bg: 0, blink: false};
     assert.deepEqual(normalizeRectangle(cleared, expected, profile), expected);
     const placed = {...expected, bounds: {x: 0, y: 0, columns: 3, rows: 2}};
     assert.deepEqual(normalizeRectangle(cleared, placed, profile), placed);
@@ -152,15 +152,15 @@ test("select_all_covers_grid_and_expansion_handles_rows_with_staggered_pairs", (
     const {state, profile} = editingFixture();
     assert.deepEqual(expandRectangle(state, {x: 0, y: 0}, {x: 5, y: 1}, profile), {x: 0, y: 0, columns: 6, rows: 2});
     const cascade = structuredClone(state);
-    cascade.cells[8] = {owner: 8, bytes: [0xa2, 0x69], fg: 1, bg: 0};
-    cascade.cells[9] = {owner: 8, bytes: null, fg: 4, bg: 1};
+    cascade.cells[8] = {owner: 8, bytes: [0xa2, 0x69], fg: 1, bg: 0, blink: false};
+    cascade.cells[9] = {owner: 8, bytes: null, fg: 4, bg: 1, blink: false};
     assert.deepEqual(expandRectangle(cascade, {x: 2, y: 0}, {x: 2, y: 1}, profile), {x: 0, y: 0, columns: 4, rows: 2});
 });
 
 test("rightmost_two_cell_unit_expands_and_rejects_a_cut_right_edge", () => {
     const {state, profile} = editingFixture();
-    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 6, bg: 1};
-    state.cells[5] = {owner: 4, bytes: null, fg: 2, bg: 5};
+    state.cells[4] = {owner: 4, bytes: [0xa2, 0x69], fg: 6, bg: 1, blink: false};
+    state.cells[5] = {owner: 4, bytes: null, fg: 2, bg: 5, blink: false};
     assert.deepEqual(expandRectangle(state, {x: 5, y: 0}, {x: 5, y: 0}, profile), {x: 4, y: 0, columns: 2, rows: 1});
     assert.equal(validateRectangle(state, {x: 4, y: 0, columns: 2, rows: 1}, profile), undefined);
     assert.throws(() => validateRectangle(state, {x: 4, y: 0, columns: 1, rows: 1}, profile), {code: "INVALID_RECTANGLE"});
