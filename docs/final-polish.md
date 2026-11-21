@@ -92,12 +92,12 @@ changes or authorization to implement backlog ideas.
 - [x] **Character-picker overhaul — delivered scope closed 2026-11-19:** the user confirmed desktop testing and closure of the selector/Favorites workflow and accepted Hiragana toolbar paging. Focused Electron checks passed on both profiles; the final Hiragana aggregate passed with 1,406 configured core tests and the Electron/workflow groups (`/tmp/opencode/hiragana-paging-aggregate.log`). Katakana paging remains deferred until missing-glyph coverage is investigated under F5.6. Curated sets, unselected picker capabilities, and platform/BBS/release validation are not closed here.
 - [x] **Workspace zoom and resolution/scaling — user accepted 2026-11-20:** Ctrl+wheel over the artwork viewport zooms the whole window, and middle-click there resets to 100%. Headless Linux compositor checks verified exact 1:1 artwork pixels at 100% on a 1× display and exact 1×/2× F-key glyph scaling at 100%/200% with both profiles. See the [zoom verification record](superpowers/plans/2026-11-19-workspace-zoom.md). HiDPI and other platforms were not validated.
 
-Missing-character/font coverage is tracked as explicit task **F5.6** in the
-[project specification](architecture/project-spec.md): audit unavailable identities,
-select a licensed coverage approach during P5, implement/test the approved remedy,
-and record remaining exclusions. Original bytes and character identities must be
-preserved. P6 owns final distribution and cross-platform validation; the existing
-P4 repertoire/rendering limits remain in force until affected coverage is verified.
+## Roadmap work and deferred follow-ups
+
+- [ ] **Find and verify the right Big5 character repertoire and font coverage (F5.6):** Audit the 741 documented unavailable byte identities under the working profile, distinguish mapping gaps from missing font glyphs, and choose a licensed coverage approach. Implement and test the approved remedy, preserving original bytes and character identities, and record remaining exclusions. This is separate from curating drawing banks. See the [project specification](architecture/project-spec.md); current repertoire/rendering limits remain in force until coverage is verified.
+- [ ] **Early licensing and redistribution screening:** Check exact mapping, font and derived-asset provenance and rights before committing to font choices. The [full redistribution review and distribution validation](architecture/project-spec.md#p6-exact-file-licensing-and-redistribution-review-screen-constraints-early-in-p5) remain in P6.
+- [ ] **Early editable-project portability screening:** Review resource and runtime constraints before committing to storage or font choices. The [full cross-computer and upgrade portability design and validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) remain in P6.
+- [ ] **Katakana toolbar paging — deferred:** Revisit after the F5.6 missing-glyph investigation. The accepted Hiragana and character-picker work is not reopened.
 
 ## Reconciliation notes — 2026-11-17
 

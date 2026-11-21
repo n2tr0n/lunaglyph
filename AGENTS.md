@@ -57,6 +57,13 @@ decides it is ready; milestone completion does not authorize publication.
   directly to [the P5 backlog](docs/final-polish.md), without extra approval,
   brainstorming, or planning just to record it. Respect Plan-mode edit restrictions;
   recording an idea does not authorize implementation or change release requirements.
+- Before reporting all remaining P5 work, reconcile the [P5 backlog](docs/final-polish.md)
+  with the [living project specification](docs/architecture/project-spec.md), linked
+  follow-ups, and explicit user closures. Track each open P5 roadmap obligation in
+  the backlog as a linked checklist item, not only in prose or a handoff. Include
+  those obligations in the main list, label deferred or dependent items, and keep
+  P6-only work separate. Report any status conflict rather than silently dropping
+  an item or treating every unchecked idea as approved.
 
 ## Delegation and model choice
 
