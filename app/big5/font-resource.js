@@ -4,9 +4,10 @@ function requireRange(bytes, start, length) {
     if (!Number.isInteger(start) || !Number.isInteger(length) || start < 0 || length < 0 || start + length > bytes.length) fail("INVALID_FONT", "Font range is outside the source");
 }
 
-function tablesAt(bytes, offset) {
+function tablesAt(bytes, offset, signature = 0x00010000) {
     requireRange(bytes, offset, 12);
-    if (bytes.readUInt32BE(offset) !== 0x00010000) fail("INVALID_FONT", "Only TrueType outlines are supported");
+    if (bytes.readUInt32BE(offset) !== signature) fail("INVALID_FONT",
+        signature === 0x00010000 ? "Only TrueType outlines are supported" : "Expected standalone CFF OpenType font");
     const count = bytes.readUInt16BE(offset + 4);
     if (!count || count > 256) fail("INVALID_FONT", "Invalid font table count");
     requireRange(bytes, offset + 12, count * 16);
@@ -109,10 +110,13 @@ function extractFace(input, faceIndex) {
     output.writeUInt32BE((0xb1b0afba - checksum(output)) >>> 0, headOffset + 8);
     return {bytes: output, faceName: named.faceName, sourceHash: hash(source), faceIndex, fingerprint: hash(output)};
 }
-function glyphLookup(bytes) {
-    const tables = tablesAt(bytes, 0), cmap = tables.get("cmap"), maxp = tables.get("maxp");
+function glyphLookup(bytes, cff = false) {
+    const tables = tablesAt(bytes, 0, cff ? 0x4f54544f : undefined);
+    const cmap = tables.get("cmap"), maxp = tables.get("maxp");
+    if (cff && (!tables.has("CFF ") || tables.get("CFF ").length < 4 || tables.has("glyf"))) fail("INVALID_FONT", "Expected CFF outlines");
     if (!cmap || !maxp) fail("INVALID_FONT", "Missing glyph coverage tables");
     requireRange(maxp, 0, 6); requireRange(cmap, 0, 4);
+    if (cff && maxp.readUInt32BE(0) !== 0x00005000) fail("INVALID_FONT", "Invalid CFF maxp version");
     const glyphCount = maxp.readUInt16BE(4), count = cmap.readUInt16BE(2);
     if (!glyphCount || count > 256) fail("INVALID_FONT", "Invalid glyph coverage count");
     requireRange(cmap, 4, count * 8);
@@ -188,4 +192,4 @@ async function loadFontResource(config, platform = {FontFace: globalThis.FontFac
     } catch (error) { fail("FONT_LOAD_FAILED", `Pinned face failed to load: ${error.message}`); }
     return Object.freeze({fontHash: config.fontHash, faceIndex: config.faceIndex, fingerprint: extracted.fingerprint, faceName: extracted.faceName, family, hasGlyph});
 }
-module.exports = {extractFace, loadFontResource};
+module.exports = {extractFace, loadFontResource, cffGlyphLookup: bytes => glyphLookup(bytes, true)};

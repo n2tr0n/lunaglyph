@@ -340,6 +340,10 @@ not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful B
 compatibility. IME remains optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
 
+The [final PTT compatibility acceptance item](../final-polish.md#roadmap-work-and-deferred-follow-ups)
+consolidates the full corpus workflow and independent PTT inspection under C.
+It does not add a dependency to the PNG-first milestones.
+
 ### P5.1 delivery tracks
 
 The agreed [P5.1 UI refinement workflow](../superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md)
@@ -462,9 +466,9 @@ or persistence format. The handoff records the bounded implemented and user-acce
 click-stamp slice; it does not settle or authorize remaining P4a behavior. The
 previously planned next-Freehand action is superseded by completed scoped P4a/P4d/P4e
 work and accepted P4f integrated Linux workflows. Half-block drawing remains
-research, not a first-release requirement; IME is optional; ANSI serialization and
-validation of the user-reported approximately 7,000-file ANS collection are P5 backlog
-work. Cross-platform readiness and editable-project portability across computers/app
+research, not a first-release requirement; IME is optional. ANSI serialization remains
+a P5 backlog item; the supplied corpus round-trip and independent client acceptance are
+tracked together under C. Cross-platform readiness and editable-project portability across computers/app
 upgrades remain required before any permitted distribution under P6; rights and BBS
 validation remain separate gates, with rights/portability constraints screened early in P5.
 
@@ -554,9 +558,8 @@ This contract is accepted for the current Linux setup only. Portability across
 computers and application/runtime upgrades is P6 readiness work required before
 any permitted distribution; see
 the P6 follow-up above. `.ans` remains read-only import; editable ANSI serialization
-is a P5 backlog item, and independent BBS fidelity remains a later gate. Validation of the
-full approximately 7,000-file ANS collection (user-reported size) is also recorded
-in the P5 backlog, not completed by P3's selected-fixture acceptance.
+is a P5 backlog item. Independent BBS fidelity and the supplied corpus round-trip are
+one later C acceptance gate, not completed by P3's selected-fixture acceptance.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:

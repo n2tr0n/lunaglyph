@@ -70,7 +70,6 @@ changes or authorization to implement backlog ideas.
 - [ ] **Local agent API/MCP:** allow agents to perform everything a UI user can do through the same editing, history, save and export rules. This is a new feature requiring its own design before implementation, not merely cosmetic polish.
 - [ ] **Welcome screen:** provide New, Open and Recent files actions, rather than only a branded loading screen.
 - [ ] **Big5 ANSI serialization:** serialize edited artwork back to genuine Big5 `.ans`, not renamed `.mb5` JSON. Review byte/split-colour preservation and handling of rendering metadata or state ANSI cannot represent; independently verified BBS fidelity remains a separate gate.
-- [ ] **Full ANS collection validation:** run a validation pass over all approximately 7,000 locally held `.ans` files (user-reported collection size), preserving originals and reporting supported cases, failures and exclusions under the documented working profile. This expands beyond the existing selected-fixture coverage; it does not by itself establish BBS fidelity.
 - [x] **Eyedropper readout — scoped user acceptance 2026-11-09:** show the exact-byte character, native preview and physical left/right colours on hover. Implemented, independently reviewed and automatically verified on Linux; user acceptance is separate from automated evidence. See the [readout/cursor execution record](superpowers/plans/2026-11-09-eyedropper-readout-cursor-execution.md).
 - [x] **Eyedropper cursor — Fill plus accepted 2026-11-09:** reuse Fill's existing 1x/2x plus cursor and 15,15 hotspot, rather than adding a distinct pointer. The user accepted the scoped follow-up; see the [readout/cursor execution record](superpowers/plans/2026-11-09-eyedropper-readout-cursor-execution.md). No Windows/macOS or BBS validation is implied.
 - [ ] **PNG-only hybrid character mode:** explore mixing CP437 ANSI-art characters, especially shade blocks, with Big5 artwork. Restrict artwork export to PNG; do not assume mixed character sets can be represented faithfully in Big5 ANSI. This is a future design idea, not a change to the current Big5-only scope or authorization to implement.
@@ -94,7 +93,14 @@ changes or authorization to implement backlog ideas.
 
 ## Roadmap work and deferred follow-ups
 
-- [ ] **Find and verify the right Big5 character repertoire and font coverage (F5.6):** Audit the 741 documented unavailable byte identities under the working profile, distinguish mapping gaps from missing font glyphs, and choose a licensed coverage approach. Implement and test the approved remedy, preserving original bytes and character identities, and record remaining exclusions. This is separate from curating drawing banks. See the [project specification](architecture/project-spec.md); current repertoire/rendering limits remain in force until coverage is verified.
+- [ ] **Final PTT compatibility acceptance (deferred BBS work):** Draw and edit real PTT artwork using the characters and ANSI controls it relies on, preserving layout, colours, blink, split colours, and original byte identity where unchanged; preserve source and report unsupported content instead of silently substituting or dropping it. Compare representative originals and edited ANSI exports in pinned `ptt-term` with recorded fonts; cross-check a named desktop client before claiming desktop BBS fidelity. Batch-test the full supplied collection locally through import, ANSI export, and replay (currently 5,168 distinct text files out of 5,172 inputs; account separately for one duplicate and three binary exclusions). Report passes, known limitations, and failures; require zero unexplained differences in the supported scope. This is one acceptance gate, not a claim that the existing usage scan or PNG workflow passes it.
+
+- [ ] **Choose Character tabs — later P5 design:** Replace the Collection drop-down with separate **Favorites** and **Built-ins** tabs.
+
+- [ ] **Character Typer input width:** Three characters currently overflow the inner box. Make four or five full-width characters visible without clipping; confirm the target width before implementation. This is a display-width issue, not a request to cap input length.
+
+- [x] **Big5 glyph coverage (P5.1b / F5.6) — scoped Linux candidate accepted 2026-11-21:** The user approved the 65-glyph candidate on desktop: 55 observed, mapping-agreed pairs plus all ten PTT-style circled digits. It covers all 59 baseline gaps observed in the screened collection. The [coverage tracker](architecture/p5-1b-glyph-coverage-research.md) records the exact resources, exclusions, and final 1,414/1,414 configured core tests plus Linux Electron, authentic-workflow, and bank passes. Normal launch and older projects are unchanged. A default switch, bundling, and final PTT compatibility acceptance are not included in this closeout.
+- [ ] **Multiple fonts for remaining glyph gaps — idea:** Keep UMing for glyphs it already draws and consider more than one pinned supplement for the gaps. Compare stroke weight and style beside UMing before selecting a face for a glyph. Preserve exact Big5 bytes and character identities; leave unverified private-use shapes unsupported. See the [coverage tracker](architecture/p5-1b-glyph-coverage-research.md). Not approved for implementation.
 - [ ] **Early licensing and redistribution screening:** Check exact mapping, font and derived-asset provenance and rights before committing to font choices. The [full redistribution review and distribution validation](architecture/project-spec.md#p6-exact-file-licensing-and-redistribution-review-screen-constraints-early-in-p5) remain in P6.
 - [ ] **Early editable-project portability screening:** Review resource and runtime constraints before committing to storage or font choices. The [full cross-computer and upgrade portability design and validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) remain in P6.
 - [ ] **Katakana toolbar paging — deferred:** Revisit after the F5.6 missing-glyph investigation. The accepted Hiragana and character-picker work is not reopened.
@@ -143,8 +149,8 @@ remaining ideas are approved requirements.
   the user confirmed these are the same item. The combined entry was subsequently
   closed by the user on2026-11-20, as recorded above.
 - **Favorites manager and character picker:** the delivered management and browsing
-  scopes are closed above. The curated character set and F5.6 missing-glyph
-  coverage remain open; the Katakana follow-up remains deferred.
+  scopes are closed above. F5.6 is closed for the scoped Linux candidate only.
+  The curated character set and deferred Katakana follow-up are separate.
 - **Resolution/scaling — superseded:** the zoom controls and scoped 1× Linux
   artwork/glyph scaling audit were subsequently completed and accepted above.
 
