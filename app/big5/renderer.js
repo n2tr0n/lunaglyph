@@ -2,7 +2,7 @@ const {validateState} = require("./model");
 const {geometricMask} = require("./geometry");
 const {fail} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
-const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, observedFaceIndex} = require("./supplement-policy");
+const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, observedFaceIndex, isPrivateSlot} = require("./supplement-policy");
 
 const palette = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"];
 
@@ -48,10 +48,12 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
     function glyphStatus(bytes) {
         const entry = profile.lookup(bytes);
         if (!entry) fail("INVALID_INPUT", "Character is outside the active profile");
-        const available = !!geometricMask(entry.unicode, entry.width * 10, 20) || font.hasGlyph(entry.unicode) || !!eligibleGlyph(entry, bytes);
+        const available = isPrivateSlot(policy?.policyId,entry) || !!geometricMask(entry.unicode, entry.width * 10, 20) || font.hasGlyph(entry.unicode) || !!eligibleGlyph(entry, bytes);
         return Object.freeze({available, reason: available ? null : "MISSING_GLYPH"});
     }
+    const blankPrivateMask = new Uint8Array(20 * 20);
     function maskFor(entry, r, bytes) {
+        if (isPrivateSlot(policy?.policyId,entry)) return blankPrivateMask;
         const glyphWidth = entry.width * 10;
         // Faces are fixed per renderer. The pair-policy bit separates eligible
         // entries from identical Unicode aliases that must not use the supplement.

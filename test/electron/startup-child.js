@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
              for (const win of wins) assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Production startup must load the Big5 document shell, not legacy/splash');
              if (expectation.defaultProfile) for (const win of wins) {
                  const query = new URLSearchParams(await win.webContents.executeJavaScript('location.search'));
-                   assert.equal(query.get('config'), require('node:path').resolve('app/big5/data/expanded-glyph-default-config.json'), 'Plain startup must select the expanded glyph default');
+                   assert.equal(query.get('config'), require('node:path').resolve('app/big5/data/private-slots-default-config.json'), 'Plain startup must select the private-slot default');
              }
              try {
                  stage = 'waiting for initial document readiness';
@@ -142,7 +142,7 @@ async function checkExpandedPolicy(win) {
     const info = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{
         const {profile,renderer,rendering}=ui.session.activeResources();
         const catalog=require('../big5/character-banks').createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering});
-        return {policy:rendering.supplement?.policyId,available:catalog.all.filter(e=>e.available).length,hk:catalog.umingHK.length};
+        return {policy:rendering.supplement?.policyId,visibleGlyphs:catalog.all.filter(e=>e.available&&!e.privateSlot).length,hk:catalog.umingHK.length,slots:catalog.privateSlots.length};
     })`);
-    assert.deepEqual(info,{policy:'observed-ptt-digits-defined-hk-trial-v1',available:19726,hk:129});
+    assert.deepEqual(info,{policy:'observed-ptt-digits-defined-hk-private-slots-v1',visibleGlyphs:19726,hk:129,slots:151});
 }

@@ -50,6 +50,13 @@ test("HK Type lists available exact policy pairs without changing Other or All",
     assert.equal(ordinary.umingHK.length,0);
     assert.deepEqual(hk.all,ordinary.all);
     assert.deepEqual(hk.scripts.other,ordinary.scripts.other);
+    const slots=banks.createCharacterCatalog({profile,glyphStatus:()=>({available:true,reason:null}),
+        rendering:{supplement:{policyId:"observed-ptt-digits-defined-hk-private-slots-v1"}}});
+    assert.equal(slots.privateSlots.length,151);
+    assert.ok(slots.privateSlots.every(e=>e.available&&e.privateSlot&&e.width===2));
+    assert.deepEqual(slots.umingHK.map(e=>e.key),keys);
+    assert.deepEqual(slots.all.map(e=>e.key),ordinary.all.map(e=>e.key));
+    assert.equal(hk.privateSlots.length,0);
 });
 
 test("Drawing category priority, edges and byte ordering are explicit and aliases are not deduplicated", () => {

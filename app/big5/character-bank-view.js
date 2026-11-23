@@ -67,9 +67,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         group === "all" ? catalog.all : group === "blocks" && catalog.blockBanks ? catalog.groups.blocks.filter(Boolean) : catalog.groups[group].filter(Boolean);
     const gridEntries = () => {
         const source = personalSource ? entries().filter(Boolean) : catalog.all;
-        if (scriptFilter === "all") return source;
-        if (scriptFilter === "uming-hk") {
-            const entries = catalog.umingHK || [];
+        if (scriptFilter === "all") return personalSource || !catalog.privateSlots?.length ? source : source.filter(entry => !entry.privateSlot);
+        if (scriptFilter === "uming-hk" || scriptFilter === "private-slots") {
+            const entries = (scriptFilter === "uming-hk" ? catalog.umingHK : catalog.privateSlots) || [];
             if (!personalSource) return entries;
             const keys = new Set(entries.map(entry => entry.key));
             return source.filter(entry => keys.has(entry.key));
@@ -78,7 +78,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             const keys = new Set(catalog.groups[scriptFilter].filter(Boolean).map(entry => entry.key));
             return personalSource ? source.filter(entry => keys.has(entry.key)) : catalog.groups[scriptFilter].filter(Boolean);
         }
-        return source.filter(entry => scriptOf(entry) === scriptFilter);
+        return source.filter(entry => !entry.privateSlot && scriptOf(entry) === scriptFilter);
     };
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
@@ -107,12 +107,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage, hiraganaActive, hiraganaPage}; scriptFilter = "all";
+        if (!personalSource) scriptFilter = hiraganaActive ? "hiragana" : drawingIds.includes(group) ? group : "all";
         if (key) {
             selectedKey = key;
-            const location = locateEntry(entries(), key);
+            if (catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
+            const location = locateEntry(gridEntries(), key);
             if (location) gridPages[group] = location.gridPage;
         }
-        if (!personalSource) scriptFilter = hiraganaActive ? "hiragana" : drawingIds.includes(group) ? group : "all";
         chooserOpen = true; document.addEventListener("focusin", onFocusIn, true); document.addEventListener("keydown", onKeyDown, true);
         chooser.hidden = false; onChooserState?.(true); render();
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
@@ -150,11 +151,23 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             loc = {...loc, bankPage: page};
         }
         if (!loc) return;
-        setActivePage(loc.bankPage); gridPages[group] = loc.gridPage; selectedKey = entry.key; if (group === "all") scriptFilter = "all"; render();
+        setActivePage(loc.bankPage); selectedKey = entry.key; if (group === "all") scriptFilter = "all";
+        gridPages[group] = locateEntry(gridEntries(),entry.key)?.gridPage ?? 0;
+        render();
         onSelect?.({bytes: [...entry.bytes], profileHash: catalog.profileHash});
         publishNavigation(); close(false); focusArtwork?.();
     }
     function paint(node, entry, token) {
+        if (entry.privateSlot) {
+            const bytes = entry.bytes.map(b=>b.toString(16).toUpperCase().padStart(2,"0")).join(" ");
+            node.title = `Private-use slot · Big5 ${bytes}. Normally appears blank. A compatible font may display a glyph.`;
+            node.setAttribute("aria-label",node.title);
+            const icon = el("span",undefined,node);
+            icon.className = "big5-private-slot-icon";
+            icon.setAttribute("aria-hidden","true");
+            el("span","?",icon);
+            return;
+        }
         if (!entry.available) { node.title = entry.reason === "UNMAPPED_CHARACTER" ? "Unavailable: character is unmapped in this profile" : "Unavailable: pinned font has no glyph"; node.setAttribute("aria-label", `${entry.unicode} ${node.title.toLowerCase()}`); return; }
         if (renderFailures.has(entry.key)) { node.disabled = true; node.title = `Preview unavailable: ${renderFailures.get(entry.key)}`; return; }
         node.disabled = false;
@@ -208,7 +221,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         groupSelect.value = personalSource || "all";
         typeSelect.replaceChildren();
         for (const item of [{id: "all", label: "All types"}, ...CHARACTER_BANK_GROUPS.filter(item => item.id !== "all"), ...Object.entries(ALL_SCRIPT_FILTERS).filter(([id]) => id !== "all").map(([id, label]) => ({id, label})),
-            ...(catalog.umingHK?.length ? [{id: "uming-hk", label: "UMing HK glyphs"}] : [])]) {
+            ...(catalog.umingHK?.length ? [{id: "uming-hk", label: "UMing HK glyphs"}] : []),
+            ...(catalog.privateSlots?.length ? [{id: "private-slots", label: "Private-use slots"}] : [])]) {
             const option = el("option", item.label, typeSelect); option.value = item.id;
         }
         typeSelect.value = scriptFilter;
@@ -222,7 +236,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const page = gridPage(source, gridPages[group]);
         for (const entry of page.entries) {
             const button = el("button", undefined, gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`; button.dataset.favourite = String(!!personal?.favourites.includes(entry.key));
-            button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.classList.toggle("chosen", entry.key === selectedKey);
+            button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.dataset.glyphAvailable = String(entry.available); button.classList.toggle("chosen", entry.key === selectedKey);
             button.setAttribute("aria-label", `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}${entry.available ? "" : " · unavailable: pinned font has no glyph"}`);
             button.onfocus = button.onmouseenter = () => updateDetails(entry);
             button.onclick = () => { if (!button.isConnected || !chooserOpen || isBlocked()) return; selectedKey = entry.key; updateDetails(entry); if (entry.available && !renderFailures.has(entry.key)) choose(entry); };
@@ -283,7 +297,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
                 !entries().some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
         slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen; });
-        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (!gridEntries().find(entry => entry.key === control.dataset.key)?.available || renderFailures.has(control.dataset.key))); });
+        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (control.dataset.glyphAvailable !== "true" || renderFailures.has(control.dataset.key))); });
         if (manageControl) manageControl.hidden = !!assignment;
     }
     function render() {
@@ -308,7 +322,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     groupSelect.onchange = () => setGroup(groupSelect.value);
     typeSelect.onchange = () => {
         if (isBlocked() || !chooserOpen || !(groupIds.includes(typeSelect.value) || Object.hasOwn(ALL_SCRIPT_FILTERS, typeSelect.value) ||
-            (typeSelect.value === "uming-hk" && catalog.umingHK?.length))) return;
+            (typeSelect.value === "uming-hk" && catalog.umingHK?.length) ||
+            (typeSelect.value === "private-slots" && catalog.privateSlots?.length))) return;
         scriptFilter = typeSelect.value;
         if (!personalSource) group = drawingIds.includes(scriptFilter) ? scriptFilter : "all";
         gridPages[group] = 0; render();
@@ -385,8 +400,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             open(initialKey);
             if (!chooserOpen) return false;
             assignment = {onChoose, onCancel};
-            group = "all"; personalSource = null; hiraganaActive = false; scriptFilter = "all";
-            const location = initialKey && locateEntry(catalog.all, initialKey);
+            group = "all"; personalSource = null; hiraganaActive = false;
+            scriptFilter = catalog.privateSlots?.some(entry => entry.key === initialKey) ? "private-slots" : "all";
+            const location = initialKey && locateEntry(gridEntries(), initialKey);
             gridPages.all = location ? location.gridPage : 0;
             render();
             (gridNode.querySelector("[data-grid-entry].chosen:not([disabled])") || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();

@@ -62,10 +62,14 @@ own approved design.
 ## Normal-launch development default
 
 Plain `npm start`, New, and raw ANSI imports use the expanded profile from
-[`expanded-glyph-default-config.json`](../../app/big5/data/expanded-glyph-default-config.json).
+[`private-slots-default-config.json`](../../app/big5/data/private-slots-default-config.json).
 It combines the 65-glyph profile, 396 defined additions, and 129 UMing HK
-glyphs. **Type → UMing HK glyphs** lists those 129 entries; 151 entries remain
-unavailable. The earlier `98 41`–`98 4A` PTT-style circled digits are unchanged,
+glyphs. **Type → UMing HK glyphs** lists those 129 entries. **Type → Private-use
+slots** lists 151 separate, deliberately blank, placeable pairs. The dim
+question-mark diamond is a picker cue only. Each slot retains its exact two
+Big5 bytes and cell backgrounds; the artwork and PNG have no foreground glyph.
+A compatible font elsewhere may display a glyph. The earlier
+`98 41`–`98 4A` PTT-style circled digits are unchanged,
 as are Big5 bytes, two-cell width, and split colours. This is not a full PTT
 compatibility claim.
 
@@ -90,7 +94,7 @@ This Linux development setup does not bundle fonts. It requires the exact files:
 The base hash is in the config and supplement hashes are in
 [`supplement-policy.js`](../../app/big5/supplement-policy.js).
 Clones need their own authorized copies or a config pointing to those exact
-files. The tracked default directly registers the earlier 65-glyph and
+files. The tracked default directly registers the earlier HK, 65-glyph and
 396-only policies, the old Ruby/UMing config, and local legacy configs when
 available. Existing `.mb5` projects reopen with their
 saved exact mapping and rendering resources, not the new default. If an exact

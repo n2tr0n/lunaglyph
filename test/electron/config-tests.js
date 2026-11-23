@@ -38,7 +38,7 @@ async function run({win, scratch}) {
         delete process.env.MOEB5_LOCAL_CONFIG;
         const rememberedWindow = await require("../../app/moebius").new_document_window({backend: "big5"});
         const query = await rememberedWindow.webContents.executeJavaScript("location.search");
-        assert.equal(new URLSearchParams(query).get("config"), path.resolve("app/big5/data/expanded-glyph-default-config.json"), "Plain startup uses the application default, not a remembered experiment profile");
+        assert.equal(new URLSearchParams(query).get("config"), path.resolve("app/big5/data/private-slots-default-config.json"), "Plain startup uses the application default, not a remembered experiment profile");
         rememberedWindow.destroy();
     } finally { if (envConfig === undefined) delete process.env.MOEB5_LOCAL_CONFIG; else process.env.MOEB5_LOCAL_CONFIG = envConfig; }
     const foreign = BrowserWindow.getAllWindows().find(candidate => candidate !== win && !candidate.isDestroyed());

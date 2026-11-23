@@ -80,6 +80,12 @@ test("PTT digit v4 policy cannot be saved with an earlier mapping or resolved by
         umingHK:{fontHash:rendering.fontHash,faceIndex:1}}};
     const hkState=importAnsi(Buffer.of(0x92,0x65),candidate,hk);
     const hkBytes=encodeProject(hkState,candidate);
+    const slots={...hk,supplement:{...hk.supplement,policyId:"observed-ptt-digits-defined-hk-private-slots-v1"}};
+    const slotState=importAnsi(Buffer.of(0x82,0x64),candidate,slots);
+    const slotBytes=encodeProject(slotState,candidate);
+    assert.deepEqual(decodeProject(slotBytes,bind(slots)),{state:slotState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(slotBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(hkBytes,bind(slots)).blockedReasons,["FONT_MISMATCH"]);
     assert.deepEqual(decodeProject(hkBytes,bind(hk)),{state:hkState,blockedReasons:[]});
     assert.deepEqual(decodeProject(hkBytes,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
     assert.deepEqual(decodeProject(trialBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
