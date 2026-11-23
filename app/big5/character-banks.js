@@ -1,4 +1,5 @@
 const {fail, freeze} = require("./util");
+const {UMING_HK_TRIAL_POLICY_ID, observedPolicy, compatibleMapping} = require("./supplement-policy");
 
 const CHARACTER_BANK_GROUPS = freeze([
     {id: "blocks", label: "Blocks"}, {id: "lines", label: "Lines/frames"},
@@ -30,7 +31,7 @@ function drawingCategory(entry) {
     return -1;
 }
 
-function createCharacterCatalog({profile, glyphStatus}) {
+function createCharacterCatalog({profile, glyphStatus, rendering}) {
     const all = profile.entries().map(entry => {
         const status = glyphStatus([...entry.bytes]);
         if (!status || typeof status.available !== "boolean" || status.reason !== (status.available ? null : "MISSING_GLYPH")) fail("INVALID_GLYPH_STATUS", "Invalid glyph availability");
@@ -48,8 +49,13 @@ function createCharacterCatalog({profile, glyphStatus}) {
     groups.blocks = freeze(blockBanks.flat());
     const scripts = Object.fromEntries(Object.keys(ALL_SCRIPT_FILTERS).slice(1).map(script => [script, freeze(all.filter(entry => scriptOf(entry) === script))]));
     scripts.all = freeze(all.slice());
+    const policyId = rendering?.supplement?.policyId;
+    const hkKeys = policyId === UMING_HK_TRIAL_POLICY_ID && compatibleMapping(policyId, profile.id, profile.fingerprint)
+        ? new Set(observedPolicy(policyId).pairs.filter(row => row[3] === "umingHK").map(([a,b]) => Buffer.of(a,b).toString("hex")))
+        : new Set();
+    const umingHK = freeze(all.filter(entry => entry.available && hkKeys.has(entry.key)));
     const drawing = DRAWING_GROUP_IDS.flatMap(id => groups[id]).filter(Boolean).filter((entry, index, allEntries) => allEntries.findIndex(other => other.key === entry.key) === index);
-    return freeze({profileHash: profile.fingerprint, all, drawing, groups, blockBanks, scripts});
+    return freeze({profileHash: profile.fingerprint, all, drawing, groups, blockBanks, scripts, umingHK});
 }
 
 function pageOf(entries, page, size) {

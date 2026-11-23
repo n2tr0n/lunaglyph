@@ -1,0 +1,22 @@
+{
+  "profilePath": "ruby-uao-v1.json",
+  "profileHash": "0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8",
+  "fontPath": "/usr/share/fonts/truetype/arphic/uming.ttc",
+  "fontHash": "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2",
+  "faceIndex": 0,
+  "mappingVariant": "ptt-digits-v1",
+  "observedGlyphFonts": {
+    "serifPath": "../../../.local-corpus/font-recon/p51b-observed/NotoSerifCJKtc-Regular.otf",
+    "deJavuPath": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "deJavuMonoPath": "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "wenKaiPath": "../../../.local-corpus/font-recon/p51b-observed/LXGWWenKaiMonoTC-Light.ttf"
+  },
+  "resourceConfigPaths": [
+    "default-config.json",
+    "../../../.local-corpus/moebius-experiment/profile-v1/config.json",
+    "../../../.local-corpus/moebius-experiment/profile-p1a-v1/config.json",
+    "../../../.local-corpus/font-recon/p51b-supplement/config.json",
+    "../../../.local-corpus/font-recon/p51b-observed/config.json",
+    "../../../.local-corpus/font-recon/p51b-observed/review-config.json"
+  ]
+}

@@ -18,20 +18,14 @@ source defaults and limitations. Corpus artwork and PNGs remain local-only.
 
 ## Supported workflow (scoped Linux P1b accepted)
 
-Install the project's declared dependencies with `npm install`, then run `npm start`.
-The narrow Big5 workflow needs local font/profile resources that are not included
-here; see [experiment details and checks](docs/architecture/big5-experiment.md).
-They are not bundled or approved for redistribution. With the previously prepared
-local resources (not included in clones):
-
-Run `npm start` **without** `MOEB5_LOCAL_CONFIG`. In the setup chooser select
-`.local-corpus/moebius-experiment/p1b-resource-setup/config.json`. This new local-only
-configuration uses the accepted expanded profile by default and registers the
-unchanged original profile for old projects. It contains resource pointers only;
-no fonts, artwork or new baselines are supplied. Clones need their own legally
-available, matching resources. An existing remembered configuration opens directly;
-do not delete user settings to force setup. An explicit launch override takes
-precedence and is temporary, not a remembered selection.
+Install the project's declared dependencies with `npm install`. For normal
+Linux development launch, provision the exact fonts listed in the
+[normal-launch guide](docs/development/character-banks.md#normal-launch-development-default),
+then run `npm start` without `MOEB5_LOCAL_CONFIG`. The app selects the reviewed
+expanded glyph profile, including **Type → UMing HK glyphs**. Fonts are not bundled; clones need their own authorized,
+matching files. If a required font cannot load, setup reports the error and
+lets you choose a local configuration. `MOEB5_LOCAL_CONFIG` still overrides the
+tracked default; a remembered setup choice does not change normal launch.
 
 Startup and New open a Big5 workspace. Ordinary **File → Open…** supports `.ans`
 import and `.mb5` editable-project reopen. **Open in Current Window…** uses the

@@ -5,6 +5,20 @@ const assert = require('node:assert/strict');
 const scratch = fs.mkdtempSync('/tmp/opencode/moeb5-startup-');
 const one = path.join(scratch, 'cli.ANS'), two = path.join(scratch, 'cli-two.ans');
 fs.writeFileSync(one, 'A'); fs.writeFileSync(two, 'B');
+const digit = path.join(scratch, 'split-digit.ans');
+const digitHex = '1b5b33316d981b5b33326d41';
+fs.writeFileSync(digit, Buffer.from(digitHex, 'hex'));
+const candidate = {defaultProfile: '0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8', defaultEntries: 19877};
+const reviewFile = path.resolve('.local-corpus/font-recon/p51b-observed/candidate-config.json');
+const reviewConfig = JSON.parse(fs.readFileSync(reviewFile, 'utf8'));
+const unavailableFonts = ['missing', 'wrong'].map(kind => {
+    const config = path.join(scratch, `${kind}-font.json`);
+    const serifPath = kind === 'missing' ? path.join(scratch, 'missing.otf') : reviewConfig.observedGlyphFonts.deJavuPath;
+    fs.writeFileSync(config, JSON.stringify({...reviewConfig, observedGlyphFonts: {...reviewConfig.observedGlyphFonts, serifPath}}));
+    return {name: `${kind}-candidate-font`, args: [digit], environmentPath: config,
+        preferences: {debug: false, sentinel: {preserve: true}, big5_default_config_path: process.env.MOEB5_LOCAL_CONFIG},
+        expected: {windows: 1, errors: 0, setupError: kind === 'missing' ? 'ENOENT' : 'Pinned supplement fingerprint differs', setupErrorIncludes: true}};
+});
 const cases = [
     ...['environment'].flatMap(origin => ['recover', 'close'].map(action => ({
         name: `invalid-${origin}-${action}`, args: [one], environmentPath: origin === 'environment' ? '   ' : undefined,
@@ -14,8 +28,15 @@ const cases = [
     ...[undefined, process.env.MOEB5_LOCAL_CONFIG, {obsolete: true}].map((remembered, index) => ({
         name: `normal-default-${index}`, args: [], environmentPath: undefined,
         preferences: {debug: false, sentinel: {preserve: true}, ...(remembered === undefined ? {} : {big5_default_config_path: remembered})},
-        expected: {windows: 1, errors: 0, defaultProfile: 'c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6', defaultEntries: 19877, preservePreferences: true},
+        expected: {windows: 1, errors: 0, ...candidate, preservePreferences: true},
     })),
+    // Keep each heavy default-resource admission within the existing process
+    // deadline, rather than serializing two admissions in one test process.
+    {name: 'normal-new-after-explicit-config', args: [],
+        expected: {windows: 1, errors: 0, checkNew: candidate.defaultProfile}},
+    {name: 'normal-default-cli-split-digit', args: [digit], environmentPath: undefined,
+        expected: {windows: 1, errors: 0, ...candidate, sources: [digit], digitHex}},
+    ...unavailableFonts,
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0}},
     {name: 'pre-ready-os-linux-simulation', args: [], expected: {windows: 1, errors: 0, sources: [one], preReadyOS: one}},

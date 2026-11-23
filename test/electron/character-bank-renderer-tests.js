@@ -70,7 +70,9 @@ async function run({configPath}) {
     assert.deepEqual(missing.glyphStatus([65]), {available: false, reason: "MISSING_GLYPH"});
     assert.deepEqual(missing.glyphStatus([162, 105]), {available: true, reason: null});
     assert.throws(() => missing.glyphStatus([0]), {code: "INVALID_INPUT"});
-    await assert.rejects(missing.renderGlyph({bytes: [65], rendering: r, attrs: [{fg: 7, bg: 0}]}), {code: "MISSING_GLYPH"});
+    // The synthetic missing-font renderer is deliberately base-only.
+    const {supplement: omitted, ...baseRendering} = r;
+    await assert.rejects(missing.renderGlyph({bytes: [65], rendering: {...baseRendering, id: "converter-canvas-v1"}, attrs: [{fg: 7, bg: 0}]}), {code: "MISSING_GLYPH"});
     for (const attrs of [[], [{fg: -1, bg: 0}], [{fg: 16, bg: 0}], [{fg: 7, bg: NaN}], [{fg: 7, bg: 0, extra: true}], [{fg: 7, bg: 0}, {fg: 7, bg: 0}]]) {
         await assert.rejects(renderer.renderGlyph({bytes: [65], rendering: r, attrs}), {code: "INVALID_INPUT"});
     }

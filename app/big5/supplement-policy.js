@@ -9,6 +9,11 @@ const PTT_DIGITS_VARIANT = "ptt-digits-v1";
 const PTT_DIGITS_PROFILE_ID = "converter-ruby-uao-ptt-digits-v1";
 const PTT_DIGITS_PROFILE_HASH = "0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8";
 const PTT_DIGITS_POLICY_ID = "observed-ptt-digits-65-v1";
+const DEFINED_GLYPH_TRIAL_POLICY_ID = "observed-ptt-digits-defined-trial-v1";
+const UMING_HK_TRIAL_POLICY_ID = "observed-ptt-digits-defined-hk-trial-v1";
+const isExplicitObservedPolicy = id => id === DEFINED_GLYPH_TRIAL_POLICY_ID || id === UMING_HK_TRIAL_POLICY_ID;
+const usesPttDigitMapping = id => id === PTT_DIGITS_POLICY_ID || isExplicitObservedPolicy(id);
+const observedFaceIndex = role => role === "umingHK" ? 1 : 0;
 const PTT_DIGITS_BASE_FONT_HASH = "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2";
 const candidateBaseMatches = (fontHash,faceIndex) => fontHash===PTT_DIGITS_BASE_FONT_HASH && faceIndex===0;
 const PTT_DIGIT_PAIRS = Object.freeze(Array.from({length:10},(_,i)=>
@@ -39,9 +44,14 @@ const EXPANDED_PAIRS = Object.freeze([...OBSERVED_PAIRS,...[
     [0x91f5,"◄","deJavuMono"],[0x9be9,"ˏ","wenKai",16],[0x9f57,"☷","wenKai"]
 ].map(([p,u,role,baseline])=>Object.freeze([p>>8,p&255,u,role,baseline]))]);
 const CANDIDATE_PAIRS = Object.freeze([...EXPANDED_PAIRS,...PTT_DIGIT_PAIRS]);
+const DEFINED_TRIAL_PAIRS = Object.freeze([...CANDIDATE_PAIRS,
+    ...require("./data/defined-glyph-trial-v1.json").map(row => Object.freeze([...row]))]);
+const HK_TRIAL_PAIRS = Object.freeze([...DEFINED_TRIAL_PAIRS,
+    ...require("./data/uming-hk-trial-v1.json").map(row => Object.freeze([...row]))]);
+const HK_TRIAL_HASHES = Object.freeze({...EXPANDED_FONT_HASHES,umingHK:PTT_DIGITS_BASE_FONT_HASH});
 
 function compatibleMapping(policyId,id,fingerprint) {
-    const candidate=policyId===PTT_DIGITS_POLICY_ID;
+    const candidate=usesPttDigitMapping(policyId);
     return candidate ? id===PTT_DIGITS_PROFILE_ID && fingerprint===PTT_DIGITS_PROFILE_HASH :
         id!==PTT_DIGITS_PROFILE_ID && fingerprint!==PTT_DIGITS_PROFILE_HASH;
 }
@@ -50,13 +60,15 @@ function observedPolicy(policyId) {
     if (policyId===OBSERVED_POLICY_ID) return {policyId,hashes:OBSERVED_FONT_HASHES,pairs:OBSERVED_PAIRS};
     if (policyId===EXPANDED_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:EXPANDED_PAIRS};
     if (policyId===PTT_DIGITS_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:CANDIDATE_PAIRS};
+    if (policyId===DEFINED_GLYPH_TRIAL_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:DEFINED_TRIAL_PAIRS};
+    if (policyId===UMING_HK_TRIAL_POLICY_ID) return {policyId,hashes:HK_TRIAL_HASHES,pairs:HK_TRIAL_PAIRS};
     return null;
 }
 
 function observedGlyphFor(bytes, pairs=OBSERVED_PAIRS) {
     if (bytes.length !== 2) return null;
     const row = pairs.find(([a,b])=>a===bytes[0]&&b===bytes[1]);
-    return row ? {unicode:row[2],face:row[3],baselinePx:row[4]??SUPPLEMENT_BASELINE_PX} : null;
+    return row ? {unicode:row[2],face:row[3],baselinePx:row[4]??SUPPLEMENT_BASELINE_PX, ...(row[5] === undefined ? {} : {fontSize:row[5]})} : null;
 }
 
 function observedDescriptor(fonts,policyId=OBSERVED_POLICY_ID) {
@@ -89,4 +101,5 @@ module.exports = {SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, SUPPLEMENT_RENDE
     supplementIdentityFor, supplementDescriptor, sameSupplement,
     OBSERVED_RENDERING_ID, OBSERVED_POLICY_ID, OBSERVED_FONT_HASHES, OBSERVED_PAIRS, observedGlyphFor, observedDescriptor,
     EXPANDED_POLICY_ID, observedPolicy, compatibleMapping, PTT_DIGITS_VARIANT, PTT_DIGITS_POLICY_ID,
-    PTT_DIGITS_PROFILE_ID, PTT_DIGITS_PROFILE_HASH, PTT_DIGIT_PAIRS, candidateBaseMatches};
+    PTT_DIGITS_PROFILE_ID, PTT_DIGITS_PROFILE_HASH, PTT_DIGIT_PAIRS, candidateBaseMatches,
+    DEFINED_GLYPH_TRIAL_POLICY_ID, UMING_HK_TRIAL_POLICY_ID, isExplicitObservedPolicy, observedFaceIndex, usesPttDigitMapping};

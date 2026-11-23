@@ -14,7 +14,7 @@ async function loadResourceBundle(configPath) {
     const font = await loadFontResource(config);
     const supplement = config.supplement ? await loadSupplementFont(config.supplement) : undefined;
     const candidate=!!config.mappingVariant;
-    const observedGlyphFonts = config.observedGlyphFonts ? await loadObservedGlyphFonts(config.observedGlyphFonts,undefined,candidate) : undefined;
+    const observedGlyphFonts = config.observedGlyphFonts ? await loadObservedGlyphFonts(config.observedGlyphFonts,undefined,candidate,config.observedGlyphPolicy,config.fontPath) : undefined;
     const baseRendering = freeze({id: "converter-canvas-v1", fontHash: config.fontHash, faceIndex: config.faceIndex,
         cellWidth: 10, cellHeight: 20, fontSize: 20, baselinePx: 17,
         palette: ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"],

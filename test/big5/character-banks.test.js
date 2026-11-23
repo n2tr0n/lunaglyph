@@ -35,6 +35,23 @@ test("All stays complete while Drawing excludes missing glyphs and retains disti
     assert.ok(Object.isFrozen(c) && Object.isFrozen(c.all) && Object.isFrozen(c.drawing));
 });
 
+test("HK Type lists available exact policy pairs without changing Other or All", () => {
+    const {createPttDigitProfile}=require("../../app/big5/profile-config");
+    const profile=createPttDigitProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const data=require("../../app/big5/data/uming-hk-trial-v1.json");
+    const keys=data.map(([a,b])=>Buffer.of(a,b).toString("hex"));
+    const glyphStatus=bytes=>{
+        const unavailable=Buffer.from(bytes).toString("hex")===keys[0];
+        return {available:!unavailable,reason:unavailable?"MISSING_GLYPH":null};
+    };
+    const ordinary=banks.createCharacterCatalog({profile,glyphStatus});
+    const hk=banks.createCharacterCatalog({profile,glyphStatus,rendering:{supplement:{policyId:"observed-ptt-digits-defined-hk-trial-v1"}}});
+    assert.deepEqual(hk.umingHK.map(e=>e.key),keys.slice(1));
+    assert.equal(ordinary.umingHK.length,0);
+    assert.deepEqual(hk.all,ordinary.all);
+    assert.deepEqual(hk.scripts.other,ordinary.scripts.other);
+});
+
 test("Drawing category priority, edges and byte ordering are explicit and aliases are not deduplicated", () => {
     const data = profileData();
     Object.assign(data.pairs, {a140: "\u257f", a141: "\u2580", a142: "\u259f", a143: "\u25e2", a144: "\uffe3",

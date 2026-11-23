@@ -68,6 +68,12 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const gridEntries = () => {
         const source = personalSource ? entries().filter(Boolean) : catalog.all;
         if (scriptFilter === "all") return source;
+        if (scriptFilter === "uming-hk") {
+            const entries = catalog.umingHK || [];
+            if (!personalSource) return entries;
+            const keys = new Set(entries.map(entry => entry.key));
+            return source.filter(entry => keys.has(entry.key));
+        }
         if (drawingIds.includes(scriptFilter)) {
             const keys = new Set(catalog.groups[scriptFilter].filter(Boolean).map(entry => entry.key));
             return personalSource ? source.filter(entry => keys.has(entry.key)) : catalog.groups[scriptFilter].filter(Boolean);
@@ -201,7 +207,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         }
         groupSelect.value = personalSource || "all";
         typeSelect.replaceChildren();
-        for (const item of [{id: "all", label: "All types"}, ...CHARACTER_BANK_GROUPS.filter(item => item.id !== "all"), ...Object.entries(ALL_SCRIPT_FILTERS).filter(([id]) => id !== "all").map(([id, label]) => ({id, label}))]) {
+        for (const item of [{id: "all", label: "All types"}, ...CHARACTER_BANK_GROUPS.filter(item => item.id !== "all"), ...Object.entries(ALL_SCRIPT_FILTERS).filter(([id]) => id !== "all").map(([id, label]) => ({id, label})),
+            ...(catalog.umingHK?.length ? [{id: "uming-hk", label: "UMing HK glyphs"}] : [])]) {
             const option = el("option", item.label, typeSelect); option.value = item.id;
         }
         typeSelect.value = scriptFilter;
@@ -300,7 +307,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
     typeSelect.onchange = () => {
-        if (isBlocked() || !chooserOpen || !(groupIds.includes(typeSelect.value) || Object.hasOwn(ALL_SCRIPT_FILTERS, typeSelect.value))) return;
+        if (isBlocked() || !chooserOpen || !(groupIds.includes(typeSelect.value) || Object.hasOwn(ALL_SCRIPT_FILTERS, typeSelect.value) ||
+            (typeSelect.value === "uming-hk" && catalog.umingHK?.length))) return;
         scriptFilter = typeSelect.value;
         if (!personalSource) group = drawingIds.includes(scriptFilter) ? scriptFilter : "all";
         gridPages[group] = 0; render();

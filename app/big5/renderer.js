@@ -2,17 +2,17 @@ const {validateState} = require("./model");
 const {geometricMask} = require("./geometry");
 const {fail} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
-const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, PTT_DIGITS_POLICY_ID, candidateBaseMatches} = require("./supplement-policy");
+const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, observedFaceIndex} = require("./supplement-policy");
 
 const palette = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"];
 
 function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFactory = () => document.createElement("canvas")}) {
     const policy=observedGlyphFonts ? observedPolicy(observedGlyphFonts.policyId) : null;
     if(!compatibleMapping(policy?.policyId,profile.id,profile.fingerprint)) fail("RESOURCE_MISMATCH","Incompatible observed glyph mapping");
-    if(policy?.policyId===PTT_DIGITS_POLICY_ID&&!candidateBaseMatches(font.fontHash,font.faceIndex))
+    if(usesPttDigitMapping(policy?.policyId)&&!candidateBaseMatches(font.fontHash,font.faceIndex))
         fail("RESOURCE_MISMATCH","Candidate requires the pinned UMing base face");
     if (observedGlyphFonts && (!policy || supplement || Object.entries(policy.hashes).some(([role,hash])=>
-        observedGlyphFonts[role]?.fontHash!==hash || observedGlyphFonts[role].faceIndex!==0) ||
+        observedGlyphFonts[role]?.fontHash!==hash || observedGlyphFonts[role].faceIndex!==observedFaceIndex(role)) ||
         policy.pairs.some(([a,b,u,role])=>{
             const entry=profile.lookup([a,b]);
             return entry?.unicode!==u || entry.width!==2 || !observedGlyphFonts[role].hasGlyph(u);
@@ -40,7 +40,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
     function eligibleGlyph(entry,bytes) {
         if (policy) {
             const candidate=observedGlyphFor(bytes,policy.pairs);
-            if (candidate?.unicode===entry.unicode) return {face:observedGlyphFonts[candidate.face],baselinePx:candidate.baselinePx};
+            if (candidate?.unicode===entry.unicode) return {face:observedGlyphFonts[candidate.face],baselinePx:candidate.baselinePx,fontSize:candidate.fontSize ?? 20};
         }
         if (supplement && supplementIdentityFor(bytes) === entry.unicode) return {face:supplement,baselinePx:descriptor.baselinePx};
         return null;
@@ -56,7 +56,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         // Faces are fixed per renderer. The pair-policy bit separates eligible
         // entries from identical Unicode aliases that must not use the supplement.
         const eligible = eligibleGlyph(entry, bytes);
-        const key = `${r.baselinePx}:${glyphWidth}:${eligible?.face.family ?? ""}:${eligible?.baselinePx ?? ""}:${entry.unicode}`;
+        const key = `${r.baselinePx}:${glyphWidth}:${eligible?.face.family ?? ""}:${eligible?.baselinePx ?? ""}:${eligible?.fontSize ?? 20}:${entry.unicode}`;
         let mask = masks.get(key);
         if (!mask) {
             mask = geometricMask(entry.unicode, glyphWidth, 20);
@@ -65,7 +65,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
                 if (!face) fail("MISSING_GLYPH", "Pinned face lacks a supported character");
                 const baseline = face === font ? r.baselinePx : eligible.baselinePx;
                 const glyph = canvas(glyphWidth, 20), g = glyph.getContext("2d");
-                g.font = `20px "${face.family}"`; g.textBaseline = "alphabetic";
+                g.font = `${face === font ? 20 : eligible.fontSize ?? 20}px "${face.family}"`; g.textBaseline = "alphabetic";
                 g.fillStyle = "#ffffff"; g.fillText(entry.unicode, 0, baseline);
                 const rgba = g.getImageData(0, 0, glyphWidth, 20).data;
                 mask = Uint8Array.from({length: glyphWidth * 20}, (_, i) => rgba[i * 4 + 3]);

@@ -1,6 +1,6 @@
 const {cffGlyphLookup, loadFontResource} = require("./font-resource");
 const {fail, hash, readBounded} = require("./util");
-const {OBSERVED_POLICY_ID, EXPANDED_POLICY_ID, PTT_DIGITS_POLICY_ID, observedPolicy} = require("./supplement-policy");
+const {OBSERVED_POLICY_ID, EXPANDED_POLICY_ID, PTT_DIGITS_POLICY_ID, isExplicitObservedPolicy, observedFaceIndex, observedPolicy} = require("./supplement-policy");
 
 const defaultPlatform=()=>({FontFace:globalThis.FontFace,fonts:globalThis.document?.fonts});
 
@@ -27,16 +27,18 @@ function loadSupplementFont(config, platform=defaultPlatform()) {
     return loadCff(config,["戦","ｦ"],platform);
 }
 
-async function loadObservedGlyphFonts(paths, platform=defaultPlatform(), candidate=false) {
+async function loadObservedGlyphFonts(paths, platform=defaultPlatform(), candidate=false, explicitPolicy, baseFontPath) {
     if (!platform.FontFace || !platform.fonts) fail("FONT_LOAD_FAILED", "FontFace API unavailable");
-    const policyId=candidate?PTT_DIGITS_POLICY_ID:paths.deJavuMonoPath||paths.wenKaiPath?EXPANDED_POLICY_ID:OBSERVED_POLICY_ID;
+    if (explicitPolicy !== undefined && (!candidate || !isExplicitObservedPolicy(explicitPolicy)))
+        fail("INVALID_RESOURCE","Unexpected observed glyph policy");
+    const policyId=explicitPolicy ?? (candidate?PTT_DIGITS_POLICY_ID:paths.deJavuMonoPath||paths.wenKaiPath?EXPANDED_POLICY_ID:OBSERVED_POLICY_ID);
     const policy=observedPolicy(policyId);
     const glyphs = role => policy.pairs.filter(row=>row[3]===role).map(row=>row[2]);
     const prepared=[];
     const staging={FontFace:platform.FontFace,fonts:{add:face=>prepared.push(face),ready:Promise.resolve()}};
     const fonts={policyId};
     for(const [role,fontHash] of Object.entries(policy.hashes)){
-        const config={fontPath:paths[`${role}Path`],fontHash,faceIndex:0};
+        const config={fontPath:role==="umingHK"?baseFontPath:paths[`${role}Path`],fontHash,faceIndex:observedFaceIndex(role)};
         const face=role==="serif"?await loadCff(config,glyphs(role),staging):await loadFontResource(config,staging);
         requireGlyphs(face.hasGlyph,glyphs(role));
         fonts[role]=face;

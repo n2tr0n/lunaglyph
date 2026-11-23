@@ -61,22 +61,42 @@ own approved design.
 
 ## Normal-launch development default
 
-Plain `npm start` automatically loads the tracked full UAO development default at
-`app/big5/data/default-config.json`. An explicit launch configuration takes
-precedence, followed by `MOEB5_LOCAL_CONFIG`; the tracked default is the fallback.
-There is no ordinary user-facing configuration-selection step.
+Plain `npm start`, New, and raw ANSI imports use the expanded profile from
+[`expanded-glyph-default-config.json`](../../app/big5/data/expanded-glyph-default-config.json).
+It combines the 65-glyph profile, 396 defined additions, and 129 UMing HK
+glyphs. **Type → UMing HK glyphs** lists those 129 entries; 151 entries remain
+unavailable. The earlier `98 41`–`98 4A` PTT-style circled digits are unchanged,
+as are Big5 bytes, two-cell width, and split colours. This is not a full PTT
+compatibility claim.
 
-This is a Linux developer setup, not a portable packaged asset or bundled font.
-The profile mapping and UMing font are pinned by hash; the font remains installed
-locally at `/usr/share/fonts/truetype/arphic/uming.ttc` (face 0), and licensing and
-Windows/macOS availability are not solved. The tracked config refers to its
-same-directory Ruby UAO mapping profile; auxiliary exact original-profile
-resources remain in the ignored local corpus. Clones need their own valid,
-authorized resources; see `docs/development/headless-testing.md`.
+An explicit launch configuration takes precedence, then `MOEB5_LOCAL_CONFIG`,
+then the tracked default. The old Ruby/UMing
+[`default-config.json`](../../app/big5/data/default-config.json) remains available
+as an explicit override. If a required default font is missing or mismatched,
+the setup screen reports the error and lets you choose a local configuration;
+the app does not silently fall back to the old profile.
 
-Old `.mb5` projects retain their saved exact profile and are not upgraded by the
-launch default. If an exact saved resource is unavailable, existing recovery UI
-handles it explicitly.
+This Linux development setup does not bundle fonts. It requires the exact files:
+
+| Role | Path |
+| --- | --- |
+| AR PL UMing, face 0 | `/usr/share/fonts/truetype/arphic/uming.ttc` |
+| AR PL UMing HK, face 1 | Same pinned `uming.ttc` file |
+| Noto Serif CJK TC Regular | `.local-corpus/font-recon/p51b-observed/NotoSerifCJKtc-Regular.otf` |
+| DejaVu Sans | `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` |
+| DejaVu Sans Mono | `/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf` |
+| LXGW WenKai Mono TC Light | `.local-corpus/font-recon/p51b-observed/LXGWWenKaiMonoTC-Light.ttf` |
+
+The base hash is in the config and supplement hashes are in
+[`supplement-policy.js`](../../app/big5/supplement-policy.js).
+Clones need their own authorized copies or a config pointing to those exact
+files. The tracked default directly registers the earlier 65-glyph and
+396-only policies, the old Ruby/UMing config, and local legacy configs when
+available. Existing `.mb5` projects reopen with their
+saved exact mapping and rendering resources, not the new default. If an exact
+saved resource or rendering runtime is unavailable, the project remains blocked
+for explicit recovery. [P6](../platform-readiness.md) tracks packaging and
+cross-platform project portability separately.
 
 ## Navigation storage
 

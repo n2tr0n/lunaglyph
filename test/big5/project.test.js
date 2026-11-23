@@ -68,6 +68,29 @@ test("PTT digit v4 policy cannot be saved with an earlier mapping or resolved by
         supplement:{...oldRendering.supplement,policyId:"observed-ptt-digits-65-v1"}};
     const original=importAnsi(Buffer.of(0x98,0x44),candidate,rendering);
     const encoded=encodeProject(original,candidate);
+    const trial={...rendering,supplement:{...rendering.supplement,policyId:"observed-ptt-digits-defined-trial-v1"}};
+    const trialState=importAnsi(Buffer.of(0x9d,0x45,0x9d,0x49),candidate,trial);
+    const trialBytes=encodeProject(trialState,candidate);
+    const bind=rendering=>()=>({...resources(),profile:candidate,rendering,font:{fontHash:rendering.fontHash,faceIndex:0}});
+    assert.equal(JSON.parse(trialBytes).version,4);
+    assert.deepEqual(decodeProject(trialBytes,bind(trial)),{state:trialState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(trialBytes,bind(rendering)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(encoded,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
+    const hk={...trial,supplement:{...trial.supplement,policyId:"observed-ptt-digits-defined-hk-trial-v1",
+        umingHK:{fontHash:rendering.fontHash,faceIndex:1}}};
+    const hkState=importAnsi(Buffer.of(0x92,0x65),candidate,hk);
+    const hkBytes=encodeProject(hkState,candidate);
+    assert.deepEqual(decodeProject(hkBytes,bind(hk)),{state:hkState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(hkBytes,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(trialBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
+    for (const fault of [undefined,{fontHash:rendering.fontHash,faceIndex:0},{fontHash:"a".repeat(64),faceIndex:1}]) {
+        const malformed={...hk,supplement:{...hk.supplement}};
+        if (fault) malformed.supplement.umingHK=fault; else delete malformed.supplement.umingHK;
+        assert.throws(()=>encodeProject({...hkState,rendering:malformed},candidate),{code:"INVALID_PROJECT"});
+    }
+    for (const wrong of [{fontHash:"a".repeat(64)},{faceIndex:1}]) {
+        assert.throws(()=>encodeProject({...trialState,rendering:{...trial,...wrong}},candidate),{code:"INVALID_PROJECT"});
+    }
     assert.deepEqual(decodeProject(encoded,()=>({...resources(),profile:candidate,rendering,
         font:{fontHash:rendering.fontHash,faceIndex:0}})),{state:original,blockedReasons:[]});
     assert.deepEqual(decodeProject(encoded,()=>({...resources(),profile:prior,rendering:oldRendering})).blockedReasons,["PROFILE_MISMATCH","FONT_MISMATCH"]);

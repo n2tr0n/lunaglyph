@@ -18,10 +18,11 @@ async function run(root,config){
     const {createSession}=load("app/big5/session"),{createProjectIO}=load("app/big5/project-io");
     const {importAnsi}=load("app/big5/import"),{encodeProject}=load("app/big5/project");
     const {createCharacterCatalog}=load("app/big5/character-banks"),{hash}=load("app/big5/util");
-    const {EXPANDED_POLICY_ID, observedPolicy}=load("app/big5/supplement-policy");
+    const {EXPANDED_POLICY_ID, SUPPLEMENT_POLICY_ID, observedPolicy}=load("app/big5/supplement-policy");
     const registryAt=defaultConfigPath=>createResourceRegistry({defaultConfigPath,loadBundle:loadResourceBundle});
     const registry=registryAt(config), candidate=await registry.defaultBundle();
     const dir=path.dirname(config), older=registryAt(path.join(dir,"review-config.json")), prior=await older.defaultBundle();
+    const tracked=registryAt(`${root}/app/big5/data/ptt-digits-default-config.json`);
     const plain=await loadResourceBundle(`${root}/app/big5/data/default-config.json`);
     assert.equal(plain.rendering.id,"converter-canvas-v1");
     assert.equal(plain.profile.lookup([0x98,0x44]).unicode,"➍");
@@ -74,7 +75,7 @@ async function run(root,config){
     try{
         const dest=path.join(scratch,"candidate.mb5");
         await send(session,{type:"saveAs",destination:dest});await send(session,{type:"close"});
-        const reopened=await sessionAt(registry);
+        const reopened=await sessionAt(tracked);
         await send(reopened,{type:"open",kind:"project",path:dest});
         assert.deepEqual(reopened.snapshot().state,state);
         assert.deepEqual(Buffer.from(reopened.snapshot().state.source.bytesBase64,"base64"),raw);
@@ -89,14 +90,32 @@ async function run(root,config){
         assert.ok(first);
         await send(blocked,{type:"colors",x:first.owner%80,y:Math.floor(first.owner/80),target:"left",fg:11,bg:4});
         assert.equal(blocked.snapshot().state.cells[first.owner].fg,11);
-        for(const legacy of [plain,prior]){
-            const raw=legacy===prior?Buffer.of(0x9d,0x77):Buffer.of(0xa4,0x40);
-            const state=importAnsi(raw,legacy.profile,legacy.rendering), file=path.join(scratch,`${legacy.rendering.id}.mb5`);
+        const corpus=`${root}/.local-corpus`;
+        const legacyConfigs=[plain,prior,...await Promise.all([
+            `${corpus}/moebius-experiment/profile-v1/config.json`,
+            `${corpus}/moebius-experiment/profile-p1a-v1/config.json`,
+            `${corpus}/font-recon/p51b-supplement/config.json`,
+            `${dir}/config.json`
+        ].map(loadResourceBundle))];
+        for(const [index,legacy] of legacyConfigs.entries()){
+            const policy=legacy.rendering.supplement?.policyId;
+            const glyph=policy===SUPPLEMENT_POLICY_ID ? [0x93,0x49] : observedPolicy(policy)?.pairs[0]?.slice(0,2);
+            // The un-supplemented base cannot draw the old digit glyph. Check
+            // its mapping via the active profile without requiring new coverage.
+            const raw=Buffer.from(glyph??[0xa4,0x40]);
+            const state=importAnsi(raw,legacy.profile,legacy.rendering), file=path.join(scratch,`legacy-${index}.mb5`);
             fs.writeFileSync(file,encodeProject(state,legacy.profile),{flag:"wx"});
-            const old=await sessionAt(registry);
-            await send(old,{type:"open",kind:"project",path:file});
+            const old=await sessionAt(tracked);
+            const opened=await old.dispatch({type:"open",kind:"project",path:file});
+            assert.equal(opened.ok,true,`${legacy.configPath}: ${JSON.stringify(opened.error)}`);
             assert.deepEqual(old.snapshot().state,state);
             assert.deepEqual((await send(old,{type:"exportPng"})).bytes,await legacy.renderer.exportPng(state));
+            if (legacy===plain) {
+                assert.equal(old.activeResources().profile.lookup([0x98,0x44]).unicode,"➍");
+                await send(old,{type:"open",kind:"ansi",path:source});
+                assert.equal(old.activeResources().profile.lookup([0x98,0x44]).unicode,"❹");
+                assert.equal((await sessionAt(tracked)).snapshot().state.profileHash,profile.fingerprint);
+            }
         }
     }finally{fs.rmSync(scratch,{recursive:true,force:true});}
     return "PASS: 55 unchanged glyphs, all ten PTT digits, exact split colours, PNG, old saves and candidate recovery";

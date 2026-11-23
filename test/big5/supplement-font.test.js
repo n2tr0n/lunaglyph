@@ -75,6 +75,13 @@ test("PTT digit candidate changes only ten identities and requires its exact map
     await assert.rejects(read(variant),{code:"RESOURCE_MISMATCH",message:/pinned UMing/});
     await assert.rejects(read({...variant,fontHash:base.fontHash,faceIndex:1}),{code:"RESOURCE_MISMATCH",message:/pinned UMing/});
     await assert.rejects(read({...variant,fontHash:base.fontHash,profileHash:base.profileHash}),{code:"RESOURCE_MISMATCH"});
+    const trialId="observed-ptt-digits-defined-trial-v1";
+    await assert.rejects(read({...variant,observedGlyphPolicy:trialId}),{code:"RESOURCE_MISMATCH"});
+    const hkId="observed-ptt-digits-defined-hk-trial-v1";
+    await assert.rejects(read({...variant,observedGlyphPolicy:hkId}),{code:"RESOURCE_MISMATCH"});
+    await assert.rejects(read({...variant,observedGlyphPolicy:hkId,observedGlyphFonts:{...variant.observedGlyphFonts,umingHKPath:"h"}}),{code:"INVALID_RESOURCE"});
+    await assert.rejects(read({...variant,observedGlyphPolicy:"unknown"}),{code:"INVALID_RESOURCE"});
+    await assert.rejects(read({...variant,mappingVariant:undefined,observedGlyphPolicy:trialId}),{code:"INVALID_RESOURCE"});
     await assert.rejects(read({...variant,mappingVariant:"future"}),{code:"INVALID_RESOURCE"});
     await assert.rejects(read({...variant,observedGlyphFonts:undefined}),{code:"INVALID_RESOURCE"});
     await fs.writeFile(profilePath,JSON.stringify({...source,pairs:{...source.pairs,"9841":"❶"}}));

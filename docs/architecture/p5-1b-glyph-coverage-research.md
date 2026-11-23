@@ -544,3 +544,151 @@ the ten digits and any decision to change normal launch are still separate.
 The user opened the candidate test file and said it looks great. This is
 desktop visual acceptance of the ten circled digits in the local candidate,
 not approval to switch normal launch, bundle fonts, or claim full PTT fidelity.
+
+### Normal Linux development launch
+
+The separately approved default switch selects `ptt-digits-default-config.json`
+for plain launch, New, and raw ANSI imports. It uses the same pinned mapping and
+five local font files as the reviewed candidate. The legacy root remains usable
+as an explicit launch override, and saved projects keep their exact resource
+contracts. See the [normal-launch guide](../development/character-banks.md#normal-launch-development-default)
+and [switch plan](../superpowers/plans/2026-11-21-p5-1b-normal-default.md).
+No fonts are bundled; cross-platform packaging and project portability are
+[P6 work](../platform-readiness.md). The prior desktop acceptance was for the
+opt-in candidate, not a post-switch desktop run.
+
+### Residual grid: AAC and ansi.azure full batches (2026-11-22)
+
+The normal-launch picker produced 676 unavailable exact pairs (258 Han,
+55 Katakana, 363 Other); 396 are Unicode-defined and 280 are private-use.
+The manifest SHA-256 is
+`f1934b79d08965ba2a8b0c3e3f274ec905b97c7a6e37dfe32febcecd3d717775`.
+The original and both reports are under the ignored local directory
+`.local-corpus/glyph-investigation 2026-11-22/`; see
+`full-grid-analysis-both-apps/{aac,ansi.azure}/SUMMARY.md` and `pair-report.json`.
+The manifest hashes and all report keys were checked against the original,
+and the reported payloads were checked at their recorded offsets across
+119 local fixture/export files.
+
+- **AAC 1.8.1:** isolated execution of the shipped parser, WPF renderer,
+  and writer, not native UI automation for the full grid. Raw decoding agreed
+  at all 676 pairs, and both setups preserved each pair on export (not entire
+  files: AAC added resets and padding). Default Noto Sans Mono CJK TC drew
+  351 Unicode-defined entries (258 Han, 55 Katakana, 38 Other) and no
+  private-use entries. UMing HK (`uming.ttc#1`, not our base face #0) drew
+  129 private-use outlines; this does not establish their intended shapes.
+- **ansi.azure 1.0.0.25102:** original client on loopback using Unicode-seeded
+  Drawing/IndexedDB, not raw ANSI import; actual Canvas faces are unknown.
+  Drew all 396 Unicode-defined seeds, including 45 AAC Noto placeholders.
+  Of 280 private-use seeds, 278 drew repeated placeholders and two drew
+  distinct, uncertain shapes. Export matched 576 pair keys and differed
+  for 100 (58 `3F`, 39 `3F 3F`, three different pairs). This is export
+  evidence, not a raw decode or byte-preservation claim.
+- **Private-use leads:** `FA 43` (U+E003) and `FB 61` (U+E0BE) are the two
+  uncertain Azure shapes and both have a visible AAC/UMing HK glyph.
+  Compare separately; do not infer same shape, historical identity, or
+  redistribution rights. `92 65` has an AAC/HK glyph but Azure's boxed
+  placeholder; `82 64` remains a placeholder in both references.
+
+**MoeB5ius fit probe:** The exact normal-launch bundle and picker were
+rechecked against the manifest. On Linux Electron software rendering, all
+396 defined entries had a candidate with visible ink and zero pixels
+outside the 20×20 two-cell tile, using only the four already pinned
+supplement faces. Of these, 390 fit at 20 px / baseline 18 using at least
+one face. Five need a different baseline at 20 px: `9B DA`, `9B DB`,
+`9B DC`, `9B E2`, and `A0 FE`. `91 F2` (`◙`) fit at 19 px / baseline 15;
+that needs separate review because the current supplement renderer uses
+20 px. No private-use glyphs were included in this probe.
+
+Local reproducibility: `probe-defined-fit.cjs` and `moeb5ius-defined-fit/`
+in the ignored investigation directory. The pair-keyed `fit-report.json`
+(SHA-256 `b48384d0a9907405faee0083c732026d1aa26cd3b10974b6c6c644ebbaf830b3`)
+records all tried placements, ink bounds and left/right coverage; nine
+contact sheets cover every pair exactly once. The probe uses the production
+font loaders and current cell geometry, but draws candidates separately so
+that the production allowlist is unchanged. It proves fit, not preferred
+shape, split-colour acceptance, or cross-platform parity.
+
+The user visually accepted all six placement exceptions in the local
+contact sheets. This accepts those candidate appearances only, not the
+remaining 390 shapes, live editor rendering, or a policy change.
+
+**Representative shape comparison:** Local `moeb5ius-defined-fit/representative-comparison.png`
+joins 13 standard-placement samples by exact pair: three each from Han,
+Katakana, Other and AAC-placeholder rows, plus an Azure export alias.
+The three Han samples have recognizable matching structures despite
+stroke and raster differences. Halfwidth `ｦ`, `ﾁ`, `ﾝ`, and `･` retain
+halfwidth ink in our two-cell allocation; the normalized crops do not
+establish the reference apps' cell metrics. `↨`, `↲`, and `⅞` show
+recognizable matching forms in MoeB5ius and Azure, while AAC default
+shows `?`. `9D 45` and `9D 49` have the same mapped arrow shape; Azure
+exported `9D 49` for both, which is not a reason to merge our byte
+identities. No shape blocker was apparent in this sample; it is neither
+exhaustive shape acceptance nor production split-colour evidence.
+
+**Opt-in editor trial:** `observed-ptt-digits-defined-trial-v1` adds the
+396 defined pairs with the same mapping and font files; plain launch and
+older saved policies remain unchanged. The focused Electron trial checked
+all 396 masks, split colours, exact v4 reopen/recovery and PNG output.
+The [execution record](../superpowers/plans/2026-11-22-defined-glyph-trial.md#execution-evidence)
+records the broader Linux matrix and review. For a desktop check from the
+repository root:
+
+```sh
+MOEB5_LOCAL_CONFIG="$PWD/.local-corpus/glyph-investigation 2026-11-22/trial-config.json" npm start
+```
+
+Open `defined-glyph-trial.ans` in that same investigation directory. The
+fixture contains ordinary and split examples for representative glyphs,
+both arrow aliases, and all six placement exceptions. The user reported
+the desktop trial glyphs looked fine. This is visual acceptance of the
+trial examples, not a report that desktop save/reopen was exercised or
+approval to switch the default.
+
+### UMing HK expanded opt-in
+
+The expanded trial retains the 396 defined additions and adds 129 exact
+private-use pairs from the pinned UMing HK face (same TTC, face #1).
+All 129 fit on Linux. The Type chooser offers **UMing HK glyphs** only
+when the active rendering policy supports them. This is a drawing
+resource, not a claim about rendering in PTT clients. See the
+[implementation and verification record](../superpowers/plans/2026-11-22-uming-hk-opt-in-expansion.md#execution-evidence).
+
+```sh
+MOEB5_LOCAL_CONFIG="$PWD/.local-corpus/glyph-investigation 2026-11-22/uming-hk-trial-config.json" npm start
+```
+
+Open `uming-hk-129-review.ans` in the same local directory. It contains
+ordinary and split-colour instances of every HK pair. The user reported that
+the HK review glyphs looked great on desktop. This accepts their appearance
+in the trial, not PTT rendering or a new desktop save/reopen check.
+
+### Expanded normal Linux development launch
+
+The user separately approved promoting the expanded policy to plain launch,
+New, and raw ANSI import. It provides 19,726 available entries and leaves
+151 unavailable. The old 65-glyph and 396-only rendering policies remain
+exact `.mb5` resources, not migrations. No mapping, font binaries, or
+override precedence changed. See the
+[switch plan](../superpowers/plans/2026-11-22-expanded-glyph-default.md).
+Font distribution, PTT validation, and the future `.ans` save safeguard
+remain separate.
+
+### PTT-term visual replay of the remaining 151 pairs
+
+An isolated Linux Electron replay used the pinned
+[`ptt-term` revision](https://github.com/ptt/ptt-term/tree/c782dff8a88449a6402e63a21b28c2db2b0e00d2)
+and its upstream ANSI parser, terminal buffer and default Canvas renderer.
+All 151 raw pairs became the expected two-cell private-use characters, and
+instrumentation observed the original `fillText` call for each. Every
+26×26 tile was nevertheless pixel-identical to an ASCII space; `中` and
+literal `?` both produced visible ink. None showed a visible placeholder.
+The stack was `MingLiu,SymMingLiu,'Noto Sans Mono CJK TC','PingFang TC',monospace`.
+Actual per-glyph Canvas faces were not established. This tests one local
+Linux font environment, not other platforms, a live PTT connection, or
+the separate 129 HK pairs.
+
+The ignored investigation folder `ptt-term-151-render-instrumented/`
+contains the 154 PNG tiles, probe sources, and `report.json` (SHA-256
+`6b53a0e07215c7307155f3b6e913363c5ee2594ac7dbfce049d088ca2eee5f70`).
+This is one rendering check, not closure of the extensive PTT test backlog.

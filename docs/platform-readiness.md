@@ -22,10 +22,13 @@ to reuse local assets.
   review the exact AR PL UMing (`uming.ttc`) face/file and any derived face data,
   including attribution and availability obligations, and Ruby Big5-UAO mapping
   source notices. Preserve required upstream credits.
-- [ ] Complete the reviewed design and tests for editable-project portability
-  across computers and application/runtime upgrades, including unavailable or
-  different resources and recovery behavior. The strategy remains unsettled;
-  do not assume bundling, migration, or hash policy.
+- [ ] **Editable `.mb5` portability:** resolve the `RUNTIME_MISMATCH` block for
+  supported moves between Linux, Windows, and macOS and across supported
+  Electron/Chromium upgrades, even when the exact fonts already match. Define
+  and test which runtimes can reopen projects without changing their saved Big5
+  bytes, mapping, or rendering settings. Keep explicit recovery for unsupported
+  runtimes or unavailable or mismatched resources; do not simply bypass the check.
+  See the [portability follow-up](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5).
 - [ ] Prepare a new acknowledgements presentation/artwork preserving required
   upstream credits, copyright/licence notices, and third-party font/artwork
   attribution; verify rights for new or reused assets.
@@ -35,10 +38,12 @@ to reuse local assets.
   not repository creation, publication, or visibility change.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.
-- [ ] **Bundled fonts:** include required fonts such as `uming.ttc` in the
-  distribution, with proper attribution and required licence notices; verify
-  exact-file redistribution rights before bundling. This does not waive P6
-  exact-file licensing requirements.
+- [ ] **Bundled fonts:** package the exact pinned fonts for the 65-glyph profile:
+  AR PL UMing, Noto Serif CJK TC Regular, DejaVu Sans, DejaVu Sans Mono, and LXGW
+  WenKai Mono TC Light. After the [exact-file rights and attribution review](architecture/project-spec.md#p6-exact-file-licensing-and-redistribution-review-screen-constraints-early-in-p5),
+  include the required notices. Verify that packaged apps on Linux, Windows, and
+  macOS load the bundled files by hash on a clean install, with no system font
+  installation or private checkout resources.
 - [ ] **Clean release repository:** near the end of P6, after the final project
   name is confirmed and applied in P5, review and remove unneeded files from the
   release repository, then clone the cleaned repository and verify it builds and

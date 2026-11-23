@@ -1,6 +1,6 @@
 const path = require("node:path");
 const {createProfile} = require("./profile");
-const {VERIFIED_SUPPLEMENT_HASH, PTT_DIGITS_VARIANT, PTT_DIGITS_PROFILE_ID, PTT_DIGITS_PROFILE_HASH, PTT_DIGIT_PAIRS, candidateBaseMatches} = require("./supplement-policy");
+const {VERIFIED_SUPPLEMENT_HASH, PTT_DIGITS_VARIANT, PTT_DIGITS_PROFILE_ID, PTT_DIGITS_PROFILE_HASH, PTT_DIGIT_PAIRS, candidateBaseMatches, isExplicitObservedPolicy} = require("./supplement-policy");
 const {fail, hash, parseJson, readBounded} = require("./util");
 const PTT_DIGITS_SOURCE_HASH = "c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6";
 
@@ -34,6 +34,9 @@ async function loadLocalConfig(file) {
         typeof config.supplementFontHash !== "string" || !/^[0-9a-f]{64}$/.test(config.supplementFontHash))) fail("INVALID_RESOURCE", "Invalid supplement configuration");
     if (hasSupplement && config.supplementFontHash !== VERIFIED_SUPPLEMENT_HASH) fail("RESOURCE_MISMATCH", "Supplement is not the verified Noto face");
     const hasVariant=Object.hasOwn(config,"mappingVariant");
+    const hasPolicy=Object.hasOwn(config,"observedGlyphPolicy");
+    if (hasPolicy && (!hasVariant || !isExplicitObservedPolicy(config.observedGlyphPolicy)))
+        fail("INVALID_RESOURCE","Unexpected observed glyph policy");
     if (hasVariant && (config.mappingVariant!==PTT_DIGITS_VARIANT || !hasObserved || roles.length!==4))
         fail("INVALID_RESOURCE","Unknown mapping variant or missing candidate font roles");
     if (hasVariant && !candidateBaseMatches(config.fontHash,config.faceIndex))
@@ -49,6 +52,7 @@ async function loadLocalConfig(file) {
     return {profile, profilePath, fontPath, fontHash: config.fontHash, faceIndex: config.faceIndex, resourceConfigPaths,
         ...(supplement ? {supplement} : {}),
         ...(hasObserved ? {observedGlyphFonts:Object.fromEntries(roles.map(key=>[key,path.resolve(path.dirname(file),observed[key])]))} : {}),
-        ...(hasVariant ? {mappingVariant:PTT_DIGITS_VARIANT} : {})};
+        ...(hasVariant ? {mappingVariant:PTT_DIGITS_VARIANT} : {}),
+        ...(hasPolicy ? {observedGlyphPolicy:config.observedGlyphPolicy} : {})};
 }
 module.exports = {loadLocalConfig,createPttDigitProfile};

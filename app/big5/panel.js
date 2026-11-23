@@ -343,7 +343,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     if (renderer) {
         const host = make("div", "big5-bank-host");
-        bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
+        bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             compact: getTool() === "select",
             beforeOpen: () => {

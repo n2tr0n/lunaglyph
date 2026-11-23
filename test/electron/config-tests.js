@@ -13,9 +13,17 @@ async function run({win, scratch}) {
     const prefs = require("../../app/prefs");
     prefs.set("sentinel", "keep"); prefs.set("legacy_pref", 23);
     const before = await fs.readFile(prefsFile, "utf8");
-    const explicitWindow = await require("../../app/moebius").new_document_window({backend: "big5", configPath});
-    assert.equal(await fs.readFile(prefsFile, "utf8"), before, "explicit launch override must not persist automatically");
-    explicitWindow.destroy();
+    const launchEnv = process.env.MOEB5_LOCAL_CONFIG;
+    process.env.MOEB5_LOCAL_CONFIG = path.resolve("app/big5/data/default-config.json");
+    let explicitWindow;
+    try {
+        explicitWindow = await require("../../app/moebius").new_document_window({backend: "big5", configPath});
+        assert.equal(new URLSearchParams(await explicitWindow.webContents.executeJavaScript("location.search")).get("config"), configPath, "Explicit configuration takes precedence over a different environment configuration");
+        assert.equal(await fs.readFile(prefsFile, "utf8"), before, "explicit launch override must not persist automatically");
+    } finally {
+        explicitWindow?.destroy();
+        if (launchEnv === undefined) delete process.env.MOEB5_LOCAL_CONFIG; else process.env.MOEB5_LOCAL_CONFIG = launchEnv;
+    }
     const id = win.id;
     const alias = path.join(scratch, "config-symlink.json");
     await fs.symlink(configPath, alias);
@@ -30,7 +38,7 @@ async function run({win, scratch}) {
         delete process.env.MOEB5_LOCAL_CONFIG;
         const rememberedWindow = await require("../../app/moebius").new_document_window({backend: "big5"});
         const query = await rememberedWindow.webContents.executeJavaScript("location.search");
-        assert.equal(new URLSearchParams(query).get("config"), path.resolve("app/big5/data/default-config.json"), "Plain startup uses the application default, not a remembered experiment profile");
+        assert.equal(new URLSearchParams(query).get("config"), path.resolve("app/big5/data/expanded-glyph-default-config.json"), "Plain startup uses the application default, not a remembered experiment profile");
         rememberedWindow.destroy();
     } finally { if (envConfig === undefined) delete process.env.MOEB5_LOCAL_CONFIG; else process.env.MOEB5_LOCAL_CONFIG = envConfig; }
     const foreign = BrowserWindow.getAllWindows().find(candidate => candidate !== win && !candidate.isDestroyed());
