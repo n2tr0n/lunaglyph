@@ -264,7 +264,7 @@ font evidence, licensing, or a rendering choice.
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
 | F5.1 Provide existing font research | User | Sources, notes, candidate names, and known licensing information. |
-| F5.2 Evaluate fonts and redistribution options | Agent | Provenance/license assessment; bundled versus user-installed strategy. Restricted font files are not committed. |
+| F5.2 Evaluate fonts and redistribution options | Agent | Complete for the five pinned source-checkout fonts: [provenance and license audit](pinned-font-attribution-audit.md), with unchanged files and notices tracked together. Installer bundling and release-package obligations remain in P6. Restricted font files are not committed. |
 | F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
@@ -515,16 +515,19 @@ redirect links now, or remove existing attribution during P1.
 
 ### P6 exact-file licensing and redistribution review (screen constraints early in P5)
 
-Before release, perform and record an exact-file provenance, license and
-redistribution-obligations pass for every mapping table, font face/file and
-derived asset. Include required license notices, copyright attribution,
-modification notices and source/availability obligations in the distributed
-package. Specifically review AR PL UMing's Arphic Public License conditions for
-the exact face/file and any extracted or converted face data, including license
-retention, modification notices and availability requirements. Review the Ruby
-Big5-UAO source notices for any derived mapping asset separately. No current font
-bundling or redistribution is approved by this requirement; distribution and
-modification obligations must be satisfied and reviewed before release.
+The [exact-file attribution audit](pinned-font-attribution-audit.md) and
+[notices](../../assets/fonts/NOTICES.md) are complete for the five unchanged
+default fonts in the private development checkout. The user accepted this
+source-checkout integration and attribution scope on 2026-11-23 and deferred
+Windows installer bundling to P6.
+
+Before public release, verify what the actual packages distribute and confirm
+that each included mapping, font and derived asset meets its provenance,
+notice, modification and availability obligations. Carry the completed audit
+forward for unchanged files rather than repeating it. Close the open
+public-package questions about AR PL UMing's in-memory face conversion and
+the inherited material in WenKai, and review Ruby Big5-UAO source notices for
+any derived mapping asset separately. This is not public release approval.
 
 ### P6 editable-project portability follow-up (screen constraints early in P5)
 

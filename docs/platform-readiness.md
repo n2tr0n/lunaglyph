@@ -17,14 +17,15 @@ to reuse local assets.
 - [ ] Validate packaging, rendering/fonts, and artist workflows on Linux, Windows,
   and macOS. Publish accurate supported-profile limits without implying BBS
   compatibility; OS-level IME remains optional future work.
-- [ ] Record exact-file provenance, licenses, redistribution terms, and required
-  notices for mappings, fonts, and derived/extracted/converted assets. Specifically
-  review the exact AR PL UMing (`uming.ttc`) face/file and any derived face data,
-  including attribution and availability obligations, and Ruby Big5-UAO mapping
-  source notices. Preserve required upstream credits. The
-  [pinned-font attribution audit](architecture/pinned-font-attribution-audit.md)
-  records the five default binaries, their notice requirements, and the
-  remaining public-package questions.
+- [x] **Source-checkout font integration and attribution:** the user accepted
+  the five pinned, unchanged fonts and accompanying notices on 2026-11-23.
+  See the [exact-file audit](architecture/pinned-font-attribution-audit.md)
+  and [font notices](../assets/fonts/NOTICES.md).
+- [ ] **Release-package compliance:** carry forward the exact-file audit for
+  unchanged fonts and verify the actual distributed assets and notices. Resolve
+  the audit's public-package questions about UMing runtime conversion and
+  inherited WenKai material. Review Ruby Big5-UAO source notices for any
+  derived mapping and review any newly distributed or modified assets.
 - [ ] **Editable `.mb5` portability:** resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
   Electron/Chromium upgrades, even when the exact fonts already match. Define
@@ -41,12 +42,11 @@ to reuse local assets.
   not repository creation, publication, or visibility change.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.
-- [ ] **Bundled fonts:** package the exact pinned fonts for the 65-glyph profile:
-  AR PL UMing, Noto Serif CJK TC Regular, DejaVu Sans, DejaVu Sans Mono, and LXGW
-  WenKai Mono TC Light. After the [exact-file rights and attribution review](architecture/project-spec.md#p6-exact-file-licensing-and-redistribution-review-screen-constraints-early-in-p5),
-  include the required notices. Verify that packaged apps on Linux, Windows, and
-  macOS load the bundled files by hash on a clean install, with no system font
-  installation or private checkout resources.
+- [ ] **Installer font bundling — deferred to P6:** package the five exact
+  fonts used by the normal-launch profile with their notices. Verify that
+  packaged apps on Linux, Windows, and macOS load the bundled files by hash
+  on a clean install, with no system font installation or private checkout
+  resources. Windows source-checkout use is not an installer test.
 - [ ] **Clean release repository:** near the end of P6, after the final project
   name is confirmed and applied in P5, review and remove unneeded files from the
   release repository, then clone the cleaned repository and verify it builds and
