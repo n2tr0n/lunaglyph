@@ -59,6 +59,34 @@ test("HK Type lists available exact policy pairs without changing Other or All",
     assert.equal(hk.privateSlots.length,0);
 });
 
+test("named chooser categories cover both full profiles by exact key, excluding only blank slots", () => {
+    const definition = require("../../app/big5/data/ruby-uao-v1.json");
+    const {createPttDigitProfile} = require("../../app/big5/profile-config");
+    for (const [profile, policy] of [[createProfile(definition), null], [createPttDigitProfile(definition), "observed-ptt-digits-defined-hk-private-slots-v1"]]) {
+        const c = banks.createCharacterCatalog({profile, rendering: {supplement: {policyId: policy}},
+            glyphStatus: bytes => bytes[0] === 0xa4 ? {available: false, reason: "MISSING_GLYPH"} : {available: true, reason: null}});
+        assert.ok(c.chooserGroups, "expected named chooser categories");
+        const seen = new Set();
+        for (const list of Object.values(c.chooserGroups)) {
+            assert.equal(new Set(list.map(e => e.key)).size, list.length);
+            for (const entry of list) { assert.equal(!!entry.privateSlot, false); seen.add(entry.key); }
+        }
+        for (const entry of c.umingHK) seen.add(entry.key);
+        assert.deepEqual(seen, new Set(c.all.filter(e => !e.privateSlot).map(e => e.key)));
+        assert.equal(c.chooserGroups.han.find(e => e.key === "a440").available, false);
+        const drawing = c.chooserGroups.drawing.map(e => e.key);
+        for (const id of ["blocks", "lines", "triangles"]) for (const entry of c.groups[id].filter(Boolean)) assert.ok(drawing.includes(entry.key), entry.key);
+        for (const key of ["9d53", "a1b3"]) assert.ok(drawing.includes(key), key);
+        const ordered = ["a262", "a277", "a2ac", "a1b3", "a140", "a150"].map(key => drawing.indexOf(key));
+        assert.ok(ordered.every((index, i) => index >= 0 && (!i || index > ordered[i - 1])), `incorrect drawing order: ${ordered}`);
+        const arrows = c.chooserGroups.arrows.map(e => e.key);
+        assert.ok(arrows.includes("9d41") && arrows.includes("a1f7"));
+        assert.ok(arrows.indexOf("a1f7") < arrows.indexOf("a1f9"));
+        assert.ok(c.chooserGroups.fullwidth.some(e => e.unicode === "Ａ"));
+        assert.ok(!c.chooserGroups.punctuation.some(e => e.unicode === "Ａ"));
+    }
+});
+
 test("Drawing category priority, edges and byte ordering are explicit and aliases are not deduplicated", () => {
     const data = profileData();
     Object.assign(data.pairs, {a140: "\u257f", a141: "\u2580", a142: "\u259f", a143: "\u25e2", a144: "\uffe3",

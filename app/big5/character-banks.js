@@ -1,5 +1,6 @@
 const {fail, freeze} = require("./util");
 const {hasUmingHK, isPrivateSlot, observedPolicy, compatibleMapping} = require("./supplement-policy");
+const {createChooserGroups} = require("./chooser-categories");
 
 const CHARACTER_BANK_GROUPS = freeze([
     {id: "blocks", label: "Blocks"}, {id: "lines", label: "Lines/frames"},
@@ -57,7 +58,8 @@ function createCharacterCatalog({profile, glyphStatus, rendering}) {
         : new Set();
     const umingHK = freeze(all.filter(entry => entry.available && hkKeys.has(entry.key)));
     const drawing = DRAWING_GROUP_IDS.flatMap(id => groups[id]).filter(Boolean).filter((entry, index, allEntries) => allEntries.findIndex(other => other.key === entry.key) === index);
-    return freeze({profileHash: profile.fingerprint, all, drawing, groups, blockBanks, scripts, umingHK,
+    const chooserGroups = createChooserGroups(all, scripts, drawingCategory, umingHK);
+    return freeze({profileHash: profile.fingerprint, all, drawing, groups, blockBanks, scripts, umingHK, chooserGroups,
         privateSlots: all.filter(entry => entry.privateSlot)});
 }
 

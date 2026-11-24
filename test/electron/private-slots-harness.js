@@ -50,12 +50,35 @@ async function run(root) {
     }
     const host=document.createElement("div");document.body.append(host);
     let choice;
-    const viewFor=(b,c)=>createCharacterBankView({root:host,catalog:c,rendering:b.rendering,
-        renderGlyph:b.renderer.renderGlyph,onSelect:value=>{choice=value;}});
+    const {emptyPersonalProfile}=load("personal-banks");
+    const viewFor=(b,c,personalState)=>createCharacterBankView({root:host,catalog:c,rendering:b.rendering,
+        renderGlyph:b.renderer.renderGlyph,personalState,onSelect:value=>{choice=value;}});
     const view=viewFor(bundle,catalog);
     const type=()=>host.querySelector("[data-script-filter]");
     const filter=value=>{type().value=value;type().dispatchEvent(new Event("change",{bubbles:true}));};
     const tiles=()=>[...host.querySelectorAll("[data-grid-entry]")];
+    await view.requestChooser();
+    assert.equal(type().querySelector('option[value="drawing"]')?.textContent, "Drawing glyphs");
+    for (const id of ["blocks","lines","triangles","symbols"]) assert.equal(type().querySelector(`option[value="${id}"]`),null);
+    const beforeDrawing=view.snapshot();
+    filter("arrows");
+    assert.equal(type().selectedOptions[0].textContent,"Arrows & pointers");
+    assert.ok(tiles().some(tile=>tile.dataset.key==="9d41"));
+    assert.ok(tiles().some(tile=>tile.dataset.key==="a1f7"));
+    filter("drawing");
+    assert.deepEqual(tiles().map(t=>t.dataset.key),catalog.chooserGroups.drawing.slice(0,96).map(e=>e.key));
+    host.querySelector("[data-chooser-cancel]").click();
+    assert.deepEqual({...view.snapshot(),chooserOpen:true},beforeDrawing);
+    for (const position of [11,12]) {
+        await view.requestChooser();filter("drawing");
+        tiles()[position].click();
+        const chosen=catalog.chooserGroups.drawing[position];
+        assert.deepEqual(choice.bytes,chosen.bytes);
+        assert.equal(view.snapshot().group,"drawing");
+        assert.equal(view.snapshot().pages.drawing,Math.floor(position/12));
+        assert.deepEqual(view.getBankSlot(position%12).bytes,chosen.bytes);
+        assert.equal(host.querySelector("[data-glyph].chosen").dataset.key,chosen.key);
+    }
     const checkOrdinaryGrid=()=>{
         const count=Number(host.querySelector("[data-grid-counts]").textContent.split(" ")[0]);
         assert.ok(tiles().every(t=>!keys.includes(t.dataset.key)));
@@ -70,7 +93,7 @@ async function run(root) {
     host.querySelector("[data-chooser-cancel]").click();
     view.update({documentEpoch:1});await view.requestChooser();
     filter("all");assert.equal(checkOrdinaryGrid(),19726);
-    filter("other");assert.equal(checkOrdinaryGrid(),catalog.scripts.other.length-151);
+    filter("other");assert.equal(checkOrdinaryGrid(),catalog.chooserGroups.other.length);
     filter("private-slots");
     assert.equal(type().selectedOptions[0].textContent,"Private-use slots");
     assert.deepEqual(tiles().map(t=>t.dataset.key),keys.slice(0,96));
@@ -85,6 +108,25 @@ async function run(root) {
     view.update({documentEpoch:2});assert.equal(view.snapshot().chooserOpen,false);
     view.dispose();const oldView=viewFor(legacy,oldCatalog);await oldView.requestChooser();
     assert.equal(type().querySelector('option[value="private-slots"]'),null);oldView.dispose();
+
+    const personal=viewFor(bundle,catalog,{...emptyPersonalProfile(),favourites:[keys[0],"41"]});
+    await personal.requestChooser();
+    const collection=host.querySelector("[data-bank-group]");
+    collection.value="personal:favourites";collection.dispatchEvent(new Event("change",{bubbles:true}));
+    assert.deepEqual(tiles().map(t=>t.dataset.key),["41"],"Personal All types cannot expose blank slots");
+    filter("private-slots");
+    assert.deepEqual(tiles().map(t=>t.dataset.key),[keys[0]],"Private filter intersects the saved Favorites");
+    tiles()[0].click();
+    assert.deepEqual(personal.getBankSlot(0).bytes,[0x82,0x64],"Saved private Favorites remain available on their F-key slot");
+    personal.dispose();
+
+    const retained=viewFor(bundle,catalog);
+    const position=catalog.groups.punctuation.findIndex(e=>e.key==="a2cf");
+    assert.ok(position>=0);
+    assert.equal(retained.restoreNavigation({group:"punctuation",pages:{drawing:0,symbols:0,punctuation:Math.floor(position/12),ascii:0,all:0}}),true);
+    host.querySelector(`[data-bank-slot="${position%12}"] [data-slot-label]`).click();
+    assert.ok(tiles().some(t=>t.dataset.key==="a2cf"&&t.classList.contains("chosen")),"Opening a retained fixed slot reveals its exact glyph despite category changes");
+    retained.dispose();
 
     const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"mb5-private-slots-"));
     const at=async registry=>createSession({defaultBundle:await registry.defaultBundle(),resolveBundle:registry.resolve,io:createProjectIO()});

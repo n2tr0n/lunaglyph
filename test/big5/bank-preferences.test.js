@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const JSON5 = require("json5");
 const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
-const nav = (group = "blocks", all = 0) => ({group, pages: {blocks: 0, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 0, all}});
+const nav = (group = "drawing", all = 0) => ({group, pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 0, all}});
 const hash = "a".repeat(64), other = "b".repeat(64);
 async function setup(t, preferences = {}) {
     const dir = await fs.mkdtemp("/tmp/opencode/bank-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
@@ -12,14 +12,39 @@ async function setup(t, preferences = {}) {
     return {file, preferences, store: createBig5PreferenceStore({file, preferences})};
 }
 
+test("legacy structural pages restore to Drawing glyphs page 1 without rewriting preferences", async t => {
+    for (const group of ["blocks", "lines", "triangles"]) {
+        const legacy = {group, pages: {blocks: 1, lines: 2, triangles: 3, symbols: 4, punctuation: 5, ascii: 6, all: 7}};
+        const {file, store} = await setup(t, {sentinel: 3, big5_character_banks: {version: 1, profiles: {[hash]: legacy}}});
+        const before = await fs.readFile(file, "utf8");
+        const migrated = {group: "drawing", pages: {drawing: 0, symbols: 4, punctuation: 5, ascii: 6, all: 7}};
+        assert.deepEqual(store.readBankNavigation(hash), migrated);
+        assert.equal(await fs.readFile(file, "utf8"), before);
+        migrated.pages.drawing = 1;
+        await store.rememberBankNavigation(hash, migrated);
+        const disk = JSON5.parse(await fs.readFile(file, "utf8"));
+        assert.equal(disk.sentinel, 3);
+        assert.deepEqual(disk.big5_character_banks, {version: 2, profiles: {[hash]: migrated}});
+        assert.deepEqual(createBig5PreferenceStore({file, preferences: disk}).readBankNavigation(hash), migrated);
+    }
+});
+
+test("impossible legacy Blocks pages are rejected before migration discards them", async t => {
+    const legacy = {group: "all", pages: {blocks: 2, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 0, all: 0}};
+    const {file, store} = await setup(t, {big5_character_banks: {version: 1, profiles: {[hash]: legacy}}});
+    const before = await fs.readFile(file, "utf8");
+    assert.throws(() => store.readBankNavigation(hash), {code: "INVALID_BANK_NAVIGATION"});
+    assert.equal(await fs.readFile(file, "utf8"), before);
+});
+
 test("navigation validation rejects untrusted shapes and uses active group bounds", () => {
     const {validateBankNavigation} = require("../../app/big5/bank-preferences");
-    const good = nav("all", 1656), counts = {blocks: 0, lines: 1, triangles: 1, symbols: 1, punctuation: 1, ascii: 8, all: 1657};
+    const good = nav("all", 1656), counts = {drawing: 0, symbols: 1, punctuation: 1, ascii: 8, all: 1657};
     const result = validateBankNavigation(good, {pageCounts: counts});
     good.pages.all = 0; assert.equal(result.pages.all, 1656); assert.ok(Object.isFrozen(result.pages));
     const hidden = nav(); Object.defineProperty(hidden, "extra", {value: 1});
     const getter = nav(); Object.defineProperty(getter.pages, "all", {get() { throw Error("must not read getter"); }, enumerable: true});
-    for (const value of [hidden, getter, {...nav(), group: "drawing"}, {...nav(), extra: true}, {...nav(), pages: {...nav().pages, ascii: 8}},
+    for (const value of [hidden, getter, {...nav(), group: "blocks"}, {...nav(), extra: true}, {...nav(), pages: {...nav().pages, ascii: 8}},
         nav("all", 1657), nav("all", -1), nav("all", 0.5), Object.create(nav())]) {
         assert.throws(() => validateBankNavigation(value, {pageCounts: counts}), error => error.code === "INVALID_BANK_NAVIGATION");
     }
@@ -41,12 +66,12 @@ test("navigation survives reconstruction with per-profile pages and unrelated se
 
 test("malformed persisted state and overflow are visible errors without preference loss or eviction", async t => {
     const profiles = Object.fromEntries(Array.from({length: 32}, (_, i) => [i.toString(16).padStart(64, "0"), nav()]));
-    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 1, profiles}});
+    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 2, profiles}});
     assert.equal(typeof store.rememberBankNavigation, "function");
     const before = await fs.readFile(file, "utf8");
     await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "BANK_PROFILE_LIMIT"});
     assert.equal(await fs.readFile(file, "utf8"), before); assert.equal(Object.keys(preferences.big5_character_banks.profiles).length, 32);
-    preferences.big5_character_banks.version = 2;
+    preferences.big5_character_banks.version = 1;
     assert.throws(() => store.readBankNavigation(hash), {code: "INVALID_BANK_NAVIGATION"});
     await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "INVALID_BANK_NAVIGATION"});
     assert.equal(preferences.sentinel, 17); assert.equal(await fs.readFile(file, "utf8"), before);

@@ -3,7 +3,7 @@ const fs = require("node:fs/promises"), path = require("node:path"), JSON5 = req
 const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
 const {emptyPersonalProfile} = require("../../app/big5/personal-banks");
 const hash = "a".repeat(64), id = "b".repeat(32);
-const nav = {group: "ascii", pages: {blocks: 0, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 2, all: 0}};
+const nav = {group: "ascii", pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 2, all: 0}};
 const add = key => ({expectedRevision: 0, operation: {type: "favouriteAdd", key}});
 function ready(store) { assert.equal(typeof store.mutatePersonalBanks, "function", "Serialized personal-bank persistence must be implemented"); }
 async function setup(t, initial = {}) {

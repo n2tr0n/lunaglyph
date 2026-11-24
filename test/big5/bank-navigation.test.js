@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const nav = page => ({group: "all", pages: {blocks: 0, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 0, all: page}});
-const pageCounts = {blocks: 1, lines: 1, triangles: 1, symbols: 1, punctuation: 1, ascii: 8, all: 9};
+const nav = page => ({group: "all", pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 0, all: page}});
+const pageCounts = {drawing: 1, symbols: 1, punctuation: 1, ascii: 8, all: 9};
 function create(options) {
     let factory;
     try { factory = require("../../app/big5/bank-navigation").createBankNavigationPersistence; } catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
