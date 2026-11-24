@@ -6,3 +6,13 @@ server*.ans
 Thumbs.db
 .rtk
 /.local-corpus/
+/assets/fonts/*
+!/assets/fonts/.gitattributes
+!/assets/fonts/README.md
+!/assets/fonts/NOTICES.md
+!/assets/fonts/licenses/
+!/assets/fonts/uming.ttc
+!/assets/fonts/NotoSerifCJKtc-Regular.otf
+!/assets/fonts/DejaVuSans.ttf
+!/assets/fonts/DejaVuSansMono.ttf
+!/assets/fonts/LXGWWenKaiMonoTC-Light.ttf

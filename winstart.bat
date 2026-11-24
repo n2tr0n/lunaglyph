@@ -1,4 +1,6 @@
-cd /d C:\repo\moeB5ius
-set "MOEB5_LOCAL_CONFIG=%CD%\.local-corpus\windows\config.json"
+@echo off
+setlocal
+cd /d "%~dp0" || exit /b 1
+set "MOEB5_LOCAL_CONFIG="
 set "ELECTRON_RUN_AS_NODE="
-npm start
+call npm start

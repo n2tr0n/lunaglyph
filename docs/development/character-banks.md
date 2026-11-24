@@ -80,21 +80,11 @@ as an explicit override. If a required default font is missing or mismatched,
 the setup screen reports the error and lets you choose a local configuration;
 the app does not silently fall back to the old profile.
 
-This Linux development setup does not bundle fonts. It requires the exact files:
-
-| Role | Path |
-| --- | --- |
-| AR PL UMing, face 0 | `/usr/share/fonts/truetype/arphic/uming.ttc` |
-| AR PL UMing HK, face 1 | Same pinned `uming.ttc` file |
-| Noto Serif CJK TC Regular | `.local-corpus/font-recon/p51b-observed/NotoSerifCJKtc-Regular.otf` |
-| DejaVu Sans | `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` |
-| DejaVu Sans Mono | `/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf` |
-| LXGW WenKai Mono TC Light | `.local-corpus/font-recon/p51b-observed/LXGWWenKaiMonoTC-Light.ttf` |
-
-The base hash is in the config and supplement hashes are in
-[`supplement-policy.js`](../../app/big5/supplement-policy.js).
-Clones need their own authorized copies or a config pointing to those exact
-files. The tracked default directly registers the earlier HK, 65-glyph and
+The source checkout includes the five pinned files and their notices in
+[`assets/fonts/`](../../assets/fonts/README.md). The default uses paths relative
+to the configuration, so Windows and Linux can use the same JSON without
+installing fonts. Installer bundling is deferred.
+The tracked default directly registers the earlier HK, 65-glyph and
 396-only policies, the old Ruby/UMing config, and local legacy configs when
 available. Existing `.mb5` projects reopen with their
 saved exact mapping and rendering resources, not the new default. If an exact

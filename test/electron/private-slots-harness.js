@@ -18,6 +18,10 @@ async function run(root) {
     const {createCharacterCatalog}=load("character-banks"), {createCharacterBankView}=load("character-bank-view");
     const {importAnsi}=load("import"), {encodeProject}=load("project");
     const config=name=>`${root}/app/big5/data/${name}.json`;
+    const {fontPath,observedGlyphFonts}=await load("profile-config").loadLocalConfig(config("private-slots-default-config"));
+    assert.deepEqual([fontPath,...Object.values(observedGlyphFonts)],[
+        "uming.ttc","NotoSerifCJKtc-Regular.otf","DejaVuSans.ttf","DejaVuSansMono.ttf","LXGWWenKaiMonoTC-Light.ttf"
+    ].map(file=>path.join(root,"assets","fonts",file)), "The normal-launch fonts resolve inside the checkout");
     const registryAt=name=>createResourceRegistry({defaultConfigPath:config(name),loadBundle:loadResourceBundle});
     const current=registryAt("private-slots-default-config"), previous=registryAt("expanded-glyph-default-config");
     const bundle=await current.defaultBundle(), legacy=await previous.defaultBundle();

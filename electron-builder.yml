@@ -4,6 +4,10 @@ directories:
 appId: org.andyherbert.moebius
 productName: Moebius
 copyright: Copyright © 2022 Andy Herbert
+files:
+  # Checkout-local proof-of-concept fonts are not cleared for distribution.
+  - "!assets/fonts{,/**/*}"
+  - "!.local-corpus{,/**/*}"
 extraResources:
   - from: build/ans
     to: ans

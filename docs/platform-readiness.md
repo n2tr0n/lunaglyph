@@ -21,7 +21,10 @@ to reuse local assets.
   notices for mappings, fonts, and derived/extracted/converted assets. Specifically
   review the exact AR PL UMing (`uming.ttc`) face/file and any derived face data,
   including attribution and availability obligations, and Ruby Big5-UAO mapping
-  source notices. Preserve required upstream credits.
+  source notices. Preserve required upstream credits. The
+  [pinned-font attribution audit](architecture/pinned-font-attribution-audit.md)
+  records the five default binaries, their notice requirements, and the
+  remaining public-package questions.
 - [ ] **Editable `.mb5` portability:** resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
   Electron/Chromium upgrades, even when the exact fonts already match. Define
