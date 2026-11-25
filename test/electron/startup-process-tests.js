@@ -28,7 +28,7 @@ const cases = [
     ...[undefined, process.env.MOEB5_LOCAL_CONFIG, {obsolete: true}].map((remembered, index) => ({
         name: `normal-default-${index}`, args: [], environmentPath: undefined,
         preferences: {debug: false, sentinel: {preserve: true}, ...(remembered === undefined ? {} : {big5_default_config_path: remembered})},
-        expected: {windows: 1, errors: 0, ...candidate, preservePreferences: true},
+        expected: {windows: 1, errors: 0, ...candidate, preservePreferences: true, checkLoading: index === 0},
     })),
     // Keep each heavy default-resource admission within the existing process
     // deadline, rather than serializing two admissions in one test process.
@@ -36,6 +36,9 @@ const cases = [
         expected: {windows: 1, errors: 0, checkNew: candidate.defaultProfile}},
     {name: 'normal-default-cli-split-digit', args: [digit], environmentPath: undefined,
         expected: {windows: 1, errors: 0, ...candidate, sources: [digit], digitHex}},
+    {name: 'startup-shell-failure', args: [], environmentPath: undefined,
+        preferences: {debug: false},
+        expected: {windows: 1, errors: 0, shellFailure: true, setupError: 'Injected startup shell failure'}},
     ...unavailableFonts,
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0}},

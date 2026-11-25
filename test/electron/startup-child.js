@@ -1,20 +1,42 @@
 // Instrumentation only: production main is loaded before app.ready; real argv is
 // left untouched. Native error dialogs are captured to avoid unattended blocking.
-const {app, BrowserWindow, dialog, ipcMain} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, session} = require('electron');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 app.setAppPath(require('node:path').resolve(__dirname, '../..'));
 app.setPath('userData', process.env.MOEB5_STARTUP_USER_DATA);
 const errors = [];
 const unhandled = [], readiness = [], completed = [], readinessMs = [];
+const startupViews = new Map();
 const started = Date.now();
+const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
+if (expectation.checkLoading || expectation.shellFailure) app.once('ready', () =>
+    session.defaultSession.setPreloads([require('node:path').join(__dirname, 'startup-loading-preload.js')]));
 process.on('unhandledRejection', error => unhandled.push(error.message));
-ipcMain.on('big5_shell_ready', (event, data) => {readiness.push([data.id, 'shell']); readinessMs.push(Date.now()-started);});
+ipcMain.on('big5_shell_ready', (event, data) => {
+    readiness.push([data.id, 'shell']); readinessMs.push(Date.now()-started);
+});
+if (expectation.checkLoading) ipcMain.on('test_startup_resources_pending', ({sender}) => {
+    const win = BrowserWindow.fromWebContents(sender);
+    if (!win || startupViews.has(win.id)) return;
+    startupViews.set(win.id, sender.executeJavaScript(`new Promise(resolve => {
+        function sample() {
+            if (![...document.styleSheets].some(sheet => sheet.href?.endsWith('/big5.css'))) {
+                requestAnimationFrame(sample); return;
+            }
+            const loading = document.getElementById('big5-loading'), chooser = document.getElementById('big5-setup-choose');
+            resolve({chooser: !!chooser.getClientRects().length, message: loading?.getClientRects().length ? loading.textContent : null,
+                height: document.getElementById('toolbar').getBoundingClientRect().height});
+        }
+        requestAnimationFrame(sample);
+    })`).catch(error => ({error: error.message})).finally(() => {
+        if (!sender.isDestroyed()) sender.send('test_release_startup_resources');
+    }));
+});
 ipcMain.on('big5_ready', (event, data) => {readiness.push([data.id, 'ready']); readinessMs.push(Date.now()-started);});
 ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.requestId]));
 dialog.showErrorBox = (title, message) => errors.push(message);
 require('../../app/moebius');
-const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
 const initialDefaultPreference = expectation.preservePreferences ? require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8')) : null;
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
 let stage = 'waiting for initial window';
@@ -37,6 +59,7 @@ app.whenReady().then(async () => {
         if (expectation.setupErrorIncludes) assert.ok(setup?.error?.includes(expectation.setupError), `Expected resource error in setup, got ${setup?.error}`);
         else assert.equal(setup?.error, expectation.setupError, 'Exact selection error must reach setup');
         assert.equal(setup.hidden, false); assert.equal(setup.disabled, false); assert.equal(setup.panel, false, 'Lower-priority resources must not load a session');
+        assert.equal(await win.webContents.executeJavaScript(`!!document.getElementById('big5-loading')?.getClientRects().length`), false);
         assert.equal(win.isVisible(), true);
         assert.deepEqual(readiness.filter(([id]) => id === win.id), [[win.id, 'shell']]);
         assert.deepEqual(completed, [], 'Queued Open must remain pending during setup');
@@ -114,6 +137,19 @@ app.whenReady().then(async () => {
         })`);
         assert.deepEqual(observed, {hex:expectation.digitHex, bytes:[0x98,0x41], unicode:'❶', foregrounds:[1,2], rightOwner:0});
     }
+    if (expectation.checkLoading) {
+        const first = BrowserWindow.getAllWindows()[0];
+        await checkLoading(first);
+        stage = 'checking loading on New from the default editor';
+        await first.webContents.executeJavaScript(`require('electron').ipcRenderer.send('new_document', {id: ${first.id}}); true`);
+        let next;
+        while (!next && Date.now() < deadline) {
+            next = BrowserWindow.getAllWindows().find(win => win.id !== first.id && startupViews.has(win.id));
+            if (!next) await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.ok(next, 'New must create a second editor');
+        await checkLoading(next);
+    }
     if (expectation.checkNew) {
         stage = 'opening and checking New';
         assert.ok(process.env.MOEB5_LOCAL_CONFIG, 'New scenario starts with an explicit environment config');
@@ -137,6 +173,20 @@ app.whenReady().then(async () => {
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
+
+async function checkLoading(win) {
+    const loading = await startupViews.get(win.id);
+    assert.equal(loading?.chooser, false, `No configuration chooser during normal loading: ${JSON.stringify(loading)}`);
+    assert.equal(loading.message, 'Loading editor…');
+    assert.equal(loading.height, 58, 'Loading uses a compact toolbar');
+    const ready = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>({
+        loading: !!document.getElementById('big5-loading').getClientRects().length,
+        chooser: !!document.getElementById('big5-setup-choose').getClientRects().length,
+        blocked: ui.session.snapshot().blockedReasons,
+        canvas: !!document.querySelector('#ice_color_container canvas')
+    }))`);
+    assert.deepEqual(ready, {loading:false, chooser:false, blocked:[], canvas:true});
+}
 
 async function checkExpandedPolicy(win) {
     const info = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{

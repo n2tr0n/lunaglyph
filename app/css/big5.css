@@ -89,6 +89,8 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 #big5-selection-graphic:is([data-kind="range"], [data-kind="preview"])::after { display: none; }
 #big5-selection-graphic:is([data-kind="range"], [data-kind="preview"]) { background: repeating-linear-gradient(to right, #62676d 0 8px, #858b92 8px 9px); }
 #big5-selection { position: absolute; box-sizing: border-box; border: 1px solid cyan; pointer-events: none; z-index: 10; }
+body[data-backend="big5"]:has(#big5-loading:not([hidden])) { --toolbar-height: var(--big5-tool-compact-height); }
+#big5-loading:not([hidden]) { display: flex; align-items: center; height: 100%; padding: 0 12px; font-size: 12px; }
 #big5-setup { padding: 12px; }
 #big5-setup[hidden] { display: none; }
 #big5-setup-error, #big5-config-notice { color: #ff9090; white-space: normal; user-select: text; }
