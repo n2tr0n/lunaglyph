@@ -8,10 +8,15 @@ async function environment() {
     const click = selector => { const node = $(selector); assert.ok(node, selector); assert.equal(node.disabled, false, selector); node.click(); };
     const change = (selector, value) => { const node = $(selector); if (node.type === "checkbox") node.checked = value; else node.value = String(value); node.dispatchEvent(new Event("change", {bubbles: true})); };
     const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
+    function ordinaryIndex(key) {
+        const {profile,renderer,rendering}=ui.session.activeResources();
+        const {createCharacterCatalog,builtInBank}=require("../../app/big5/character-banks");
+        return builtInBank(createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering}),"all").findIndex(entry=>entry.key===key);
+    }
     async function manage() { openManager(); await idle(); assert.equal($("#big5-personal-manager").hidden, false); }
     async function choose(key) {
         selectCollection("all");
-        const index = ui.session.activeResources().profile.entries().findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
+        const index = ordinaryIndex(key);
         assert.ok(index >= 0); change("[data-grid-page-input]", Math.floor(index / 96) + 1);
         click(`[data-grid-entry][data-key="${key}"]`); await idle();
     }
@@ -29,7 +34,7 @@ async function environment() {
         if (manager && !manager.hidden) click("[data-personal-choose]"); else openChooser();
         await idle(); assert.equal($("[data-chooser]").hidden, false, "Favourite action uses the live production character chooser");
         selectCollection("all");
-        const entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
+        const index = ordinaryIndex(key);
         assert.ok(index >= 0, `Character bank contains ${key}`);
         change("[data-grid-page-input]", Math.floor(index / 96) + 1); await idle();
         const action = $(`[data-grid-entry][data-key="${key}"]`); assert.ok(action, `Chooser exposes favourite glyph ${key}`);

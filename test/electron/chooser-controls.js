@@ -53,11 +53,18 @@ function commitCollection(value, root = document, key) {
     const input = chooser.querySelector("[data-grid-page-input]");
     const page = Math.floor((Number(root.querySelector("[data-bank-page-input]").value) - 1) / 8) + 1;
     const pages = [...new Set([Math.min(page, Number(input.max)), ...Array.from({length: Number(input.max)}, (_, i) => i + 1)])];
+    let first;
     for (const page of pages) {
         input.value = String(page); input.dispatchEvent(new Event("change", {bubbles: true}));
         const available = [...chooser.querySelectorAll("[data-grid-entry]:not([disabled])")];
+        if (available.length && (!first || page < first.page)) first = {page, key: available[0].dataset.key};
         const entry = key ? available.find(node => node.dataset.key === key) : available.find(node => toolbarKeys.includes(node.dataset.key));
         if (entry) { entry.click(); return entry.dataset.key; }
+    }
+    if (!key && first) {
+        input.value = String(first.page); input.dispatchEvent(new Event("change", {bubbles:true}));
+        const entry = chooser.querySelector(`[data-grid-entry][data-key="${first.key}"]`);
+        entry.click(); return first.key;
     }
     throw new Error(`No choosable ${key || "toolbar entry"} in ${value}; empty collections cannot commit navigation`);
 }

@@ -9,7 +9,7 @@ test("glyph writes merge queued bank/config/personal and synchronous legacy writ
     const dir = await fs.mkdtemp("/tmp/opencode/glyph-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
     const file = path.join(dir, "prefs.json"), preferences = {sentinel: true};
     const store = createBig5PreferenceStore({file, preferences}); ready(store);
-    const hash = "a".repeat(64), navigation = {group: "ascii", pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 2, all: 0}};
+    const hash = "a".repeat(64), navigation = {group: "ascii", pages: require("./bank-page-fixture")({ascii:2})};
     const writes = [store.rememberGlyphBorderSettings(request()), store.rememberBankNavigation(hash, navigation), store.mutatePersonalBanks(hash, {expectedRevision: 0, operation: {type: "favouriteAdd", key: "41"}}), store.rememberBig5Config("/config.json")];
     preferences.legacy = 42; await fs.writeFile(file, JSON5.stringify(preferences)); await Promise.all(writes);
     const disk = JSON5.parse(await fs.readFile(file, "utf8"));

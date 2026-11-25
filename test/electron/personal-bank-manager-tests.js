@@ -178,6 +178,8 @@ async function integrationCorrections(resources, catalog) {
     const query = selector => root.querySelector(selector);
     const click = selector => query(selector).click();
     manager.open(); await settle();
+    assert.equal(query("[data-personal-show-favourites]").getAttribute("aria-pressed"), "true", "First open selects Favorites even with existing banks");
+    click(`[data-personal-select-bank="${firstId}"]`); await settle();
     check("Favorites manager presentation and actions", () => {
         assert.equal(root.getAttribute("aria-label"), "Favorites manager");
         assert.equal(query("h2").textContent, "Favorites manager");
@@ -486,6 +488,10 @@ async function run() {
     const stale = pendingChoices.shift();
     manager.close(); manager.open(); stale.onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.banks[0].slots[2], null, "late nested selection must not target reopened manager");
+    assert.equal(root.querySelector("[data-personal-show-favourites]").getAttribute("aria-pressed"), "true", "Reopening defaults to Favorites even after editing a bank");
+    assert.ok(!root.querySelector('[data-personal-favourite="a440"]').closest("[hidden]"), "Saved Favorites are visible on reopen");
+    assert.equal(root.querySelector(`[data-personal-select-bank="${bankId}"]`).getAttribute("aria-pressed"), "false");
+    click(`[data-personal-select-bank="${bankId}"]`);
     click('[data-personal-slot-select="2"]'); assert.equal(root.querySelector('[data-personal-choose]').textContent, "Choose");
     assert.equal(root.querySelector('[data-personal-choose]').getAttribute("aria-label"), "Choose character for slot F3");
     click('[data-personal-choose]'); pendingChoices.shift().onChoose("8140"); await new Promise(resolve => setTimeout(resolve, 0));

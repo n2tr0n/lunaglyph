@@ -131,21 +131,24 @@ async function run({stage, configPath}) {
                 console.log("PASS: character-bank production trusted F1–F12 exactly-once");
                 await select("drawing", 2);
                 await select("all", latePage);
-                await js(`${controller}.then(async ui=>{const state=ui.session.snapshot().state;const renderer=ui.session.activeResources().renderer;const bytes=await renderer.exportPng(state);await Promise.all([renderer.exportPng(state),...Array.from({length:12},()=>renderer.renderGlyph({bytes:[65],rendering:state.rendering,attrs:[{fg:7,bg:0}]}))]);const after=await renderer.exportPng(state);require('node:assert/strict').deepEqual(after,bytes);return true})`);
-                console.log("PASS: character-bank production preview/export race");
-            } else {
-                assert.equal(await js("document.querySelector('[data-bank-group]').value"), "all");
-                assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), String(latePage));
-                await js(`require(${chooserControls}).chooseCollection('ascii')`);
-                assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "3");
-                await js(`require(${chooserControls}).chooseCollection('drawing')`);
-                assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "2");
-                await idle();
+                 await js(`${controller}.then(async ui=>{const state=ui.session.snapshot().state;const renderer=ui.session.activeResources().renderer;const bytes=await renderer.exportPng(state);await Promise.all([renderer.exportPng(state),...Array.from({length:12},()=>renderer.renderGlyph({bytes:[65],rendering:state.rendering,attrs:[{fg:7,bg:0}]}))]);const after=await renderer.exportPng(state);require('node:assert/strict').deepEqual(after,bytes);return true})`);
+                 console.log("PASS: character-bank production preview/export race");
+                 await select("decorative", 2);
+                 assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "2");
+             } else {
+                 assert.equal(await js("document.querySelector('[data-bank-group]').value"), "all");
+                 assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), "2");
+                 await js(`require(${chooserControls}).openChooserReady().then(()=>true)`);
+                 assert.equal(await js("document.querySelector('[data-script-filter]').value"), "decorative");
+                 await js("document.querySelector('[data-chooser-cancel]').click()");
+                 await idle();
                 console.log("PASS: character-bank actual process restart navigation");
             }
             const disk = JSON5.parse(fs.readFileSync(preferencesFile, "utf8"));
             assert.deepEqual(disk.bank_test_sentinel, {unchanged: 17}); assert.equal(disk.big5_default_config_path, "/sentinel/config");
-            assert.equal(disk.big5_character_banks.profiles[profileHash].pages.all, latePage - 1);
+             assert.equal(disk.big5_character_banks.profiles[profileHash].pages.all, latePage - 1);
+             assert.equal(disk.big5_character_banks.profiles[profileHash].pages.ascii, 2);
+             assert.equal(disk.big5_character_banks.profiles[profileHash].pages.drawing, 1);
             console.log(`PASS: character-bank persistence ${phase} sentinel/config/category pages`);
         }
         clearTimeout(watchdog);

@@ -168,7 +168,7 @@ async function run({configPath}) {
         panel.scrollLeft = 0;
     }
     document.body.style.width = "";
-    commitCollection("drawing", host);
+    commitCollection("drawing", host, catalog.chooserGroups.drawing[0].key);
     // Changing category schedules fresh asynchronous glyph rendering.
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(getComputedStyle(host.querySelector("[data-glyph]")).backgroundColor, "rgb(0, 0, 0)", "glyph surround is black without changing Typing preview attributes");
@@ -180,7 +180,7 @@ async function run({configPath}) {
     assert.deepEqual(slotIdentity, {bytes: [...drawing[0].bytes], profileHash: catalog.profileHash});
     assert.equal(view.getBankSlot(-1), null); assert.equal(view.getBankSlot(12), null);
     const saved = view.snapshot();
-    commitCollection("ascii", host);
+    commitCollection("ascii", host, "20");
     assert.equal(view.snapshot().group, "ascii");
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, "/8", "ASCII category displays its eight-bank total");
     click("[data-bank-next]");
@@ -196,15 +196,15 @@ async function run({configPath}) {
     bankPageInput.value = "9"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     click("[data-bank-next]"); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
     click("[data-bank-previous]"); assert.equal(bankPageInput.value, "9"); assertBankSpacing();
-    commitCollection("drawing", host);
+    commitCollection("drawing", host, drawing[0].key);
     assertBankSpacing();
     assert.equal(bankPageInput.value, "1"); assert.equal(bankPageTotal.textContent, `/${drawingBanks}`, "switching categories restores that category's page and total");
     assert.equal(view.snapshot().pages.drawing, saved.pages.drawing, "category page state remains independent");
-    commitCollection("ascii", host);
+    commitCollection("ascii", host, "2c");
     assert.equal(view.snapshot().pages.ascii, 1, "each category retains its own bank page");
-    commitCollection("drawing", host);
+    commitCollection("drawing", host, drawing[0].key);
     assert.equal(view.getBankSlot(0).profileHash, catalog.profileHash);
-    const allPages = Object.fromEntries(["drawing", "symbols", "punctuation", "ascii", "all"].map(key => [key, 0]));
+    const allPages = require("../big5/bank-page-fixture")();
     assert.equal(view.restoreNavigation({group: "drawing", pages: {...allPages, unexpected: 0}}), false, "restore rejects extra page keys");
     click("[data-bank-next]"); await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(host.querySelector("[data-bank-page-label]").textContent, `Bank 2 / ${drawingBanks}`);
@@ -269,13 +269,13 @@ async function run({configPath}) {
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     const filteredEntry = host.querySelector(`[data-grid-entry][data-key="${allKey}"]`); assert.ok(filteredEntry);
     filteredEntry.click();
-    assert.equal(view.snapshot().group, "all"); assert.equal(view.snapshot().pages.all, Math.floor(catalog.all.findIndex(entry => entry.key === allKey) / 12));
-    assert.equal(navigationChanges.at(-1).group, "all", "filtered selection publishes complete All navigation");
+    assert.equal(view.snapshot().group, "han"); assert.equal(view.snapshot().pages.han, Math.floor(filteredIndex / 12));
+    assert.equal(navigationChanges.at(-1).group, "han", "filtered selection commits the same category to the strip");
 
     const beforeCategoryCancel = view.snapshot();
     openChooser();
     const categorySelect = host.querySelector("[data-script-filter]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
-    assert.equal(view.snapshot().group, "ascii", "chooser can browse a different fixed collection");
+    assert.equal(view.snapshot().group, "han", "browsing does not change the committed strip");
     click("[data-chooser-cancel]");
     assert.deepEqual(view.snapshot(), beforeCategoryCancel, "cancel restores the previous active category and pages");
 
@@ -393,7 +393,7 @@ async function run({configPath}) {
     if (catalog.all.some(entry => !entry.available)) {
         const missing = catalog.all.find(entry => !entry.available);
         const page = Math.floor(catalog.all.indexOf(missing) / 12);
-        const savedPages = Object.fromEntries(["drawing", "symbols", "punctuation", "ascii", "all"].map(key => [key, key === "all" ? page : 0]));
+        const savedPages = require("../big5/bank-page-fixture")({all:page});
         assert.equal(view.restoreNavigation({group: "all", pages: savedPages}), true);
         click(`[data-bank-slot="${catalog.all.indexOf(missing) % 12}"] [data-slot-label]`);
         assert.equal(host.querySelector(`[data-grid-entry][data-key="${missing.key}"]`).disabled, true);

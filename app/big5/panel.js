@@ -1,4 +1,4 @@
-const {createCharacterCatalog} = require("./character-banks");
+const {createCharacterCatalog, builtInBank} = require("./character-banks");
 const {BANK_GROUP_IDS} = require("./bank-preferences");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs} = require("./drawing-attributes");
@@ -524,7 +524,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
-    bankPageCounts: () => Object.fromEntries(BANK_GROUP_IDS.map(id => [id, Math.ceil((id === "all" ? bankCatalog.all : id === "drawing" ? bankCatalog.chooserGroups.drawing : bankCatalog.groups[id]).length / 12)])),
+    bankPageCounts: () => Object.fromEntries(BANK_GROUP_IDS.map(id => [id, Math.ceil(builtInBank(bankCatalog, id).length / 12)])),
     bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
      chooserOpen: () => modalOpen() || drawingPopupOpen(), error: showError, dispose() {
            updateHover(null); disposed = true; hoverGeneration++;

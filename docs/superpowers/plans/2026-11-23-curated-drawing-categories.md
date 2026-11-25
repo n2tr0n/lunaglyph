@@ -80,4 +80,5 @@
   restart. The default-profile private-slot/curated picker harness and both
   production selector runs (expanded default and earlier Ruby) passed on Xvfb.
   No native desktop acceptance or Windows/macOS test is claimed.
-- [ ] User desktop acceptance of the integrated chooser and F1–F12 workflow.
+- [x] User accepted the integrated chooser and F1–F12 workflow on 2026-11-24
+  after the [shared-order follow-up](2026-11-24-picker-strip-order.md).

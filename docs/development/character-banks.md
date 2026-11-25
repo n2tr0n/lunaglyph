@@ -3,8 +3,10 @@
 The paged chooser organizes built-in entries under **Type**. **Drawing glyphs**
 is one ordered set: horizontal then vertical blocks, lines and junctions,
 triangles and diagonals, geometric shapes, then spacers and detail marks.
-Choosing a Drawing glyph opens the matching twelve-slot F1–F12 page in the
-same order. Distinct byte aliases remain separate, even when they look alike.
+Choosing from any built-in Type opens the matching twelve-slot F1–F12 page
+in that category's order. The first entry is F1; unavailable entries keep
+their position but cannot be typed. Distinct byte aliases remain separate,
+even when they look alike.
 
 **Arrows & pointers**, **Punctuation & brackets**, **ASCII**,
 **Full-width Latin & digits**, **Math & technical symbols**, and
@@ -14,9 +16,8 @@ language guesses. An entry can belong to more than one useful category;
 Other contains entries not covered elsewhere. **All types** still shows the
 complete ordinary repertoire. Blank **Private-use slots** keep their
 dedicated filter, separate from the available **UMing HK glyphs**.
-Other types route to an applicable existing fixed bank or the full All bank;
-Hiragana retains its toolbar paging. Personal Favorites and custom slot
-order do not change. Bank arrows wrap and page numbers are one-based.
+Browsing alone does not change the strip. Personal Favorites and custom
+slot order do not change. Bank arrows wrap and page numbers are one-based.
 
 - With artwork focus, F1–F12 types the corresponding slot. Click its glyph to
   type at the cursor. Typing colours and Insert/Overwrite mode apply.
@@ -98,10 +99,13 @@ cross-platform project portability separately.
 
 ## Navigation storage
 
-Main owns a bounded `big5_character_banks` preference record, version 2, keyed by
+Main owns a bounded `big5_character_banks` preference record, version 3, keyed by
 exact profile fingerprint. It stores the selected bank and page for each
 built-in bank, not custom assignments. An old Blocks, Lines, or Triangles
-selection opens Drawing glyphs page 1; other page positions are retained.
+selection opens Drawing glyphs page 1. An old Symbols selection opens
+Decorative symbols page 1; old Punctuation and All positions reset to page 1.
+Drawing glyphs and ASCII positions carry forward unchanged. An unavailable
+saved special bank opens All types.
 Migration is written only on a successful navigation save. Up to 32 profiles can be remembered; overflow,
 malformed records and failed disk writes produce visible warnings without eviction
 or artwork changes. Configuration/navigation writes share the same serialized

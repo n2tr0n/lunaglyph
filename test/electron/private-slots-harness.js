@@ -58,6 +58,26 @@ async function run(root) {
     const filter=value=>{type().value=value;type().dispatchEvent(new Event("change",{bubbles:true}));};
     const tiles=()=>[...host.querySelectorAll("[data-grid-entry]")];
     await view.requestChooser();
+    filter("decorative");
+    assert.equal(tiles()[0].dataset.key,"91f3");
+    const decorativeRow=tiles().slice(0,12).map(t=>t.dataset.key);
+    tiles()[0].click();
+    assert.deepEqual(view.getBankSlot(0)?.bytes,[0x91,0xf3],"First Decorative symbol is F1");
+    assert.deepEqual([...host.querySelectorAll("[data-glyph]")].map(t=>t.dataset.key),decorativeRow);
+    for (const id of [...Object.keys(catalog.chooserGroups), "all", "uming-hk", "private-slots"]) {
+        const stripBeforeChoice=view.snapshot().group, before=choice;
+        await view.requestChooser();filter(id);
+        const page=tiles(), index=page.findIndex(t=>!t.disabled);
+        assert.ok(index>=0,id);
+        assert.equal(view.snapshot().group,stripBeforeChoice);
+        assert.equal(choice,before);
+        page[index].click();
+        const row=page.slice(index-index%12,index-index%12+12);
+        assert.equal(view.snapshot().group,id);
+        assert.deepEqual([...host.querySelectorAll("[data-glyph]")].map(t=>t.dataset.key),row.map(t=>t.dataset.key),id);
+        assert.deepEqual(view.getBankSlot(index%12).bytes,[...Buffer.from(page[index].dataset.key,"hex")],id);
+    }
+    await view.requestChooser();
     assert.equal(type().querySelector('option[value="drawing"]')?.textContent, "Drawing glyphs");
     for (const id of ["blocks","lines","triangles","symbols"]) assert.equal(type().querySelector(`option[value="${id}"]`),null);
     const beforeDrawing=view.snapshot();
@@ -98,6 +118,8 @@ async function run(root) {
     assert.equal(type().selectedOptions[0].textContent,"Private-use slots");
     assert.deepEqual(tiles().map(t=>t.dataset.key),keys.slice(0,96));
     host.querySelector("[data-grid-next]").click();assert.deepEqual(tiles().map(t=>t.dataset.key),keys.slice(96));
+    assert.equal(host.querySelector("[data-grid-page-input]").value,"2");
+    assert.equal(host.querySelector("[data-grid-page-input]").getAttribute("aria-label"),"Chooser page number, 2 of 2");
     host.querySelector("[data-grid-previous]").click();
     const tile=tiles()[0];
     assert.equal(tile.title,"Private-use slot · Big5 82 64. Normally appears blank. A compatible font may display a glyph.");
@@ -121,11 +143,16 @@ async function run(root) {
     personal.dispose();
 
     const retained=viewFor(bundle,catalog);
-    const position=catalog.groups.punctuation.findIndex(e=>e.key==="a2cf");
+    const position=catalog.chooserGroups.fullwidth.findIndex(e=>e.key==="a2cf");
     assert.ok(position>=0);
-    assert.equal(retained.restoreNavigation({group:"punctuation",pages:{drawing:0,symbols:0,punctuation:Math.floor(position/12),ascii:0,all:0}}),true);
+    const pages=require(`${root}/test/big5/bank-page-fixture`);
+    await retained.requestChooser();
+    assert.equal(retained.restoreNavigation({group:"decorative",pages:pages({decorative:1})}),true);
+    host.querySelector("[data-chooser-cancel]").click();
+    assert.equal(retained.snapshot().group,"decorative","Cancel preserves navigation restored while the picker was open");
+    assert.equal(retained.restoreNavigation({group:"fullwidth",pages:pages({fullwidth:Math.floor(position/12)})}),true);
     host.querySelector(`[data-bank-slot="${position%12}"] [data-slot-label]`).click();
-    assert.ok(tiles().some(t=>t.dataset.key==="a2cf"&&t.classList.contains("chosen")),"Opening a retained fixed slot reveals its exact glyph despite category changes");
+    assert.ok(tiles().some(t=>t.dataset.key==="a2cf"&&t.classList.contains("chosen")),"Opening a fixed slot reveals its exact glyph in the same category");
     retained.dispose();
 
     const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"mb5-private-slots-"));

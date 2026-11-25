@@ -80,4 +80,10 @@ function stepPage(page, delta, totalPages) {
     if (!totalPages) return 0;
     return ((page + delta % totalPages) % totalPages + totalPages) % totalPages;
 }
-module.exports = {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, createCharacterCatalog, bankPage, gridPage, locateEntry, stepPage};
+function builtInBank(catalog, id) {
+    if (id === "all") return catalog.privateSlots?.length ? catalog.all.filter(entry => !entry.privateSlot) : catalog.all;
+    if (id === "uming-hk") return catalog.umingHK || [];
+    if (id === "private-slots") return catalog.privateSlots || [];
+    return catalog.chooserGroups[id];
+}
+module.exports = {CHARACTER_BANK_GROUPS, ALL_SCRIPT_FILTERS, scriptOf, createCharacterCatalog, builtInBank, bankPage, gridPage, locateEntry, stepPage};

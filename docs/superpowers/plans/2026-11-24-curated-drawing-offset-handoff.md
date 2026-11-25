@@ -1,5 +1,10 @@
 # Curated Drawing glyphs — paused for desktop offset
 
+**Resolved 2026-11-24:** Decorative symbols initially sent the strip to All
+types, putting the first symbol on F5. The [shared-order follow-up](2026-11-24-picker-strip-order.md)
+fixed the source mismatch across built-in categories and records the user's
+acceptance. The pause notes below are historical.
+
 The user reported “things are offset by one” in desktop use of the new
 Drawing glyphs chooser and F1–F12 strip and asked to pause until tomorrow.
 Do not mark the integrated feature accepted. The exact action, direction of

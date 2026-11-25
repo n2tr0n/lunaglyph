@@ -191,8 +191,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await snapshot(), unchanged, "Choosing a character never types it");
     assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), "41");
 
-    // Ordinary Hiragana choices activate the matching row in a transient
-    // Hiragana source instead of using the entry's position in All characters.
+    // Hiragana choices activate the matching row of the category.
     await open();
     await change("[data-bank-group]", "all");
     await change("[data-script-filter]", "hiragana");
@@ -241,12 +240,12 @@ app.whenReady().then(async () => {
     await open();
     await change("[data-bank-group]", "all");
     await change("[data-script-filter]", "katakana");
-    const katakanaKey = await js("document.querySelector('[data-grid-entry]')?.dataset.key || null");
-    if (katakanaKey) {
-        await pointer(`[data-grid-entry][data-key="${katakanaKey}"]`);
-        assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), katakanaKey);
-        assert.match(await js("document.querySelector('[data-bank-page-label]').textContent"), /^Bank \d+ \/ 1657$/,
-            "Katakana choices retain the existing All characters source");
+    const katakanaRow = await js("[...document.querySelectorAll('[data-grid-entry]')].slice(0,12).map(tile=>tile.dataset.key)");
+    if (katakanaRow.length) {
+        await pointer(`[data-grid-entry][data-key="${katakanaRow[0]}"]`);
+        assert.equal(await js("document.querySelector('[data-glyph].chosen')?.dataset.key"), katakanaRow[0]);
+        assert.deepEqual(await js("[...document.querySelectorAll('[data-glyph]')].map(tile=>tile.dataset.key)"), katakanaRow,
+            "Katakana choices take the strip to the matching Katakana row");
     } else await click("[data-chooser-cancel]");
 
     for (const [width, height] of [[1280, 900], [800, 700]]) {

@@ -4,7 +4,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const JSON5 = require("json5");
 const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
-const nav = (group = "drawing", all = 0) => ({group, pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 0, all}});
+const pages = require("./bank-page-fixture");
+const nav = (group = "drawing", all = 0) => ({group, pages: pages({all})});
 const hash = "a".repeat(64), other = "b".repeat(64);
 async function setup(t, preferences = {}) {
     const dir = await fs.mkdtemp("/tmp/opencode/bank-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
@@ -17,16 +18,24 @@ test("legacy structural pages restore to Drawing glyphs page 1 without rewriting
         const legacy = {group, pages: {blocks: 1, lines: 2, triangles: 3, symbols: 4, punctuation: 5, ascii: 6, all: 7}};
         const {file, store} = await setup(t, {sentinel: 3, big5_character_banks: {version: 1, profiles: {[hash]: legacy}}});
         const before = await fs.readFile(file, "utf8");
-        const migrated = {group: "drawing", pages: {drawing: 0, symbols: 4, punctuation: 5, ascii: 6, all: 7}};
+        const migrated = {group: "drawing", pages: pages({ascii: 6})};
         assert.deepEqual(store.readBankNavigation(hash), migrated);
         assert.equal(await fs.readFile(file, "utf8"), before);
         migrated.pages.drawing = 1;
         await store.rememberBankNavigation(hash, migrated);
         const disk = JSON5.parse(await fs.readFile(file, "utf8"));
         assert.equal(disk.sentinel, 3);
-        assert.deepEqual(disk.big5_character_banks, {version: 2, profiles: {[hash]: migrated}});
+        assert.deepEqual(disk.big5_character_banks, {version: 3, profiles: {[hash]: migrated}});
         assert.deepEqual(createBig5PreferenceStore({file, preferences: disk}).readBankNavigation(hash), migrated);
     }
+});
+
+test("v2 Symbols resets to Decorative while unchanged Drawing and ASCII pages survive", async t => {
+    const legacy = {group: "symbols", pages: {drawing: 3, symbols: 4, punctuation: 5, ascii: 6, all: 7}};
+    const {file, store} = await setup(t, {big5_character_banks: {version: 2, profiles: {[hash]: legacy}}});
+    const before = await fs.readFile(file, "utf8");
+    assert.deepEqual(store.readBankNavigation(hash), {group: "decorative", pages: pages({drawing:3, ascii:6})});
+    assert.equal(await fs.readFile(file,"utf8"), before);
 });
 
 test("impossible legacy Blocks pages are rejected before migration discards them", async t => {
@@ -39,7 +48,7 @@ test("impossible legacy Blocks pages are rejected before migration discards them
 
 test("navigation validation rejects untrusted shapes and uses active group bounds", () => {
     const {validateBankNavigation} = require("../../app/big5/bank-preferences");
-    const good = nav("all", 1656), counts = {drawing: 0, symbols: 1, punctuation: 1, ascii: 8, all: 1657};
+    const good = nav("all", 1656), counts = pages({punctuation:1, ascii:8, all:1657});
     const result = validateBankNavigation(good, {pageCounts: counts});
     good.pages.all = 0; assert.equal(result.pages.all, 1656); assert.ok(Object.isFrozen(result.pages));
     const hidden = nav(); Object.defineProperty(hidden, "extra", {value: 1});
@@ -66,7 +75,7 @@ test("navigation survives reconstruction with per-profile pages and unrelated se
 
 test("malformed persisted state and overflow are visible errors without preference loss or eviction", async t => {
     const profiles = Object.fromEntries(Array.from({length: 32}, (_, i) => [i.toString(16).padStart(64, "0"), nav()]));
-    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 2, profiles}});
+    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 3, profiles}});
     assert.equal(typeof store.rememberBankNavigation, "function");
     const before = await fs.readFile(file, "utf8");
     await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "BANK_PROFILE_LIMIT"});

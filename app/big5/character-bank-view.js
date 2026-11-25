@@ -1,4 +1,4 @@
-const {CHARACTER_BANK_GROUPS, bankPage, gridPage, locateEntry, stepPage} = require("./character-banks");
+const {builtInBank, bankPage, gridPage, locateEntry, stepPage} = require("./character-banks");
 const {BANK_GROUP_IDS: groupIds} = require("./bank-preferences");
 const {CHOOSER_GROUPS} = require("./chooser-categories");
 const {capturePersonalProfile, resolvePersonalEntry} = require("./personal-banks");
@@ -6,12 +6,11 @@ const {capturePersonalProfile, resolvePersonalEntry} = require("./personal-banks
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
     personalState, onPersonalOperation, onPersonalNavigation, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
     if (!root || !Array.isArray(catalog?.all) || !catalog.chooserGroups) throw new TypeError("Invalid character bank view inputs");
-    const fixedEntries = id => id === "all" ? catalog.all : id === "drawing" ? catalog.chooserGroups.drawing : catalog.groups[id];
-    if (groupIds.some(id => !Array.isArray(fixedEntries(id)))) throw new TypeError("Invalid character bank groups");
+    const banks = Object.fromEntries(groupIds.map(id => [id, builtInBank(catalog, id) || []]));
+    const fixedEntries = id => banks[id];
     let group = groupIds.find(id => fixedEntries(id).length) || "all";
     let pages = Object.fromEntries(groupIds.map(id => [id, 0])), gridPages = Object.fromEntries(groupIds.map(id => [id, 0]));
     let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
-    let hiraganaActive = false, hiraganaPage = 0;
     let personal = personalState ? capturePersonalProfile(personalState) : null, personalSource = null, favouritePage = 0, assignment = null;
     const renderFailures = new Map();
     const pendingFavourites = new Set();
@@ -64,28 +63,22 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function setCompact(value) {
         root.dataset.compact = String(!!value);
     }
-    const entries = () => hiraganaActive && !personalSource ? catalog.scripts.hiragana : personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
+    const entries = () => personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
         (personal.banks.find(bank => `personal:bank:${bank.id}` === personalSource)?.slots || Array(12).fill(null)).map(personalEntry) :
         fixedEntries(group);
     const gridEntries = () => {
-        const source = personalSource ? entries().filter(Boolean) : catalog.all;
-        if (scriptFilter === "all") return catalog.privateSlots?.length ? source.filter(entry => !entry.privateSlot) : source;
-        if (scriptFilter === "uming-hk" || scriptFilter === "private-slots") {
-            const entries = (scriptFilter === "uming-hk" ? catalog.umingHK : catalog.privateSlots) || [];
-            if (!personalSource) return entries;
-            const keys = new Set(entries.map(entry => entry.key));
-            return source.filter(entry => keys.has(entry.key));
-        }
-        const filtered = catalog.chooserGroups[scriptFilter] || [];
+        const filtered = fixedEntries(scriptFilter);
         if (!personalSource) return filtered;
+        const source = entries().filter(Boolean);
+        if (scriptFilter === "all") return source.filter(entry => !entry.privateSlot);
         const keys = new Set(filtered.map(entry => entry.key));
         return source.filter(entry => keys.has(entry.key));
     };
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
     const totalBanks = () => Math.ceil(entries().length / 12);
-    const activePage = () => hiraganaActive && !personalSource ? hiraganaPage : personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
-    function setActivePage(value) { if (hiraganaActive && !personalSource) hiraganaPage = value; else if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
+    const activePage = () => personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
+    function setActivePage(value) { if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
     const personalNavigation = () => ({kind: !personalSource ? "fixed" : personalSource === "personal:favourites" ? "favourites" : "custom",
         bankId: personalSource?.startsWith("personal:bank:") ? personalSource.slice(14) : null, page: personalSource === "personal:favourites" ? favouritePage : 0});
     function repairPersonalSource() {
@@ -97,27 +90,27 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function publishNavigation() { if (!personalSource) onNavigation?.(navigation()); if (personal) onPersonalNavigation?.(personalNavigation()); }
     function setGroup(value) {
         if (isBlocked() || !chooserOpen) return;
-        if (value === "all") { group = "all"; personalSource = null; hiraganaActive = false; }
+        if (value === "all") personalSource = null;
         else if (personal && (value === "personal:favourites" || personal.banks.some(bank => value === `personal:bank:${bank.id}`))) personalSource = value;
         else return;
         scriptFilter = "all";
-        gridPages[group] = 0;
+        gridPages[scriptFilter] = 0;
         render();
     }
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
-        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage, hiraganaActive, hiraganaPage}; scriptFilter = "all";
-        if (!personalSource) scriptFilter = hiraganaActive ? "hiragana" : Object.hasOwn(catalog.chooserGroups, group) ? group : "all";
+        chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
+        scriptFilter = personalSource ? "all" : group;
         if (key) {
             selectedKey = key;
             if (catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
             let location = locateEntry(gridEntries(), key);
             if (!location && scriptFilter !== "all") {
-                // An old fixed bank can contain entries reclassified in the chooser.
+                // A direct chooser entry point can supply a glyph from another category.
                 scriptFilter = "all";
                 location = locateEntry(gridEntries(), key);
             }
-            if (location) gridPages[group] = location.gridPage;
+            if (location) gridPages[scriptFilter] = location.gridPage;
         }
         chooserOpen = true; document.addEventListener("focusin", onFocusIn, true); document.addEventListener("keydown", onKeyDown, true);
         chooser.hidden = false; onChooserState?.(true); render();
@@ -133,7 +126,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         if (!chooserOpen) return;
         const ownedAssignment = assignment; assignment = null;
         previewGeneration++; pendingFavourites.clear();
-        if (restore && chooserOrigin) { group = chooserOrigin.navigation.group; pages = {...chooserOrigin.navigation.pages}; selectedKey = chooserOrigin.selectedKey; gridPages = {...chooserOrigin.gridPages}; personalSource = chooserOrigin.personalSource; favouritePage = chooserOrigin.favouritePage; hiraganaActive = chooserOrigin.hiraganaActive; hiraganaPage = chooserOrigin.hiraganaPage; scriptFilter = "all"; }
+        if (restore && chooserOrigin) { group = chooserOrigin.navigation.group; pages = {...chooserOrigin.navigation.pages}; selectedKey = chooserOrigin.selectedKey; gridPages = {...chooserOrigin.gridPages}; personalSource = chooserOrigin.personalSource; favouritePage = chooserOrigin.favouritePage; scriptFilter = "all"; }
         repairPersonalSource();
         chooserOpen = false; document.removeEventListener("focusin", onFocusIn, true); document.removeEventListener("keydown", onKeyDown, true); chooser.hidden = true; onChooserState?.(false); render();
         if (restore && !ownedAssignment) focusArtwork?.();
@@ -143,18 +136,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function choose(entry) {
         if (!chooserOpen || !entry || !entry.available || isBlocked() || renderFailures.has(entry.key)) return;
         if (assignment) { const callback = assignment.onChoose; close(true, true); callback?.(entry.key); return; }
-        if (!personalSource) {
-            const preferred = ["drawing", "ascii", "punctuation"].includes(scriptFilter) ? scriptFilter :
-                ["arrows", "math", "decorative"].includes(scriptFilter) ? "symbols" : "all";
-            group = fixedEntries(preferred).some(item => item.key === entry.key) ? preferred : "all";
-            hiraganaActive = scriptFilter === "hiragana";
-        } else if (hiraganaActive) {
-            hiraganaActive = false;
-        }
+        if (!personalSource) group = scriptFilter;
         const loc = locateEntry(entries(), entry.key);
         if (!loc) return;
         setActivePage(loc.bankPage); selectedKey = entry.key; if (group === "all") scriptFilter = "all";
-        gridPages[group] = locateEntry(gridEntries(),entry.key)?.gridPage ?? 0;
+        gridPages[scriptFilter] = locateEntry(gridEntries(),entry.key)?.gridPage ?? 0;
         render();
         onSelect?.({bytes: [...entry.bytes], profileHash: catalog.profileHash});
         publishNavigation(); close(false); focusArtwork?.();
@@ -229,13 +215,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         }
         typeSelect.value = scriptFilter;
         groupSelect.title = groupSelect.selectedOptions[0]?.textContent || "";
-        if (!entries().length) feedback.textContent = personalSource ? "No favourites yet. Add characters in the chooser or manage personal banks." : group === "all" ? "No characters are available in this profile." : `No ${[...CHOOSER_GROUPS, ...CHARACTER_BANK_GROUPS].find(item => item.id === group).label} characters are available. Browse All characters.`;
+        if (!entries().length) feedback.textContent = personalSource ? "No favourites yet. Add characters in the chooser or manage personal banks." : "No characters are available in this bank. Browse All characters.";
     }
     function renderGrid(token) {
         gridNode.replaceChildren();
         const source = gridEntries();
-        gridPages[group] = Math.min(gridPages[group], Math.max(0, Math.ceil(source.length / 96) - 1));
-        const page = gridPage(source, gridPages[group]);
+        gridPages[scriptFilter] = Math.min(gridPages[scriptFilter], Math.max(0, Math.ceil(source.length / 96) - 1));
+        const page = gridPage(source, gridPages[scriptFilter]);
         for (const entry of page.entries) {
             const button = el("button", undefined, gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`; button.dataset.favourite = String(!!personal?.favourites.includes(entry.key));
             button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.dataset.glyphAvailable = String(entry.available); button.classList.toggle("chosen", entry.key === selectedKey);
@@ -247,8 +233,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             button.onkeydown = event => { if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) toggleFavourite(event, button, entry); };
         }
         const grids = Math.ceil(source.length / 96);
-        gridInput.value = String(gridPages[group] + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `/${grids}`;
-        gridInput.setAttribute("aria-label", `Chooser page number, ${gridPages[group] + 1} of ${grids}`);
+        gridInput.value = String(page.page + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `/${grids}`;
+        gridInput.setAttribute("aria-label", `Chooser page number, ${page.page + 1} of ${grids}`);
         counts.textContent = `${source.length} ${source.length === 1 ? "character" : "characters"}, ${grids} ${grids === 1 ? "page" : "pages"}`;
         const selected = source.find(entry => entry.key === previewKey) || source.find(entry => entry.key === selectedKey);
         updateDetails(selected);
@@ -318,7 +304,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function changePage(input, count, assign) {
         const number = Number(input.value);
         if (isBlocked() || (input === bankInput && chooserOpen) || (input === gridInput && !chooserOpen)) return;
-        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[group]) + 1); if (input === bankInput) updateBankInputWidth(); return; }
+        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[scriptFilter]) + 1); if (input === bankInput) updateBankInputWidth(); return; }
         assign(number - 1); render(); if (input === bankInput) publishNavigation();
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
@@ -327,8 +313,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             (typeSelect.value === "uming-hk" && catalog.umingHK?.length) ||
             (typeSelect.value === "private-slots" && catalog.privateSlots?.length))) return;
         scriptFilter = typeSelect.value;
-        if (!personalSource) group = ["drawing", "ascii", "punctuation"].includes(scriptFilter) ? scriptFilter : "all";
-        gridPages[group] = 0; render();
+        gridPages[scriptFilter] = 0; render();
     };
     previous.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), -1, totalBanks())); render(); publishNavigation(); };
     next.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), 1, totalBanks())); render(); publishNavigation(); };
@@ -336,9 +321,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     bankInput.oninput = updateBankInputWidth;
     cancel.onclick = () => close(true);
     const gridPageCount = () => Math.ceil(gridEntries().length / 96);
-    gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], -1, gridPageCount()); render(); };
-    gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[group] = stepPage(gridPages[group], 1, gridPageCount()); render(); };
-    gridInput.onchange = () => changePage(gridInput, gridPageCount, value => { gridPages[group] = value; });
+    gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[scriptFilter] = stepPage(gridPages[scriptFilter], -1, gridPageCount()); render(); };
+    gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[scriptFilter] = stepPage(gridPages[scriptFilter], 1, gridPageCount()); render(); };
+    gridInput.onchange = () => changePage(gridInput, gridPageCount, value => { gridPages[scriptFilter] = value; });
     function onKeyDown(event) {
         if (!chooserOpen) return;
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
@@ -378,10 +363,12 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         restoreNavigation(record) {
             if (disposed || !record || !groupIds.includes(record.group) || !record.pages ||
                 Object.keys(record.pages).length !== groupIds.length || groupIds.some(key => !Object.hasOwn(record.pages, key) || !Number.isSafeInteger(record.pages[key]) || record.pages[key] < 0 || record.pages[key] >= Math.max(1, Math.ceil(fixedEntries(key).length / 12)))) return false;
-            group = record.group; pages = Object.fromEntries(groupIds.map(key => [key, record.pages[key]])); render(); return true;
+            group = record.group; pages = Object.fromEntries(groupIds.map(key => [key, record.pages[key]]));
+            if (chooserOrigin) chooserOrigin.navigation = navigation();
+            render(); return true;
         },
         snapshot: () => ({...navigation(), chooserOpen}),
-         getActiveSource: () => hiraganaActive && !personalSource ? "hiragana" : personalSource || group,
+        getActiveSource: () => personalSource || group,
         updatePersonal(state) {
             if (disposed) return;
             personal = capturePersonalProfile(state);
@@ -402,10 +389,10 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             open(initialKey);
             if (!chooserOpen) return false;
             assignment = {onChoose, onCancel};
-            group = "all"; personalSource = null; hiraganaActive = false;
+            personalSource = null;
             scriptFilter = catalog.privateSlots?.some(entry => entry.key === initialKey) ? "private-slots" : "all";
             const location = initialKey && locateEntry(gridEntries(), initialKey);
-            gridPages.all = location ? location.gridPage : 0;
+            gridPages[scriptFilter] = location ? location.gridPage : 0;
             render();
             (gridNode.querySelector("[data-grid-entry].chosen:not([disabled])") || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
             return true;

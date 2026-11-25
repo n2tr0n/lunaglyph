@@ -1,5 +1,9 @@
 # Curated drawing categories
 
+The [picker/strip ordering follow-up](../plans/2026-11-24-picker-strip-order.md)
+supersedes the Drawing-only strip and navigation scope below: all built-in
+categories now use shared order.
+
 ## Agreed outcome
 
 Organize the existing character chooser by what artists do with glyphs. Replace

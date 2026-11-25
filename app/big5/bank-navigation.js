@@ -1,4 +1,4 @@
-const {validateBankNavigation} = require("./bank-preferences");
+const {SPECIAL_BANK_IDS, validateBankNavigation} = require("./bank-preferences");
 
 function createBankNavigationPersistence({profileHash, pageCounts, read, write, restore, feedback}) {
     let disposed = false, changes = 0, writes = Promise.resolve();
@@ -6,7 +6,16 @@ function createBankNavigationPersistence({profileHash, pageCounts, read, write, 
         if (disposed || changes) return;
         if (!response?.ok) throw Error(response?.error?.message || "Invalid navigation response");
         if (response.navigation === null) return;
-        const navigation = validateBankNavigation(response.navigation, {pageCounts});
+        const saved = validateBankNavigation(response.navigation);
+        const pages = {...saved.pages};
+        let group = saved.group;
+        // The same mapping can be rendered with or without placeable private slots.
+        if (pageCounts["private-slots"] > 0 && pageCounts.all > 0) pages.all = Math.min(pages.all, pageCounts.all - 1);
+        for (const id of SPECIAL_BANK_IDS) if (pageCounts[id] === 0) {
+            pages[id] = 0;
+            if (group === id) group = "all";
+        }
+        const navigation = validateBankNavigation({group, pages}, {pageCounts});
         if (!restore(navigation)) throw Error("Saved category pages are not valid for this catalogue");
     }).catch(error => {
         if (!disposed && !changes) feedback(`Character-bank navigation was not restored: ${error.message}`);

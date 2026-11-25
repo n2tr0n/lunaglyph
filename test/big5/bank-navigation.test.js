@@ -1,7 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const nav = page => ({group: "all", pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 0, all: page}});
-const pageCounts = {drawing: 1, symbols: 1, punctuation: 1, ascii: 8, all: 9};
+const pages = require("./bank-page-fixture");
+const nav = page => ({group: "all", pages: pages({all: page})});
+const pageCounts = pages({drawing:1, punctuation:1, ascii:8, all:9});
 function create(options) {
     let factory;
     try { factory = require("../../app/big5/bank-navigation").createBankNavigationPersistence; } catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
@@ -44,4 +45,21 @@ test("resource disposal cancels publication but drains every already-captured na
     p.changed(nav(1)); p.changed(nav(2)); await reached;
     p.dispose(); release(); await p.writesIdle();
     assert.deepEqual(writes, [1, 2], "Profile replacement must not silently drop queued navigation");
+});
+
+test("a saved private bank falls back without writing when its rendering policy is absent", async () => {
+    const p = create({read: async () => ({ok:true, navigation:{group:"private-slots", pages:pages({all:2,"private-slots":4})}}),
+        write: async () => assert.fail("restore must not write"), feedback: assert.fail,
+        restore: value => { assert.deepEqual(value, nav(2)); return true; }});
+    await p.idle();
+});
+
+test("same-profile private slots cannot invalidate a valid saved active bank", async () => {
+    let restored;
+    const p = create({pageCounts:pages({all:1644,"private-slots":13,"uming-hk":11}),
+        read: async () => ({ok:true,navigation:{group:"uming-hk",pages:pages({all:1656,"uming-hk":3})}}),
+        write: async () => assert.fail("restore must not write"), feedback: assert.fail,
+        restore: value => { restored=value; return true; }});
+    await p.idle();
+    assert.deepEqual(restored,{group:"uming-hk",pages:pages({all:1643,"uming-hk":3})});
 });

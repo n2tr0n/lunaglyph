@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
-const nav = () => ({group: "all", pages: {drawing: 0, symbols: 0, punctuation: 0, ascii: 0, all: 5}});
+const nav = () => ({group: "all", pages: require("./bank-page-fixture")({all:5})});
 const profileHash = "a".repeat(64);
 function setup(options = {}) {
     let register;
