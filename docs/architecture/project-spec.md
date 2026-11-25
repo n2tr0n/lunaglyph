@@ -264,7 +264,7 @@ font evidence, licensing, or a rendering choice.
 | Task | Owner | Output / completion evidence |
 | --- | --- | --- |
 | F5.1 Provide existing font research | User | Sources, notes, candidate names, and known licensing information. |
-| F5.2 Evaluate fonts and redistribution options | Agent | Provenance/license assessment; bundled versus user-installed strategy. Restricted font files are not committed. |
+| F5.2 Evaluate fonts and redistribution options | Agent | Complete for the five pinned source-checkout fonts: [provenance and license audit](pinned-font-attribution-audit.md), with unchanged files and notices tracked together. Installer bundling and release-package obligations remain in P6. Restricted font files are not committed. |
 | F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
@@ -339,6 +339,10 @@ and PNG early; P3 hardens them for the usable workflow. C is separate deferred B
 not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
 compatibility. IME remains optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
+
+The [final PTT compatibility acceptance item](../final-polish.md#roadmap-work-and-deferred-follow-ups)
+consolidates the full corpus workflow and independent PTT inspection under C.
+It does not add a dependency to the PNG-first milestones.
 
 ### P5.1 delivery tracks
 
@@ -462,9 +466,9 @@ or persistence format. The handoff records the bounded implemented and user-acce
 click-stamp slice; it does not settle or authorize remaining P4a behavior. The
 previously planned next-Freehand action is superseded by completed scoped P4a/P4d/P4e
 work and accepted P4f integrated Linux workflows. Half-block drawing remains
-research, not a first-release requirement; IME is optional; ANSI serialization and
-validation of the user-reported approximately 7,000-file ANS collection are P5 backlog
-work. Cross-platform readiness and editable-project portability across computers/app
+research, not a first-release requirement; IME is optional. ANSI serialization remains
+a P5 backlog item; the supplied corpus round-trip and independent client acceptance are
+tracked together under C. Cross-platform readiness and editable-project portability across computers/app
 upgrades remain required before any permitted distribution under P6; rights and BBS
 validation remain separate gates, with rights/portability constraints screened early in P5.
 
@@ -511,16 +515,19 @@ redirect links now, or remove existing attribution during P1.
 
 ### P6 exact-file licensing and redistribution review (screen constraints early in P5)
 
-Before release, perform and record an exact-file provenance, license and
-redistribution-obligations pass for every mapping table, font face/file and
-derived asset. Include required license notices, copyright attribution,
-modification notices and source/availability obligations in the distributed
-package. Specifically review AR PL UMing's Arphic Public License conditions for
-the exact face/file and any extracted or converted face data, including license
-retention, modification notices and availability requirements. Review the Ruby
-Big5-UAO source notices for any derived mapping asset separately. No current font
-bundling or redistribution is approved by this requirement; distribution and
-modification obligations must be satisfied and reviewed before release.
+The [exact-file attribution audit](pinned-font-attribution-audit.md) and
+[notices](../../assets/fonts/NOTICES.md) are complete for the five unchanged
+default fonts in the private development checkout. The user accepted this
+source-checkout integration and attribution scope on 2026-11-23 and deferred
+Windows installer bundling to P6.
+
+Before public release, verify what the actual packages distribute and confirm
+that each included mapping, font and derived asset meets its provenance,
+notice, modification and availability obligations. Carry the completed audit
+forward for unchanged files rather than repeating it. Close the open
+public-package questions about AR PL UMing's in-memory face conversion and
+the inherited material in WenKai, and review Ruby Big5-UAO source notices for
+any derived mapping asset separately. This is not public release approval.
 
 ### P6 editable-project portability follow-up (screen constraints early in P5)
 
@@ -554,9 +561,8 @@ This contract is accepted for the current Linux setup only. Portability across
 computers and application/runtime upgrades is P6 readiness work required before
 any permitted distribution; see
 the P6 follow-up above. `.ans` remains read-only import; editable ANSI serialization
-is a P5 backlog item, and independent BBS fidelity remains a later gate. Validation of the
-full approximately 7,000-file ANS collection (user-reported size) is also recorded
-in the P5 backlog, not completed by P3's selected-fixture acceptance.
+is a P5 backlog item. Independent BBS fidelity and the supplied corpus round-trip are
+one later C acceptance gate, not completed by P3's selected-fixture acceptance.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:

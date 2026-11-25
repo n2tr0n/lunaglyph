@@ -188,7 +188,7 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         ['test/electron/authentic-workflow-harness.js', new Set(['../big5/controller'])],
         ['test/electron/resource-tests.js', new Set(['../big5/controller'])],
         ['test/electron/setup-tests.js', new Set(['../big5/controller'])],
-        ['test/electron/startup-child.js', new Set(['../big5/controller'])],
+        ['test/electron/startup-child.js', new Set(['../big5/controller', '../big5/character-banks'])],
         ['test/electron/startup-tests.js', new Set(['../big5/controller'])],
         ['test/electron/corpus-harness.js', new Set(['../../scripts/big5-corpus.js'])],
         ['test/electron/renderer-harness.js', new Set(['../../scripts/big5-compare.js', '../../scripts/big5-renderer.js'])]

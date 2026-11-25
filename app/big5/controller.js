@@ -191,7 +191,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     window.addEventListener('unload', statusView.dispose, {once: true});
     const io = createProjectIO({resolveResources: async state => {
         const bundle = await registry.resolve(state);
-        return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
+        return bundle && {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint, rendering: bundle.rendering};
     }});
     let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
     let leavePending = 0, leaveGeneration = 0;

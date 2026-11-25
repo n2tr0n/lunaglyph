@@ -40,7 +40,7 @@ async function new_document_window(options = {}) {
             // Plain startup uses the accepted product repertoire, not an older
             // experiment's remembered default. Explicit test/resource overrides
             // remain available; opening projects still resolves their exact state.
-            defaultPath: path.join(__dirname, "big5/data/default-config.json")}).path;
+            defaultPath: path.join(__dirname, "big5/data/private-slots-default-config.json")}).path;
     } catch (error) { configError = error.message; }
     if (configPath) {
         try { rememberKnownBankProfile((await require("./big5/profile-config").loadLocalConfig(configPath)).profile); }

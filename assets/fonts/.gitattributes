@@ -1,0 +1,5 @@
+*.otf binary
+*.ttc binary
+*.ttf binary
+# Keep verbatim license snapshots unchanged across Windows and Linux.
+licenses/** -text -whitespace

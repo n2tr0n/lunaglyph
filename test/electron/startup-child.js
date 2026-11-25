@@ -6,17 +6,19 @@ const assert = require('node:assert/strict');
 app.setAppPath(require('node:path').resolve(__dirname, '../..'));
 app.setPath('userData', process.env.MOEB5_STARTUP_USER_DATA);
 const errors = [];
-const unhandled = [], readiness = [], completed = [];
+const unhandled = [], readiness = [], completed = [], readinessMs = [];
+const started = Date.now();
 process.on('unhandledRejection', error => unhandled.push(error.message));
-ipcMain.on('big5_shell_ready', (event, data) => readiness.push([data.id, 'shell']));
-ipcMain.on('big5_ready', (event, data) => readiness.push([data.id, 'ready']));
+ipcMain.on('big5_shell_ready', (event, data) => {readiness.push([data.id, 'shell']); readinessMs.push(Date.now()-started);});
+ipcMain.on('big5_ready', (event, data) => {readiness.push([data.id, 'ready']); readinessMs.push(Date.now()-started);});
 ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.requestId]));
 dialog.showErrorBox = (title, message) => errors.push(message);
 require('../../app/moebius');
 const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
 const initialDefaultPreference = expectation.preservePreferences ? require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8')) : null;
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
-const timeout = setTimeout(() => { console.error('Production startup deadline', errors); app.exit(1); }, 15000);
+let stage = 'waiting for initial window';
+const timeout = setTimeout(() => { console.error('Production startup deadline', {stage, errors, readiness, readinessMs}); app.exit(1); }, 15000);
 app.whenReady().then(async () => {
     if (expectation.setupError) {
         const prefsFile = require('node:path').join(app.getPath('userData'), 'preferences.json');
@@ -32,7 +34,8 @@ app.whenReady().then(async () => {
             await new Promise(resolve => setTimeout(resolve, 20));
         }
         assert.ok(win, 'Invalid selected configuration must still create a production window');
-        assert.equal(setup?.error, expectation.setupError, 'Exact selection error must reach setup');
+        if (expectation.setupErrorIncludes) assert.ok(setup?.error?.includes(expectation.setupError), `Expected resource error in setup, got ${setup?.error}`);
+        else assert.equal(setup?.error, expectation.setupError, 'Exact selection error must reach setup');
         assert.equal(setup.hidden, false); assert.equal(setup.disabled, false); assert.equal(setup.panel, false, 'Lower-priority resources must not load a session');
         assert.equal(win.isVisible(), true);
         assert.deepEqual(readiness.filter(([id]) => id === win.id), [[win.id, 'shell']]);
@@ -78,9 +81,10 @@ app.whenReady().then(async () => {
              for (const win of wins) assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Production startup must load the Big5 document shell, not legacy/splash');
              if (expectation.defaultProfile) for (const win of wins) {
                  const query = new URLSearchParams(await win.webContents.executeJavaScript('location.search'));
-                 assert.equal(query.get('config'), require('node:path').resolve('app/big5/data/default-config.json'), 'Plain startup must select the application default without a remembered configuration');
+                   assert.equal(query.get('config'), require('node:path').resolve('app/big5/data/private-slots-default-config.json'), 'Plain startup must select the private-slot default');
              }
-            try {
+             try {
+                 stage = 'waiting for initial document readiness';
                  states = await Promise.all(wins.map(win => win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle(); const s=ui.session.snapshot(); return {backend:document.body.dataset.backend,rows:s.state.rows,sourcePath:s.sourcePath,projectPath:s.projectPath,profileHash:s.state.profileHash,entryCount:ui.session.activeResources().profile.entries().length,setupHidden:document.getElementById('big5-setup').hidden,loaded:Object.keys(require.cache).filter(p=>/legacy-controller|document[\\/]doc\\.js|document[\\/]input|document[\\/]tools/.test(p))};})`)));
                 if (expectation.sources && states.some(s => !expectation.sources.includes(s.sourcePath))) throw Error('Imports pending');
                 break;
@@ -92,10 +96,33 @@ app.whenReady().then(async () => {
     assert.equal(errors.length, expectation.errors);
     assert.equal(states.length, expectation.windows);
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
-    if (expectation.defaultProfile) for (const state of states) {
-        assert.equal(state.profileHash, expectation.defaultProfile, 'Plain startup must use accepted full UAO rather than an old remembered profile');
-        assert.equal(state.entryCount, expectation.defaultEntries);
-        assert.equal(state.setupHidden, true, 'Normal startup must not require configuration selection');
+    if (expectation.defaultProfile) {
+        for (const state of states) {
+            assert.equal(state.profileHash, expectation.defaultProfile, 'Plain startup must use the desktop-approved profile rather than an old remembered profile');
+            assert.equal(state.entryCount, expectation.defaultEntries);
+            assert.equal(state.setupHidden, true, 'Normal startup must not require configuration selection');
+        }
+        stage = 'checking initial glyph coverage';
+        for (const win of BrowserWindow.getAllWindows()) await checkExpandedPolicy(win);
+    }
+    if (expectation.digitHex) {
+        const observed = await BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{
+            const {state}=ui.session.snapshot(), {profile}=ui.session.activeResources();
+            return {hex:Buffer.from(state.source.bytesBase64,'base64').toString('hex'),
+                bytes:state.cells[0].bytes, unicode:profile.lookup(state.cells[0].bytes).unicode,
+                foregrounds:state.cells.slice(0,2).map(cell=>cell.fg), rightOwner:state.cells[1].owner};
+        })`);
+        assert.deepEqual(observed, {hex:expectation.digitHex, bytes:[0x98,0x41], unicode:'❶', foregrounds:[1,2], rightOwner:0});
+    }
+    if (expectation.checkNew) {
+        stage = 'opening and checking New';
+        assert.ok(process.env.MOEB5_LOCAL_CONFIG, 'New scenario starts with an explicit environment config');
+        delete process.env.MOEB5_LOCAL_CONFIG;
+        const next = await require('../../app/moebius').new_document_window();
+        const profileHash = await next.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>ui.session.snapshot().state.profileHash)`);
+        assert.equal(profileHash, expectation.checkNew);
+        await checkExpandedPolicy(next);
+        const closed = new Promise(resolve => next.once('closed', resolve)); next.close(); await closed;
     }
     if (expectation.preservePreferences) {
         const saved = require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8'));
@@ -110,3 +137,12 @@ app.whenReady().then(async () => {
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
+
+async function checkExpandedPolicy(win) {
+    const info = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{
+        const {profile,renderer,rendering}=ui.session.activeResources();
+        const catalog=require('../big5/character-banks').createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering});
+        return {policy:rendering.supplement?.policyId,visibleGlyphs:catalog.all.filter(e=>e.available&&!e.privateSlot).length,hk:catalog.umingHK.length,slots:catalog.privateSlots.length};
+    })`);
+    assert.deepEqual(info,{policy:'observed-ptt-digits-defined-hk-private-slots-v1',visibleGlyphs:19726,hk:129,slots:151});
+}

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
-const nav = () => ({group: "all", pages: {blocks: 0, lines: 0, triangles: 0, symbols: 0, punctuation: 0, ascii: 0, all: 5}});
+const nav = () => ({group: "all", pages: require("./bank-page-fixture")({all:5})});
 const profileHash = "a".repeat(64);
 function setup(options = {}) {
     let register;
@@ -30,7 +30,7 @@ test("malformed payloads, accessors, non-main frames and other windows never wri
     const hidden = {...valid}; Object.defineProperty(hidden, "extra", {value: true});
     const getter = {...valid}; Object.defineProperty(getter, "navigation", {get() { throw Error("must not read getter"); }, enumerable: true});
     const cases = [[s.event, {...valid, extra: true}], [s.event, hidden], [s.event, getter], [s.event, {...valid, id: 2}],
-        [s.event, {...valid, profileHash: profileHash.toUpperCase()}], [s.event, {...valid, navigation: {...nav(), group: "drawing"}}],
+        [s.event, {...valid, profileHash: profileHash.toUpperCase()}], [s.event, {...valid, navigation: {...nav(), group: "blocks"}}],
         [{...s.event, senderFrame: {}}, valid], [{sender: {mainFrame: {}}, senderFrame: s.sender.mainFrame}, valid], [{sender: s.sender}, valid]];
     for (const [event, payload] of cases) assert.equal((await s.handlers.big5_bank_navigation_write(event, payload)).ok, false);
     assert.equal(s.writes, 0);

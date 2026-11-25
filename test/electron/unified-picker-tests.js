@@ -126,7 +126,7 @@ async function run({catalog, profile, renderer, rendering}) {
     const menu = root.querySelector("[data-bank-group]");
     assert.equal([...menu.options].filter(option => option.textContent === "All characters").length, 1);
     assert.equal([...menu.options].some(option => option.textContent === "All scripts"), false);
-    for (const value of ["blocks", "lines", "triangles", "symbols", "punctuation", "ascii", "han", "hiragana", "katakana", "bopomofo", "other", "personal:favourites", `personal:bank:${id}`]) {
+    for (const value of ["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative", "han", "hiragana", "katakana", "bopomofo", "other", "personal:favourites", `personal:bank:${id}`]) {
         selectCollection(value, root);
         assert.equal(menu.value, value.startsWith("personal:") ? value : "all", `Bank browses ${value}`);
         assert.equal(root.querySelector("[data-script-filter]").value, value.startsWith("personal:") ? "all" : value, `Type browses ${value}`);

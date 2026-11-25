@@ -334,7 +334,14 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         }
     };
     transferCancel.onclick = () => dismissTransfer(true);
-    createButton.onclick = () => apply({type: "createBank", name: nameInput.value});
+    createButton.onclick = async () => {
+        const firstBank = !getState().banks.length, session = sessionGeneration;
+        await apply({type: "createBank", name: nameInput.value});
+        // Keep the existing first-bank workflow: creation takes you to its slots.
+        if (firstBank && open && !disposed && session === sessionGeneration && showFavourites && getState().banks.length) {
+            showFavourites = false; render();
+        }
+    };
     renameButton.onclick = () => { if (bankId) apply({type: "renameBank", bankId, name: nameInput.value}); };
     upButton.onclick = () => { if (bankId) apply({type: "moveBank", bankId, delta: -1}); };
     downButton.onclick = () => { if (bankId) apply({type: "moveBank", bankId, delta: 1}); };
@@ -367,6 +374,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     };
     function openManager() {
         if (disposed || open) return;
+        showFavourites = true;
         open = true; sessionGeneration++; generation++; choiceGeneration++; confirmId = null; root.hidden = false;
         document.addEventListener("keydown", keydown);
         view.addEventListener("blur", blur);

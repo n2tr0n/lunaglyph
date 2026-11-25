@@ -1,4 +1,5 @@
-const {createCharacterCatalog, CHARACTER_BANK_GROUPS} = require("./character-banks");
+const {createCharacterCatalog, builtInBank} = require("./character-banks");
+const {BANK_GROUP_IDS} = require("./bank-preferences");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs} = require("./drawing-attributes");
 const {characterAttrs, previewColours} = require("./colour-selection");
@@ -343,7 +344,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     if (renderer) {
         const host = make("div", "big5-bank-host");
-        bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
+        bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             compact: getTool() === "select",
             beforeOpen: () => {
@@ -523,7 +524,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         {bytes: [...stampChoice.bytes], profileHash: profile.fingerprint, attrs: drawingAttrs(stampChoice)} : null,
     restoreBankNavigation: value => banks?.restoreNavigation(value) || false,
     bankNavigation: () => banks?.snapshot(),
-    bankPageCounts: () => Object.fromEntries(CHARACTER_BANK_GROUPS.map(({id}) => [id, Math.ceil((id === "all" ? bankCatalog.all : bankCatalog.groups[id]).length / 12)])),
+    bankPageCounts: () => Object.fromEntries(BANK_GROUP_IDS.map(id => [id, Math.ceil(builtInBank(bankCatalog, id).length / 12)])),
     bankFeedback: message => { if (!disposed && message) showError(message, {severity: 'warning'}); },
      chooserOpen: () => modalOpen() || drawingPopupOpen(), error: showError, dispose() {
            updateHover(null); disposed = true; hoverGeneration++;

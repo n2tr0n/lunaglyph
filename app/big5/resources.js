@@ -1,11 +1,11 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {createBlank} = require("./model");
-const {encodeProject, decodeProject, PROJECT_VERSION} = require("./project");
+const {encodeProject, decodeProject, projectVersionFor} = require("./project");
 const {fail, freeze} = require("./util");
 
 function codecResources(bundle) {
-    return {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint};
+    return {profile: bundle.profile, font: bundle.font, runtimeFingerprint: bundle.rendering.runtimeFingerprint, rendering: bundle.rendering};
 }
 
 function freezeResource(value, seen = new WeakSet()) {
@@ -40,9 +40,14 @@ function validateBundle(bundle, configPath) {
     const blank = createBlank({columns: 1, rows: 1, profile: bundle.profile, rendering: bundle.rendering});
     const decoded = decodeProject(encodeProject(blank, bundle.profile), () => codecResources(bundle));
     if (decoded.blockedReasons.length) fail("RESOURCE_MISMATCH", `Unsupported resource bundle: ${decoded.blockedReasons.join(", ")}`);
+    const legacyBase = bundle.legacyBase;
+    if (legacyBase && (legacyBase.legacyBase || !bundle.rendering.supplement || legacyBase.rendering?.supplement ||
+        legacyBase.configPath !== bundle.configPath || legacyBase.profile !== bundle.profile || legacyBase.font !== bundle.font ||
+        legacyBase.rendering.runtimeFingerprint !== bundle.rendering.runtimeFingerprint)) fail("INVALID_RESOURCE", "Invalid base rendering companion");
     return Object.freeze({configPath, resourceConfigPaths: Object.freeze([...bundle.resourceConfigPaths]),
         profile: freezeResource(bundle.profile), font: freezeResource(bundle.font),
-        rendering: freeze(structuredClone(bundle.rendering)), renderer: freezeResource(bundle.renderer)});
+        rendering: freeze(structuredClone(bundle.rendering)), renderer: freezeResource(bundle.renderer),
+        ...(legacyBase ? {legacyBase: validateBundle(legacyBase, configPath)} : {})});
 }
 
 function createResourceRegistry({defaultConfigPath, loadBundle, canonicalize = fs.realpath}) {
@@ -106,9 +111,11 @@ function createResourceRegistry({defaultConfigPath, loadBundle, canonicalize = f
             if (!bundle || state?.profileId !== bundle.profile.id || state?.profileHash !== bundle.profile.fingerprint) continue;
             // The codec checks all saved supported rendering fields (including
             // case-insensitive palette), source integrity and byte identities.
-            const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: PROJECT_VERSION, state}));
-            const decoded = decodeProject(bytes, () => codecResources(bundle));
-            if (!decoded.blockedReasons.length) return bundle;
+            const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: projectVersionFor(state), state}));
+            for (const candidate of bundle.legacyBase ? [bundle, bundle.legacyBase] : [bundle]) {
+                const decoded = decodeProject(bytes, () => codecResources(candidate));
+                if (!decoded.blockedReasons.length) return candidate;
+            }
         }
         return null;
     }
@@ -119,4 +126,4 @@ function createResourceRegistry({defaultConfigPath, loadBundle, canonicalize = f
     return Object.freeze({defaultBundle, resolve, register, diagnostics});
 }
 
-module.exports = {createResourceRegistry};
+module.exports = {createResourceRegistry, codecResources};

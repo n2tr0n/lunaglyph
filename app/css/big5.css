@@ -150,6 +150,8 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 .big5-bank-glyph-surround, .big5-character-grid [data-grid-entry] { background-color: #000; }
 .big5-bank-glyph-surround:focus-visible, .big5-character-grid [data-grid-entry]:focus-visible { outline: 2px solid #00ffff; }
 .big5-bank-glyph-preview { display: block; width: auto; max-width: 20px; height: 20px; image-rendering: pixelated; }
+.big5-private-slot-icon { display: inline-grid; place-items: center; width: 12px; height: 12px; color: #a8aab0; border: 1px solid currentColor; transform: rotate(45deg); }
+.big5-private-slot-icon > span { transform: rotate(-45deg); font: 11px/1 sans-serif; }
 .big5-bank-slots [data-glyph].chosen, .big5-character-grid [data-grid-entry].chosen { outline: 2px solid #00ffff; }
 .big5-bank-slots [data-glyph] canvas { display: block; flex: none; max-width: none; width: auto; height: 20px; image-rendering: pixelated; }
 .big5-bank-slots [data-glyph] canvas[width="10"], .big5-bank-slots [data-glyph] canvas[width="20"] { outline: var(--big5-glyph-guide-width, 0px) solid var(--big5-glyph-guide-color, #b0e8ff); }

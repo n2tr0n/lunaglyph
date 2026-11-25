@@ -117,7 +117,7 @@ function createBig5PreferenceStore({file, preferences, io = {
         const changes = () => {
             const saved = validateBankPreferences(current.big5_character_banks);
             if (!Object.hasOwn(saved.profiles, profileHash) && Object.keys(saved.profiles).length >= 32) throw Object.assign(new Error("At most 32 character-bank profiles can be remembered"), {code: "BANK_PROFILE_LIMIT"});
-            return {big5_character_banks: {version: 1, profiles: {...saved.profiles, [profileHash]: navigation}}};
+            return {big5_character_banks: {version: saved.version, profiles: {...saved.profiles, [profileHash]: navigation}}};
         };
         const result = pending.then(async () => { await transaction(changes, authorize); return navigation; });
         pending = result.catch(() => {});

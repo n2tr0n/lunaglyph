@@ -69,14 +69,14 @@ async function run({configPath}) {
             failedRead.destroy();
             for (let attempt = 0; attempt < 2; attempt++) {
                 navigationFaults.write = true;
-                await change('[data-bank-group]', attempt ? 'lines' : 'ascii'); await idle();
+                await change('[data-bank-group]', attempt ? 'drawing' : 'ascii'); await idle();
                 await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
                 assert.equal(await js("[...document.getElementById('big5-notification-list').children].filter(n=>n.textContent.includes('navigation write service failure')).length"), attempt + 1, 'Genuine repeated navigation write failures each reach the bottom queue');
                 assert.equal(await js("document.querySelector('[data-view-feedback]').textContent.includes('navigation write service failure')"), false, 'No duplicate write error appears in toolbar feedback');
                 assert.deepEqual(await js(geometrySource), baseline, 'Navigation write failure preserves toolbar and artwork geometry');
             }
             await js(`${controller}.then(ui=>ui.notify({message:'unrelated retained error'}))`);
-            await change('[data-bank-group]', 'blocks'); await idle();
+            await change('[data-bank-group]', 'drawing'); await idle();
             assert.match(await js("document.getElementById('big5-notification-list').textContent"), /navigation write service failure/);
             assert.match(await js("document.getElementById('big5-notification-list').textContent"), /unrelated retained error/, 'Successful navigation does not clear other errors');
             await click('#big5-dismiss-notifications');

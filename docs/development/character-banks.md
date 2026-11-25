@@ -1,18 +1,23 @@
 # Big5 character banks
 
-P2d adds fixed twelve-slot F1–F12 banks and a paged character chooser. Choose
-Blocks, Lines/frames, Triangles/diagonals, Shapes/symbols,
-Punctuation/brackets, ASCII, or All characters. Each category remembers its own
-bank page. Arrows wrap; direct page numbers are one-based.
+The paged chooser organizes built-in entries under **Type**. **Drawing glyphs**
+is one ordered set: horizontal then vertical blocks, lines and junctions,
+triangles and diagonals, geometric shapes, then spacers and detail marks.
+Choosing from any built-in Type opens the matching twelve-slot F1–F12 page
+in that category's order. The first entry is F1; unavailable entries keep
+their position but cannot be typed. Distinct byte aliases remain separate,
+even when they look alike.
 
-Blocks uses horizontal items on page 1 and vertical items on page 2, ordered by
-increasing fill size with edge items afterward. Unused slots stay empty. There is
-no shading bank. The mapped UAO F9FE → ▓ remains in All, not a general Big5 claim.
-Within All's chooser, use All scripts, Han characters, Hiragana, Katakana,
-Bopomofo or Other. Han includes shared Chinese/Japanese character identities;
-these are script filters, not language guesses. Selecting a filtered character
-navigates to its complete All bank/slot. Filters reset when opening the chooser
-and are not saved; complete bank navigation is still remembered.
+**Arrows & pointers**, **Punctuation & brackets**, **ASCII**,
+**Full-width Latin & digits**, **Math & technical symbols**, and
+**Decorative symbols** sit alongside Han, Hiragana, Katakana, Bopomofo and
+**Other characters**. Han includes shared Chinese/Japanese identities, not
+language guesses. An entry can belong to more than one useful category;
+Other contains entries not covered elsewhere. **All types** still shows the
+complete ordinary repertoire. Blank **Private-use slots** keep their
+dedicated filter, separate from the available **UMing HK glyphs**.
+Browsing alone does not change the strip. Personal Favorites and custom
+slot order do not change. Bank arrows wrap and page numbers are one-based.
 
 - With artwork focus, F1–F12 types the corresponding slot. Click its glyph to
   type at the cursor. Typing colours and Insert/Overwrite mode apply.
@@ -61,28 +66,47 @@ own approved design.
 
 ## Normal-launch development default
 
-Plain `npm start` automatically loads the tracked full UAO development default at
-`app/big5/data/default-config.json`. An explicit launch configuration takes
-precedence, followed by `MOEB5_LOCAL_CONFIG`; the tracked default is the fallback.
-There is no ordinary user-facing configuration-selection step.
+Plain `npm start`, New, and raw ANSI imports use the expanded profile from
+[`private-slots-default-config.json`](../../app/big5/data/private-slots-default-config.json).
+It combines the 65-glyph profile, 396 defined additions, and 129 UMing HK
+glyphs. **Type → UMing HK glyphs** lists those 129 entries. **Type → Private-use
+slots** lists 151 separate, deliberately blank, placeable pairs. The dim
+question-mark diamond is a picker cue only. Each slot retains its exact two
+Big5 bytes and cell backgrounds; the artwork and PNG have no foreground glyph.
+A compatible font elsewhere may display a glyph. The earlier
+`98 41`–`98 4A` PTT-style circled digits are unchanged,
+as are Big5 bytes, two-cell width, and split colours. This is not a full PTT
+compatibility claim.
 
-This is a Linux developer setup, not a portable packaged asset or bundled font.
-The profile mapping and UMing font are pinned by hash; the font remains installed
-locally at `/usr/share/fonts/truetype/arphic/uming.ttc` (face 0), and licensing and
-Windows/macOS availability are not solved. The tracked config refers to its
-same-directory Ruby UAO mapping profile; auxiliary exact original-profile
-resources remain in the ignored local corpus. Clones need their own valid,
-authorized resources; see `docs/development/headless-testing.md`.
+An explicit launch configuration takes precedence, then `MOEB5_LOCAL_CONFIG`,
+then the tracked default. The old Ruby/UMing
+[`default-config.json`](../../app/big5/data/default-config.json) remains available
+as an explicit override. If a required default font is missing or mismatched,
+the setup screen reports the error and lets you choose a local configuration;
+the app does not silently fall back to the old profile.
 
-Old `.mb5` projects retain their saved exact profile and are not upgraded by the
-launch default. If an exact saved resource is unavailable, existing recovery UI
-handles it explicitly.
+The source checkout includes the five pinned files and their notices in
+[`assets/fonts/`](../../assets/fonts/README.md). The default uses paths relative
+to the configuration, so Windows and Linux can use the same JSON without
+installing fonts. Installer bundling is deferred.
+The tracked default directly registers the earlier HK, 65-glyph and
+396-only policies, the old Ruby/UMing config, and local legacy configs when
+available. Existing `.mb5` projects reopen with their
+saved exact mapping and rendering resources, not the new default. If an exact
+saved resource or rendering runtime is unavailable, the project remains blocked
+for explicit recovery. [P6](../platform-readiness.md) tracks packaging and
+cross-platform project portability separately.
 
 ## Navigation storage
 
-Main owns a bounded `big5_character_banks` preference record, version 1, keyed by
-exact profile fingerprint. It stores the selected category and seven bank pages,
-not custom character assignments. Up to 32 profiles can be remembered; overflow,
+Main owns a bounded `big5_character_banks` preference record, version 3, keyed by
+exact profile fingerprint. It stores the selected bank and page for each
+built-in bank, not custom assignments. An old Blocks, Lines, or Triangles
+selection opens Drawing glyphs page 1. An old Symbols selection opens
+Decorative symbols page 1; old Punctuation and All positions reset to page 1.
+Drawing glyphs and ASCII positions carry forward unchanged. An unavailable
+saved special bank opens All types.
+Migration is written only on a successful navigation save. Up to 32 profiles can be remembered; overflow,
 malformed records and failed disk writes produce visible warnings without eviction
 or artwork changes. Configuration/navigation writes share the same serialized
 atomic transaction and preserve unrelated settings. Multiple windows use the

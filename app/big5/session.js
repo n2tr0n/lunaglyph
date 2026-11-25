@@ -73,10 +73,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     const activeResources = () => resources;
     const codecResources = bundle => bundle && ({profile: bundle.profile,
         font: bundle.font || {fontHash: bundle.rendering.fontHash, faceIndex: bundle.rendering.faceIndex},
-        runtimeFingerprint: bundle.rendering.runtimeFingerprint});
+        runtimeFingerprint: bundle.rendering.runtimeFingerprint, rendering: bundle.rendering});
     function validateResources(state, bundle, legacyResources) {
         if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
-        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").PROJECT_VERSION, state})), () => legacyResources || codecResources(bundle));
+        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").projectVersionFor(state), state})), () => legacyResources || codecResources(bundle));
         const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
         if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
         validateState(state, bundle.profile);

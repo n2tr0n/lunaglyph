@@ -11,6 +11,124 @@ const state = () => importAnsi(Buffer.from([0xa2, 0xcc, 27, 91, 51, 49, 109, 65]
 const resources = () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 const serialized = value => Buffer.from(JSON.stringify(value));
 
+test("observed glyph projects bind both roles without changing the older save contracts", () => {
+    const serif={fontHash:"234301038e76e7c35c43113785024700c4e4fe7bdce1d1fbbc42fca7e6683798",faceIndex:0};
+    const deJavu={fontHash:"b4c632e3cdf9acc7f28758fb5a323c8524d7fc6660d46904d9b6cbe2809c419c",faceIndex:0};
+    const supplement={policyId:"observed-six-pairs-v1",baselinePx:18,serif,deJavu};
+    const rendering={...r,id:"converter-canvas-observed-v1",supplement};
+    const original={...state(),rendering};
+    const bytes=encodeProject(original,p);
+    assert.equal(JSON.parse(bytes).version,4);
+    const read=rendering=>decodeProject(bytes,()=>({...resources(),rendering}));
+    assert.deepEqual(read(rendering),{state:original,blockedReasons:[]});
+    assert.deepEqual(read(r).blockedReasons,["FONT_UNAVAILABLE"]);
+    assert.deepEqual(read({...rendering,supplement:{...supplement,deJavu:{...deJavu,fontHash:"a".repeat(64)}}}).blockedReasons,["FONT_MISMATCH"]);
+    for(const alter of [v=>{v.version=3;},v=>{v.state.rendering.supplement.serif.path="/tmp/font";},
+        v=>{Object.assign(v.state.rendering.supplement,{serif:deJavu,deJavu:serif});}]){
+        const v=JSON.parse(bytes);alter(v);
+        assert.throws(()=>decodeProject(serialized(v)),{code:"INVALID_PROJECT"});
+    }
+    assert.equal(JSON.parse(encodeProject(state(),p)).version,2);
+});
+
+test("expanded observed projects require all four roles and cannot bind to the six-pair profile", () => {
+    const supplement={policyId:"observed-screened-55-v1",baselinePx:18,
+        serif:{fontHash:"234301038e76e7c35c43113785024700c4e4fe7bdce1d1fbbc42fca7e6683798",faceIndex:0},
+        deJavu:{fontHash:"b4c632e3cdf9acc7f28758fb5a323c8524d7fc6660d46904d9b6cbe2809c419c",faceIndex:0},
+        deJavuMono:{fontHash:"a54dca07c76d6289e717e75e0a58c0128f6d7269ef3faf76417c9d7d3bba37ab",faceIndex:0},
+        wenKai:{fontHash:"df2106b94c199e600f3eae6b376cc43e9cd65b4c2e6d727d0f62ab339f289b59",faceIndex:0}};
+    const rendering={...r,id:"converter-canvas-observed-v1",supplement};
+    const original={...state(),rendering};
+    const bytes=encodeProject(original,p);
+    assert.equal(JSON.parse(bytes).version,4);
+    assert.deepEqual(decodeProject(bytes,()=>({...resources(),rendering})),{state:original,blockedReasons:[]});
+    const {serif,deJavu}=supplement;
+    const old={...rendering,supplement:{policyId:"observed-six-pairs-v1",baselinePx:18,serif,deJavu}};
+    assert.deepEqual(decodeProject(bytes,()=>({...resources(),rendering:old})).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(encodeProject({...original,rendering:old},p),()=>({...resources(),rendering})).blockedReasons,["FONT_MISMATCH"]);
+    for(const role of ["deJavuMono","wenKai"]){
+        const invalid=JSON.parse(bytes);delete invalid.state.rendering.supplement[role];
+        assert.throws(()=>decodeProject(serialized(invalid)),{code:"INVALID_PROJECT"});
+    }
+});
+
+test("PTT digit v4 policy cannot be saved with an earlier mapping or resolved by earlier resources", () => {
+    const source=require("../../app/big5/data/ruby-uao-v1.json");
+    const {createProfile}=require("../../app/big5/profile");
+    const prior=createProfile(source);
+    const pairs={...source.pairs};
+    for(const [i,char] of Array.from("❶❷❸❹❺❻❼❽❾❿").entries())pairs[(0x9841+i).toString(16)]=char;
+    const candidate=createProfile({...source,id:"converter-ruby-uao-ptt-digits-v1",pairs});
+    const oldRendering={...r,id:"converter-canvas-observed-v1",supplement:{policyId:"observed-screened-55-v1",baselinePx:18,
+        serif:{fontHash:"234301038e76e7c35c43113785024700c4e4fe7bdce1d1fbbc42fca7e6683798",faceIndex:0},
+        deJavu:{fontHash:"b4c632e3cdf9acc7f28758fb5a323c8524d7fc6660d46904d9b6cbe2809c419c",faceIndex:0},
+        deJavuMono:{fontHash:"a54dca07c76d6289e717e75e0a58c0128f6d7269ef3faf76417c9d7d3bba37ab",faceIndex:0},
+        wenKai:{fontHash:"df2106b94c199e600f3eae6b376cc43e9cd65b4c2e6d727d0f62ab339f289b59",faceIndex:0}}};
+    const rendering={...oldRendering,fontHash:"fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2",
+        supplement:{...oldRendering.supplement,policyId:"observed-ptt-digits-65-v1"}};
+    const original=importAnsi(Buffer.of(0x98,0x44),candidate,rendering);
+    const encoded=encodeProject(original,candidate);
+    const trial={...rendering,supplement:{...rendering.supplement,policyId:"observed-ptt-digits-defined-trial-v1"}};
+    const trialState=importAnsi(Buffer.of(0x9d,0x45,0x9d,0x49),candidate,trial);
+    const trialBytes=encodeProject(trialState,candidate);
+    const bind=rendering=>()=>({...resources(),profile:candidate,rendering,font:{fontHash:rendering.fontHash,faceIndex:0}});
+    assert.equal(JSON.parse(trialBytes).version,4);
+    assert.deepEqual(decodeProject(trialBytes,bind(trial)),{state:trialState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(trialBytes,bind(rendering)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(encoded,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
+    const hk={...trial,supplement:{...trial.supplement,policyId:"observed-ptt-digits-defined-hk-trial-v1",
+        umingHK:{fontHash:rendering.fontHash,faceIndex:1}}};
+    const hkState=importAnsi(Buffer.of(0x92,0x65),candidate,hk);
+    const hkBytes=encodeProject(hkState,candidate);
+    const slots={...hk,supplement:{...hk.supplement,policyId:"observed-ptt-digits-defined-hk-private-slots-v1"}};
+    const slotState=importAnsi(Buffer.of(0x82,0x64),candidate,slots);
+    const slotBytes=encodeProject(slotState,candidate);
+    assert.deepEqual(decodeProject(slotBytes,bind(slots)),{state:slotState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(slotBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(hkBytes,bind(slots)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(hkBytes,bind(hk)),{state:hkState,blockedReasons:[]});
+    assert.deepEqual(decodeProject(hkBytes,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(trialBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
+    for (const fault of [undefined,{fontHash:rendering.fontHash,faceIndex:0},{fontHash:"a".repeat(64),faceIndex:1}]) {
+        const malformed={...hk,supplement:{...hk.supplement}};
+        if (fault) malformed.supplement.umingHK=fault; else delete malformed.supplement.umingHK;
+        assert.throws(()=>encodeProject({...hkState,rendering:malformed},candidate),{code:"INVALID_PROJECT"});
+    }
+    for (const wrong of [{fontHash:"a".repeat(64)},{faceIndex:1}]) {
+        assert.throws(()=>encodeProject({...trialState,rendering:{...trial,...wrong}},candidate),{code:"INVALID_PROJECT"});
+    }
+    assert.deepEqual(decodeProject(encoded,()=>({...resources(),profile:candidate,rendering,
+        font:{fontHash:rendering.fontHash,faceIndex:0}})),{state:original,blockedReasons:[]});
+    assert.deepEqual(decodeProject(encoded,()=>({...resources(),profile:prior,rendering:oldRendering})).blockedReasons,["PROFILE_MISMATCH","FONT_MISMATCH"]);
+    assert.throws(()=>encodeProject(importAnsi(Buffer.of(0x98,0x44),prior,rendering),prior),{code:"INVALID_PROJECT"});
+    assert.throws(()=>encodeProject(importAnsi(Buffer.of(0x98,0x44),candidate,oldRendering),candidate),{code:"INVALID_PROJECT"});
+    for(const fault of [{fontHash:"a".repeat(64)},{faceIndex:1}]){
+        const unreviewed={...rendering,...fault};
+        assert.throws(()=>encodeProject(importAnsi(Buffer.of(0x98,0x44),candidate,unreviewed),candidate),{code:"INVALID_PROJECT"});
+    }
+});
+
+test("supplemented projects require their exact rendering resource, without changing old saves", () => {
+    const legacy = state();
+    const supplement = {fontHash:"b".repeat(64),faceIndex:0,policyId:"noto-two-pairs-v1",baselinePx:18};
+    const rendering = {...r,id:"converter-canvas-noto-v1",supplement};
+    const enhanced = {...legacy,rendering};
+    const bytes = encodeProject(enhanced,p);
+    assert.equal(JSON.parse(bytes).version,3);
+    assert.equal(JSON.parse(encodeProject(legacy,p)).version,2);
+    assert.deepEqual(decodeProject(bytes,()=>({...resources(),rendering})),{state:enhanced,blockedReasons:[]});
+    assert.deepEqual(decodeProject(bytes,resources),{state:enhanced,blockedReasons:["FONT_UNAVAILABLE"]});
+    assert.deepEqual(decodeProject(bytes,()=>({...resources(),rendering:{...rendering,supplement:{...supplement,fontHash:"c".repeat(64)}}})).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(encodeProject(legacy,p),()=>({...resources(),rendering})).blockedReasons,["FONT_MISMATCH"]);
+    for (const alter of [
+        e=>{e.version=2;}, e=>{delete e.state.rendering.supplement;},
+        e=>{e.state.rendering.supplement.path="/local/font";},
+    ]) {
+        const e=JSON.parse(bytes); alter(e);
+        assert.throws(()=>decodeProject(serialized(e)),{code:"INVALID_PROJECT"});
+    }
+});
+
 test("warning_survives_edit_save_reopen", () => {
     for (const tail of [[27], [27, 91]]) {
         const raw = Buffer.from([0xa4, 0x40, ...tail]);

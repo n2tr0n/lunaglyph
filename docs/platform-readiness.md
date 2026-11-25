@@ -17,15 +17,22 @@ to reuse local assets.
 - [ ] Validate packaging, rendering/fonts, and artist workflows on Linux, Windows,
   and macOS. Publish accurate supported-profile limits without implying BBS
   compatibility; OS-level IME remains optional future work.
-- [ ] Record exact-file provenance, licenses, redistribution terms, and required
-  notices for mappings, fonts, and derived/extracted/converted assets. Specifically
-  review the exact AR PL UMing (`uming.ttc`) face/file and any derived face data,
-  including attribution and availability obligations, and Ruby Big5-UAO mapping
-  source notices. Preserve required upstream credits.
-- [ ] Complete the reviewed design and tests for editable-project portability
-  across computers and application/runtime upgrades, including unavailable or
-  different resources and recovery behavior. The strategy remains unsettled;
-  do not assume bundling, migration, or hash policy.
+- [x] **Source-checkout font integration and attribution:** the user accepted
+  the five pinned, unchanged fonts and accompanying notices on 2026-11-23.
+  See the [exact-file audit](architecture/pinned-font-attribution-audit.md)
+  and [font notices](../assets/fonts/NOTICES.md).
+- [ ] **Release-package compliance:** carry forward the exact-file audit for
+  unchanged fonts and verify the actual distributed assets and notices. Resolve
+  the audit's public-package questions about UMing runtime conversion and
+  inherited WenKai material. Review Ruby Big5-UAO source notices for any
+  derived mapping and review any newly distributed or modified assets.
+- [ ] **Editable `.mb5` portability:** resolve the `RUNTIME_MISMATCH` block for
+  supported moves between Linux, Windows, and macOS and across supported
+  Electron/Chromium upgrades, even when the exact fonts already match. Define
+  and test which runtimes can reopen projects without changing their saved Big5
+  bytes, mapping, or rendering settings. Keep explicit recovery for unsupported
+  runtimes or unavailable or mismatched resources; do not simply bypass the check.
+  See the [portability follow-up](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5).
 - [ ] Prepare a new acknowledgements presentation/artwork preserving required
   upstream credits, copyright/licence notices, and third-party font/artwork
   attribution; verify rights for new or reused assets.
@@ -35,10 +42,11 @@ to reuse local assets.
   not repository creation, publication, or visibility change.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.
-- [ ] **Bundled fonts:** include required fonts such as `uming.ttc` in the
-  distribution, with proper attribution and required licence notices; verify
-  exact-file redistribution rights before bundling. This does not waive P6
-  exact-file licensing requirements.
+- [ ] **Installer font bundling — deferred to P6:** package the five exact
+  fonts used by the normal-launch profile with their notices. Verify that
+  packaged apps on Linux, Windows, and macOS load the bundled files by hash
+  on a clean install, with no system font installation or private checkout
+  resources. Windows source-checkout use is not an installer test.
 - [ ] **Clean release repository:** near the end of P6, after the final project
   name is confirmed and applied in P5, review and remove unneeded files from the
   release repository, then clone the cleaned repository and verify it builds and
