@@ -309,10 +309,11 @@ the preview may be unavailable rather than using a fallback font.
 
 ## Save, reopen and PNG
 
-Save editable work as `.mb5`. The scoped Linux format is version-1 JSON containing
-document state; reopening restores artwork and starts with fresh Undo/Redo history.
-Continue editing after reopening and save again as needed. `.ans` is an import format
-here; this workflow does not provide editable ANSI serialization.
+Save editable work as `.mb5`. Reopening with the exact saved resources restores
+artwork and starts with fresh Undo/Redo history. Projects with an earlier setup
+may need [explicit resource recovery](character-banks.md#normal-launch-development-default).
+`.ans` is an import format here; this workflow does not provide editable ANSI
+serialization.
 
 PNG export is committed artwork through the editor's rendering path, without
 selection, floating previews, guides or other UI overlays. PNG is not editable

@@ -6,7 +6,7 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,sandbox:false}});
     await win.loadURL("data:text/html,<html></html>");
     await win.webContents.executeJavaScript(`(${run})(${JSON.stringify(path.resolve(__dirname,"../.."))})`);
-    console.log("PASS: 151 exact blank slots, picker placement, split backgrounds, Undo/Redo, original bytes, v4 reopen and PNG");
+    console.log("PASS: 151 exact blank slots, picker placement, split backgrounds, Undo/Redo, original bytes, exact v4 reopen, explicit older-resource recovery and PNG");
     app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1);});
 
@@ -18,7 +18,8 @@ async function run(root) {
     const {createCharacterCatalog}=load("character-banks"), {createCharacterBankView}=load("character-bank-view");
     const {importAnsi}=load("import"), {encodeProject}=load("project");
     const config=name=>`${root}/app/big5/data/${name}.json`;
-    const {fontPath,observedGlyphFonts}=await load("profile-config").loadLocalConfig(config("private-slots-default-config"));
+    const {fontPath,observedGlyphFonts,resourceConfigPaths}=await load("profile-config").loadLocalConfig(config("private-slots-default-config"));
+    assert.deepEqual(resourceConfigPaths,[],"The normal-launch setup must not auto-load auxiliary configurations");
     assert.deepEqual([fontPath,...Object.values(observedGlyphFonts)],[
         "uming.ttc","NotoSerifCJKtc-Regular.otf","DejaVuSans.ttf","DejaVuSansMono.ttf","LXGWWenKaiMonoTC-Light.ttf"
     ].map(file=>path.join(root,"assets","fonts",file)), "The normal-launch fonts resolve inside the checkout");
@@ -167,7 +168,8 @@ async function run(root) {
         await send(session,{type:"redo"});assert.deepEqual(session.snapshot().state,drawn);
         const file=path.join(scratch,"slot.mb5");
         await send(session,{type:"saveAs",destination:file});
-        const reopened=await at(registryAt("private-slots-default-config"));
+        const reopenRegistry=registryAt("private-slots-default-config");
+        const reopened=await at(reopenRegistry);
         await send(reopened,{type:"open",kind:"project",path:file});assert.deepEqual(reopened.snapshot().state,drawn);
         const {bytes:png}=await send(reopened,{type:"exportPng"}), UPNG=require(`${root}/node_modules/upng-js`);
         const decoded=UPNG.decode(png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength));
@@ -182,10 +184,18 @@ async function run(root) {
         assert.deepEqual(Buffer.from(imported.source.bytesBase64,"base64"),raw);
         assert.deepEqual(imported.cells.slice(0,2).map(c=>[c.owner,c.bytes,c.bg]),[[0,choice.bytes,1],[0,null,4]]);
         for(const [i,name] of ["expanded-glyph-default-config","defined-glyph-resource-config","ptt-digits-default-config"].entries()){
-            const old=await loadResourceBundle(config(name));
+            const configPath=config(name), old=await loadResourceBundle(configPath);
             const state=importAnsi(Buffer.from([[0x92,0x65],[0x91,0xf2],[0x98,0x41]][i]),old.profile,old.rendering);
             const mb5=path.join(scratch,`old-${i}.mb5`);fs.writeFileSync(mb5,encodeProject(state,old.profile));
             await send(reopened,{type:"open",kind:"project",path:mb5});
+            assert.deepEqual(reopened.snapshot().state,state);
+            assert.ok(reopened.snapshot().blockedReasons.length,`${name} must not resolve automatically under the current default`);
+            assert.equal((await reopened.dispatch({type:"exportPng"})).error.code,"SESSION_BLOCKED");
+            const wrong=await reopened.dispatch({type:"resolveResources",bundle:await reopenRegistry.defaultBundle()});
+            assert.equal(wrong.error.code,"RESOURCE_MISMATCH");
+            assert.ok(reopened.snapshot().blockedReasons.length);
+            await send(reopened,{type:"resolveResources",bundle:await reopenRegistry.register(configPath)});
+            assert.deepEqual(reopened.snapshot().blockedReasons,[]);
             assert.deepEqual(reopened.snapshot().state,state);
             assert.deepEqual((await send(reopened,{type:"exportPng"})).bytes,await old.renderer.exportPng(state));
         }

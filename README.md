@@ -19,18 +19,19 @@ source defaults and limitations. Corpus artwork and PNGs remain local-only.
 ## Supported workflow (scoped Linux P1b accepted)
 
 Install the project's declared dependencies with `npm install`. For normal
-Linux development launch, provision the exact fonts listed in the
-[normal-launch guide](docs/development/character-banks.md#normal-launch-development-default),
-then run `npm start` without `MOEB5_LOCAL_CONFIG`. The app selects the reviewed
-expanded glyph profile, including **Type → UMing HK glyphs**. Fonts are not bundled; clones need their own authorized,
-matching files. If a required font cannot load, setup reports the error and
-lets you choose a local configuration. `MOEB5_LOCAL_CONFIG` still overrides the
-tracked default; a remembered setup choice does not change normal launch.
+Linux development launch, run `npm start` without `MOEB5_LOCAL_CONFIG`. The app
+uses the pinned fonts in the checkout and the reviewed expanded glyph profile,
+including **Type → UMing HK glyphs**. Installer bundling is deferred. If a
+required font cannot load, setup reports the error and lets you choose a local
+configuration. `MOEB5_LOCAL_CONFIG` still overrides the tracked default; a
+remembered setup choice does not change normal launch. See the
+[normal-launch guide](docs/development/character-banks.md#normal-launch-development-default).
 
 Startup and New open a Big5 workspace. Ordinary **File → Open…** supports `.ans`
 import and `.mb5` editable-project reopen. **Open in Current Window…** uses the
-dirty-work confirmation; other formats fail explicitly. Saved projects select
-their exact resources independently of the default for new documents/imports.
+dirty-work confirmation; other formats fail explicitly. Normal launch and New
+load only the current setup. A project saved with another setup needs its exact
+resources; use **File → Resolve Project Resources…** if it opens blocked.
 Left-click a lower F1–F12 glyph to select it and overwrite at the blue cursor with
 Typing colours. The cursor advances by character width without wrapping; a
 two-cell character that cannot fit is not placed. **Choose character…** browses
