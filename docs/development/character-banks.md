@@ -66,7 +66,8 @@ own approved design.
 
 ## Normal-launch development default
 
-Plain `npm start`, New, and raw ANSI imports use the expanded profile from
+The welcome screen appears on plain `npm start`. **New** from the welcome
+screen or editor, and raw ANSI imports, use the expanded profile from
 [`private-slots-default-config.json`](../../app/big5/data/private-slots-default-config.json).
 It combines the 65-glyph profile, 396 defined additions, and 129 UMing HK
 glyphs. **Type → UMing HK glyphs** lists those 129 entries. **Type → Private-use
@@ -89,7 +90,7 @@ The source checkout includes the five pinned files and their notices in
 [`assets/fonts/`](../../assets/fonts/README.md). The default uses paths relative
 to the configuration, so Windows and Linux can use the same JSON without
 installing fonts. Installer bundling is deferred.
-Normal launch and New load only the current setup. Earlier experiment
+The welcome artwork and new editor load only the current setup by default. Earlier experiment
 configurations are not registered automatically. A `.mb5` project still
 requires its exact saved mapping and rendering resources; if they are not
 available, the project stays blocked rather than using the current setup.

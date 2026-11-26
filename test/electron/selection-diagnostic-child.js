@@ -7,8 +7,10 @@ dialog.showErrorBox = (title, message) => { throw Error(`${title}: ${message}`);
 const main = require('../../app/moebius');
 const timer = setTimeout(() => { console.error('Diagnostic functional stall; STOP no retry'); app.exit(1); }, 20000);
 app.whenReady().then(async () => {
-    while (!BrowserWindow.getAllWindows().length) await new Promise(r => setTimeout(r, 10));
-    const first = BrowserWindow.getAllWindows()[0];
+    const {isPage, waitForWelcome, chooseNew} = require('./welcome-driver');
+    if (!process.argv.includes('--diagnose-selection')) await chooseNew(await waitForWelcome());
+    let first;
+    while (!(first = BrowserWindow.getAllWindows().find(win => isPage(win, 'document')))) await new Promise(r => setTimeout(r, 10));
     for (const win of [first, await main.new_document_window()]) {
         await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>ui.idle())`);
         if (win === first && process.argv.includes('--diagnose-selection')) {

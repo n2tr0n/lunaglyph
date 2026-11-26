@@ -9,11 +9,20 @@ if (expectation.checkLoading) {
     const open = fs.open;
     const gate = new Promise(resolve => ipcRenderer.once('test_release_startup_resources', resolve));
     fs.open = async function (file, ...args) {
-        if (file === config) {
+        if (file === config && location.pathname.endsWith('/document.html')) {
             ipcRenderer.send('test_startup_resources_pending');
             await gate;
         }
         return open.call(this, file, ...args);
+    };
+    const invoke = ipcRenderer.invoke;
+    ipcRenderer.invoke = async function (channel, ...args) {
+        if (channel !== 'welcome_new' || !location.pathname.endsWith('/welcome.html')) return invoke.call(this, channel, ...args);
+        const extra = await invoke.call(this, channel, {path: 'must-not-be-opened.mb5'});
+        const first = invoke.call(this, channel);
+        const duplicate = await invoke.call(this, channel);
+        ipcRenderer.send('test_welcome_admission', {extra, duplicate});
+        return first;
     };
 }
 

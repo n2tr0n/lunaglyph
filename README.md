@@ -27,7 +27,9 @@ configuration. `MOEB5_LOCAL_CONFIG` still overrides the tracked default; a
 remembered setup choice does not change normal launch. See the
 [normal-launch guide](docs/development/character-banks.md#normal-launch-development-default).
 
-Startup and New open a Big5 workspace. Ordinary **File → Open…** supports `.ans`
+Launching without a file shows the welcome mockup. Choose **New** to open a
+blank Big5 workspace; the other welcome controls are disabled. Opening a file
+directly skips the chooser. In the editor, **File → Open…** supports `.ans`
 import and `.mb5` editable-project reopen. **Open in Current Window…** uses the
 dirty-work confirmation; other formats fail explicitly. Normal launch and New
 load only the current setup. A project saved with another setup needs its exact

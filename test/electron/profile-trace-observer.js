@@ -15,6 +15,8 @@ const wait = async (predicate, description) => {
     assert.ok(predicate(), description);
 };
 app.whenReady().then(async () => {
+    const {waitForWelcome, chooseNew} = require('./welcome-driver');
+    await chooseNew(await waitForWelcome());
     await wait(() => ready.length > 0, 'Production document must be ready');
     const win = BrowserWindow.getAllWindows().find(win => ready.includes(win.id));
     win.webContents.closeDevTools(); win.focus();
