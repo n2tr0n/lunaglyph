@@ -89,6 +89,7 @@ body[data-backend="big5"].dark :is(#dimensions, #big5-save-status, #right_info >
 #big5-selection-graphic:is([data-kind="range"], [data-kind="preview"])::after { display: none; }
 #big5-selection-graphic:is([data-kind="range"], [data-kind="preview"]) { background: repeating-linear-gradient(to right, #62676d 0 8px, #858b92 8px 9px); }
 #big5-selection { position: absolute; box-sizing: border-box; border: 1px solid cyan; pointer-events: none; z-index: 10; }
+#big5-selection[data-contour="true"] { border-color: transparent; }
 body[data-backend="big5"]:has(#big5-loading:not([hidden])) { --toolbar-height: var(--big5-tool-compact-height); }
 #big5-loading:not([hidden]) { display: flex; align-items: center; height: 100%; padding: 0 12px; font-size: 12px; }
 #big5-setup { padding: 12px; }
@@ -292,9 +293,10 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 .big5-personal-prototype { position: relative; padding: 16px; background: #181818; color: #eee; min-height: 100vh; box-sizing: border-box; overflow: auto; }
 .big5-personal-prototype button, .big5-personal-prototype input { margin: 4px; }
 .big5-personal-prototype > section:first-of-type { display: flex; align-items: center; gap: 8px; }
-#big5-selection-extensions { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
-#big5-selection-extensions > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px solid cyan; background: #00ffff20; }
-#big5-selection-extensions[hidden] { display: none; }
+#big5-selection-contour { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 10; }
+#big5-selection-contour[hidden] { display: none; }
+/* Clipping the stroke to its footprint leaves one pixel inside the contour. */
+#big5-selection-contour > path { fill: none; stroke: cyan; stroke-width: 2px; }
 #big5-typing-palette { width: 48px; min-width: 48px; }
 #big5-current-colors { position: relative; width: 48px; height: 48px; }
 #big5-current-colors > span { position: absolute; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid #aaa; }

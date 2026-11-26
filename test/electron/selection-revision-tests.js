@@ -62,6 +62,11 @@ async function heldPointer() {
         return context;
     };
     await ipcRenderer.invoke("p2c-native", {events: []}); await frames();
+    const artwork = $("canvas_container").getBoundingClientRect();
+    const captureFootprint = () => ipcRenderer.invoke("p2c-native", {capture: {
+        x: Math.round(artwork.left) + 10, y: Math.round(artwork.top), width: 30, height: 40}});
+    const pixel = ({bitmap, size}, x, y) => bitmap.slice((y * size.width + x) * 4, (y * size.width + x) * 4 + 4);
+    const beforeSelection = await captureFootprint();
     await mouse("mouseMoved", 2, 0);
     faults.takeCommands();
     try {
@@ -77,11 +82,16 @@ async function heldPointer() {
         assert.equal($("big5-selection").style.width, "10px");
         assert.equal($("big5-selection").style.height, "40px");
         assert.equal($("big5-selection").hidden, false);
-        assert.equal(document.querySelectorAll("#big5-selection-extensions > div").length, 2);
-        for (const cell of document.querySelectorAll("#big5-selection-extensions > div")) {
-            const r = cell.getBoundingClientRect();
-            const image = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(r.left), y: Math.round(r.top), width: 10, height: 20}});
-            assert.ok(image.bitmap.some((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0), "Row extension painted during held pointer");
+        const selected = await captureFootprint();
+        // The overlap is inside the footprint, across both rows and their join.
+        for (const [x, y] of [[9, 10], [10, 10], [19, 30], [20, 30], [15, 19], [15, 20]]) {
+            assert.deepEqual(pixel(selected, x, y), pixel(beforeSelection, x, y), `No internal selection seam at ${x},${y}`);
+        }
+        for (const [x, y] of [[5, 5], [25, 25], [25, 5], [5, 25]]) {
+            assert.deepEqual(pixel(selected, x, y), pixel(beforeSelection, x, y), `Selection leaves artwork untinted at ${x},${y}`);
+        }
+        for (const [x, y] of [[0, 10], [5, 0], [5, 19], [19, 10], [10, 30], [25, 20], [25, 39], [29, 30]]) {
+            assert.deepEqual(pixel(selected, x, y), [255, 255, 0, 255], `Cyan perimeter at ${x},${y}`);
         }
         await mouse("mouseMoved", 2, 0);
         assert.deepEqual(ui.session.snapshot().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 1});
