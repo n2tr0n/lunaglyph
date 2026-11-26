@@ -108,6 +108,34 @@ app.whenReady().then(async () => {
     assert.equal((await js(`${controller}.then(ui=>ui.command({type:"setTypingColors",fg:6,bg:3}))`)).ok, true);
     await settle();
     const unchanged = await snapshot();
+    await open();
+    const pageInput = "[data-grid-page-input]";
+    try {
+        for (const zoom of [1, 1.25]) {
+            win.webContents.setZoomFactor(zoom);
+            await frame();
+            const sizing = await js(`(() => {
+                const box = document.querySelector('[data-grid-page-input]');
+                const row = box.parentElement;
+                const style = getComputedStyle(box), ctx = document.createElement('canvas').getContext('2d');
+                ctx.font = style.font;
+                const widestDigit = Math.max(...Array.from('0123456789', digit => ctx.measureText(digit).width));
+                const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                return {inner, required: 3 * widestDigit, fourDigits: 4 * widestDigit, rowWidth: row.clientWidth, rowScroll: row.scrollWidth};
+            })()`);
+            assert.ok(sizing.inner >= sizing.required - 1 && sizing.inner < sizing.fourDigits,
+                `The box fits three digits without reserving a fourth at ${zoom}×: ${JSON.stringify(sizing)}`);
+            assert.ok(sizing.rowScroll <= sizing.rowWidth + 1, `The adjacent paging controls fit at ${zoom}×`);
+        }
+        await change("[data-bank-group]", "all");
+        await change("[data-script-filter]", "all");
+        await change(pageInput, "101");
+        assert.equal(await js(`document.querySelector('${pageInput}').value`), "101", "A valid three-digit page can be entered");
+        await change(pageInput, "99999");
+        assert.equal(await js(`document.querySelector('${pageInput}').value`), "101", "Out-of-range input still restores the current page");
+    } finally {
+        win.webContents.setZoomFactor(1);
+    }
     await open(); await ascii();
     assert.equal(await js("document.querySelector('[data-grid-hint]').textContent"), "Left-click: Set active row · Right-click: Add/remove favorite");
     const glyph = '[data-grid-entry][data-key="41"]';

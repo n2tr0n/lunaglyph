@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'">
+    <title>MoeB5ius</title>
+    <link rel="stylesheet" href="../css/welcome.css">
+</head>
+<body>
+    <main>
+        <img id="welcome-art" src="../img/welcome-art.png" width="640" height="480" alt="LunaGlyph framed by hash characters" draggable="false">
+        <footer>
+            <nav aria-label="Welcome actions">
+                <button id="welcome-new" type="button" autofocus>New</button>
+                <button id="welcome-open" type="button" disabled>Open…</button>
+                <button id="welcome-settings" type="button" disabled>Settings</button>
+            </nav>
+            <div class="server" aria-label="Server (unavailable)">
+                <label for="welcome-server">Server</label><input id="welcome-server" disabled>
+                <label for="welcome-password">Password</label><input id="welcome-password" type="password" disabled>
+                <button id="welcome-connect" type="button" disabled>Connect</button>
+            </div>
+        </footer>
+        <p id="welcome-error" role="status"></p>
+        <button id="welcome-close" type="button" aria-label="Close welcome window">×</button>
+    </main>
+</body>
+</html>

@@ -12,6 +12,8 @@ try {
     require(process.env.MOEB5_PROFILE_TEST_MODE === 'profile' ? '../../scripts/profile-big5' : '../../app/moebius');
 } catch (error) { console.error(error); app.exit(1); }
 app.whenReady().then(async () => {
+    const {waitForWelcome, chooseNew} = require('./welcome-driver');
+    await chooseNew(await waitForWelcome());
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
         const win = BrowserWindow.getAllWindows().find(win => started.includes(win.id));

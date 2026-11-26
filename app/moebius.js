@@ -9,7 +9,8 @@ let last_win_pos;
 const darwin = process.platform === "darwin";
 const win32 = process.platform === "win32";
 const frameless = darwin ? {frame: false, titleBarStyle: "hiddenInset"} : {frame: true};
-let prevent_splash_screen_at_startup = false;
+let skipWelcomeAtStartup = false;
+let welcome;
 const fs = require("fs");
 const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1), {boolean: ["diagnose-selection"]});
 const diagnoseSelection = argv["diagnose-selection"] === true;
@@ -46,6 +47,7 @@ async function new_document_window(options = {}) {
         try { rememberKnownBankProfile((await require("./big5/profile-config").loadLocalConfig(configPath)).profile); }
         catch { /* The existing renderer setup owns resource-error feedback and recovery. */ }
     }
+    if (options.canCreate && !options.canCreate()) return null;
     const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
@@ -91,8 +93,49 @@ async function new_document_window(options = {}) {
                 if (doc.shellReady) win.send("big5_command", {type: "close"});
             } else cleanup(win.id);
         });
+        options.onCreated?.(win);
     }
 }
+
+function showWelcome() {
+    if (welcome && !welcome.win.isDestroyed()) return;
+    const win = window.new_welcome();
+    const owner = welcome = {win, starting: false, editor: null};
+    win.once("closed", () => { if (welcome === owner) welcome = null; });
+    win.loadFile(path.join(__dirname, "html/welcome.html")).catch(() => {
+        if (!win.isDestroyed()) win.close();
+    });
+}
+
+function dismissWelcomeFor(doc) {
+    if (doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&
+        welcome && !welcome.win.isDestroyed() && (welcome.editor === doc.win || !welcome.starting)) welcome.win.close();
+}
+
+electron.ipcMain.handle("welcome_new", async (event, ...args) => {
+    const owner = welcome;
+    if (args.length || !owner || owner.starting || owner.win.isDestroyed() ||
+        event.sender !== owner.win.webContents || !event.senderFrame ||
+        event.senderFrame !== event.sender.mainFrame) return false;
+    owner.starting = true;
+    const live = () => welcome === owner && !owner.win.isDestroyed();
+    function allowRetry() {
+        owner.editor = null;
+        owner.starting = false;
+        if (live()) owner.win.send("welcome_retry");
+    }
+    try {
+        const editor = await new_document_window({canCreate: live, onCreated(win) {
+            owner.editor = win;
+            win.once("closed", allowRetry);
+        }});
+        return !!editor;
+    } catch {
+        if (owner.editor && !owner.editor.isDestroyed()) owner.editor.destroy();
+        allowRetry();
+        return false;
+    }
+});
 
 function big5Window(event, id) {
     if (!Number.isSafeInteger(id) || id < 1) return null;
@@ -170,6 +213,7 @@ electron.ipcMain.on('big5_close_canceled', (event, payload) => {
     const doc = big5Window(event, payload.id);
     if (!doc || !doc.closeRequested || doc.settingsSaving) return;
     doc.closeRequested = false; doc.closeAfterSettings = false; menu.update_state(doc);
+    dismissWelcomeFor(doc);
 });
 electron.ipcMain.on("big5_shell_ready", (event, payload) => {
     event.returnValue = false;
@@ -181,7 +225,10 @@ electron.ipcMain.on("big5_ready", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id"])) return;
     const doc = big5Window(event, payload.id);
-    if (doc && doc.shellReady) { doc.ready = true; menu.update_state(doc); }
+    if (doc && doc.shellReady) {
+        doc.ready = true; menu.update_state(doc);
+        dismissWelcomeFor(doc);
+    }
 });
 
 function settleNativeAction(doc) {
@@ -270,14 +317,14 @@ menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.
 
 function has_documents_open() { return Object.keys(docs).length > 0; }
 electron.app.on("open-file", (event, file) => {
-    event.preventDefault(); prevent_splash_screen_at_startup = true;
+    event.preventDefault(); skipWelcomeAtStartup = true;
     if (electron.app.isReady()) open_file(file); else electron.app.whenReady().then(() => open_file(file));
 });
-if (darwin) electron.app.on("activate", () => { if (!has_documents_open()) new_document_window(); });
+if (darwin) electron.app.on("activate", () => { if (!has_documents_open() && !pendingFiles.size) showWelcome(); });
 electron.app.on("ready", () => {
     const files = argv._;
     if (files.length > 0) files.forEach(file => open_file(file));
-    else if (!prevent_splash_screen_at_startup) new_document_window();
+    else if (!skipWelcomeAtStartup) showWelcome();
     if (darwin) electron.app.dock.setMenu(menu.dock_menu);
 });
 electron.app.on("window-all-closed", () => { if (darwin) menu.set_application_menu(); else electron.app.quit(); });

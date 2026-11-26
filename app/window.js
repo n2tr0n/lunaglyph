@@ -27,6 +27,20 @@ async function new_doc({configPath, configError, diagnoseSelection = false, onCr
         {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {})}}, onCreated);
 }
 
+function new_welcome() {
+    const win = new electron.BrowserWindow({
+        width: 720, height: 600, useContentSize: true, resizable: false, maximizable: false,
+        show: false, frame: false, backgroundColor: "#000000",
+        webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: false,
+            preload: require("node:path").join(__dirname, "windows/welcome.js")}
+    });
+    if (!darwin) win.removeMenu();
+    win.webContents.on("will-navigate", event => event.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+    win.once("ready-to-show", () => { if (!win.isDestroyed()) win.show(); });
+    return win;
+}
+
 async function new_modal(file, window_opts, touchbar, touchbar_opts) {
     const win = await new_win(file, {...window_opts, ...modal_prefs}, touchbar, touchbar_opts);
     if (!darwin) win.setMenuBarVisibility(false);
@@ -51,4 +65,4 @@ function close_static(name) {
 
 // electron.ipcMain.on("konami_code", (event, opts) => console.log("Konami!"));
 
-module.exports = {new_doc, new_modal, static, close_static};
+module.exports = {new_doc, new_welcome, new_modal, static, close_static};

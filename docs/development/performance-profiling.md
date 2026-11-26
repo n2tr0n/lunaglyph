@@ -9,7 +9,16 @@ $env:MOEB5_LOCAL_CONFIG = (Resolve-Path '.local-corpus/windows/config.json').Pat
 npm.cmd run profile:big5
 ```
 
-Quit any existing app instance before the diagnostic launch. DevTools opens in a separate window for each artwork window, but use the app's direct trace recording below—not Performance **Record** or **Save**. Electron 28's DevTools save path can fail with `NotAllowedError` ([upstream issue](https://github.com/electron/electron/issues/39818)); this workaround records through Electron's `contentTracing` API without upgrading the pinned runtime. Keep the artwork window at the same size for comparison; do not reload while recording. For a control run, quit the capture app first, then run `npm.cmd start`. This returns to ordinary preferences/startup. The profiling launcher changes neither GPU setup nor app runtime flags.
+Quit any existing app instance before the diagnostic launch and choose **New**
+at the welcome screen. DevTools opens in a separate window for each artwork
+window, but use the app's direct trace recording below—not Performance
+**Record** or **Save**. Electron 28's DevTools save path can fail with
+`NotAllowedError` ([upstream issue](https://github.com/electron/electron/issues/39818));
+this workaround records through Electron's `contentTracing` API without
+upgrading the pinned runtime. Keep the artwork window at the same size for
+comparison; do not reload while recording. For a control run, quit the capture
+app first, then run `npm.cmd start`. This returns to ordinary preferences/startup.
+The profiling launcher changes neither GPU setup nor app runtime flags.
 
 ## First Windows capture
 

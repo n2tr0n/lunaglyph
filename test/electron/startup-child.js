@@ -1,32 +1,159 @@
 // Instrumentation only: production main is loaded before app.ready; real argv is
 // left untouched. Native error dialogs are captured to avoid unattended blocking.
-const {app, BrowserWindow, dialog, ipcMain} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, session} = require('electron');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
+const {isPage, waitForWelcome, chooseNew} = require('./welcome-driver');
 app.setAppPath(require('node:path').resolve(__dirname, '../..'));
 app.setPath('userData', process.env.MOEB5_STARTUP_USER_DATA);
 const errors = [];
 const unhandled = [], readiness = [], completed = [], readinessMs = [];
+const startupViews = new Map();
+let welcomeAdmission;
 const started = Date.now();
+const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
+if (expectation.checkLoading || expectation.shellFailure) app.once('ready', () =>
+    session.defaultSession.setPreloads([require('node:path').join(__dirname, 'startup-loading-preload.js')]));
 process.on('unhandledRejection', error => unhandled.push(error.message));
-ipcMain.on('big5_shell_ready', (event, data) => {readiness.push([data.id, 'shell']); readinessMs.push(Date.now()-started);});
-ipcMain.on('big5_ready', (event, data) => {readiness.push([data.id, 'ready']); readinessMs.push(Date.now()-started);});
+ipcMain.on('big5_shell_ready', (event, data) => {
+    readiness.push([data.id, 'shell']); readinessMs.push(Date.now()-started);
+});
+if (expectation.checkLoading) ipcMain.on('test_startup_resources_pending', ({sender}) => {
+    const win = BrowserWindow.fromWebContents(sender);
+    if (!win || startupViews.has(win.id)) return;
+    startupViews.set(win.id, sender.executeJavaScript(`new Promise(resolve => {
+        function sample() {
+            if (![...document.styleSheets].some(sheet => sheet.href?.endsWith('/big5.css'))) {
+                requestAnimationFrame(sample); return;
+            }
+            const loading = document.getElementById('big5-loading'), chooser = document.getElementById('big5-setup-choose');
+            resolve({chooser: !!chooser.getClientRects().length, message: loading?.getClientRects().length ? loading.textContent : null,
+                height: document.getElementById('toolbar').getBoundingClientRect().height});
+        }
+        requestAnimationFrame(sample);
+    })`).catch(error => ({error: error.message})).finally(() => {
+        if (!sender.isDestroyed()) sender.send('test_release_startup_resources');
+    }));
+});
+let closeOnReady;
+ipcMain.on('big5_ready', (event, data) => {
+    readiness.push([data.id, 'ready']); readinessMs.push(Date.now()-started);
+    if (expectation.closeOnReady && !closeOnReady) {
+        const win = BrowserWindow.fromId(data.id);
+        closeOnReady = new Promise(resolve => win.once('closed', resolve));
+        // Request Close before the production listener handles this in-flight ready.
+        win.close();
+    }
+});
 ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.requestId]));
+ipcMain.on('test_welcome_admission', (_event, data) => { welcomeAdmission = data; });
 dialog.showErrorBox = (title, message) => errors.push(message);
 require('../../app/moebius');
-const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
 const initialDefaultPreference = expectation.preservePreferences ? require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8')) : null;
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
 let stage = 'waiting for initial window';
+let welcomeCreated = false;
+app.on('browser-window-created', (_event, win) => {
+    win.webContents.on('did-start-navigation', (_event, url, _inPlace, mainFrame) => {
+        if (mainFrame && url.endsWith('/app/html/welcome.html')) welcomeCreated = true;
+    });
+});
 const timeout = setTimeout(() => { console.error('Production startup deadline', {stage, errors, readiness, readinessMs}); app.exit(1); }, 15000);
 app.whenReady().then(async () => {
+    let welcome;
+    if (expectation.welcome) {
+        stage = 'waiting for the welcome chooser';
+        welcome = await waitForWelcome();
+        assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Launch must not pre-create an editor');
+        assert.deepEqual(readiness, []);
+        assert.deepEqual(welcome.getContentSize(), [720, 600]);
+        if (expectation.welcomeClose) {
+            const closed = new Promise(resolve => welcome.once('closed', () => {
+                assert.deepEqual(readiness, [], 'Closing the chooser must not open an editor');
+                fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({welcomeClose: expectation.welcomeClose}));
+                resolve();
+            }));
+            if (expectation.welcomeClose === 'button') {
+                welcome.focus();
+                const {x,y} = await welcome.webContents.executeJavaScript(`(() => {
+                    const r = document.getElementById('welcome-close').getBoundingClientRect();
+                    return {x:Math.floor(r.x+r.width/2),y:Math.floor(r.y+r.height/2)};
+                })()`);
+                for (const type of ['mouseDown','mouseUp']) welcome.webContents.sendInputEvent({type,x,y,button:'left',clickCount:1});
+            } else {
+                welcome.focus();
+                welcome.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+            }
+            await closed;
+            clearTimeout(timeout); app.exit(0); return;
+        }
+        if (expectation.checkLoading) {
+            const view = await welcome.webContents.executeJavaScript(`new Promise(resolve => {
+                const image = document.querySelector('#welcome-art');
+                if (!(image instanceof HTMLImageElement)) { resolve({error:'Welcome should use a local pre-rendered image'}); return; }
+                function sample() {
+                    if (!image.complete) { requestAnimationFrame(sample); return; }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(image,0,0);
+                    const ink = (x,y,w,h) => ctx.getImageData(x,y,w,h).data.some((v,i) => i % 4 === 0 && v > 0);
+                    resolve({size:[canvas.width,canvas.height], border:[ink(0,0,640,20),ink(0,460,640,20),ink(0,20,10,440),ink(630,20,10,440)],
+                        title:ink(230,220,180,20), blank:!ink(10,20,220,440), noNode:typeof require === 'undefined',
+                        drag:getComputedStyle(document.querySelector('main')).getPropertyValue('-webkit-app-region'),
+                        reveal: getComputedStyle(image).animationTimingFunction,
+                        buttons:[...document.querySelectorAll('button,input')].map(node=>[node.id,node.disabled])});
+                }
+                sample();
+            })`);
+            assert.deepEqual(view, {size:[640,480],border:[true,true,true,true],title:true,blank:true,noNode:true,drag:'drag',reveal:'steps(24)',
+                buttons:[['welcome-new',false],['welcome-open',true],['welcome-settings',true],
+                    ['welcome-server',true],['welcome-password',true],['welcome-connect',true],['welcome-close',false]]});
+            welcome.webContents.debugger.attach('1.3');
+            try {
+                await welcome.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
+                    {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+                assert.deepEqual(await welcome.webContents.executeJavaScript(`(() => {
+                    const s = getComputedStyle(document.getElementById('welcome-art'));
+                    return [s.animationName, s.clipPath];
+                })()`), ['none','none'], 'Reduced motion shows the entire image without a reveal');
+            } finally { welcome.webContents.debugger.detach(); }
+            const foreign = new BrowserWindow({show:false, webPreferences:{nodeIntegration:true, contextIsolation:false, sandbox:false}});
+            try {
+                await foreign.loadURL('data:text/html,<title>Unrelated window</title>');
+                assert.equal(await foreign.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('welcome_new')`),
+                    false, 'An unrelated renderer cannot use the welcome New route');
+            } finally { foreign.destroy(); }
+            assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
+        }
+        if (expectation.earlyNew) {
+            await welcome.webContents.executeJavaScript(`new Promise(resolve => {
+                function holdReveal() {
+                    const animation = document.getElementById('welcome-art').getAnimations()[0];
+                    if (!animation) { requestAnimationFrame(holdReveal); return; }
+                    animation.pause(); animation.currentTime = 0;
+                    resolve();
+                }
+                holdReveal();
+            })`);
+        }
+        await chooseNew(welcome);
+        if (expectation.closeOnReady) {
+            stage = 'waiting for in-flight ready versus Close';
+            while (!closeOnReady) await new Promise(resolve => setTimeout(resolve, 20));
+            await closeOnReady;
+            assert.equal(welcome.isDestroyed(), false, 'A closing editor must not dismiss the chooser on readiness');
+            assert.equal(await welcome.webContents.executeJavaScript(`!document.getElementById('welcome-new').disabled`), true);
+            await chooseNew(welcome);
+        }
+    }
     if (expectation.setupError) {
         const prefsFile = require('node:path').join(app.getPath('userData'), 'preferences.json');
         const originalPreferences = fs.readFileSync(prefsFile, 'utf8');
         const deadline = Date.now() + 4000;
         let win, setup;
         while (Date.now() < deadline) {
-            win = BrowserWindow.getAllWindows()[0];
+            win = BrowserWindow.getAllWindows().find(win => isPage(win, 'document'));
             if (win && !win.webContents.isLoading()) {
                 setup = await win.webContents.executeJavaScript(`(() => {const e=document.getElementById('big5-setup-error'); return e && {error:e.textContent,hidden:document.getElementById('big5-setup').hidden,disabled:document.getElementById('big5-setup-choose').disabled,panel:!!document.getElementById('big5-bank-host')};})()`);
                 if (setup?.error) break;
@@ -37,7 +164,9 @@ app.whenReady().then(async () => {
         if (expectation.setupErrorIncludes) assert.ok(setup?.error?.includes(expectation.setupError), `Expected resource error in setup, got ${setup?.error}`);
         else assert.equal(setup?.error, expectation.setupError, 'Exact selection error must reach setup');
         assert.equal(setup.hidden, false); assert.equal(setup.disabled, false); assert.equal(setup.panel, false, 'Lower-priority resources must not load a session');
+        assert.equal(await win.webContents.executeJavaScript(`!!document.getElementById('big5-loading')?.getClientRects().length`), false);
         assert.equal(win.isVisible(), true);
+        if (welcome) assert.equal(welcome.isDestroyed(), false, 'Setup must leave a chooser available for retry');
         assert.deepEqual(readiness.filter(([id]) => id === win.id), [[win.id, 'shell']]);
         assert.deepEqual(completed, [], 'Queued Open must remain pending during setup');
         assert.equal(fs.readFileSync(prefsFile, 'utf8'), originalPreferences);
@@ -50,9 +179,10 @@ app.whenReady().then(async () => {
             dialog.showOpenDialog = async () => ({canceled: false, filePaths: [expectation.recoveryConfig]});
             await win.webContents.executeJavaScript(`document.getElementById('big5-setup-choose').click()`);
             const state = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle();const s=ui.session.snapshot(); return {sourcePath:s.sourcePath,dirty:s.dirty};})`);
-            assert.equal(state.sourcePath, expectation.sources[0]); assert.equal(state.dirty, false);
+            assert.equal(state.sourcePath, expectation.sources?.[0] ?? null); assert.equal(state.dirty, false);
             assert.deepEqual(readiness.filter(([id]) => id === win.id).map(([, kind]) => kind), ['shell', 'ready']);
-            assert.equal(completed.filter(([id]) => id === win.id).length, 1);
+            assert.equal(completed.filter(([id]) => id === win.id).length, expectation.sources ? 1 : 0);
+            if (welcome) assert.equal(welcome.isDestroyed(), true, 'Successful setup recovery dismisses the chooser');
             const remembered = require('json5').parse(fs.readFileSync(prefsFile, 'utf8'));
             assert.equal(remembered.big5_default_config_path, fs.realpathSync(expectation.recoveryConfig));
             assert.deepEqual(remembered.sentinel, {preserve: true});
@@ -67,7 +197,13 @@ app.whenReady().then(async () => {
             const nextClosed = new Promise(resolve => next.once('closed', resolve)); next.close(); await nextClosed;
         }
         const closed = new Promise(resolve => win.once('closed', resolve)); win.close(); await closed;
+        if (welcome && expectation.action !== 'recover') {
+            assert.equal(welcome.isDestroyed(), false, 'A setup failure must not dismiss the chooser');
+            assert.equal(await welcome.webContents.executeJavaScript(`!document.getElementById('welcome-new').disabled`), true);
+            const welcomeClosed = new Promise(resolve => welcome.once('closed', resolve)); welcome.close(); await welcomeClosed;
+        }
         assert.equal(BrowserWindow.getAllWindows().length, 0);
+        assert.equal(welcomeCreated, expectation.welcome);
         assert.deepEqual(unhandled, []); assert.deepEqual(errors, []);
         fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({setup, readiness, completed, unhandled, errors}));
         clearTimeout(timeout); app.exit(0); return;
@@ -75,7 +211,7 @@ app.whenReady().then(async () => {
     const deadline = Date.now() + 12000;
     let states = [];
     while (Date.now() < deadline) {
-        const wins = BrowserWindow.getAllWindows();
+        const wins = BrowserWindow.getAllWindows().filter(win => win !== welcome);
         if (wins.length === expectation.windows && errors.length === expectation.errors) {
             if (wins.some(win => win.webContents.isLoading())) { await new Promise(resolve => setTimeout(resolve, 20)); continue; }
              for (const win of wins) assert.equal(await win.webContents.executeJavaScript('document.body.dataset.backend'), 'big5', 'Production startup must load the Big5 document shell, not legacy/splash');
@@ -93,6 +229,11 @@ app.whenReady().then(async () => {
         await new Promise(resolve => setTimeout(resolve, 20));
     }
     assert.equal(BrowserWindow.getAllWindows().length, expectation.windows);
+    assert.equal(welcomeCreated, expectation.welcome, 'Direct file launch must not briefly create the chooser');
+    if (welcome) {
+        assert.equal(welcome.isDestroyed(), true, 'Editor readiness closes the welcome chooser');
+        assert.equal(readiness.filter(([, kind]) => kind === 'ready').length, expectation.closeOnReady ? 2 : 1, 'One editor per accepted New');
+    }
     assert.equal(errors.length, expectation.errors);
     assert.equal(states.length, expectation.windows);
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
@@ -113,6 +254,21 @@ app.whenReady().then(async () => {
                 foregrounds:state.cells.slice(0,2).map(cell=>cell.fg), rightOwner:state.cells[1].owner};
         })`);
         assert.deepEqual(observed, {hex:expectation.digitHex, bytes:[0x98,0x41], unicode:'❶', foregrounds:[1,2], rightOwner:0});
+    }
+    if (expectation.checkLoading) {
+        const first = BrowserWindow.getAllWindows()[0];
+        while (!welcomeAdmission && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(welcomeAdmission, {extra:false, duplicate:false});
+        await checkLoading(first);
+        stage = 'checking loading on New from the default editor';
+        await first.webContents.executeJavaScript(`require('electron').ipcRenderer.send('new_document', {id: ${first.id}}); true`);
+        let next;
+        while (!next && Date.now() < deadline) {
+            next = BrowserWindow.getAllWindows().find(win => win.id !== first.id && startupViews.has(win.id));
+            if (!next) await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.ok(next, 'New must create a second editor');
+        await checkLoading(next);
     }
     if (expectation.checkNew) {
         stage = 'opening and checking New';
@@ -137,6 +293,20 @@ app.whenReady().then(async () => {
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
+
+async function checkLoading(win) {
+    const loading = await startupViews.get(win.id);
+    assert.equal(loading?.chooser, false, `No configuration chooser during normal loading: ${JSON.stringify(loading)}`);
+    assert.equal(loading.message, 'Loading editor…');
+    assert.equal(loading.height, 58, 'Loading uses a compact toolbar');
+    const ready = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>({
+        loading: !!document.getElementById('big5-loading').getClientRects().length,
+        chooser: !!document.getElementById('big5-setup-choose').getClientRects().length,
+        blocked: ui.session.snapshot().blockedReasons,
+        canvas: !!document.querySelector('#ice_color_container canvas')
+    }))`);
+    assert.deepEqual(ready, {loading:false, chooser:false, blocked:[], canvas:true});
+}
 
 async function checkExpandedPolicy(win) {
     const info = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{

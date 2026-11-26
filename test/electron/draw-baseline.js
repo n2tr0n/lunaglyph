@@ -31,7 +31,9 @@ Module._load = function (request, parent, ...args) {
     const result = load.call(this, request, parent, ...args);
     if (request !== "electron" || parent?.filename !== path.join(root, "app/window.js")) return result;
     return {...result, BrowserWindow: class extends BrowserWindow {
-        constructor(options) { super({...options, webPreferences: {...options.webPreferences, preload: probePath}}); }
+        constructor(options) {
+            super(options.webPreferences.preload ? options : {...options, webPreferences: {...options.webPreferences, preload: probePath}});
+        }
     }};
 };
 try { require("../../app/moebius"); } finally { Module._load = load; }
@@ -39,9 +41,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let stage = "startup";
 const watchdog = setTimeout(() => { console.error(`Draw baseline deadline exceeded at ${stage}; diagnose before retry`); app.exit(1); }, 115000);
 app.whenReady().then(async () => {
+    const {isPage, waitForWelcome, chooseNew} = require('./welcome-driver');
+    await chooseNew(await waitForWelcome());
     const deadline = Date.now() + 5000;
-    while (!BrowserWindow.getAllWindows().length && Date.now() < deadline) await delay(10);
-    const first = BrowserWindow.getAllWindows()[0];
+    let first;
+    while (!(first = BrowserWindow.getAllWindows().find(win => isPage(win, 'document'))) && Date.now() < deadline) await delay(10);
     assert.ok(first, "Production startup window");
     const data = {platform: process.platform, release: os.release(), cpu: os.cpus()[0].model,
         versions: process.versions, configHash: sha256(config), fixtures: []};

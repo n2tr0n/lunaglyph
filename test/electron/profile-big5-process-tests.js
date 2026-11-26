@@ -15,7 +15,7 @@ for (const scenario of ['profile-default', 'profile-environment', 'ordinary']) {
     const env = {...process.env, MOEB5_PROFILE_TEST_USER_DATA:userData, MOEB5_PROFILE_TEST_RESULT:resultFile,
         MOEB5_PROFILE_TEST_MODE: profiling ? 'profile' : 'ordinary'};
     if (scenario === 'profile-default') delete env.MOEB5_LOCAL_CONFIG;
-    const configPath = env.MOEB5_LOCAL_CONFIG || path.join(root, 'app/big5/data/default-config.json');
+    const configPath = env.MOEB5_LOCAL_CONFIG || path.join(root, 'app/big5/data/private-slots-default-config.json');
     const child = spawnSync(require('electron'), [path.join(root, 'test/electron/profile-big5-observer.js')],
         {cwd:profiling ? scratch : root, env, encoding:'utf8', timeout:20000, killSignal:'SIGKILL'});
     if (child.stdout) console.log(child.stdout.trim());

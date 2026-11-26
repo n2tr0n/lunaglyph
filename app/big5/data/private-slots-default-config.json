@@ -11,17 +11,5 @@
     "deJavuPath": "../../../assets/fonts/DejaVuSans.ttf",
     "deJavuMonoPath": "../../../assets/fonts/DejaVuSansMono.ttf",
     "wenKaiPath": "../../../assets/fonts/LXGWWenKaiMonoTC-Light.ttf"
-  },
-  "resourceConfigPaths": [
-    "expanded-glyph-default-config.json",
-    "ptt-digits-default-config.json",
-    "defined-glyph-resource-config.json",
-    "default-config.json",
-    "../../../.local-corpus/moebius-experiment/profile-v1/config.json",
-    "../../../.local-corpus/moebius-experiment/profile-p1a-v1/config.json",
-    "../../../.local-corpus/font-recon/p51b-supplement/config.json",
-    "../../../.local-corpus/font-recon/p51b-observed/config.json",
-    "../../../.local-corpus/font-recon/p51b-observed/review-config.json",
-    "../../../.local-corpus/windows/config.json"
-  ]
+  }
 }

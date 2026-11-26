@@ -104,6 +104,14 @@ ipcRenderer.on("big5_initialize", (event, candidate) => {
     if (candidate?.path) receive({type: "open", path: candidate.path, kind: candidate.kind, requestId: candidate.requestId});
 });
 
+function showSetupError(message) {
+    const error = $("big5-setup-error");
+    if (!alive() || !error) return;
+    $("big5-loading").hidden = true;
+    $("big5-setup").hidden = false;
+    error.textContent = message;
+}
+
 async function boot() {
     document.body.dataset.backend = "big5";
     const makeClient = () => require('./glyph-border-client').createGlyphBorderClient({
@@ -135,11 +143,13 @@ async function boot() {
     const view = createWorkspaceView({elements});
     const controls = createWorkspaceControls({webContents: remote.getCurrentWebContents(), elements, onZoom: () => view.updateFrame()});
     const outline = document.createElement("div"); outline.id = "big5-selection"; $("editing_layer").appendChild(outline);
-    const setup = document.createElement("div"); setup.id = "big5-setup";
+    const loading = document.createElement("div"); loading.id = "big5-loading";
+    loading.setAttribute("role", "status"); loading.textContent = "Loading editor…";
+    const setup = document.createElement("div"); setup.id = "big5-setup"; setup.hidden = true;
     const choose = document.createElement("button"); choose.id = "big5-setup-choose"; choose.textContent = "Choose local configuration…";
     const error = document.createElement("div"); error.id = "big5-setup-error"; error.setAttribute("role", "alert");
     const notice = document.createElement("div"); notice.id = "big5-config-notice";
-    setup.append(choose, error); $("toolbar").append(setup, notice);
+    setup.append(choose, error); $("toolbar").append(loading, setup, notice);
     let attempting = false;
     async function attempt(configPath, userSelected = false) {
         if (attempting || ui || !alive()) return;
@@ -167,9 +177,10 @@ async function boot() {
             }
             if (!alive()) return;
             ui = candidate.activate(); setup.hidden = true;
+            loading.hidden = true;
             send("big5_ready"); drain(); resolveReady(ui);
         } catch (failure) {
-            if (alive()) error.textContent = `${configPath || "Configuration"}: ${failure.message}`;
+            showSetupError(`${configPath || "Configuration"}: ${failure.message}`);
         } finally { setupChoosing = false; attempting = false; if (alive()) { choose.disabled = false; ui?.refreshToolControls(); } }
     }
     choose.onclick = () => attempt(null, true);
@@ -177,7 +188,7 @@ async function boot() {
     const query = new URLSearchParams(location.search);
     // Main's strict selection failed: do not reinterpret absence as permission
     // to try a lower-priority configuration. The chooser remains recoverable.
-    if (query.has("configError")) error.textContent = query.get("configError");
+    if (query.has("configError")) showSetupError(query.get("configError"));
     else await attempt(query.get("config") || process.env.MOEB5_LOCAL_CONFIG);
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
@@ -660,7 +671,5 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
              idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }
-window.addEventListener("DOMContentLoaded", () => boot().catch(error => {
-    if (alive() && $("big5-setup-error")) $("big5-setup-error").textContent = error.message;
-}), {once: true});
+window.addEventListener("DOMContentLoaded", () => boot().catch(error => showSetupError(error.message)), {once: true});
 module.exports = {ready};

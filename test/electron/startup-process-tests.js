@@ -28,7 +28,7 @@ const cases = [
     ...[undefined, process.env.MOEB5_LOCAL_CONFIG, {obsolete: true}].map((remembered, index) => ({
         name: `normal-default-${index}`, args: [], environmentPath: undefined,
         preferences: {debug: false, sentinel: {preserve: true}, ...(remembered === undefined ? {} : {big5_default_config_path: remembered})},
-        expected: {windows: 1, errors: 0, ...candidate, preservePreferences: true},
+        expected: {windows: 1, errors: 0, ...candidate, preservePreferences: true, checkLoading: index === 0},
     })),
     // Keep each heavy default-resource admission within the existing process
     // deadline, rather than serializing two admissions in one test process.
@@ -36,9 +36,20 @@ const cases = [
         expected: {windows: 1, errors: 0, checkNew: candidate.defaultProfile}},
     {name: 'normal-default-cli-split-digit', args: [digit], environmentPath: undefined,
         expected: {windows: 1, errors: 0, ...candidate, sources: [digit], digitHex}},
+    {name: 'startup-shell-failure', args: [], environmentPath: undefined,
+        preferences: {debug: false},
+        expected: {windows: 1, errors: 0, shellFailure: true, setupError: 'Injected startup shell failure'}},
+    {name: 'welcome-close-at-ready', args: [], expected: {windows: 1, errors: 0, closeOnReady: true}},
+    ...['button','escape'].map(method => ({name: `welcome-close-${method}`, args: [],
+        expected: {windows: 0, errors: 0, welcomeClose: method}})),
+    {name: 'welcome-new-before-reveal', args: [], expected: {windows: 1, errors: 0, earlyNew: true}},
+    {name: 'welcome-setup-recover', args: [], environmentPath: '   ',
+        preferences: {debug: false, sentinel: {preserve: true}},
+        expected: {windows: 1, errors: 0, setupError: 'Invalid environment configuration path', action: 'recover',
+            recoveryConfig: process.env.MOEB5_LOCAL_CONFIG}},
     ...unavailableFonts,
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
-    {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0}},
+    {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0, welcome: true}},
     {name: 'pre-ready-os-linux-simulation', args: [], expected: {windows: 1, errors: 0, sources: [one], preReadyOS: one}},
     {name: 'cli-multiple', args: [one, two, one], expected: {windows: 2, errors: 0, sources: [one, two]}},
     {name: 'cli-invalid', args: [path.join(scratch, 'stale.ans'), path.join(scratch, 'wrong.bin'), '123'], expected: {windows: 0, errors: 3, errorPaths: ['stale.ans', 'wrong.bin', '123']}},
@@ -48,7 +59,8 @@ for (const item of cases) {
     const userData = path.join(scratch, item.name); fs.mkdirSync(userData);
     if (item.preferences) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify(item.preferences));
     const resultFile = path.join(scratch, item.name + '.json');
-    const env = {...process.env, MOEB5_STARTUP_USER_DATA: userData, MOEB5_STARTUP_RESULT: resultFile, MOEB5_STARTUP_EXPECT: JSON.stringify(item.expected)};
+    const env = {...process.env, MOEB5_STARTUP_USER_DATA: userData, MOEB5_STARTUP_RESULT: resultFile,
+        MOEB5_STARTUP_EXPECT: JSON.stringify({welcome: !item.args.length && !item.expected.preReadyOS, ...item.expected})};
     if (Object.hasOwn(item, 'environmentPath')) {
         if (item.environmentPath === undefined) delete env.MOEB5_LOCAL_CONFIG;
         else env.MOEB5_LOCAL_CONFIG = item.environmentPath;
