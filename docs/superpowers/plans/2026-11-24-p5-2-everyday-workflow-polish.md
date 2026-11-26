@@ -17,17 +17,22 @@
 - [x] Desktop feedback: the user reported a large toolbar and a greyed-out configuration button during launch. Reproduced in visible Xvfb windows on launch and New: the error-free loading shell showed the disabled chooser in a 264 px toolbar, then changed to 58 px at readiness.
 - [x] Verify the approved follow-up: compact **Loading editor…** status on launch and New, with the chooser appearing only for a real setup error. Production startup ran 14/14, including missing and wrong fonts and setup retry/close. RED: `/tmp/opencode/p52-loading-red.log`; GREEN: `/tmp/opencode/p52-loading-green.log`.
 - [x] Address review: hold the real resource read in the loading test until the UI is sampled; route unexpected startup-shell errors to visible recovery. The injected-shell case failed on the hidden error before the correction, then the final startup suite passed 15/15 (`/tmp/opencode/p52-loading-shell-red.log`, `/tmp/opencode/p52-loading-final.log`). The configured aggregate passed on the initial loading change (`/tmp/opencode/p52-loading-big5-all.log`); the corrected error path was retested in the final startup suite.
-- [ ] Get desktop feedback on the new loading state and readiness, then reopen a project saved with the current setup.
+- [x] Scoped desktop acceptance: the user said the [welcome mockup](2026-11-24-p5-2-welcome-mockup.md) looks good and confirmed they can save and re-edit (“works fine,” 2026-11-25). This is user-reported workflow acceptance, not a native timing measurement.
 
 ## 2. Reported resize issue
 
-- [ ] Capture the exact resize action, starting state, expected result, and observed result. Reproduce it before choosing a fix; do not assume it is canvas resizing.
-- [ ] Add a focused failing reproduction and fix only the affected resize path. Check that artwork dimensions and contents are unchanged unless the confirmed existing action explicitly requires that.
+- [x] Closed without a fix on 2026-11-25 at the user's request. The problem has not recurred since they reported it; no reproduction was recorded and no code was changed. The separate canvas-resizing feature review remains open.
 
-## 3. Character Typer input width
+## 3. Choose Character page-number width
 
-- [ ] Confirm whether the target is four or five visible full-width characters. Reproduce the current clipping.
-- [ ] Add a focused layout check and adjust only the display width. Verify the agreed number fits at normal and increased zoom, with no change to input length, typing behavior, or neighboring controls.
+- [x] The user identified **Choose Character → Grid page number** and
+  specified room for three digits only. This is a numeric field, not artwork
+  text input, and does not change the valid page range.
+- [x] The production selector checks passed on both profiles: three, but not
+  four, digits fit at 100% and 125% zoom, adjacent controls still fit, page
+  101 is accepted, and an out-of-range value restores the current page.
+  Logs: `/tmp/opencode/p52-three-digit-{private-slots-default-config,default-config}.log`.
+- [x] Desktop acceptance: the user confirmed the page-number box “passed/accepted” on 2026-11-25.
 
 ## Closeout
 

@@ -189,7 +189,7 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 .big5-character-hint { margin: 8px 0 0; color: #8f98a5; font-size: 12px; white-space: nowrap; }
 .big5-character-paging input::-webkit-inner-spin-button, .big5-character-paging input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .big5-character-paging { display: flex; align-items: center; gap: 4px; margin-top: 12px; }
-.big5-character-paging input { box-sizing: content-box; width: 2ch; min-width: 2ch; padding: 5px 0 5px 5px !important; text-align: right; appearance: textfield; }
+.big5-character-paging input { box-sizing: content-box; width: 3ch; min-width: 3ch; padding: 5px 0 5px 5px !important; text-align: right; appearance: textfield; }
 .big5-character-paging [data-grid-page-label] { color: #a7b0bd; font-variant-numeric: tabular-nums; }
 .big5-character-paging [data-grid-counts] { margin-left: auto; color: #8f98a5; }
 .big5-character-footer { display: flex; justify-content: end; margin-top: 12px; border-top: 1px solid #3b4049; padding-top: 8px; }
