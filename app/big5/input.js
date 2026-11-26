@@ -490,7 +490,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
         if (event.key === "Escape") {
             event.preventDefault();
-            if (getTool() === "eyedropper") { sampleGeneration++; cancelEyedropper(); }
+            if (getTool() === "eyedropper" && !["move", "copy"].includes(status.preview?.kind)) { sampleGeneration++; cancelEyedropper(); }
             else run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
         } else if (event.key === "Insert" && !event.shiftKey) {
             event.preventDefault(); command({type: "setEditMode", mode: status.editMode === "insert" ? "overwrite" : "insert"});

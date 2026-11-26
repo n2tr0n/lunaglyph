@@ -3,6 +3,7 @@
 // Successful calls still use the real destination renderer/session/history.
 let remaining = null, commands = [], installed = false, afterPosition = null;
 let openGate = null, beforeCommand = null, afterCommand = null;
+let clipboardWriteGate = null;
 function install() {
     if (installed) return;
     installed = true;
@@ -31,7 +32,14 @@ function install() {
             if (openGate) { const gate = openGate; openGate = null; gate.started(); await gate.released; }
             return options.io.open(...args);
         }};
-        const session = create({...options, io, defaultBundle: wrap(options.defaultBundle),
+        const clipboard = {...options.clipboard, async write(...args) {
+            if (clipboardWriteGate) {
+                const gate = clipboardWriteGate; clipboardWriteGate = null;
+                gate.started(); await gate.released;
+            }
+            return options.clipboard.write(...args);
+        }};
+        const session = create({...options, io, clipboard, defaultBundle: wrap(options.defaultBundle),
             resolveBundle: async state => wrap(await options.resolveBundle(state))});
         return Object.freeze({...session, async dispatch(command) {
             commands.push(command.type);
@@ -61,6 +69,11 @@ module.exports = {install, failRenderAfter(count) {
     if (beforeCommand) throw Error("Before-command gate already armed"); beforeCommand = {type, callback};
 }, afterNextCommand(type, callback) {
     if (afterCommand) throw Error("After-command gate already armed"); afterCommand = {type, callback};
+}, gateNextClipboardWrite() {
+    if (clipboardWriteGate) throw Error("Clipboard write gate already armed");
+    let started, release;
+    const entered = new Promise(resolve => { started = resolve; }), released = new Promise(resolve => { release = resolve; });
+    clipboardWriteGate = {started, released}; return {entered, release};
 }, gateNextOpen() {
     if (openGate) throw Error("Open gate already armed");
     let started, release;

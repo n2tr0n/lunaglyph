@@ -277,29 +277,30 @@ async function productionGuards(ui) {
         assert.deepEqual(ui.session.snapshot(), before);
     };
     const ok = async cmd => { const result = await ui.command(cmd); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
-    for (const mode of ["rectangle", "preview"]) {
+    const tools = [["draw", "freehand"], ["fill", "fill"], ["eyedropper", "eyedropper"],
+        ["line", "line-character"], ["rectangle", "rectangle-character"], ["ellipse", "ellipse-character"]];
+    for (const [button, tool] of tools) {
         await ok({type: "selectAll"});
-        if (mode === "preview") await ok({type: "beginCopyBlock"});
         const before = ui.session.snapshot();
-        assert.equal($("big5-tool-draw").disabled, true);
-        $("big5-tool-draw").dispatchEvent(new MouseEvent("click")); await ui.idle();
-        assert.equal(activeTool(), "select"); assert.deepEqual(ui.session.snapshot(), before);
-        $("big5-tool-select").click(); await ui.idle(); assert.deepEqual(ui.session.snapshot(), before);
-        for (const tool of ["fill", "eyedropper"]) {
-            assert.equal($(`big5-tool-${tool}`).disabled, false, "Utility selection retains existing selection/preview admission");
-            await selectTool(tool); assert.equal(activeTool(), tool); assert.deepEqual(ui.session.snapshot(), before);
-        }
-        for (const family of ["line", "rectangle", "ellipse"]) {
-            assert.equal($(`big5-tool-${family}`).disabled, false, "Shape selection retains existing selection/preview admission");
-            await selectTool(`${family}-character`); assert.equal(activeTool(), `${family}-character`); assert.deepEqual(ui.session.snapshot(), before);
-        }
+        assert.equal($(`big5-tool-${button}`).disabled, false);
+        await selectTool(tool);
+        assert.equal(activeTool(), tool);
+        assert.deepEqual(ui.session.snapshot(), {...before, rectangle: null, selectionMode: "unit"});
         await selectTool("select");
-        assert.equal($("big5-block-controls"), null);
-        assert.equal($("big5-place-preview"), null);
-        assert.equal($("big5-cancel-preview"), null);
-        if (mode === "preview") await ok({type: "cancelPreview"});
-        await ok({type: "deselect"});
     }
+    await ok({type: "selectAll"}); await ok({type: "beginCopyBlock"});
+    const floating = ui.session.snapshot();
+    for (const button of ["select", ...tools.map(([id]) => id)]) {
+        const control = $(`big5-tool-${button}`);
+        assert.equal(control.disabled, true, `${button} is disabled during floating Copy`);
+        control.dispatchEvent(new MouseEvent("click")); await ui.idle();
+        assert.equal(activeTool(), "select");
+        assert.deepEqual(ui.session.snapshot(), floating);
+    }
+    assert.equal($("big5-block-controls"), null);
+    assert.equal($("big5-place-preview"), null);
+    assert.equal($("big5-cancel-preview"), null);
+    await ok({type: "cancelPreview"}); await ok({type: "deselect"});
     openChooser(document);
     await rejectedShapeRight();
     for (const id of ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.equal($(`big5-tool-${id}`).disabled, true);

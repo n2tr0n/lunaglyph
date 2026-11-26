@@ -383,6 +383,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);
     }
+    // Local tool transition only. Check the panel owner inside the edit queue,
+    // immediately before the non-editing deselect can change selection context.
+    function deselectForToolSwitch(ownsSelection) {
+        const pending = edits.then(() => {
+            if (destructivePending || !ownsSelection()) return {ok: false, changed: false};
+            return editCommand({type: "deselect"});
+        });
+        edits = pending.catch(() => undefined);
+        return pending.catch(resultError);
+    }
     function prepareOpen(file, kind) {
         cancelFill();
         lineCoordinator.cancel();
@@ -477,7 +487,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
     function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
-    return Object.freeze({dispatch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources, async activate(candidate) {
+    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources, async activate(candidate) {
         cancelFill();
         lineCoordinator.cancel();
         if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");
