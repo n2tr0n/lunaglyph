@@ -65,6 +65,12 @@ app.whenReady().then(async () => {
             const image = await event.sender.capturePage(action.capture);
             return {size: image.getSize(), bitmap: Array.from(image.toBitmap())};
         }
+        if (action.reducedMotion !== undefined) {
+            if (!event.sender.debugger.isAttached()) event.sender.debugger.attach("1.3");
+            await event.sender.debugger.sendCommand("Emulation.setEmulatedMedia", {
+                features: action.reducedMotion ? [{name: "prefers-reduced-motion", value: "reduce"}] : []});
+            return;
+        }
         win.focus();
         if (action.menuState) {
             const current = menus.get(win.id);

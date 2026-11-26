@@ -27,13 +27,13 @@ function createPreview({layer, outline, showArtwork}) {
     const floating = document.createElement("div"); floating.id = "big5-floating-preview";
     const spills = document.createElement("div"); spills.id = "big5-preview-spill";
     const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
-    const contour = svg("svg"), defs = svg("defs"), clip = svg("clipPath"), clipPath = svg("path"), path = svg("path");
+    const contour = svg("svg"), defs = svg("defs"), clip = svg("clipPath"), clipPath = svg("path"), underlay = svg("path"), path = svg("path");
     contour.id = "big5-selection-contour";
     contour.setAttribute("aria-hidden", "true");
     clip.id = "big5-selection-contour-clip";
     clip.append(clipPath); defs.append(clip);
-    path.setAttribute("clip-path", `url(#${clip.id})`);
-    contour.append(defs, path);
+    for (const stroke of [underlay, path]) stroke.setAttribute("clip-path", `url(#${clip.id})`);
+    contour.append(defs, underlay, path);
     layer.append(floating, spills, contour);
     let committed = null, displayed = null;
     function install(render) { if (render !== displayed) { displayed = render; showArtwork(render); } }
@@ -42,9 +42,9 @@ function createPreview({layer, outline, showArtwork}) {
         if (status.halfBlock?.render) committed = status.halfBlock.render;
         const preview = status.preview;
         floating.hidden = !preview; spills.hidden = !preview;
-        // SVG elements do not provide the HTMLElement.hidden property.
-        contour.setAttribute("hidden", "");
         if (preview) {
+            // Only the floating preview should be visible in this mode.
+            contour.setAttribute("hidden", "");
             const {position, block, display} = preview;
             install(display.candidateRender || committed);
             Object.assign(floating.style, {left: `${(position.x - block.reference.x) * 10}px`, top: `${(position.y - block.reference.y) * 20}px`, width: `${block.columns * 10}px`, height: `${block.rows * 20}px`});
@@ -79,12 +79,19 @@ function createPreview({layer, outline, showArtwork}) {
             outline.dataset.mode = status.selectionMode;
             outline.hidden = !!status.blockedReasons.length || status.closed;
             const shape = status.rectangle?.footprint;
-            const contourData = shape && !outline.hidden ? selectionContour(shape, bounds) : null;
+            const rectangleMode = status.selectionMode === "rectangle";
+            const rectanglePath = `M${bounds.x * 10},${bounds.y * 20}h${bounds.columns * 10}v${bounds.rows * 20}h-${bounds.columns * 10}Z`;
+            const contourData = rectangleMode && !outline.hidden
+                ? (shape && selectionContour(shape, bounds) || rectanglePath)
+                : null;
             outline.dataset.contour = String(contourData !== null);
             if (contourData) {
                 clipPath.setAttribute("d", contourData);
                 path.setAttribute("d", contourData);
+                underlay.setAttribute("d", contourData);
                 contour.removeAttribute("hidden");
+            } else {
+                contour.setAttribute("hidden", "");
             }
             floating.replaceChildren(); spills.replaceChildren();
         }

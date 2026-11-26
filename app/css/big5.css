@@ -295,8 +295,14 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 .big5-personal-prototype > section:first-of-type { display: flex; align-items: center; gap: 8px; }
 #big5-selection-contour { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 10; }
 #big5-selection-contour[hidden] { display: none; }
-/* Clipping the stroke to its footprint leaves one pixel inside the contour. */
-#big5-selection-contour > path { fill: none; stroke: cyan; stroke-width: 2px; }
+/* Clip both strokes to the footprint to leave one artwork pixel inside. */
+#big5-selection-contour > path { fill: none; stroke-width: 2px; }
+#big5-selection-contour > path:first-of-type { stroke: #000; }
+#big5-selection-contour > path:last-child { stroke: #fff; stroke-dasharray: 4 4; animation: big5-selection-ants 800ms steps(8, end) infinite; }
+@keyframes big5-selection-ants { to { stroke-dashoffset: -8px; } }
+@media (prefers-reduced-motion: reduce) {
+    #big5-selection-contour > path:last-child { animation: none; }
+}
 #big5-typing-palette { width: 48px; min-width: 48px; }
 #big5-current-colors { position: relative; width: 48px; height: 48px; }
 #big5-current-colors > span { position: absolute; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid #aaa; }
