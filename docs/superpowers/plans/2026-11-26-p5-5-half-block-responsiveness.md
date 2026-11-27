@@ -2,7 +2,7 @@
 
 **Approved scope:** Reuse the dirty-check result for repeated reads of the
 same live Half Block snapshot and save checkpoint. The user approved proceeding
-from the Linux evidence; cross-machine measurement is still pending.
+from the Linux evidence before [cross-machine acceptance](#cross-machine-acceptance).
 
 - [x] Add a deterministic regression that counts real hashes during repeated
   reads, and verify the dirty answer changes if a pending Save completes
@@ -126,5 +126,11 @@ Timing remains Linux/Xvfb DOM-update timing. Paired artifact directories:
 (same directory prefix).
 
 The user reported “works perfectly” after trying the stroke-status follow-up.
-This records user acceptance of the follow-up; the platform was not specified,
-and a matched second-machine benchmark remains pending.
+The platform was not specified.
+
+## Cross-machine acceptance
+
+The user confirmed that cross-machine benchmarking is complete and accepted.
+This closes the remaining P5.5 responsiveness checklist item. No additional
+machine details or timing results were supplied. The bright foreground colour
+artifact is tracked separately in the [P5 backlog](../../final-polish.md).
