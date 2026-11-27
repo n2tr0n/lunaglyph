@@ -87,3 +87,44 @@ the original-local mapping (`UNMAPPED_PAIR` at byte 58). Logs:
 `/tmp/opencode/p55-product-authentic.log`.
 The configured Big5 core suite (`scripts/headless-run.sh npm run test:big5`)
 passed all 1,423 tests; see `/tmp/opencode/p55-product-core.log`.
+
+## Follow-up: reuse the published stroke status
+
+Approved after the second profiling pass at `7d497cb`. Scope is the Half Block
+stroke-change cache; incremental rendering and input/panel work are separate.
+The 43-point B5-0012 replay made about 5,600 exact comparisons per stroke.
+Diagnostic memoization reduced median pointer-to-artwork DOM update from
+55–57 ms to 43–44 ms. Observation and diagnostic logs are under
+`/tmp/opencode/p55-half-block-Gp8dlK/` and `/tmp/opencode/p55-half-block-ulhAty/`.
+
+- [x] Pin read-side reuse of the immutable Half Block status; a successful
+  batch with new outcomes still exposes new status, even for unchanged artwork.
+- [x] Refresh the exact base-versus-working comparison when accepted artwork
+  changes identity. Share the result with finalization; retain only the
+  last published prefix on interruption.
+- [x] Rerun the matched replay, check state and pixel hashes and Undo/Redo,
+  run the configured core and Half Block Electron checks, and review the diff.
+
+The new status regression failed on repeated reads of the same publication
+before the fix. The focused session suite then passed all 15 tests.
+Independent Sol/medium review found no blocking issues. The configured Half
+Block Electron checks passed; the authentic workflows passed two fixtures
+with the existing original-local exclusion for B5-0022 at byte 58.
+Configured Big5 core: 1,424 passed, zero failures or skips
+(`/tmp/opencode/p55-status-core.log`).
+
+The initial product replay varied materially in timings; planning and full
+rendering also ran slower despite being unchanged. A back-to-back comparison
+then used the same observation preload in four fresh launches, ordered old,
+new, new, old, swapping only the coordinator source. Across six warm trials
+per build, median update time ranged from 79–88 ms before to 63–72 ms after.
+The exact comparison count fell from 5,644 to 43 per stroke. Every replay
+matched baseline state and pixel hashes, 42 moves, 43 updates, and 54 changed
+cells; one Undo and Redo restored exact state and pixels in each test.
+Timing remains Linux/Xvfb DOM-update timing. Paired artifact directories:
+`/tmp/opencode/p55-half-block-Wc4SSS`, `-YnVn60`, `-Zi9axu`, and `-Z09Y2B`
+(same directory prefix).
+
+The user reported “works perfectly” after trying the stroke-status follow-up.
+This records user acceptance of the follow-up; the platform was not specified,
+and a matched second-machine benchmark remains pending.

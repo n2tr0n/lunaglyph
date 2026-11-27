@@ -31,7 +31,8 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
             if (!halfBlockAvailability(getProfile()).available) fail("HALF_BLOCK_UNAVAILABLE", "Active profile lacks half/full blocks");
             lastId = command.strokeId;
             active = {command, phase: "open", generation: 0, history: getHistory(), profile: getProfile(), renderer: getRenderer(), resources: getResources(),
-                base: getHistory().snapshot(), work: null, working: getHistory().snapshot(), render: null, visited: new Set([`${command.origin.x},${command.origin.hy}`]), outcomes: new Map()};
+                base: getHistory().snapshot(), work: null, working: getHistory().snapshot(), render: null, changed: false, status: null,
+                visited: new Set([`${command.origin.x},${command.origin.hy}`]), outcomes: new Map()};
         } else {
             if (!same(active?.command, command)) fail("INVALID_STROKE", "Half Block no longer owns input");
             if (command.type === "endHalfBlock") {
@@ -59,7 +60,7 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
     }
     function finish() {
         if (!active) return {ok: true, changed: false};
-        const stroke = active, changed = !isDeepStrictEqual(stroke.base.state, stroke.working.state);
+        const stroke = active, {changed} = stroke;
         if (changed) stroke.history.commit({snapshot: stroke.working, transaction: {before: stroke.base, after: stroke.working}, diagnostics: []});
         const values = [...stroke.outcomes.values()].map(o => stroke.work ? previewHalfBlock(stroke.work, o.target) : o), diagnostics = [];
         const approximated = new Map();
@@ -86,8 +87,13 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
             const result = planHalfBlockBatch(work, command.type === "beginHalfBlock" ? [command.origin] : command.targets);
             const render = result.changed ? await stroke.renderer.render(result.snapshot.state) : stroke.render;
             if (!valid(stroke, generation)) { finish(); return {ok: true, changed: false}; }
+            // Compare the accepted state with the pre-stroke state, not just
+            // with the previous batch. An unchanged state keeps its answer.
+            if (stroke.working.state !== result.snapshot.state)
+                stroke.changed = !isDeepStrictEqual(stroke.base.state, result.snapshot.state);
             stroke.work = result.work; stroke.working = result.snapshot; stroke.render = render;
             for (const o of result.outcomes) stroke.outcomes.set(`${o.target.x},${o.target.hy}`, o);
+            stroke.status = null;
             publish(); return {ok: true, changed: result.changed};
         } catch (error) {
             if (active === stroke) { feedback([{code: "HALF_BLOCK_FAILED"}]); stopAdmission({retireReleased: true}); finish(); }
@@ -102,7 +108,11 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
     return {admit, execute, stopAdmission, finish, preview,
         hasStroke: () => !!active,
         effectiveSnapshot: () => active?.working || getHistory().snapshot(),
-        snapshot: () => active ? freeze({strokeId: active.command.strokeId, changed: !isDeepStrictEqual(active.base.state, active.working.state), render: active.render, feedback: [...active.outcomes.values()]}) : null,
+        snapshot() {
+            if (!active) return null;
+            return active.status ??= freeze({strokeId: active.command.strokeId, changed: active.changed,
+                render: active.render, feedback: [...active.outcomes.values()]});
+        },
         reset() { active = null; ended = null; lastId = 0; }};
 }
 module.exports = {createHalfBlockCoordinator};

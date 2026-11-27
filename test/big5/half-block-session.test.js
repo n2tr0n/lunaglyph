@@ -50,6 +50,34 @@ test("repeated status reads do not hash the same live Half Block snapshot", asyn
     for (let i = 0; i < 5; i++) assert.equal(s.snapshot().dirty, true);
     assert.equal(hashing.mock.callCount(), 1);
 });
+test("Half Block reuses published status and refreshes feedback even without an artwork change", async () => {
+    const {s, begin, extend, end} = setup();
+    const base = s.snapshot().state;
+    assert.equal((await s.dispatch(begin(8))).ok, true);
+    const first = s.snapshot().halfBlock;
+    assert.equal(first.changed, false);
+    assert.equal(first.feedback.length, 1);
+    assert.equal(s.snapshot().halfBlock, first);
+
+    assert.equal((await s.dispatch(extend(2, 0))).ok, true);
+    const second = s.snapshot().halfBlock;
+    assert.equal(second.changed, false);
+    assert.equal(second.feedback.length, 2);
+    assert.equal(first.feedback.length, 1);
+    assert.equal(s.snapshot().halfBlock, second);
+
+    assert.equal((await s.dispatch(extend())).ok, true);
+    const painted = s.snapshot();
+    assert.equal(painted.halfBlock.changed, true);
+    assert.equal(painted.halfBlock.feedback.length, 3);
+    assert.equal(s.snapshot().halfBlock, painted.halfBlock);
+    assert.equal((await s.dispatch(end())).ok, true);
+    assert.equal((await s.dispatch({type: "undo"})).ok, true);
+    assert.deepEqual(s.snapshot().state, base);
+    assert.equal(s.snapshot().canUndo, false);
+    assert.equal((await s.dispatch({type: "redo"})).ok, true);
+    assert.deepEqual(s.snapshot().state, painted.state);
+});
 test("a pending save updates dirty status during a later Half Block stroke", async t => {
     const {s, options, begin, end} = setup();
     assert.equal((await s.dispatch(begin())).ok, true);
