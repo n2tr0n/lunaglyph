@@ -1,12 +1,15 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
 function setup() {
     const p = profile(), options = {allowed: true}, saved = [], exported = [];
     const s = createSession({profile: p, rendering: rendering(), halfBlockInputAllowed: () => options.allowed,
         io: {async open() { return {state: options.openState, blockedReasons: []}; }, async save({state, destination}) {
-            if (options.saveFail) throw Error("save failed"); saved.push(state); return {savedState: state, path: destination}; }},
+            if (options.saveFail) throw Error("save failed");
+            if (options.saveGate) { options.saveStarted(); await options.saveGate; }
+            saved.push(state); return {savedState: state, path: destination}; }},
         renderer: {glyphStatus: () => ({available: true}), async render(state) {
             if (options.gate) { options.started(); await options.gate; }
             if (options.fail) throw Error("render failed"); return {state, canvases: []};
@@ -33,6 +36,46 @@ test("live cumulative intent publishes one exact full-context Undo and Redo", as
     await s.dispatch({type: "undo"}); assert.deepEqual(context(s), base);
     await s.dispatch({type: "redo"}); assert.deepEqual(context(s), painted);
     assert.equal((await s.dispatch(end())).ok, true); assert.equal((await s.dispatch(extend())).ok, false);
+});
+test("repeated status reads do not hash the same live Half Block snapshot", async t => {
+    const {s, begin, extend} = setup();
+    // The first gray half is invisible; the second can represent exact gray.
+    assert.equal((await s.dispatch(begin(8))).ok, true);
+    const hashing = t.mock.method(crypto, "createHash");
+    for (let i = 0; i < 5; i++) assert.equal(s.snapshot().dirty, false);
+    assert.equal(hashing.mock.callCount(), 0);
+
+    assert.equal((await s.dispatch(extend())).ok, true);
+    assert.equal(s.snapshot().state.cells[0].fg, 8);
+    for (let i = 0; i < 5; i++) assert.equal(s.snapshot().dirty, true);
+    assert.equal(hashing.mock.callCount(), 1);
+});
+test("a pending save updates dirty status during a later Half Block stroke", async t => {
+    const {s, options, begin, end} = setup();
+    assert.equal((await s.dispatch(begin())).ok, true);
+    assert.equal((await s.dispatch(end())).ok, true);
+    const entered = new Promise(resolve => { options.saveStarted = resolve; });
+    let releaseSave;
+    options.saveGate = new Promise(resolve => { releaseSave = resolve; });
+    t.after(() => releaseSave());
+    const saving = s.dispatch({type: "save", destination: "/work.mb5"});
+    const reachedSave = await Promise.race([entered.then(() => true), saving]);
+    assert.equal(reachedSave, true, JSON.stringify(reachedSave));
+
+    assert.equal((await s.dispatch({type: "undo"})).ok, true);
+    assert.equal((await s.dispatch(begin(14, 0, 0, 2))).ok, true);
+    const working = s.snapshot().state;
+    assert.equal(s.snapshot().dirty, true);
+    releaseSave();
+    assert.equal((await saving).ok, true);
+    assert.equal(s.snapshot().state, working);
+    assert.equal(s.snapshot().dirty, false);
+
+    assert.equal((await s.dispatch(end(2))).ok, true);
+    assert.equal((await s.dispatch({type: "undo"})).ok, true);
+    assert.equal(s.snapshot().dirty, true);
+    assert.equal((await s.dispatch({type: "redo"})).ok, true);
+    assert.equal(s.snapshot().dirty, false);
 });
 test("invisible gray preserves Redo/checkpoint but retained same-stroke intent can become visible", async () => {
     const {s, begin, extend, end} = setup();
