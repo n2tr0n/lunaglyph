@@ -3,6 +3,14 @@ const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
 const $ = id => document.getElementById(id);
 const frames = async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); };
+const selectionMotion = () => $("big5-selection-contour").getAnimations({subtree: true});
+function pauseSelectionMotion() {
+    const animations = selectionMotion();
+    assert.equal(animations.length, 1, "Selection perimeter has one marching-ants animation");
+    const [animation] = animations;
+    animation.pause();
+    return animation;
+}
 async function authenticDrag({scratch}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); };
@@ -27,10 +35,15 @@ async function authenticDrag({scratch}) {
             for (const [x, y] of [[5, 3], [8, 4], [3, 3], [1, 2], [2, 3]]) await mouse("mouseMoved", x, y);
             await frames();
             const s = ui.session.snapshot(), r = $("big5-selection").getBoundingClientRect();
-            const image = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(r.left), y: Math.round(r.top), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height))}});
-            const cyan = image.bitmap.filter((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0 && a[i + 3] === 255).length;
-            console.log("REVISION_AUTHENTIC_RAPID_HELD:", JSON.stringify({zoomed, events, commands: faults.takeCommands(), rectangle: s.rectangle, capture: $("canvas_container").hasPointerCapture(1), cyan, frame: image.size}));
-            assert.ok(s.rectangle); assert.deepEqual(s.rectangle.focus, {x: 2, y: 3}); assert.ok(cyan > 0);
+            const area = {x: Math.round(r.left), y: Math.round(r.top), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height))};
+            const motion = pauseSelectionMotion();
+            motion.currentTime = 0; await frames();
+            const image = await ipcRenderer.invoke("p2c-native", {capture: area});
+            motion.currentTime = 400; await frames();
+            const advanced = await ipcRenderer.invoke("p2c-native", {capture: area});
+            console.log("REVISION_AUTHENTIC_RAPID_HELD:", JSON.stringify({zoomed, events, commands: faults.takeCommands(), rectangle: s.rectangle, capture: $("canvas_container").hasPointerCapture(1), frame: image.size}));
+            assert.ok(s.rectangle); assert.deepEqual(s.rectangle.focus, {x: 2, y: 3});
+            assert.notDeepEqual(image.bitmap, advanced.bitmap, "Ants are visibly moving while the pointer is held");
             assert.equal($("canvas_container").hasPointerCapture(1), true);
             await mouse("mouseReleased", 2, 3); await ui.idle();
             assert.equal($("canvas_container").hasPointerCapture(1), false);
@@ -62,32 +75,59 @@ async function heldPointer() {
         return context;
     };
     await ipcRenderer.invoke("p2c-native", {events: []}); await frames();
+    const artwork = $("canvas_container").getBoundingClientRect();
+    const captureFootprint = () => ipcRenderer.invoke("p2c-native", {capture: {
+        x: Math.round(artwork.left) + 10, y: Math.round(artwork.top), width: 30, height: 40}});
+    const pixel = ({bitmap, size}, x, y) => bitmap.slice((y * size.width + x) * 4, (y * size.width + x) * 4 + 4);
+    const beforeSelection = await captureFootprint();
+    assert.equal(selectionMotion().length, 0, "The unit cursor does not animate");
     await mouse("mouseMoved", 2, 0);
     faults.takeCommands();
     try {
         await mouse("mousePressed", 2, 0);
         const intermediate = await mouse("mouseMoved", 2, 1);
-        const painted = $("big5-selection").getBoundingClientRect();
-        const capture = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(painted.left), y: Math.round(painted.top), width: Math.round(painted.width), height: Math.round(painted.height)}});
-        const cyanPixels = capture.bitmap.filter((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0 && a[i + 3] === 255).length;
-        console.log("REVISION_HELD_PIXELS:", JSON.stringify({size: capture.size, cyanPixels}));
-        assert.ok(cyanPixels > 0, "Actual Chromium frame contains the cyan outline while the pointer is held");
         assert.ok(intermediate, "Held native pointer must publish and paint an intermediate rectangle BEFORE release");
         assert.deepEqual(intermediate.bounds, {x: 2, y: 0, columns: 1, rows: 2});
         assert.equal($("big5-selection").style.width, "10px");
         assert.equal($("big5-selection").style.height, "40px");
         assert.equal($("big5-selection").hidden, false);
-        assert.equal(document.querySelectorAll("#big5-selection-extensions > div").length, 2);
-        for (const cell of document.querySelectorAll("#big5-selection-extensions > div")) {
-            const r = cell.getBoundingClientRect();
-            const image = await ipcRenderer.invoke("p2c-native", {capture: {x: Math.round(r.left), y: Math.round(r.top), width: 10, height: 20}});
-            assert.ok(image.bitmap.some((_, i, a) => i % 4 === 0 && a[i] === 255 && a[i + 1] === 255 && a[i + 2] === 0), "Row extension painted during held pointer");
+        const motion = pauseSelectionMotion();
+        const captureAt = async time => { motion.currentTime = time; await frames(); return captureFootprint(); };
+        const selected = await captureAt(0);
+        assert.deepEqual((await captureAt(99)).bitmap, selected.bitmap, "Dash phase is stationary within each 100 ms step");
+        const marched = await captureAt(100);
+        const black = [0, 0, 0, 255], white = [255, 255, 255, 255];
+        assert.deepEqual(pixel(selected, 3, 0), white);
+        assert.deepEqual(pixel(selected, 4, 0), black);
+        assert.deepEqual(pixel(marched, 8, 0), black, "The white dash advances by one artwork pixel");
+        assert.deepEqual(pixel(marched, 9, 0), white);
+        assert.deepEqual(pixel(marched, 12, 0), white);
+        assert.deepEqual(pixel(marched, 13, 0), black);
+        // The overlap is inside the footprint, across both rows and their join.
+        for (const [x, y] of [[9, 10], [10, 10], [19, 30], [20, 30], [15, 19], [15, 20]]) {
+            assert.deepEqual(pixel(selected, x, y), pixel(beforeSelection, x, y), `No internal selection seam at ${x},${y}`);
+        }
+        for (const [x, y] of [[5, 5], [25, 25], [25, 5], [5, 25]]) {
+            assert.deepEqual(pixel(selected, x, y), pixel(beforeSelection, x, y), `Selection leaves artwork untinted at ${x},${y}`);
+        }
+        const opposite = await captureAt(400);
+        for (const [x, y] of [[0, 10], [5, 0], [5, 19], [19, 10], [10, 30], [25, 20], [25, 39], [29, 30]]) {
+            const phases = [pixel(selected, x, y), pixel(opposite, x, y)].sort((a, b) => a[0] - b[0]);
+            assert.deepEqual(phases, [black, white], `Black and white perimeter at ${x},${y}`);
+        }
+        for (const [x, y] of [[20, 10], [9, 30], [5, 20], [25, 19]]) {
+            for (const phase of [selected, opposite]) {
+                assert.deepEqual(pixel(phase, x, y), pixel(beforeSelection, x, y), `No stroke outside the footprint at ${x},${y}`);
+            }
         }
         await mouse("mouseMoved", 2, 0);
         assert.deepEqual(ui.session.snapshot().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 1});
+        assert.equal(selectionMotion()[0], motion, "Drag updates keep the same animation");
         await mouse("mouseMoved", 0, 1);
         assert.deepEqual(ui.session.snapshot().rectangle.bounds, {x: 0, y: 0, columns: 3, rows: 2});
         await mouse("mouseReleased", 0, 1);
+        await ok({type: "beginCopyBlock"}); assert.equal(selectionMotion().length, 0, "Floating Copy does not animate the selection");
+        await ok({type: "cancelPreview"});
         await ok({type: "deselect"});
         const r = $("canvas_container").getBoundingClientRect();
         const touch = async (type, x, y) => { await ipcRenderer.invoke("p2c-native", {touch: {type, touchPoints: type === "touchCancel" ? [] : [{x: r.left + x * 10 + 5, y: r.top + y * 20 + 10, id: 2}]}}); await ui.idle(); await frames(); };
@@ -97,6 +137,25 @@ async function heldPointer() {
         assert.ok(events.some(e => e.type === "pointercancel" && e.pointerId === 2), "Actual trusted pointercancel observed");
         assert.equal($("canvas_container").hasPointerCapture(2), false);
         await mouse("mouseMoved", 10, 3); assert.deepEqual(ui.session.snapshot().rectangle, canceled, "Trusted pointer cancellation stops subsequent movement selection");
+        const rect = $("big5-selection").getBoundingClientRect();
+        const captureTouchSelection = () => ipcRenderer.invoke("p2c-native", {capture: {
+            x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height)}});
+        const touchMotion = pauseSelectionMotion();
+        touchMotion.currentTime = 0;
+        await frames();
+        const phaseZero = await captureTouchSelection();
+        await ipcRenderer.invoke("p2c-native", {reducedMotion: true});
+        try {
+            await frames();
+            assert.ok(matchMedia("(prefers-reduced-motion: reduce)").matches, "Chromium applied reduced-motion emulation");
+            // Chromium can retain the WAAPI-paused animation object after the CSS
+            // rule is removed. Check the applied CSS and the painted result.
+            assert.equal(getComputedStyle($("big5-selection-contour").lastElementChild).animationName,
+                "none", "Reduced motion removes the marching-ants CSS animation");
+            assert.deepEqual((await captureTouchSelection()).bitmap, phaseZero.bitmap, "Reduced motion retains the visible phase-zero pattern");
+        } finally {
+            await ipcRenderer.invoke("p2c-native", {reducedMotion: false});
+        }
         await ok({type: "deselect"});
         await ok({type: "undo"}); await ok({type: "undo"});
         return "PASS: revision genuine held-pointer intermediate requested/row-extension paint shrink/reverse";

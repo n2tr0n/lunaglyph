@@ -1,10 +1,40 @@
 "use strict";
+function selectionContour({x, y, columns, rows, mask}, bounds) {
+    const boxRight = bounds.x + bounds.columns, shapeRight = x + columns;
+    const extendsLeft = x < bounds.x, extendsRight = shapeRight > boxRight;
+    if (!extendsLeft && !extendsRight) return null;
+
+    // An extended drag footprint covers the entire requested box, plus at
+    // most one cell per side on each row. Equal bounds need no contour.
+    const left = [], right = [];
+    for (let row = 0; row < rows; row++) {
+        left.push((extendsLeft && mask[row * columns] ? x : bounds.x) * 10);
+        right.push((extendsRight && mask[(row + 1) * columns - 1] ? shapeRight : boxRight) * 10);
+    }
+    const commands = [`M${left[0]},${y * 20}`, `H${right[0]}`];
+    for (let row = 1; row < rows; row++) {
+        if (right[row] !== right[row - 1]) commands.push(`V${(y + row) * 20}`, `H${right[row]}`);
+    }
+    commands.push(`V${(y + rows) * 20}`, `H${left[rows - 1]}`);
+    for (let row = rows - 1; row > 0; row--) {
+        if (left[row] !== left[row - 1]) commands.push(`V${(y + row) * 20}`, `H${left[row - 1]}`);
+    }
+    return commands.join("") + "Z";
+}
+
 // Display only: these destination-rendered canvases never enter project/PNG I/O.
 function createPreview({layer, outline, showArtwork}) {
     const floating = document.createElement("div"); floating.id = "big5-floating-preview";
     const spills = document.createElement("div"); spills.id = "big5-preview-spill";
-    const extensions = document.createElement("div"); extensions.id = "big5-selection-extensions";
-    layer.append(floating, spills, extensions);
+    const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+    const contour = svg("svg"), defs = svg("defs"), clip = svg("clipPath"), clipPath = svg("path"), underlay = svg("path"), path = svg("path");
+    contour.id = "big5-selection-contour";
+    contour.setAttribute("aria-hidden", "true");
+    clip.id = "big5-selection-contour-clip";
+    clip.append(clipPath); defs.append(clip);
+    for (const stroke of [underlay, path]) stroke.setAttribute("clip-path", `url(#${clip.id})`);
+    contour.append(defs, underlay, path);
+    layer.append(floating, spills, contour);
     let committed = null, displayed = null;
     function install(render) { if (render !== displayed) { displayed = render; showArtwork(render); } }
     function update(status) {
@@ -12,9 +42,9 @@ function createPreview({layer, outline, showArtwork}) {
         if (status.halfBlock?.render) committed = status.halfBlock.render;
         const preview = status.preview;
         floating.hidden = !preview; spills.hidden = !preview;
-        extensions.hidden = !!preview || !status.rectangle || !!status.blockedReasons.length || status.closed;
-        extensions.replaceChildren();
         if (preview) {
+            // Only the floating preview should be visible in this mode.
+            contour.setAttribute("hidden", "");
             const {position, block, display} = preview;
             install(display.candidateRender || committed);
             Object.assign(floating.style, {left: `${(position.x - block.reference.x) * 10}px`, top: `${(position.y - block.reference.y) * 20}px`, width: `${block.columns * 10}px`, height: `${block.rows * 20}px`});
@@ -48,18 +78,24 @@ function createPreview({layer, outline, showArtwork}) {
             Object.assign(outline.style, {left: `${bounds.x * 10}px`, top: `${bounds.y * 20}px`, width: `${bounds.columns * 10}px`, height: `${bounds.rows * 20}px`});
             outline.dataset.mode = status.selectionMode;
             outline.hidden = !!status.blockedReasons.length || status.closed;
-            if (status.rectangle?.footprint) {
-                const shape = status.rectangle.footprint;
-                for (let y = 0; y < shape.rows; y++) for (let x = 0; x < shape.columns; x++) {
-                    const px = shape.x + x;
-                    if (!shape.mask[y * shape.columns + x] || (px >= bounds.x && px < bounds.x + bounds.columns)) continue;
-                    const cell = document.createElement("div"); cell.dataset.x = px; cell.dataset.y = shape.y + y;
-                    Object.assign(cell.style, {left: `${px * 10}px`, top: `${(shape.y + y) * 20}px`}); extensions.append(cell);
-                }
+            const shape = status.rectangle?.footprint;
+            const rectangleMode = status.selectionMode === "rectangle";
+            const rectanglePath = `M${bounds.x * 10},${bounds.y * 20}h${bounds.columns * 10}v${bounds.rows * 20}h-${bounds.columns * 10}Z`;
+            const contourData = rectangleMode && !outline.hidden
+                ? (shape && selectionContour(shape, bounds) || rectanglePath)
+                : null;
+            outline.dataset.contour = String(contourData !== null);
+            if (contourData) {
+                clipPath.setAttribute("d", contourData);
+                path.setAttribute("d", contourData);
+                underlay.setAttribute("d", contourData);
+                contour.removeAttribute("hidden");
+            } else {
+                contour.setAttribute("hidden", "");
             }
             floating.replaceChildren(); spills.replaceChildren();
         }
     }
-    return {update, commit(render, status) { committed = render; update(status); }, dispose() { floating.remove(); spills.remove(); extensions.remove(); }};
+    return {update, commit(render, status) { committed = render; update(status); }, dispose() { floating.remove(); spills.remove(); contour.remove(); }};
 }
 module.exports = {createPreview};

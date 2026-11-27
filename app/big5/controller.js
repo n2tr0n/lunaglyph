@@ -276,7 +276,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 getBrushSize: () => drawBrushSize, setBrushSize,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
-                renderer: active?.renderer || renderer, command, finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
+                renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
+                finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
                 activateBank: choice => {
                     if (settingsShell.isOpen()) return;
                     const epoch = session.snapshot().documentEpoch;

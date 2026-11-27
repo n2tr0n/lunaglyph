@@ -196,7 +196,6 @@ async function interaction({scratch}) {
     assert.deepEqual(snap().rectangle.bounds, {x: 2, y: 0, columns: 1, rows: 1}, "Raw endpoints shrink requested geometry");
     assert.equal($("big5-selection").style.width, "10px");
     assert.equal($("big5-apply"), null); assert.equal(document.querySelector("[data-glyph]").disabled, true);
-    assert.equal($("big5-tool-draw").disabled, true, 'Rectangle selection still guards Draw');
     const state = snap().state; await key("Q");
     $("big5-text-input").dispatchEvent(new InputEvent("beforeinput", {inputType: "insertText", data: "Q", bubbles: true, cancelable: true}));
     $("big5-text-input").dispatchEvent(new InputEvent("input", {inputType: "insertText", data: "Q", bubbles: true})); await ui.idle();
@@ -204,6 +203,84 @@ async function interaction({scratch}) {
     await key("Delete"); assert.deepEqual(snap().state.cells.slice(1, 3).map(c => c.bytes), [[32], [32]]);
     await ok({type: "undo"}); assert.deepEqual(snap().state, state); assert.ok(snap().rectangle);
     await key("Escape"); assert.equal(snap().rectangle, null);
+
+    const artworkHistory = ({state, dirty, canUndo, canRedo}) => ({state, dirty, canUndo, canRedo});
+    const beforeSwitch = artworkHistory(snap());
+    assert.equal(beforeSwitch.canUndo, true); assert.equal(beforeSwitch.canRedo, true);
+    const activeTool = () => $("big5-panel").dataset.activeTool;
+    const sidebarClick = async id => { $(`big5-tool-${id}`).click(); await ui.idle(); };
+    const selectBox = () => ok({type: "selectRectangle", anchor: {x: 2, y: 0}, focus: {x: 2, y: 1}});
+    for (const [button, tool] of [["draw", "freehand"], ["fill", "fill"]]) {
+        await selectBox();
+        const rectangle = snap().rectangle;
+        await sidebarClick("select");
+        assert.deepEqual(snap().rectangle, rectangle, "Clicking the active tool keeps the box");
+        assert.equal($("big5-selection").dataset.mode, "rectangle");
+        await sidebarClick(button);
+        assert.equal(activeTool(), tool, `The ${button} sidebar button switches tools with a box selected`);
+        assert.equal(snap().rectangle, null);
+        assert.equal($("big5-selection").dataset.mode, "unit");
+        assert.deepEqual(artworkHistory(snap()), beforeSwitch, `${button} changes no artwork or history`);
+        await selectBox();
+        await sidebarClick(button);
+        assert.equal(activeTool(), tool);
+        assert.equal(snap().selectionMode, "rectangle", `Clicking active ${button} keeps the box`);
+        await sidebarClick("select");
+        assert.equal(snap().rectangle, null);
+    }
+    for (const [type, kind] of [["beginMoveBlock", "move"], ["beginCopyBlock", "copy"]]) {
+        await selectBox();
+        const rectangle = snap().rectangle;
+        await ok({type});
+        await ok({type: "positionPreview", x: 6, y: 3});
+        const preview = snap().preview;
+        const whileFloating = artworkHistory(snap());
+        assert.equal(preview.kind, kind);
+        assert.equal(whileFloating.state, beforeSwitch.state);
+        assert.equal(whileFloating.dirty, beforeSwitch.dirty);
+        for (const button of ["draw", "fill", "rectangle"]) {
+            await sidebarClick(button);
+            assert.equal(activeTool(), "select", `${button} cannot leave Select/Text during floating ${kind}`);
+            assert.equal(snap().preview, preview, `Tool click neither places nor cancels floating ${kind}`);
+            assert.equal($("big5-floating-preview").hidden, false);
+            assert.deepEqual(artworkHistory(snap()), whileFloating);
+        }
+        await key("Escape");
+        assert.equal(snap().preview, null);
+        assert.deepEqual(snap().rectangle, rectangle, "Explicit cancellation restores the rectangle");
+        assert.deepEqual(artworkHistory(snap()), beforeSwitch);
+        await key("Escape");
+    }
+    await selectBox();
+    const retainedBox = snap().rectangle;
+    const heldClipboard = require("./selection-faults").gateNextClipboardWrite();
+    const copying = ok({type: "copySelection"});
+    try {
+        await heldClipboard.entered;
+        $("big5-tool-draw").click();
+        await new Promise(requestAnimationFrame);
+        $("big5-tool-select").click();
+    } finally {
+        heldClipboard.release();
+    }
+    await copying; await ui.idle();
+    assert.equal(activeTool(), "select");
+    assert.equal(snap().rectangle, retainedBox, "A superseded switch cannot dismiss the queued rectangle");
+    assert.deepEqual(artworkHistory(snap()), beforeSwitch);
+    await ok({type: "deselect"});
+
+    await sidebarClick("eyedropper");
+    await selectBox();
+    await ok({type: "beginMoveBlock"});
+    await key("Escape");
+    assert.equal(activeTool(), "eyedropper", "Escape cancels a floating Move before leaving Eyedropper");
+    assert.equal(snap().preview, null);
+    assert.equal(snap().selectionMode, "rectangle");
+    assert.deepEqual(artworkHistory(snap()), beforeSwitch);
+    await ok({type: "deselect"});
+    await sidebarClick("select");
+    console.log("PASS: sidebar switch dismisses only a plain rectangle, retaining artwork/history and floating Move/Copy");
+
     await pointer("pointerdown", 1, 0); await pointer("pointerup", 1, 0);
     await key("ArrowRight", {shiftKey: true}); assert.equal(snap().rectangle.focus.x, 3);
     await native("A"); assert.deepEqual(snap().rectangle.bounds, {x: 0, y: 0, columns: snap().state.columns, rows: snap().state.rows});

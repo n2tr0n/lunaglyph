@@ -9,7 +9,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -82,7 +82,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
-    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"), onDraw: () => requestTool("freehand"), onTool: id => {
+    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"),
+        onDraw: () => requestTool(status?.selectionMode === "rectangle" && drawingTool() ? getTool() : "freehand"), onTool: id => {
         if (["line", "rectangle", "ellipse"].includes(id)) {
             const current = getTool();
             return requestTool(current.startsWith(`${id}-`) ? current : `${id}-character`);
@@ -130,7 +131,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         rectangleControls.hidden = !rectangleTool();
         ellipseControls.hidden = !ellipseTool();
         if (status) {
-            const disabled = !toolAllowed(), drawDisabled = status.selectionMode !== "unit";
+            const disabled = !toolAllowed() || blockToolSwitchForPreview(), drawDisabled = status.selectionMode === "preview";
             toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
             shapeMode.disabled = disabled;
             fill.disabled = ellipseFill.disabled = disabled;
@@ -157,6 +158,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const baseToolAllowed = () => !disposed && !!status && !status.closed && !status.saving && !status.blockedReasons.length && !modalOpen() && isToolChangeAllowed();
     const drawingPopupOpen = () => [drawView, lineView, rectangleView, ellipseView].some(view => view.popupOpen());
     const toolAllowed = () => baseToolAllowed() && !drawingPopupOpen();
+    const blockToolSwitchForPreview = () => status?.preview?.kind === "move" || status?.preview?.kind === "copy";
     const invalidateTools = () => { transitionGeneration++; drawingGeneration++; updateHover(null); onHoverInvalidated(); };
     window.addEventListener("blur", invalidateTools);
     function requestShapeStyle(family, style) {
@@ -168,16 +170,23 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         drawingGeneration++;
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
-        const allowed = () => toolAllowed() && (!["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(next) || status.selectionMode === "unit");
+        const allowed = () => toolAllowed() && !blockToolSwitchForPreview() &&
+            (status.selectionMode !== "preview" || !["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(next));
+        const current = () => generation === transitionGeneration && epoch === status?.documentEpoch && allowed();
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
         if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
         sampleGeneration++;
         let drain;
         try { drain = finishFreehand(); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
-        const work = Promise.resolve(drain).then(result => {
-            if (disposed || generation !== transitionGeneration || epoch !== status?.documentEpoch || !allowed()) return false;
+        const work = Promise.resolve(drain).then(async result => {
+            if (!current()) return false;
             if (result === false || result?.ok === false) {
                 showError(result?.error?.message || "Drawing could not finish; tool unchanged."); return false;
+            }
+            if (getTool() !== next && status.selectionMode === "rectangle") {
+                const rectangle = status.rectangle;
+                const deselected = await deselectForToolSwitch(() => current() && status.rectangle === rectangle);
+                if (!deselected.ok || !current() || status.selectionMode !== "unit") return false;
             }
             if (next === "eyedropper") previousTool = getTool();
             if (shapeStyle) shapeStyles[shapeStyle.family] = shapeStyle.style;
