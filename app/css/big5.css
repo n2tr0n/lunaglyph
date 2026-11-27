@@ -312,6 +312,55 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 .big5-typing-swatches { display: grid; grid-template-columns: repeat(2, 24px); grid-template-rows: repeat(8, 24px); width: 48px; }
 .big5-typing-swatches button { position: relative; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; margin: 0; border: 0; border-radius: 0; background-size: 24px 24px; cursor: pointer; }
 .big5-typing-swatches button:focus-visible { z-index: 3; outline: 2px solid #00ffff; outline-offset: 1px; }
+
+#big5-attribute-picker {
+    padding: 12px;
+    background: #25282e;
+    border: 1px solid #505762;
+    box-shadow: 0 16px 50px #0009;
+}
+#big5-attribute-picker::backdrop { background: #0006; }
+.big5-attribute-cross {
+    --swatch: min(20px, (100vw - 48px) / 17, (100vh - 48px) / 17);
+    position: relative;
+    width: calc(17 * var(--swatch));
+    height: calc(17 * var(--swatch));
+}
+.big5-attribute-cross:focus { outline: none; }
+.big5-attribute-cross button {
+    --offset: calc(var(--index) * var(--swatch));
+    position: absolute;
+    width: var(--swatch);
+    height: var(--swatch);
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+}
+.big5-attribute-cross button[data-after] { --offset: calc((var(--index) + 1) * var(--swatch)); }
+.big5-attribute-cross button[data-current] {
+    --offset: calc((var(--index) + .5) * var(--swatch));
+    visibility: hidden;
+}
+.big5-attribute-cross button[data-channel="fg"] {
+    left: calc((var(--bg) + .5) * var(--swatch));
+    top: var(--offset);
+}
+.big5-attribute-cross button[data-channel="bg"] {
+    left: var(--offset);
+    top: calc((var(--fg) + .5) * var(--swatch));
+}
+.big5-attribute-cross button:is(:hover, :focus-visible) { outline: 2px solid #00ffff; outline-offset: -2px; }
+#big5-attribute-pair {
+    position: absolute;
+    left: calc(var(--bg) * var(--swatch));
+    top: calc(var(--fg) * var(--swatch));
+    width: calc(2 * var(--swatch));
+    height: calc(2 * var(--swatch));
+    box-shadow: inset 0 0 0 1px #000;
+    display: grid;
+    place-items: center;
+}
+#big5-attribute-pair > span { width: 60%; height: 60%; }
 .big5-typing-swatches button.selected_fg { background-image: url("../img/selected_fg.png"); background-position: center; background-repeat: no-repeat; }
 .big5-typing-swatches button.selected_bg { background-image: url("../img/selected_bg.png"); background-position: center; background-repeat: no-repeat; }
 .big5-typing-swatches button.selected_fg.selected_bg { background-image: url("../img/selected_fg.png"), url("../img/selected_bg.png"); }

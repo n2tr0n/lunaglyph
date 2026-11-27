@@ -196,9 +196,16 @@ electron.ipcMain.on("big5_open_complete", (event, payload) => {
 });
 electron.ipcMain.on("big5_form_focus", (event, payload) => {
     event.returnValue = false;
-    if (!payloadKeys(payload, ["id", "focused"]) || typeof payload.focused !== "boolean") return;
+    const hasPicker = Object.hasOwn(payload ?? {}, "pickerOpen");
+    if (!payloadKeys(payload, hasPicker ? ["id", "focused", "pickerOpen"] : ["id", "focused"]) ||
+        typeof payload.focused !== "boolean" || (hasPicker && typeof payload.pickerOpen !== "boolean")) return;
     const doc = big5Window(event, payload.id);
-    if (doc) { doc.formFocused = payload.focused; doc.win.webContents.setIgnoreMenuShortcuts(payload.focused); menu.update_state(doc); }
+    if (doc) {
+        if (hasPicker) doc.pickerOpen = payload.pickerOpen;
+        doc.formFocused = payload.focused;
+        doc.win.webContents.setIgnoreMenuShortcuts(payload.focused);
+        menu.update_state(doc);
+    }
 });
 electron.ipcMain.on("big5_close_ready", (event, payload) => {
     event.returnValue = false;
@@ -287,7 +294,7 @@ function show_open_error(file, error) {
 }
 async function open(win, current = false) {
     if (win && (!docs[win.id] || win.isDestroyed())) return;
-    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].nativeActionPending)) return;
+    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try {

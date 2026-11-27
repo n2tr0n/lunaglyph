@@ -16,7 +16,7 @@ function fillPointFromPointer(event, element, state) {
 }
 function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
-}, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, artworkInputBlocked = () => false}) {
+}, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -25,9 +25,10 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     for (const attribute of ["autocorrect", "autocomplete", "autocapitalize"]) sink.setAttribute(attribute, "off");
     document.body.appendChild(sink);
     let arm = null, pending = null, compositionActive = false, quarantined = false, disposed = false;
+    const suppressedRepeats = new Set();
     let drag = null, interactions = Promise.resolve(), interactionWork = 0, shiftContext = null;
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
-    let sampleGeneration = 0, sampleGesture = null;
+    let sampleGeneration = 0, sampleGesture = null, pendingSample = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
     let hover = null;
     function hoverAllowed(status) {
@@ -309,12 +310,13 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         if (disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
         const sample = captureSample(); if (!sample) return;
         const generation = ++sampleGeneration;
+        pendingSample = generation;
         sampleGesture = event.pointerId;
         clear(); release(); sink.focus({preventScroll: true});
         run(async () => {
             await finishFreehand();
             return sample(cell, () => !disposed && generation === sampleGeneration && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "eyedropper" && status.documentEpoch === snapshot().documentEpoch);
-        });
+        }).finally(() => { if (pendingSample === generation) pendingSample = null; });
     };
     const fillAt = (event, cell, status) => {
         event.preventDefault();
@@ -447,12 +449,18 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         shiftContext = {state: snapshot().state, focus: next, cursor: moved.cursor};
     };
     const key = event => {
+        const code = event.code || event.key;
+        if (suppressedRepeats.has(code)) {
+            if (event.repeat) { event.preventDefault(); return; }
+            suppressedRepeats.delete(code);
+        }
         if (halfBlock.keyDown(event)) return;
         const keyName = event.key.toLowerCase();
         const orderedShortcut = line?.mode === 'half-block' && line.released && !event.altKey &&
             (['Control', 'Meta'].includes(event.key) || event.key === 'Shift' && (event.ctrlKey || event.metaKey) ||
                 (event.ctrlKey || event.metaKey) && ['s', 'z', 'y', 'c', 'x', 'v', 'a'].includes(keyName));
-        if (line && !orderedShortcut) cancelLine();
+        const canceledLine = !!line && !orderedShortcut;
+        if (canceledLine) cancelLine();
         if (artworkInputBlocked()) { clear(); return; }
         if (formFocused(event.target) && !ownsFocus(event.target)) return;
         if (formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
@@ -468,7 +476,9 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             event.preventDefault(); if (!quarantined) command({type: shortcut});
             return;
         }
-        if (!ownsFocus(event.target) || !focused() || event.altKey || event.ctrlKey || event.metaKey) return;
+        const artworkEscape = event.key === "Escape" && event.target === document.activeElement &&
+            (event.target === document.body || event.target === element);
+        if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.ctrlKey || event.metaKey) return;
         const status = snapshot();
         const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
         const block = {c: "beginCopyBlock", m: "beginMoveBlock"}[event.key.toLowerCase()];
@@ -490,8 +500,17 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
         if (event.key === "Escape") {
             event.preventDefault();
-            if (getTool() === "eyedropper" && !["move", "copy"].includes(status.preview?.kind)) { sampleGeneration++; cancelEyedropper(); }
-            else run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
+            if (event.repeat || canceledLine) return;
+            if (status.preview || status.rectangle || drag) {
+                release();
+                run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
+            } else if (getTool() === "eyedropper" && (sampleGesture !== null || pendingSample === sampleGeneration)) {
+                sampleGeneration++; sampleGesture = null; cancelEyedropper();
+            } else if (freehand) finishFreehand();
+            else if (!quarantined && !halfBlock.busy() && !freehandWork && !lineWork && !interactionWork &&
+                !fillBusy && fillGesture === null && !status.line && !status.closed && !status.saving && !status.blockedReasons.length) {
+                openAttributePicker();
+            }
         } else if (event.key === "Insert" && !event.shiftKey) {
             event.preventDefault(); command({type: "setEditMode", mode: status.editMode === "insert" ? "overwrite" : "insert"});
         } else if (status.preview) {
@@ -518,6 +537,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
             quarantined = false; arm = snapshot().documentEpoch;
         }
     };
+    const keyUp = event => { suppressedRepeats.delete(event.code || event.key); };
     const before = event => {
         pending = null;
         if (event.inputType !== "insertText") {
@@ -545,6 +565,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     };
     const resetInput = () => { sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
     const blur = () => { halfBlock.leave(); if (line?.mode === 'half-block') cancelLine(); shapeHover = null; clearHalfBlockPreview(); clearHover(); resetInput(); };
+    const windowBlur = () => { suppressedRepeats.clear(); blur(); };
     const halfBlock = require('./half-block-input').createHalfBlockInput({element, snapshot, command, getChoice: getHalfBlockChoice, getBrushSize,
         captureOwner: captureLineOwner, isBlocked: () => disposed || compositionActive || quarantined || artworkInputBlocked() || !!drag || !!freehand || !!freehandWork || !!line || !!lineWork || !!fillBusy,
         onPreview: previewHalfBlock, onClearPreview: clearHalfBlockPreview, focusArtwork: () => { clear(); release(); shiftContext = null; sink.focus({preventScroll:true}); }});
@@ -552,11 +573,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     const listeners = [[element, "contextmenu", contextmenu], [element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", cancelPointer], [element, "lostpointercapture", cancelPointer],
         [element, "pointerleave", leaveArtwork], [element, "mouseleave", clearHover], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],
-        [document, "keydown", key], [sink, "beforeinput", before], [sink, "input", input],
+        [document, "keydown", key], [document, "keyup", keyUp], [sink, "beforeinput", before], [sink, "input", input],
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
-        [sink, "blur", blur], [window, "blur", blur], [sink, "paste", paste], [sink, "drop", disabled]];
+        [sink, "blur", blur], [window, "blur", windowBlur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
     return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover,
+        suppressPickerKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
         interactionBusy: () => halfBlock.busy() || !!(drag || freehand || freehandWork || line || lineWork || interactionWork || sampleGesture !== null || fillGesture !== null || fillBusy || compositionActive || quarantined || pending),
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
@@ -564,7 +586,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         idle: async () => { await interactions; await freehandPending; await linePending; await halfBlock.idle(); },
         resetForDocument() { blur(); }, resetForShortcut() { resetInput(); }, dispose() {
         if (disposed) return;
-        blur(); halfBlock.dispose(); disposed = true;
+        windowBlur(); halfBlock.dispose(); disposed = true;
         for (const [target, type, listener] of listeners) target.removeEventListener(type, listener);
         sink.remove();
     }};

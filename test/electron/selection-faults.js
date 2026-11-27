@@ -3,7 +3,7 @@
 // Successful calls still use the real destination renderer/session/history.
 let remaining = null, commands = [], installed = false, afterPosition = null;
 let openGate = null, beforeCommand = null, afterCommand = null;
-let clipboardWriteGate = null;
+let clipboardWriteGate = null, rejectedCommand = null;
 function install() {
     if (installed) return;
     installed = true;
@@ -46,6 +46,10 @@ function install() {
             if (beforeCommand?.type === command.type) {
                 const hook = beforeCommand; beforeCommand = null; await hook.callback();
             }
+            if (rejectedCommand === command.type) {
+                rejectedCommand = null;
+                return {ok: false, changed: false, error: {code: "SESSION_BUSY", message: "Test rejection before session dispatch"}};
+            }
             return session.dispatch(command).then(async result => {
                 if (command.type === "positionPreview" && afterPosition) {
                     const callback = afterPosition; afterPosition = null;
@@ -69,6 +73,8 @@ module.exports = {install, failRenderAfter(count) {
     if (beforeCommand) throw Error("Before-command gate already armed"); beforeCommand = {type, callback};
 }, afterNextCommand(type, callback) {
     if (afterCommand) throw Error("After-command gate already armed"); afterCommand = {type, callback};
+}, rejectNextCommand(type) {
+    if (rejectedCommand) throw Error("Command rejection already armed"); rejectedCommand = type;
 }, gateNextClipboardWrite() {
     if (clipboardWriteGate) throw Error("Clipboard write gate already armed");
     let started, release;

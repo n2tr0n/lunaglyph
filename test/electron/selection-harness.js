@@ -74,7 +74,7 @@ app.whenReady().then(async () => {
         win.focus();
         if (action.menuState) {
             const current = menus.get(win.id);
-            return {labels: current.items.map(item => item.label), edit: current.items.find(item => item.label.replace('&', '') === 'Edit')?.submenu.items.map(item => ({id: item.id, enabled: item.enabled, accelerator: item.accelerator || null})), selection: current.items.find(item => item.label.replace('&', '') === 'Selection')?.submenu.items.map(item => ({id: item.id, label: item.label, enabled: item.enabled, accelerator: item.accelerator || null}))};
+            return {labels: current.items.map(item => item.label), file: current.items.find(item => item.label.replace('&', '') === 'File')?.submenu.items.map(item => ({id: item.id, enabled: item.enabled})), edit: current.items.find(item => item.label.replace('&', '') === 'Edit')?.submenu.items.map(item => ({id: item.id, enabled: item.enabled, accelerator: item.accelerator || null})), selection: current.items.find(item => item.label.replace('&', '') === 'Selection')?.submenu.items.map(item => ({id: item.id, label: item.label, enabled: item.enabled, accelerator: item.accelerator || null}))};
         }
         if (action.menuClick) menus.get(win.id).getMenuItemById(action.menuClick).click();
         else if (action.command) {
@@ -152,7 +152,22 @@ app.whenReady().then(async () => {
         await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller"))}).ready.then(ui=>ui.idle())`);
     }
     menu.document_menu = makeMenu;
-    if (process.argv.includes("--selection-menu")) {
+    const revisions = JSON.stringify(path.resolve(__dirname, "selection-revision-tests.js"));
+    const revision = (win, name, args) => win.webContents.executeJavaScript(
+        `require(${revisions})[${JSON.stringify(name)}](${JSON.stringify(args)})`);
+    const pickerReview = async (fresh, artwork) => {
+        const failures = [];
+        for (const [win, name, args] of [[fresh, "pickerFreshEscape"], [artwork, "pickerEnterHold", {keypad: false}],
+            [artwork, "pickerEnterHold", {keypad: true}], [artwork, "pickerRejectedColors"],
+            [artwork, "pickerHeldArtworkKeys"], [artwork, "pickerFileMenu"]]) {
+            try { console.log(await revision(win, name, args)); }
+            catch (error) { console.error(error.message); failures.push(name); }
+        }
+        assert.deepEqual(failures, [], "Colour picker review regressions");
+    };
+    if (process.argv.includes("--picker-review")) {
+        await pickerReview(windows[0], windows[1]);
+    } else if (process.argv.includes("--selection-menu")) {
         console.log(await windows[0].webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "selection-menu-tests.js"))}).${process.argv.includes('--probe-red') ? 'red' : 'run'}(${JSON.stringify({scratch})})`));
     } else if (process.argv.includes("--mouse-fallback")) {
         await call(windows[0], "mouseFallback");
@@ -218,7 +233,13 @@ app.whenReady().then(async () => {
         assert.ok(clipboard.readHTML().includes("data-moeb5-clipboard")); assert.equal(clipboard.readText(), source.text);
         console.log(await call(windows[1], "crossWindow", source));
         console.log(await call(windows[0], "cutSource", source));
-        if (process.argv.includes("--interaction")) console.log(await windows[0].webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "selection-revision-tests.js"))}).placements(${JSON.stringify({scratch})})`));
+        if (process.argv.includes("--interaction")) {
+            console.log(await revision(windows[0], "placements", {scratch}));
+            console.log(await revision(windows[0], "attributePicker", {scratch}));
+            const fresh = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG});
+            owned.add(fresh); windows.push(fresh);
+            await pickerReview(fresh, windows[0]);
+        }
         console.log("PASS: P2c interaction/native cross-window transport");
     }
     completed = true; clearTimeout(watchdog);
