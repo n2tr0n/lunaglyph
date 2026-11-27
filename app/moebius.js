@@ -17,6 +17,8 @@ const diagnoseSelection = argv["diagnose-selection"] === true;
 const {classifyFile} = require("./file-routing");
 const pendingFiles = new Map();
 let nextOpenRequestId = 0;
+let welcomeFileLaunches = 0;
+const openDialogOptions = {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]};
 const {selectConfigPath} = require("./big5/config-selection");
 const {registerBig5ConfigIPC} = require("./big5-config-ipc");
 const {registerBig5BankIPC} = require("./big5-bank-ipc");
@@ -28,6 +30,7 @@ function rememberKnownBankProfile(profile) {
 
 function cleanup(id) {
     menu.cleanup(id);
+    finishFileRequest(docs[id], false);
     last_win_pos = docs[id].win_pos;
     delete docs[id];
     if (Object.keys(docs).length === 0) menu.set_application_menu();
@@ -112,20 +115,27 @@ function dismissWelcomeFor(doc) {
         welcome && !welcome.win.isDestroyed() && (welcome.editor === doc.win || !welcome.starting)) welcome.win.close();
 }
 
-electron.ipcMain.handle("welcome_new", async (event, ...args) => {
+function acceptWelcomeAction(event, args) {
     const owner = welcome;
     if (args.length || !owner || owner.starting || owner.win.isDestroyed() ||
         event.sender !== owner.win.webContents || !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame) return false;
+        event.senderFrame !== event.sender.mainFrame) return null;
     owner.starting = true;
-    const live = () => welcome === owner && !owner.win.isDestroyed();
+    return owner;
+}
+
+function liveWelcome(owner) { return welcome === owner && !owner.win.isDestroyed(); }
+
+electron.ipcMain.handle("welcome_new", async (event, ...args) => {
+    const owner = acceptWelcomeAction(event, args);
+    if (!owner) return false;
     function allowRetry() {
         owner.editor = null;
         owner.starting = false;
-        if (live()) owner.win.send("welcome_retry");
+        if (liveWelcome(owner)) owner.win.send("welcome_retry");
     }
     try {
-        const editor = await new_document_window({canCreate: live, onCreated(win) {
+        const editor = await new_document_window({canCreate: () => liveWelcome(owner), onCreated(win) {
             owner.editor = win;
             win.once("closed", allowRetry);
         }});
@@ -134,6 +144,43 @@ electron.ipcMain.handle("welcome_new", async (event, ...args) => {
         if (owner.editor && !owner.editor.isDestroyed()) owner.editor.destroy();
         allowRetry();
         return false;
+    }
+});
+
+electron.ipcMain.handle("welcome_open", async (event, ...args) => {
+    const owner = acceptWelcomeAction(event, args);
+    if (!owner) return false;
+    try {
+        const {canceled, filePaths} = await electron.dialog.showOpenDialog(owner.win, openDialogOptions);
+        if (canceled || !liveWelcome(owner)) return true;
+        const opens = [];
+        const seen = new Set();
+        // A successful editor can close before the next editor has a window.
+        welcomeFileLaunches++;
+        try {
+            for (const file of filePaths) {
+                const key = canonical(file);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const win = await open_file(file);
+                if (!win || win.isDestroyed()) continue;
+                const doc = docs[win.id];
+                if (!doc) continue;
+                const opened = doc.requestPath === key ? doc.fileOpenResult : Promise.resolve(isActiveFile(doc, key));
+                opens.push(opened.then(success => {
+                    if (success && liveWelcome(owner)) owner.win.close();
+                }));
+            }
+        } finally {
+            welcomeFileLaunches--;
+            quitIfWindowless();
+        }
+        await Promise.all(opens);
+        return true;
+    } catch {
+        return false;
+    } finally {
+        owner.starting = false;
     }
 });
 
@@ -148,6 +195,19 @@ function payloadKeys(payload, keys) {
         Object.keys(payload).length === keys.length && keys.every(key => Object.hasOwn(payload, key));
 }
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
+function isActiveFile(doc, key) {
+    return doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&
+        [doc.file, doc.sourcePath].some(file => file && canonical(file) === key);
+}
+function finishFileRequest(doc, success) {
+    const finish = doc.finishFileOpen;
+    if (!finish) return;
+    doc.requestPath = null;
+    doc.requestId = null;
+    doc.fileOpenResult = null;
+    doc.finishFileOpen = null;
+    finish(success);
+}
 registerBig5ConfigIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     remember: prefs.rememberBig5Config, validateConfig: async (...args) => {
         rememberKnownBankProfile(await require("./big5-config-validation").validateBig5Config(...args));
@@ -192,7 +252,7 @@ electron.ipcMain.on("big5_open_complete", (event, payload) => {
     if (!payloadKeys(payload, ["id", "requestId"]) || !Number.isSafeInteger(payload.requestId) || payload.requestId < 1) return;
     const doc = big5Window(event, payload.id);
     if (!doc || doc.closeRequested || doc.requestId !== payload.requestId) return;
-    doc.requestPath = null; doc.requestId = null;
+    finishFileRequest(doc, isActiveFile(doc, doc.requestPath));
 });
 electron.ipcMain.on("big5_form_focus", (event, payload) => {
     event.returnValue = false;
@@ -280,8 +340,22 @@ async function open_file(file) {
     const request = Promise.resolve().then(async () => {
         const win = await new_document_window();
         if (win.isDestroyed()) return null;
-        docs[win.id].requestPath = key; docs[win.id].requestId = ++nextOpenRequestId;
-        win.send("big5_initialize", {...selected, requestId: docs[win.id].requestId});
+        const doc = docs[win.id];
+        const contents = win.webContents;
+        const rendererGone = (_event, {reason}) => {
+            finishFileRequest(doc, false);
+            if (!doc.closeRequested) show_open_error(file, {code: "EDITOR_EXITED", message: `Editor stopped while opening the file (${reason})`});
+            if (!win.isDestroyed()) win.destroy();
+        };
+        doc.requestPath = key; doc.requestId = ++nextOpenRequestId;
+        doc.fileOpenResult = new Promise(resolve => {
+            doc.finishFileOpen = success => {
+                contents.removeListener("render-process-gone", rendererGone);
+                resolve(success);
+            };
+        });
+        contents.once("render-process-gone", rendererGone);
+        win.send("big5_initialize", {...selected, requestId: doc.requestId});
         return win;
     }).catch(error => { show_open_error(file, error); return null; }).finally(() => pendingFiles.delete(key));
     pendingFiles.set(key, request); return request;
@@ -298,7 +372,7 @@ async function open(win, current = false) {
     const doc = win && docs[win.id];
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try {
-        const files = electron.dialog.showOpenDialogSync(win, {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]});
+        const files = electron.dialog.showOpenDialogSync(win, openDialogOptions);
         if (!files) return;
         const seen = new Set();
         for (const file of files) {
@@ -334,7 +408,10 @@ electron.app.on("ready", () => {
     else if (!skipWelcomeAtStartup) showWelcome();
     if (darwin) electron.app.dock.setMenu(menu.dock_menu);
 });
-electron.app.on("window-all-closed", () => { if (darwin) menu.set_application_menu(); else electron.app.quit(); });
+function quitIfWindowless() {
+    if (!darwin && !welcomeFileLaunches && electron.BrowserWindow.getAllWindows().length === 0) electron.app.quit();
+}
+electron.app.on("window-all-closed", () => { if (darwin) menu.set_application_menu(); else quitIfWindowless(); });
 if (win32 && prefs.get("ignore_hdpi")) {
     electron.app.commandLine.appendSwitch("high-dpi-support", "true");
     electron.app.commandLine.appendSwitch("force-device-scale-factor", "1");

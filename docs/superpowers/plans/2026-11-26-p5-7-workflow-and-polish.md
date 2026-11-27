@@ -4,8 +4,8 @@
 This is the milestone checklist; individual changes still need agreed behavior
 and verification. The order below does not set implementation priority.
 
-1. [ ] **Welcome screen:** Design and wire up **Open** and **Recent files**.
-   **New** already works in the accepted
+1. [ ] **Welcome screen:** [**Open…**](#welcome--open) is accepted; **Recent files**
+   still needs its own design and implementation. **New** already works in the accepted
    [P5.2 mockup](2026-11-24-p5-2-welcome-mockup.md).
 2. [ ] **Reset settings:** Add a way to restore application settings to defaults.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
@@ -30,3 +30,32 @@ Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Welcome → Open
+
+Approved 2026-11-27 and implemented on `p5.7`. The existing **Open…** button
+uses the native picker for `.ans` sources and `.mb5` editable projects, with
+multi-select and focus reuse for artwork already open. The first active
+selection dismisses Welcome; further selections continue opening. Cancel or
+an all-failed selection restores the chooser actions. An editor waiting for
+setup keeps its file request until recovery or close.
+
+Read-only Sol review found two gaps: quitting between launches could drop
+remaining selections, and a renderer exit could leave both actions disabled.
+Both reproduced in the startup harness and have regression coverage. The
+existing routing harness also protects request ownership during logical close.
+
+Final configured Linux/Xvfb checks passed on base `304839a` plus this change:
+
+- Startup process suite: 28/28 (`/tmp/opencode/p57-welcome-open-final-startup.log`).
+- Routing harness: exit 0 (`/tmp/opencode/p57-welcome-open-final-routing.log`).
+- `npm run test:big5-all`: 1,424/1,424 core tests, zero skips, plus Electron
+  and authentic workflows (`/tmp/opencode/p57-welcome-open-final-aggregate.log`).
+
+Native GTK smoke checks under isolated Xvfb exercised Escape, ANSI selection,
+and project selection with the actual picker. GTK emitted warnings during these
+runs; all three interactions completed.
+
+The user accepted the scoped Welcome → Open workflow on 2026-11-27
+(“accepted”). This closes the acceptance item; no individual desktop scenarios
+were reported. **Recent files** is a separate task.

@@ -26,6 +26,30 @@ if (expectation.checkLoading) {
     };
 }
 
+if (expectation.welcomeOpen === 'ansi' && location.pathname.endsWith('/welcome.html')) {
+    const invoke = ipcRenderer.invoke;
+    ipcRenderer.invoke = async function (channel, ...args) {
+        if (channel !== 'welcome_open') return invoke.call(this, channel, ...args);
+        const extra = await invoke.call(this, channel, {path: 'must-not-be-opened.mb5'});
+        const first = invoke.call(this, channel);
+        const duplicate = await invoke.call(this, channel);
+        const newWhileOpen = await invoke.call(this, 'welcome_new');
+        ipcRenderer.send('test_welcome_admission', {extra, duplicate, newWhileOpen});
+        return first;
+    };
+}
+
+if (expectation.crashPath && location.pathname.endsWith('/document.html')) {
+    const open = fs.open;
+    fs.open = async function (file, ...args) {
+        if (file === expectation.crashPath) {
+            ipcRenderer.send('test_welcome_open_read_pending');
+            await new Promise(() => {}); // The test terminates the renderer while the source read is held.
+        }
+        return open.call(this, file, ...args);
+    };
+}
+
 if (expectation.shellFailure) {
     const send = ipcRenderer.send;
     ipcRenderer.send = function (channel, ...args) {
