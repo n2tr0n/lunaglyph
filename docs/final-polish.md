@@ -44,6 +44,10 @@ changes or authorization to implement backlog ideas.
 
 The user accepted [switching tools with a box selected](superpowers/plans/2026-11-25-p5-3-selection-tool-switch.md), the [stepped outer selection contour](superpowers/plans/2026-11-25-p5-3-selection-contour.md), and [marching ants](superpowers/plans/2026-11-26-p5-3-marching-ants.md). Final verification passed all 1,421 configured core tests, the Electron and authentic workflow suites, and the selection diagnostic. The broader menu and keyboard shortcut review and the Fill follow-ups remain separate backlog items.
 
+## P5.7 Workflow and polish
+
+The user selected the nine items in the [P5.7 milestone plan](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md). The backlog below retains the individual item status and prior acceptance records.
+
 ## Ideas
 
 - [x] **Draw / split-colour Colorize — scoped Linux closure confirmed by user 2026-11-17:** Split off paints crossed physical cells with sidebar colours; Split on recolours the existing character from either half with sidebar-left/Right colours, and one-cell characters use sidebar colours only. FG/BG select changed channels. Preserve bytes, untargeted attributes, stroke history, editable save/reopen and PNG. The [original execution record](superpowers/plans/2026-11-05-draw-colorize-execution.md) records its 15-entry matrix, independent review and coverage limits; its pending-acceptance wording is superseded by this reconciliation. Asked whether the later accepted Colorize-retirement and all-mode brush-width checks close this original entry, the user replied “yes.” This confirms scoped closure, not new automation, retrospective per-case desktop attestation, platform/BBS or release acceptance. Eyedropper changes and standalone retirement completed under their own entries.
