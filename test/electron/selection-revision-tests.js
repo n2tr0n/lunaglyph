@@ -147,7 +147,11 @@ async function heldPointer() {
         await ipcRenderer.invoke("p2c-native", {reducedMotion: true});
         try {
             await frames();
-            assert.equal(selectionMotion().length, 0, "Reduced motion stops the marching ants");
+            assert.ok(matchMedia("(prefers-reduced-motion: reduce)").matches, "Chromium applied reduced-motion emulation");
+            // Chromium can retain the WAAPI-paused animation object after the CSS
+            // rule is removed. Check the applied CSS and the painted result.
+            assert.equal(getComputedStyle($("big5-selection-contour").lastElementChild).animationName,
+                "none", "Reduced motion removes the marching-ants CSS animation");
             assert.deepEqual((await captureTouchSelection()).bitmap, phaseZero.bitmap, "Reduced motion retains the visible phase-zero pattern");
         } finally {
             await ipcRenderer.invoke("p2c-native", {reducedMotion: false});
