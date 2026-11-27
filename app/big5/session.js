@@ -39,12 +39,25 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
+    let halfBlockDirty = null;
+    function dirtyStatus() {
+        const candidate = effectiveSnapshot();
+        if (!halfBlockCoordinator.hasStroke()) {
+            halfBlockDirty = null;
+            return history.isDirty(candidate);
+        }
+        // The coordinator publishes immutable snapshots. Reuse the answer for
+        // this exact snapshot without admitting it as history-owned.
+        if (halfBlockDirty?.candidate !== candidate || halfBlockDirty.history !== history)
+            halfBlockDirty = {candidate, history, dirty: history.isDirty(candidate)};
+        return halfBlockDirty.dirty;
+    }
     const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
         halfBlock: halfBlockCoordinator.snapshot(),
         // Retain the existing render-only Lines slot for all three endpoint shapes.
         line: lineCoordinator.snapshot(),
-        blockedReasons, saving, closed, dirty: history.isDirty(effectiveSnapshot()), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
+        blockedReasons, saving, closed, dirty: dirtyStatus(), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
     const publish = () => { revision++; notify(snapshot()); };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
@@ -151,7 +164,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         saving = true; publish();
         try {
             const saved = await io.save({state, profile, destination, sourcePath});
-            history.markSaved({...captured, state: saved.savedState}); projectPath = saved.path;
+            history.markSaved({...captured, state: saved.savedState});
+            // A new stroke can start while the captured document is saving.
+            halfBlockDirty = null;
+            projectPath = saved.path;
             return {ok: true, changed: false, savedState: saved.savedState, path: saved.path};
         } finally { saving = false; publish(); }
     }
