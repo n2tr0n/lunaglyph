@@ -268,6 +268,14 @@ on 2026-11-09, as recorded in the
 
 ### Typing colours and Split drawing
 
+Press **Escape** while an artwork tool is idle to open the colour picker. The
+vertical swatches and **Up/Down** select foreground; the horizontal swatches
+and **Left/Right** select background. Both axes wrap, and the intersection shows
+the current pair. The sidebar updates as you change colours. Click a swatch to
+choose it and close, or press **Escape** or **Enter** to close and keep the
+current colours. Focus returns to the artwork with the same tool. If a selection,
+floating preview or in-progress shape is active, Escape dismisses it first.
+
 Typing FG/BG remain uniform sidebar colours. Draw and the three shape families
 share independent left/right drawing pairs and the transient Split choice.
 Eyedropper sends the physical left pair to sidebar typing colours and the right

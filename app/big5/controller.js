@@ -278,6 +278,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
+                onPickerCloseWhileHeld: keys => input?.suppressPickerKeyRepeats(keys),
                 activateBank: choice => {
                     if (settingsShell.isOpen()) return;
                     const epoch = session.snapshot().documentEpoch;
@@ -287,7 +288,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 },
                 onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
                 onInputStateChanged: () => input?.refreshHover(),
-                onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement)})});
+                onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement),
+                    pickerOpen: !!ownedPanel?.attributePickerOpen()})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
                 isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
@@ -501,7 +503,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         if (cmd.type === "stampEncoded" && pendingDocumentChanges) return Promise.resolve({ok: false, changed: false,
             error: {code: "INPUT_ROUTE_DISABLED", message: "Document replacement is pending"}});
         if (panel?.chooserOpen() && documentActions.has(cmd.type)) {
-            return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Close the character chooser before artwork commands"}});
+            return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Close the open chooser before artwork commands"}});
         }
         if (input?.quarantined() && ["typeEncoded", "stampEncoded", "copySelection", "cutSelection", "beginPaste", "selectAll", "beginCopyBlock", "beginMoveBlock", "placePreview"].includes(cmd.type)) {
             const result = {ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Finish composition and press a fresh artwork key before block commands"}};
@@ -560,6 +562,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const epoch = session.snapshot().documentEpoch;
         if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
         await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
+        if (panel?.attributePickerOpen() && ["open", "save", "saveAs", "revert", "exportPng", "resolveResources"].includes(cmd.type)) return;
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
             (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
@@ -637,6 +640,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return () => panel === ownedPanel && session.activeResources() === resources;
             },
             cancelEyedropper: () => panel?.cancelEyedropper(),
+            openAttributePicker: () => panel?.openAttributePicker(),
             captureSample: () => {
                 const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), accept = ownedPanel?.captureSample();
                 if (!accept) return null;

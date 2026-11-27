@@ -41,8 +41,9 @@ class MenuEvent extends events.EventEmitter {
     update_state(doc) {
         const locked = doc.settingsOpen || doc.settingsSaving;
         const ready = !!doc.ready, idle = ready && !doc.saving && !locked, editable = idle && !doc.blocked;
-        const values = {save: editable, save_as: editable, revert_to_last_save: idle && !!doc.file,
-            export_png: editable, resolve_big5: idle && !!doc.blocked,
+        const fileAvailable = !doc.pickerOpen;
+        const values = {save: editable && fileAvailable, save_as: editable && fileAvailable, revert_to_last_save: idle && fileAvailable && !!doc.file,
+            export_png: editable && fileAvailable, resolve_big5: idle && fileAvailable && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
             copy_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
             cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
@@ -50,7 +51,7 @@ class MenuEvent extends events.EventEmitter {
             copy_block: editable && !doc.formFocused && !doc.nativeActionPending && doc.selectionMode === "rectangle",
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
-            new_document: !locked, open: !locked, open_in_current_window: !doc.saving && !locked, toggle_insert_mode: editable && !doc.formFocused,
+             new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
             settings: !doc.settingsSaving && !doc.nativeActionPending};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;

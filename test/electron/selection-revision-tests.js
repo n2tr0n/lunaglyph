@@ -199,4 +199,275 @@ async function placements({scratch}) {
     await ok({type: "undo"}); assert.deepEqual(snap().state, beforeState); await ok({type: "redo"}); assert.deepEqual(snap().state, cleared);
     return "PASS: native production clipped Copy/overlapping Move/dropped glyph/Undo/no-fit Copy cancel/offgrid Move clear/cancel/Redo";
 }
-module.exports = {heldPointer, authenticDrag, placements};
+async function pickerKey(name, {code = name, repeat = false, keepHeld = false, keypad = false} = {}) {
+    const windowsVirtualKeyCode = {Escape: 27, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46}[name];
+    const input = {key: name, code, windowsVirtualKeyCode, isKeypad: keypad};
+    const keys = [{...input, type: "rawKeyDown", autoRepeat: repeat}];
+    if (!keepHeld) keys.push({...input, type: "keyUp"});
+    await ipcRenderer.invoke("p2c-native", {keys});
+}
+async function attributePicker({scratch}) {
+    const ui = await require("../../app/big5/controller").ready;
+    const snap = () => ui.session.snapshot();
+    const ok = async command => assert.equal((await ui.command(command)).ok, true, command.type);
+    const native = action => ipcRenderer.invoke("p2c-native", action);
+    const key = async (name, options) => { await pickerKey(name, options); await ui.idle(); };
+    const mouse = async (type, x, y) => {
+        await native({mouse: {type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse"}});
+        await ui.idle();
+    };
+    const tool = async id => { $(`big5-tool-${id}`).click(); await ui.idle(); ui.focusArtwork(); };
+    const picker = () => $("big5-attribute-picker");
+    const shown = () => !!picker()?.open;
+    const activeTool = () => $("big5-panel").dataset.activeTool;
+    const pair = () => $("big5-attribute-pair");
+    const checkColors = (fg, bg) => {
+        assert.deepEqual(snap().typingColors, {fg, bg});
+        assert.equal($("big5-typing-fg").dataset.colorIndex, String(fg));
+        assert.equal($("big5-typing-bg").dataset.colorIndex, String(bg));
+        if (shown()) {
+            assert.equal(pair().dataset.fg, String(fg));
+            assert.equal(pair().dataset.bg, String(bg));
+        }
+    };
+    const centre = element => {
+        const rect = element.getBoundingClientRect();
+        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+    };
+    const swatches = channel => [...picker().querySelectorAll(`button[data-channel="${channel}"]`)];
+    const assertClosed = () => {
+        assert.equal(shown(), false);
+        assert.equal(document.activeElement, $("big5-text-input"));
+    };
+    const assertOpens = async (context, options) => {
+        await key("Escape", options);
+        assert.equal(shown(), true, `Escape opens the attribute picker ${context}`);
+        assert.ok(picker().contains(document.activeElement), "Picker owns focus");
+    };
+
+    await ok({type: "setTypingColors", fg: 0, bg: 15});
+    await ok({type: "undo"});
+    await tool("select");
+    await ok({type: "deselect"});
+    const artworkHistory = ({state, dirty, canUndo, canRedo}) => ({state, dirty, canUndo, canRedo});
+    const before = artworkHistory(snap());
+    const beforeCursor = snap().cursor;
+    assert.equal(before.canUndo, true);
+    assert.equal(before.canRedo, true);
+    const menuItemEnabled = async id => (await native({menuState: true})).edit.find(item => item.id === id).enabled;
+    assert.equal(await menuItemEnabled("undo"), true);
+    await assertOpens("in idle Select", {keepHeld: true});
+    await key("Escape", {repeat: true});
+    assert.equal(shown(), true, "Repeat from the opening press leaves the picker open");
+    assert.equal(await menuItemEnabled("undo"), false);
+    checkColors(0, 15);
+    const dialogCenter = centre(picker());
+    assert.ok(Math.abs(dialogCenter.x - innerWidth / 2) <= 1 && Math.abs(dialogCenter.y - innerHeight / 2) <= 1);
+    for (const [index, position] of [[0, "fg"], [15, "bg"]]) {
+        const swatch = document.querySelector(`[data-typing-color="${index}"]`);
+        const paint = position === "fg" ? pair().firstElementChild : pair();
+        assert.equal(getComputedStyle(paint).backgroundColor, getComputedStyle(swatch).backgroundColor);
+    }
+    const checkCross = () => {
+        const intersection = centre(pair());
+        for (const [channel, parallel, perpendicular] of [["fg", "y", "x"], ["bg", "x", "y"]]) {
+            assert.equal(swatches(channel).length, 16);
+            const points = swatches(channel).map(centre);
+            assert.ok(points.every(point => point[perpendicular] === intersection[perpendicular]));
+            assert.ok(points.every((point, index) => !index || points[index - 1][parallel] < point[parallel]));
+            const selected = Number(pair().dataset[channel]);
+            assert.equal(points[selected][parallel], intersection[parallel]);
+        }
+    };
+    checkCross();
+    for (const [arrow, fg, bg] of [["ArrowUp", 15, 15], ["ArrowRight", 15, 0], ["ArrowDown", 0, 0], ["ArrowLeft", 0, 15]]) {
+        await key(arrow); assert.equal(shown(), true); checkColors(fg, bg); checkCross();
+    }
+    await key("ArrowUp"); await key("Escape", {keepHeld: true}); assertClosed(); checkColors(15, 15);
+    await key("Escape", {repeat: true}); assertClosed();
+    assert.equal(await menuItemEnabled("undo"), true);
+    await assertOpens("after a fresh Escape");
+    await key("ArrowRight"); await key("Enter"); assertClosed(); checkColors(15, 0);
+    await assertOpens("after Enter");
+    await key("ArrowDown"); await key("Enter", {code: "NumpadEnter", keypad: true}); assertClosed(); checkColors(0, 0);
+    for (const [channel, index, fg, bg] of [["fg", 6, 6, 0], ["bg", 11, 6, 11]]) {
+        await assertOpens(`before choosing ${channel}`);
+        checkColors(channel === "fg" ? 0 : 6, 0);
+        const swatch = swatches(channel)[index];
+        assert.match(swatch.getAttribute("aria-label"), new RegExp(`${channel === "fg" ? "Foreground" : "Background"}.*${index}`));
+        const {x, y} = centre(swatch);
+        await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y);
+        assertClosed(); checkColors(fg, bg);
+    }
+    for (const [button, expected] of [["draw", "freehand"], ["line", "line-character"], ["rectangle", "rectangle-character"],
+        ["ellipse", "ellipse-character"], ["fill", "fill"], ["eyedropper", "eyedropper"]]) {
+        await tool(button); assert.equal(activeTool(), expected);
+        await assertOpens(`in idle ${button}`); await key("Escape"); assertClosed();
+        assert.equal(activeTool(), expected, `${button} stays selected`);
+    }
+    assert.deepEqual(artworkHistory(snap()), before);
+    assert.deepEqual(snap().cursor, beforeCursor);
+
+    await tool("select");
+    const selectBox = () => ok({type: "selectRectangle", anchor: {x: 1, y: 0}, focus: {x: 2, y: 1}});
+    await selectBox();
+    await key("Escape", {keepHeld: true}); assert.equal(snap().rectangle, null); assertClosed();
+    await key("Escape", {repeat: true}); assertClosed();
+    await assertOpens("after deselect"); await key("Escape");
+    await selectBox(); await ok({type: "beginCopyBlock"});
+    assert.equal(snap().preview.kind, "copy");
+    await key("Escape"); assert.equal(snap().preview, null); assert.ok(snap().rectangle); assertClosed();
+    await key("Escape"); assert.equal(snap().rectangle, null); assertClosed();
+    await assertOpens("after cancelling Copy and deselecting"); await key("Escape");
+
+    await tool("rectangle");
+    $("viewport").scrollTo(0, 0);
+    await frames();
+    const artwork = $("canvas_container").getBoundingClientRect();
+    await mouse("mousePressed", artwork.left + 15, artwork.top + 10);
+    await mouse("mouseMoved", artwork.left + 45, artwork.top + 30);
+    assert.ok(snap().line, "Held shape has an active preview before Escape");
+    await key("Escape"); assert.equal(snap().line, null); assertClosed();
+    await mouse("mouseReleased", artwork.left + 45, artwork.top + 30);
+    await assertOpens("after cancelling a held shape"); await key("Escape"); assertClosed();
+    assert.deepEqual(artworkHistory(snap()), before);
+
+    const chooser = await require("./chooser-controls").openChooserReady();
+    await key("Escape"); assert.equal(chooser.hidden, true); assert.equal(shown(), false);
+    const form = document.createElement("input");
+    document.body.append(form); form.focus();
+    try { await key("Escape"); assert.equal(shown(), false); assert.equal(document.activeElement, form); }
+    finally { form.remove(); ui.focusArtwork(); }
+    const project = require("node:path").join(scratch, "attribute-picker-reopen.mb5");
+    await ok({type: "saveAs", destination: project});
+    await assertOpens("before a document replacement");
+    const epoch = snap().documentEpoch;
+    await ok({type: "open", kind: "project", path: project});
+    assert.equal(snap().documentEpoch, epoch + 1);
+    assertClosed();
+    await assertOpens("in the replacement document"); await key("Escape"); assertClosed();
+    return "PASS: renderer attribute picker tools/cross/live colours/close/menu gating/Escape precedence/history/lifecycle";
+}
+async function pickerFreshEscape() {
+    const ui = await require("../../app/big5/controller").ready;
+    const picker = $("big5-attribute-picker");
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal(picker.open, true, "Fresh editor opens the picker without a prior artwork click");
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal(document.activeElement, $("big5-text-input"));
+    $("canvas_container").focus();
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal(picker.open, true, "Escape opens the picker when the artwork canvas has keyboard focus");
+    await pickerKey("Escape"); await ui.idle();
+    return "PASS: fresh production editor and canvas-focused Escape";
+}
+async function pickerEnterHold({keypad}) {
+    const ui = await require("../../app/big5/controller").ready;
+    const faults = require("./selection-faults");
+    const options = {code: keypad ? "NumpadEnter" : "Enter", keypad};
+    ui.focusArtwork();
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal($("big5-attribute-picker").open, true);
+    const before = ui.session.snapshot();
+    const presses = [];
+    const observe = event => presses.push({trusted: event.isTrusted, repeat: event.repeat, code: event.code});
+    window.addEventListener("keydown", observe, true);
+    try {
+        faults.takeCommands();
+        await pickerKey("Enter", {...options, keepHeld: true});
+        assert.equal($("big5-attribute-picker").open, false);
+        assert.equal(document.activeElement, $("big5-text-input"));
+        await pickerKey("Enter", {...options, repeat: true, keepHeld: true});
+        await pickerKey("Enter", {...options, repeat: true});
+        await ui.idle();
+        assert.deepEqual(presses, [false, true, true].map(repeat => ({trusted: true, repeat, code: options.code})));
+        assert.equal(faults.takeCommands().includes("enterText"), false, `${options.code} repeat from closing hold leaked to artwork`);
+        assert.deepEqual(ui.session.snapshot(), before);
+        await pickerKey("Enter", options); await ui.idle();
+        assert.deepEqual(faults.takeCommands(), ["enterText"], "A new physical Enter press reaches artwork");
+        assert.notDeepEqual(ui.session.snapshot().cursor, before.cursor);
+
+        await pickerKey("Escape"); await ui.idle();
+        await pickerKey("Enter", {...options, keepHeld: true});
+        window.dispatchEvent(new Event("blur"));
+        await pickerKey("Enter", options); await ui.idle();
+        assert.deepEqual(faults.takeCommands(), ["enterText"], "Artwork accepts a fresh Enter after a blur without the closing keyup");
+    } finally {
+        window.removeEventListener("keydown", observe, true);
+    }
+    return `PASS: trusted ${options.code} hold and subsequent artwork Enter`;
+}
+async function pickerRejectedColors() {
+    const ui = await require("../../app/big5/controller").ready;
+    const faults = require("./selection-faults");
+    assert.equal((await ui.command({type: "setTypingColors", fg: 0, bg: 15})).ok, true);
+    ui.focusArtwork();
+    await pickerKey("Escape"); await ui.idle();
+    const pair = $("big5-attribute-pair");
+    faults.rejectNextCommand("setTypingColors");
+    await pickerKey("ArrowUp"); await ui.idle();
+    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 0, bg: 15});
+    assert.equal($("big5-typing-fg").dataset.colorIndex, "0");
+    await pickerKey("ArrowRight"); await ui.idle();
+    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 0, bg: 0}, "Changing background does not revive rejected foreground");
+    assert.equal(pair.dataset.fg, "0");
+    assert.equal(pair.dataset.bg, "0");
+
+    let firstSettled, releaseFirst, nextEntered, releaseNext;
+    const firstReady = new Promise(resolve => { firstSettled = resolve; });
+    const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
+    const nextReady = new Promise(resolve => { nextEntered = resolve; });
+    const nextHeld = new Promise(resolve => { releaseNext = resolve; });
+    faults.afterNextCommand("setTypingColors", async () => { firstSettled(); await firstHeld; });
+    try {
+        await pickerKey("ArrowDown"); await firstReady;
+        faults.beforeNextCommand("setTypingColors", async () => { nextEntered(); await nextHeld; });
+        await pickerKey("ArrowRight"); await nextReady;
+        releaseFirst();
+        await frames();
+        assert.deepEqual(ui.session.snapshot().typingColors, {fg: 1, bg: 0});
+        assert.equal(pair.dataset.bg, "1", "Settling the earlier command does not overwrite newer input");
+        assert.equal($("big5-typing-bg").dataset.colorIndex, "1");
+    } finally {
+        releaseFirst(); releaseNext();
+    }
+    await ui.idle();
+    assert.deepEqual(ui.session.snapshot().typingColors, {fg: 1, bg: 1});
+    await pickerKey("Escape"); await ui.idle();
+    return "PASS: open picker reconciles rejected foreground and preserves newer pending background";
+}
+async function pickerHeldArtworkKeys() {
+    const ui = await require("../../app/big5/controller").ready;
+    const faults = require("./selection-faults");
+    ui.focusArtwork();
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal($("big5-attribute-picker").open, true);
+    await pickerKey("ArrowRight", {keepHeld: true});
+    await pickerKey("Delete", {keepHeld: true});
+    await pickerKey("Escape"); await ui.idle();
+    assert.equal($("big5-attribute-picker").open, false);
+    faults.takeCommands();
+    await pickerKey("ArrowRight", {repeat: true});
+    await pickerKey("Delete", {repeat: true});
+    await ui.idle();
+    assert.deepEqual(faults.takeCommands(), [], "Keys held in the picker cannot move or delete artwork after dismissal");
+    await pickerKey("ArrowRight"); await ui.idle();
+    assert.deepEqual(faults.takeCommands(), ["moveCursor"]);
+    return "PASS: trusted non-closing picker keys cannot edit artwork until released";
+}
+async function pickerFileMenu() {
+    const ui = await require("../../app/big5/controller").ready;
+    const enabled = async () => {
+        const {file} = await ipcRenderer.invoke("p2c-native", {menuState: true});
+        return ["open", "open_in_current_window", "save", "save_as", "export_png"].map(id => file.find(item => item.id === id).enabled);
+    };
+    ui.focusArtwork();
+    assert.deepEqual(await enabled(), [true, true, true, true, true]);
+    await pickerKey("Escape"); await ui.idle();
+    const whileOpen = await enabled();
+    await pickerKey("Escape"); await ui.idle();
+    assert.deepEqual(whileOpen, [false, false, false, false, false], "File commands cannot open a competing dialog");
+    assert.deepEqual(await enabled(), [true, true, true, true, true]);
+    return "PASS: picker gates competing File actions and restores them on close";
+}
+module.exports = {heldPointer, authenticDrag, placements, attributePicker, pickerFreshEscape, pickerEnterHold, pickerRejectedColors, pickerHeldArtworkKeys, pickerFileMenu};

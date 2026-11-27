@@ -5,11 +5,12 @@ const {captureDrawingAttrs} = require("./drawing-attributes");
 const {characterAttrs, previewColours} = require("./colour-selection");
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
+const {createAttributePicker} = require("./attribute-picker-view");
 const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -206,8 +207,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
-    const modalOpen = () => !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
+    const modalOpen = () => attributePicker.isOpen() || !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
     function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || drawingPopupOpen()}); }
+    const attributePicker = createAttributePicker({root: document.body, palette: rendering.palette, focusArtwork, onCloseWhileHeld: onPickerCloseWhileHeld,
+        onChange: colors => {
+            typingPalette.update({colors});
+            queueTypingColors(colors);
+        },
+        onOpenChange: () => {
+            if (!disposed) { updatePaletteState(); updateToolControls(); }
+            onChooserState(modalOpen() || drawingPopupOpen());
+        }});
     const drawView = createDrawBarView({root: drawControls, palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
         isAllowed: () => baseToolAllowed() && drawingTool() && status.selectionMode === "unit",
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
@@ -333,6 +343,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (!available) { stampChoice = null; return; }
     }
     paintBrush(defaultStamp());
+    function syncTypingColors() {
+        typingPalette.update({colors: status.typingColors});
+        attributePicker.update(status.typingColors);
+    }
     // Typing palette captures the complete colour pair before queuing commands.
     // Draw/shape Split and Right settings remain transient artwork settings.
     function queueTypingColors(colors) {
@@ -342,7 +356,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         pendingPalette++;
         const settled = () => {
             if (disposed || generation !== paletteGeneration || epoch !== status.documentEpoch) return;
-            if (--pendingPalette === 0) typingPalette.update({colors: status.typingColors});
+            if (--pendingPalette === 0) syncTypingColors();
         };
         Promise.resolve(finishFreehand({retireReleased: retireShape})).then(() => {
             if (!disposed && generation === paletteGeneration && epoch === status.documentEpoch) return command({type: "setTypingColors", ...colors});
@@ -439,8 +453,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
-        if (activated || next.closed || next.blockedReasons.length) { paletteGeneration++; pendingPalette = 0; }
-        if (!pendingPalette) typingPalette.update({colors: next.typingColors});
+        if (activated || next.closed || next.blockedReasons.length) {
+            paletteGeneration++; pendingPalette = 0; attributePicker.close();
+        }
+        if (!pendingPalette) syncTypingColors();
         if (activated) {
             manager?.close();
               sampleGeneration++; transitionGeneration++; toolState.reset(); previousTool = "select"; shapeStyles.rectangle = shapeStyles.ellipse = "outline"; paintFg = true; paintBg = false;
@@ -486,6 +502,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
+    openAttributePicker() {
+        if (toolAllowed() && status.selectionMode === "unit") attributePicker.open(typingColors());
+    },
+    attributePickerOpen: attributePicker.isOpen,
     updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
@@ -543,7 +563,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             document.body.style.removeProperty("--big5-fill-toolbar-height");
             document.body.style.removeProperty("--big5-eyedropper-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
-         typingPalette.dispose(); paletteRoot.remove();
+          attributePicker.dispose(); typingPalette.dispose(); paletteRoot.remove();
          fallback?.dispose();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }
