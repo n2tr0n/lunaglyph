@@ -67,8 +67,11 @@
   adjacent upstream Moebius (`1f624d6`): 16 colours per channel, 15 separate
   swatches per axis, and the selected pair at the intersection. MoeB5ius uses
   its active artwork palette, so the hues differ from Moebius's default EGA.
-- Normal-launch Linux desktop interaction acceptance is pending. Check Fill and another
-  idle tool: open with Escape, change both colours with arrows, close with
-  Enter or click a swatch, then confirm the same tool and the updated sidebar
-  colours. With a box selected, the first Escape should dismiss the selection
-  and the second should open the picker.
+- **Linux desktop acceptance, 2026-11-26:** the user explicitly accepted the
+  Escape picker and reported “everything works.” The requested checks covered
+  opening from Fill and another idle tool, changing colours and closing the
+  picker with the same tool and updated sidebar colours, and dismissing a
+  selection before opening on a second Escape. This is scoped user acceptance,
+  separate from the automated results above.
+- **Alt-click sampling scope, 2026-11-26:** the user decided against replicating
+  Moebius's Alt-click colour sampling in Fill or any other tool for now.
