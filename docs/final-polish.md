@@ -72,7 +72,7 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
     - Area graphic growth accepted: grows/shrinks with horizontal selection width through2–5 narrow cells (maximum45px); numeric physical-cell dimensions remain exact and uncapped. Held-drag, five-segment pixel, reset, both-profile/max-width150%-zoom and public1085 pass/one optional skip checks verified separately from user acceptance.
   - [x] **Clipboard-button cleanup:** removed only the Copy, Cut, Paste, Select All and Clear selection buttons; retained underlying functions, mouse/keyboard shortcuts, Copy block, Move block and preview Place/Cancel. User accepted this scoped cleanup (“looks good - accepted”, 2026-10-24). Automated verification: `npm run test:big5-all` passed, separately from user acceptance; no broader platform or release approval implied.
   - [x] **Centre-out ellipse dragging:** the user accepted the Outline/Filled ellipse follow-up (2026-10-31); rectangles retain corner-to-corner dragging. Sidebar migration and right-click style controls are documented with this scoped acceptance in the [execution record](superpowers/plans/2026-10-30-shape-sidebar-execution.md). This does not close the remaining banks/top-bar work or establish whole-P5/platform readiness.
-- [ ] **Menus and keyboard shortcuts:** review remaining menu/shortcut correspondence and bindings under the [P5.1 workflow](superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md). Ctrl+Y Redo is already closed below; keep Ctrl+Z Undo.
+- [x] **Menus and keyboard shortcuts — closed by the user 2026-11-28:** The [P5.7 menu pass](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#menu-and-shortcut-closeout) is complete as delivered. Keyboard drawing and the original Moebius workflow comparison remain separate.
   - [x] **Help → Keyboard Shortcuts — desktop accepted 2026-11-28:** Platform-specific shortcut reference modeled on Moebius’s Cheatsheet. See the [P5.7 verification and acceptance record](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#keyboard-shortcuts-help).
   - [x] **Editor shortcut slice — desktop accepted 2026-11-28:** Export PNG and Settings shortcuts and the revised Insert menu hint. See the [P5.7 verification and acceptance record](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#editor-menu-shortcuts).
   - [x] **Ctrl+Y Redo — user accepted 2026-11-17:** Windows/Linux display Ctrl+Y for Redo and retain Ctrl+Shift+Z as an alternate. Ctrl+Z Undo is unchanged. macOS retains Cmd+Z/Cmd+Shift+Z without a new Cmd+Y binding. The user replied “accepted” when asked whether Ctrl+Y Redo was verified and accepted. This closes its pending scoped desktop-acceptance status, not broader platform validation. Historical aggregate1086/1086 and expanded shortcut/menu checks remain separate evidence; no new automation or per-case desktop attestation is claimed.
@@ -179,7 +179,8 @@ remaining ideas are approved requirements.
   Ctrl+Y's earlier pending desktop acceptance in its
   [record](superpowers/plans/2026-10-19-p5-1-ui-refinement-workflow.md#approved-bounded-slice--ctrly-redo-2026-11-01)
   is superseded by the user's explicit2026-11-17 acceptance above.
-  This does not close the broader menu/keyboard proposals.
+   The user subsequently closed the P5.7 menu pass on 2026-11-28. Refined
+   keyboard drawing and the original Moebius comparison remain open.
 - **Stamp-bar workflow / Apply colours retirement — resolved:** on2026-11-17
   the user confirmed the overall Stamp-bar workflow review is done given the
   accepted stamping changes and Apply colours removal. Both retirement slices

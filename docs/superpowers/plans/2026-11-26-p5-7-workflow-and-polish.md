@@ -9,11 +9,12 @@ and verification. The order below does not set implementation priority.
    [**Open…**](#welcome--open) was accepted in P5.7.
    [**Settings**](#welcome--settings) was accepted on desktop.
 2. [x] **Reset settings:** Restore the shared [Settings panel](#reset-settings) to defaults.
-3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
+3. [x] **Menus and keyboard shortcuts:** Reviewed menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
    Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo. See the
    [desktop-accepted shortcut slice](#editor-menu-shortcuts) and
    [Keyboard Shortcuts help](#keyboard-shortcuts-help).
+   [Closed by the user on 2026-11-28](#menu-and-shortcut-closeout).
 4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
@@ -37,6 +38,14 @@ Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Menu and shortcut closeout
+
+The user closed the P5.7 menu and shortcut pass on 2026-11-28 after accepting
+the editor shortcut changes and the Help reference. Deselect, Clear Selection,
+and Paste label changes were discussed but not selected. Keyboard drawing,
+the original Moebius workflow comparison, and the bottom-right Insert
+indicator alignment remain separate.
 
 ## Editor menu shortcuts
 
