@@ -57,3 +57,16 @@ if (expectation.shellFailure) {
         if (channel === 'big5_shell_ready') throw Error(expectation.setupError);
     };
 }
+
+if (expectation.welcomeSettings && location.pathname.endsWith('/welcome.html')) {
+    const invoke = ipcRenderer.invoke;
+    ipcRenderer.invoke = async function (channel, ...args) {
+        const result = await invoke.call(this, channel, ...args);
+        if (channel === 'big5_settings_modal' && args[0]?.open === false) {
+            const gate = new Promise(resolve => ipcRenderer.once('test_release_welcome_settings_close', resolve));
+            ipcRenderer.send('test_welcome_settings_closing');
+            await gate;
+        }
+        return result;
+    };
+}

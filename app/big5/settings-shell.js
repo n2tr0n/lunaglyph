@@ -25,7 +25,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             swatch.style.backgroundColor = snapshot.settings.color;
             swatch.setAttribute('aria-label', `Current border color ${snapshot.settings.color}`);
         }
-        for (const node of panel.querySelectorAll('input,button')) node.disabled = visibilityPending;
+        for (const node of panel.querySelectorAll('input,button')) node.disabled = visibilityPending || !!closingTask;
     }
     function publish(snapshot) {
         document.documentElement.style.setProperty('--big5-glyph-guide-color', snapshot.settings.color);
@@ -46,7 +46,18 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         return true;
     }
     function close() {
-        if (!closingTask) closingTask = closeDialog().catch(error => { failure(error.message); return false; }).finally(() => { closingTask = null; });
+        if (!closingTask) {
+            const focused = panel?.contains(document.activeElement) ? document.activeElement : null;
+            closingTask = closeDialog().catch(error => { failure(error.message); return false; }).finally(() => {
+                closingTask = null;
+                updatePanel();
+                if (panel?.contains(focused)) focused.focus();
+            });
+            if (panel && !picker && !visibilityPending) {
+                updatePanel();
+                root.focus({preventScroll: true});
+            }
+        }
         return closingTask;
     }
     function returnToPanel() {
@@ -57,7 +68,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         panel.querySelector('[data-settings-color]').focus();
     }
     function chooseColor() {
-        if (!root || picker || visibilityPending || disposed) return;
+        if (!root || picker || visibilityPending || closingTask || disposed) return;
         const snapshot = client.snapshot();
         if (!snapshot) return;
         panel.hidden = true; panel.inert = true;
@@ -116,7 +127,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         return openingTask;
     }
     function setVisible(visible) {
-        if (typeof visible !== 'boolean' || disposed || opening || visibilityPending || picker) return Promise.resolve(false);
+        if (typeof visible !== 'boolean' || disposed || opening || closingTask || visibilityPending || picker) return Promise.resolve(false);
         const captured = visible;
         const restoreFocus = panel?.contains(document.activeElement) ? document.activeElement : null;
         visibilityPending = true; updatePanel(); failure('');

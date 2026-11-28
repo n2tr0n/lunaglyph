@@ -14,7 +14,7 @@ let selectedFromWelcome = false;
 const started = Date.now();
 const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
 const welcomeActions = `['welcome-new','welcome-open'].map(id => document.getElementById(id).disabled)`;
-if (expectation.checkLoading || expectation.shellFailure || expectation.welcomeOpen === 'ansi' || expectation.crashPath) app.once('ready', () =>
+if (expectation.checkLoading || expectation.shellFailure || expectation.welcomeOpen === 'ansi' || expectation.crashPath || expectation.welcomeSettings) app.once('ready', () =>
     session.defaultSession.setPreloads([require('node:path').join(__dirname, 'startup-loading-preload.js')]));
 process.on('unhandledRejection', error => unhandled.push(error.message));
 ipcMain.on('big5_shell_ready', (event, data) => {
@@ -76,6 +76,48 @@ app.whenReady().then(async () => {
         assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Launch must not pre-create an editor');
         assert.deepEqual(readiness, []);
         assert.deepEqual(welcome.getContentSize(), [720, 600]);
+        if (expectation.welcomeSettings) {
+            stage = 'opening Settings from Welcome';
+            const script = source => welcome.webContents.executeJavaScript(source);
+            assert.equal(await script(`document.getElementById('welcome-settings').disabled`), false);
+            await script(`document.getElementById('welcome-settings').focus(); document.getElementById('welcome-settings').click(); true`);
+            const modal = '#big5-settings-modal';
+            const wait = async source => {
+                while (!await script(source)) await new Promise(resolve => setTimeout(resolve, 20));
+            };
+            await wait(`!!document.querySelector('${modal} input')`);
+            assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
+            assert.equal(await script(`document.querySelector('main').inert`), true);
+            const menu = require('../../app/menu');
+            menu.emit('new_document');
+            menu.emit('open');
+            if (expectation.settingsOSFile) {
+                app.emit('open-file', {preventDefault() {}}, expectation.settingsOSFile);
+            }
+            await script(`document.querySelector('${modal} input').click(); true`);
+            await wait(`document.documentElement.dataset.big5GlyphGuides === 'true'`);
+            await script(`document.querySelector('[data-settings-color]').click(); true`);
+            await wait(`!!document.querySelector('.gbp-native-sample canvas')`);
+            assert.deepEqual(await script(`(() => {const c = document.querySelector('.gbp-native-sample canvas'); return [c.width, c.height];})()`), [10, 20]);
+            await script(`(() => {
+                const hex = document.querySelector('.gbp-hex input');
+                hex.value = '#3B72E8'; hex.dispatchEvent(new Event('input', {bubbles:true}));
+                document.querySelector('.gbp-apply').click(); return true;
+            })()`);
+            await wait(`!document.querySelector('.glyph-border-picker')`);
+            assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
+                'Current border color #3b72e8');
+            assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Native launch requests must wait while Settings is open');
+            const closing = new Promise(resolve => ipcMain.once('test_welcome_settings_closing', resolve));
+            welcome.focus();
+            welcome.webContents.sendInputEvent({type:'keyDown', keyCode:'Escape'});
+            await closing;
+            assert.equal(await script(`document.querySelector('${modal} input').disabled`), true, 'Settings controls lock until Close settles');
+            welcome.webContents.send('test_release_welcome_settings_close');
+            await wait(`!document.querySelector('${modal}')`);
+            assert.equal(await script(`document.activeElement.id`), 'welcome-settings');
+            assert.equal(await script(`document.querySelector('main').inert`), false);
+        }
         if (expectation.welcomeClose) {
             const closed = new Promise(resolve => welcome.once('closed', () => {
                 assert.deepEqual(readiness, [], 'Closing the chooser must not open an editor');
@@ -116,7 +158,7 @@ app.whenReady().then(async () => {
                 sample();
             })`);
             assert.deepEqual(view, {size:[640,480],border:[true,true,true,true],title:true,blank:true,noNode:true,drag:'drag',reveal:'steps(24)',
-                buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',true],
+                buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',false],
                     ['welcome-server',true],['welcome-password',true],['welcome-connect',true],['welcome-close',false]]});
             welcome.webContents.debugger.attach('1.3');
             try {
@@ -134,6 +176,9 @@ app.whenReady().then(async () => {
                     assert.equal(await foreign.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('${command}')`),
                         false, `An unrelated renderer cannot invoke ${command}`);
                 }
+                const settingsRead = await foreign.webContents.executeJavaScript(
+                    `require('electron').ipcRenderer.invoke('big5_settings_read', {})`);
+                assert.equal(settingsRead.error.code, 'UNAUTHORIZED');
             } finally { foreign.destroy(); }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
         }
@@ -148,14 +193,35 @@ app.whenReady().then(async () => {
                 holdReveal();
             })`);
         }
-        if (expectation.welcomeOpen) {
+        if (expectation.menuNewPending) {
+            stage = 'waiting for New from the native menu';
+            const config = require('../../app/big5/profile-config');
+            const load = config.loadLocalConfig;
+            let release;
+            const gate = new Promise(resolve => { release = resolve; });
+            config.loadLocalConfig = async (...args) => {
+                await gate;
+                return load(...args);
+            };
+            require('../../app/menu').emit('new_document');
+            try {
+                while (!await welcome.webContents.executeJavaScript(`document.getElementById('welcome-new').disabled`)) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+                assert.equal(await welcome.webContents.executeJavaScript(`document.getElementById('welcome-settings').disabled`), true);
+                assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
+            } finally {
+                config.loadLocalConfig = load;
+                release();
+            }
+        } else if (expectation.welcomeOpen) {
             stage = 'opening files from Welcome';
             await checkWelcomeOpen(welcome);
             if (expectation.broken || expectation.crashPath) {
                 fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({completed, errors}));
                 clearTimeout(timeout); app.exit(0); return;
             }
-        } else await chooseNew(welcome);
+        } else if (!expectation.settingsOSFile) await chooseNew(welcome);
         if (expectation.closeOnReady) {
             stage = 'waiting for in-flight ready versus Close';
             while (!closeOnReady) await new Promise(resolve => setTimeout(resolve, 20));
@@ -264,6 +330,12 @@ app.whenReady().then(async () => {
     }
     assert.equal(errors.length, expectation.errors);
     assert.equal(states.length, expectation.windows);
+    if (expectation.welcomeSettings) {
+        const doc = BrowserWindow.getAllWindows()[0];
+        assert.equal(await doc.webContents.executeJavaScript(`document.documentElement.dataset.big5GlyphGuides`), 'true');
+        const saved = require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8'));
+        assert.deepEqual(saved.big5_glyph_borders, {version:1, visible:true, color:'#3b72e8'});
+    }
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
     if (expectation.defaultProfile) {
         for (const state of states) {

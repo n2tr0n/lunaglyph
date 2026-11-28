@@ -104,6 +104,7 @@ function showWelcome() {
     if (welcome && !welcome.win.isDestroyed()) return;
     const win = window.new_welcome();
     const owner = welcome = {win, starting: false, editor: null};
+    win.on("close", event => { if (owner.settingsSaving) event.preventDefault(); });
     win.once("closed", () => { if (welcome === owner) welcome = null; });
     win.loadFile(path.join(__dirname, "html/welcome.html")).catch(() => {
         if (!win.isDestroyed()) win.close();
@@ -112,23 +113,32 @@ function showWelcome() {
 
 function dismissWelcomeFor(doc) {
     if (doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&
-        welcome && !welcome.win.isDestroyed() && (welcome.editor === doc.win || !welcome.starting)) welcome.win.close();
+        welcome && !welcome.win.isDestroyed() && !welcome.settingsOpen &&
+        (welcome.editor === doc.win || !welcome.starting)) welcome.win.close();
 }
 
 function acceptWelcomeAction(event, args) {
     const owner = welcome;
-    if (args.length || !owner || owner.starting || owner.win.isDestroyed() ||
+    if (args.length || !owner || owner.win.isDestroyed() ||
         event.sender !== owner.win.webContents || !event.senderFrame ||
         event.senderFrame !== event.sender.mainFrame) return null;
+    return claimWelcomeAction(owner) ? owner : null;
+}
+
+function claimWelcomeAction(owner) {
+    if (owner.starting || owner.settingsOpen) return false;
     owner.starting = true;
-    return owner;
+    return true;
 }
 
 function liveWelcome(owner) { return welcome === owner && !owner.win.isDestroyed(); }
 
 electron.ipcMain.handle("welcome_new", async (event, ...args) => {
     const owner = acceptWelcomeAction(event, args);
-    if (!owner) return false;
+    return owner ? startWelcomeNew(owner) : false;
+});
+
+async function startWelcomeNew(owner) {
     function allowRetry() {
         owner.editor = null;
         owner.starting = false;
@@ -145,11 +155,14 @@ electron.ipcMain.handle("welcome_new", async (event, ...args) => {
         allowRetry();
         return false;
     }
-});
+}
 
 electron.ipcMain.handle("welcome_open", async (event, ...args) => {
     const owner = acceptWelcomeAction(event, args);
-    if (!owner) return false;
+    return owner ? openFromWelcome(owner) : false;
+});
+
+async function openFromWelcome(owner) {
     try {
         const {canceled, filePaths} = await electron.dialog.showOpenDialog(owner.win, openDialogOptions);
         if (canceled || !liveWelcome(owner)) return true;
@@ -182,7 +195,14 @@ electron.ipcMain.handle("welcome_open", async (event, ...args) => {
     } finally {
         owner.starting = false;
     }
-});
+}
+
+async function welcomeMenuAction(owner, action) {
+    if (!claimWelcomeAction(owner)) return;
+    owner.win.send("welcome_pending");
+    await action(owner);
+    if (liveWelcome(owner) && !owner.starting) owner.win.send("welcome_retry");
+}
 
 function big5Window(event, id) {
     if (!Number.isSafeInteger(id) || id < 1) return null;
@@ -218,8 +238,17 @@ registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
     read: prefs.readPersonalBanks, mutate: prefs.mutatePersonalBanks, lookupProfile: hash => knownBankProfiles.get(hash) || null});
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]?.nativeActionPending ? null : docs[id], listDocuments: () => Object.values(docs),
+    getWelcome: () => welcome,
     read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings,
     modalChanged(changed) {
+        if (changed === welcome) {
+            if (!changed.settingsOpen && changed.deferredFiles) {
+                const files = changed.deferredFiles;
+                changed.deferredFiles = null;
+                for (const file of files) void open_file(file);
+            }
+            return;
+        }
         if (changed.closeAfterSettings && !changed.settingsOpen && !changed.settingsSaving) {
             changed.closeRequested = true; changed.closeAfterSettings = false;
         }
@@ -313,6 +342,7 @@ function settleNativeAction(doc) {
     catch { /* A disappearing recipient cannot invalidate committed settings. */ }
 }
 async function startNew(win) {
+    if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, startWelcomeNew);
     const doc = win && docs[win.id];
     if (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.nativeActionPending)) return;
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
@@ -367,6 +397,7 @@ function show_open_error(file, error) {
     else electron.app.whenReady().then(() => electron.dialog.showErrorBox("Cannot open file", message));
 }
 async function open(win, current = false) {
+    if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, openFromWelcome);
     if (win && (!docs[win.id] || win.isDestroyed())) return;
     if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
@@ -399,6 +430,10 @@ menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.
 function has_documents_open() { return Object.keys(docs).length > 0; }
 electron.app.on("open-file", (event, file) => {
     event.preventDefault(); skipWelcomeAtStartup = true;
+    if (welcome?.settingsOpen) {
+        (welcome.deferredFiles ??= new Set()).add(file);
+        return;
+    }
     if (electron.app.isReady()) open_file(file); else electron.app.whenReady().then(() => open_file(file));
 });
 if (darwin) electron.app.on("activate", () => { if (!has_documents_open() && !pendingFiles.size) showWelcome(); });

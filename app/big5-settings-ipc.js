@@ -3,7 +3,7 @@ const {captureGlyphBorders} = require("./big5/glyph-border-settings");
 const registered = new WeakSet();
 const fail = (code, message) => Object.assign(Error(message), {code});
 
-function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, remember, modalChanged}) {
+function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, remember, modalChanged, getWelcome = () => null}) {
     if (!ipcMain || typeof ipcMain.handle !== "function" || [getDocument, listDocuments, read, remember, modalChanged].some(fn => typeof fn !== "function")) throw TypeError("Invalid settings IPC dependencies");
     if (registered.has(ipcMain)) return;
     registered.add(ipcMain);
@@ -11,10 +11,11 @@ function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, rem
         try { modalChanged(doc); } catch { /* Menu updates cannot change persistence outcomes. */ }
     }
     function broadcast(snapshot) {
-        for (const doc of listDocuments()) {
+        const welcome = getWelcome();
+        for (const doc of [...listDocuments(), welcome].filter(Boolean)) {
             try {
-                if (getDocument(doc.win?.id) !== doc || doc.backend !== "big5" || !doc.shellReady || doc.destroyed || doc.closeRequested ||
-                    !doc.win || doc.win.isDestroyed() || doc.win.webContents.isDestroyed?.()) continue;
+                if (doc !== welcome && (getDocument(doc.win?.id) !== doc || doc.backend !== "big5" || !doc.shellReady || doc.destroyed || doc.closeRequested)) continue;
+                if (!doc.win || doc.win.isDestroyed() || doc.win.webContents.isDestroyed?.()) continue;
                 doc.win.webContents.mainFrame?.send("big5_settings_changed", snapshot);
             } catch { /* A disappearing recipient must not hide a durable commit. */ }
         }
@@ -23,18 +24,22 @@ function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, rem
         let savingDoc;
         try {
             let request;
-            try { request = dataRecord(payload, operation === "read" ? ["id"] : operation === "modal" ? ["id", "open"] : ["id", "expectedRevision", "settings"]); }
+            const fromWelcome = !Object.hasOwn(payload ?? {}, "id");
+            const keys = operation === "read" ? [] : operation === "modal" ? ["open"] : ["expectedRevision", "settings"];
+            try { request = dataRecord(payload, fromWelcome ? keys : ["id", ...keys]); }
             catch { throw fail("GLYPH_BORDER_INVALID", "Settings require a plain data request"); }
-            if (!Number.isSafeInteger(request.id) || request.id < 1) throw fail("GLYPH_BORDER_INVALID", "Invalid document ID");
+            if (!fromWelcome && (!Number.isSafeInteger(request.id) || request.id < 1)) throw fail("GLYPH_BORDER_INVALID", "Invalid document ID");
             if (operation === "write") {
                 if (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0) throw fail("GLYPH_BORDER_INVALID", "Invalid expected revision");
                 request.settings = captureGlyphBorders(request.settings);
             }
             if (operation === "modal" && typeof request.open !== "boolean") throw fail("GLYPH_BORDER_INVALID", "Invalid modal state");
-            const doc = getDocument(request.id), win = doc?.win, frame = event.senderFrame;
-            const authorized = () => !!doc && getDocument(request.id) === doc && doc.win === win && doc.backend === "big5" && !doc.destroyed && !doc.closeRequested &&
+            const owner = () => fromWelcome ? getWelcome() : getDocument(request.id);
+            const doc = owner(), win = doc?.win, frame = event.senderFrame;
+            const authorized = () => !!doc && owner() === doc && doc.win === win &&
+                (fromWelcome ? !doc.starting && (operation !== "write" || doc.settingsOpen) : doc.backend === "big5" && !doc.destroyed && !doc.closeRequested) &&
                 !!win && !win.isDestroyed() && win.webContents === event.sender && !event.sender.isDestroyed?.() && !!frame && !frame.detached && frame === event.sender.mainFrame && frame === event.senderFrame;
-            const check = () => { if (!authorized()) throw fail("UNAUTHORIZED", "Settings request is not owned by a live document main frame"); };
+            const check = () => { if (!authorized()) throw fail("UNAUTHORIZED", "Settings request is not owned by a live main frame"); };
             check();
             doc.settingsOpen = doc.settingsOpen === true;
             doc.settingsSaving = doc.settingsSaving === true;
