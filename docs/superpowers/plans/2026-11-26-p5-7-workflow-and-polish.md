@@ -1,6 +1,6 @@
 # P5.7 — Workflow and polish
 
-**Scope:** The user selected these nine workflow and polish items for P5.7.
+**Scope:** The user selected these workflow and polish items for P5.7.
 This is the milestone checklist; individual changes still need agreed behavior
 and verification. The order below does not set implementation priority.
 
@@ -26,6 +26,14 @@ and verification. The order below does not set implementation priority.
 9. [ ] **Obsolete shape controls:** Review whether any controls still need
    removal. Cleanup remains deferred unless a specific change is selected;
    accepted shape behavior stays closed.
+10. [ ] **Favorites manager polish:** Give the manager an aesthetic pass so
+    opening, canceling, or confirming Delete doesn't resize the dialog, and
+    check for similar layout shifts. Match empty favorite slots to the
+    window background. In **Choose Character**, when **Favorites** or a
+    named favorite is selected, show all its characters and grey out the
+    dropdown at **All characters**. Confirm which control should be disabled
+    before implementation: **Collection** switches sources today; **Type**
+    filters the selected source.
 
 Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
