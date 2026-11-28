@@ -74,7 +74,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Save", id: "save", accelerator: "CmdorCtrl+S", enabled: false, click: command("save")},
                 {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", enabled: false, click: command("saveAs")},
                 {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
-                {label: "Export PNG…", id: "export_png", enabled: false, click: command("exportPng")},
+                {label: "Export PNG…", id: "export_png", accelerator: "CmdorCtrl+Shift+E", enabled: false, click: command("exportPng")},
                 {label: "Close", accelerator: "CmdorCtrl+W", click() {win.close();}},
             ]},
             {label: "&Edit", submenu: [
@@ -86,9 +86,9 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Paste block", id: "paste_block", accelerator: "CmdorCtrl+V", enabled: false, click: command("beginPaste")},
                 {label: "Select All", id: "select_all", accelerator: "CmdorCtrl+A", enabled: false, click: command("selectAll")},
                 {type: "separator"},
-                {label: "Toggle Insert Mode", id: "toggle_insert_mode", type: "checkbox", enabled: false,
+                {label: "Toggle Insert Mode (Insert)", id: "toggle_insert_mode", type: "checkbox", enabled: false,
                     click(menuItem) { win.send("big5_command", {type: "setEditMode", mode: menuItem.checked ? "insert" : "overwrite"}); }},
-                {label: 'Settings…', id: 'settings', click: command('showSettings')},
+                {label: 'Settings…', id: 'settings', accelerator: 'CmdorCtrl+,', click: command('showSettings')},
             ]},
             // Plain letters belong to the renderer's artwork input, never to a
             // native accelerator (including macOS, which ignores registerAccelerator).

@@ -34,7 +34,8 @@ function new_welcome() {
         webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: false,
             preload: require("node:path").join(__dirname, "windows/welcome.js")}
     });
-    if (!darwin) win.removeMenu();
+    if (darwin) win.on("focus", () => menu.set_application_menu());
+    else win.removeMenu();
     win.webContents.on("will-navigate", event => event.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
     win.once("ready-to-show", () => { if (!win.isDestroyed()) win.show(); });

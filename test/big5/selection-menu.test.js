@@ -7,7 +7,7 @@ const path = require('node:path');
 
 // Electron's native menu builder is unavailable in Node. Keep the actual menu
 // policy and click callbacks; substitute only its native object construction.
-function loadMenu(platform) {
+function loadMenu(platform, setApplicationMenu) {
     const buildFromTemplate = items => ({items, getMenuItemById(id) {
         for (const item of items) {
             if (item.id === id) return item;
@@ -17,10 +17,36 @@ function loadMenu(platform) {
     }});
     const module = {exports: {}};
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../app/menu.js'), 'utf8'), {
-        module, process: {platform}, require: name => name === 'electron' ? {Menu: {buildFromTemplate}} : require(name)
+        module, process: {platform}, require: name => name === 'electron' ? {Menu: {buildFromTemplate, setApplicationMenu}} : require(name)
     });
     return module.exports;
 }
+
+test('macOS Welcome focus restores the application menu after editor focus', () => {
+    let activeMenu;
+    const policy = loadMenu('darwin', menu => { activeMenu = menu; });
+    class BrowserWindow extends require('node:events').EventEmitter {
+        webContents = {on() {}, setWindowOpenHandler() {}};
+    }
+    const dependencies = {
+        electron: {BrowserWindow},
+        '@electron/remote/main': {initialize() {}},
+        './menu': policy,
+    };
+    const file = path.resolve(__dirname, '../../app/window.js');
+    const module = {exports: {}};
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+        module, __dirname: path.dirname(file), process: {platform: 'darwin'},
+        require: name => dependencies[name] ?? require(name),
+    });
+    const welcome = module.exports.new_welcome();
+    activeMenu = policy.document_menu({id: 1, send() {}}, false);
+    assert.ok(activeMenu.getMenuItemById('settings') && activeMenu.getMenuItemById('export_png'));
+    welcome.emit('focus');
+    assert.equal(activeMenu, policy.application_menu);
+    assert.equal(activeMenu.getMenuItemById('settings'), undefined);
+    assert.equal(activeMenu.getMenuItemById('export_png'), undefined);
+});
 
 for (const platform of ['linux', 'darwin', 'win32']) {
     test(`Undo and Redo accelerators on ${platform}`, () => {
@@ -55,5 +81,45 @@ for (const platform of ['linux', 'darwin', 'win32']) {
                 assert.deepEqual(sent, [], 'Disabled native callback must respect current main-process lock');
             }
         }
+    });
+    test(`PNG export, Settings, and Insert menu shortcuts on ${platform}`, () => {
+        const policy = loadMenu(platform), sent = [];
+        const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);
+        const file = menu.items.find(item => item.label.replace('&', '') === 'File').submenu;
+        const edit = menu.items.find(item => item.label.replace('&', '') === 'Edit').submenu;
+        const exportItem = file.find(item => item.id === 'export_png');
+        const settingsItem = edit.find(item => item.id === 'settings');
+        const insertItem = edit.find(item => item.id === 'toggle_insert_mode');
+        assert.equal(exportItem.accelerator, 'CmdorCtrl+Shift+E');
+        assert.equal(settingsItem.accelerator, 'CmdorCtrl+,');
+        assert.equal(insertItem.label, 'Toggle Insert Mode (Insert)');
+        assert.equal(insertItem.accelerator, undefined);
+        assert.equal(insertItem.type, 'checkbox');
+
+        const ready = {menu, ready: true, editMode: 'overwrite'};
+        policy.update_state(ready);
+        assert.equal(exportItem.enabled, true);
+        assert.equal(settingsItem.enabled, true);
+        assert.equal(insertItem.enabled, true);
+        exportItem.click();
+        settingsItem.click();
+        insertItem.checked = true;
+        insertItem.click(insertItem);
+        assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+            ['big5_command', {type: 'exportPng'}],
+            ['big5_command', {type: 'showSettings'}],
+            ['big5_command', {type: 'setEditMode', mode: 'insert'}],
+        ]);
+
+        for (const overrides of [{blocked: true}, {saving: true}, {pickerOpen: true}]) {
+            policy.update_state({...ready, ...overrides});
+            assert.equal(exportItem.enabled, false, JSON.stringify(overrides));
+        }
+        for (const overrides of [{settingsSaving: true}, {nativeActionPending: true}]) {
+            policy.update_state({...ready, ...overrides});
+            assert.equal(settingsItem.enabled, false, JSON.stringify(overrides));
+        }
+        policy.update_state({...ready, formFocused: true});
+        assert.equal(insertItem.enabled, false);
     });
 }

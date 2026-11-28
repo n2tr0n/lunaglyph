@@ -11,7 +11,8 @@ and verification. The order below does not set implementation priority.
 2. [x] **Reset settings:** Restore the shared [Settings panel](#reset-settings) to defaults.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
-   Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo.
+   Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo. See the
+   [approved shortcut slice](#editor-menu-shortcuts).
 4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
@@ -34,6 +35,38 @@ Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Editor menu shortcuts
+
+The user approved these three changes after reviewing the current and original
+Moebius menus and keyboard routes. The implementation reuses the existing
+editor menu actions and enablement:
+
+- **File → Export PNG…:** Ctrl+Shift+E on Windows/Linux, Cmd+Shift+E on macOS.
+- **Edit → Settings…:** Ctrl+, on Windows/Linux, Cmd+, on macOS. The Welcome
+  Settings button is unchanged; Ctrl+, is reserved rather than used for bank paging.
+- **Edit → Toggle Insert Mode (Insert):** display the existing artwork-focused
+  key as a label hint, with no native accelerator and the existing checkbox behavior.
+
+History and Selection C/M bindings remain as accepted. The misaligned
+bottom-right Insert indicator is a separate [backlog item](../../final-polish.md).
+This slice does not select further actions from the Moebius comparison.
+
+Independent review identified that macOS Welcome could inherit the focused
+editor's application-wide menu. Welcome now restores the base application menu
+on focus, so the two new shortcuts remain editor-only. The simulated macOS
+focus regression failed before that fix; the final menu-policy run passed 10/10.
+An isolated Linux/Xvfb check sent X11 key events to production startup with both
+the local profile-v1 and shipped configuration. Settings opened, Insert updated
+its checkbox, export was unavailable during Settings, and the export shortcut
+wrote one PNG using an instrumented save picker. Native Windows/macOS testing
+and user desktop acceptance remain pending.
+
+Final `npm run test:big5-all` passed: 1,428/1,428 configured Node tests and
+the Linux Electron and authentic workflows. An earlier run stopped during
+B5-0021 authentic typing after Insert had toggled; the focused starting-commit
+run and final aggregate both passed that step, so the cause was not established.
+Run logs: `/tmp/opencode/p57-menu/`.
 
 ## Welcome → Open
 
