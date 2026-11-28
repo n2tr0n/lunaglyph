@@ -426,6 +426,13 @@ for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (ev
     if (channel === "open") open(docs[payload.id].win); else startNew(docs[payload.id].win);
 });
 menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688, ...frameless}));
+let keyboardShortcutsPending;
+menu.on("show_keyboard_shortcuts", () => {
+    if (keyboardShortcutsPending) return;
+    keyboardShortcutsPending = window.static("app/html/keyboard-shortcuts.html", {width: 720, height: 680})
+        .catch(error => console.error(error))
+        .finally(() => { keyboardShortcutsPending = undefined; });
+});
 
 function has_documents_open() { return Object.keys(docs).length > 0; }
 electron.app.on("open-file", (event, file) => {

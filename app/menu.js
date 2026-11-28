@@ -17,6 +17,7 @@ const supported_app = {label: "MoeB5ius", submenu: [
 const window_menu_items = {label: "Window", submenu: [{role: "minimize"}, {role: "zoom"}, {type: "separator"}, {role: "front"}]};
 const supported_help = {label: "Help", submenu: [
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
+    {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
     {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/moeB5ius");}},
 ]};
 const application = electron.Menu.buildFromTemplate([

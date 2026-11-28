@@ -12,7 +12,8 @@ and verification. The order below does not set implementation priority.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
    Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo. See the
-   [desktop-accepted shortcut slice](#editor-menu-shortcuts).
+   [desktop-accepted shortcut slice](#editor-menu-shortcuts) and
+   [Keyboard Shortcuts help](#keyboard-shortcuts-help).
 4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
@@ -79,6 +80,27 @@ confirmed that pressing Insert twice still toggles both the artwork mode and
 the checkbox in both directions. Follow-up logs: `/tmp/opencode/p57-insert/`.
 The user accepted the scoped desktop follow-up on 2026-11-28: “perfect.
 approved”. This closes the three-change shortcut slice.
+
+## Keyboard Shortcuts help
+
+The user approved adapting Moebius's Cheatsheet as **Help → Keyboard Shortcuts**.
+Keep its separate terminal-styled window and Escape-to-close behavior; use
+selectable, scrollable text rather than an animated ANSI asset. Show current
+platform bindings in Files, Editing, Selection & placement, Character bank, and
+View. Explain context-dependent keys, especially Escape, and reuse the help
+window when opened again. Existing bindings and artwork editing stay unchanged.
+
+The focused Linux/Xvfb authentic-workflow run verified rendered shortcut labels
+with the other platform's Redo row hidden, rapid opening and focus reuse, Escape
+without an artwork change, and reopening after close. Six menu and renderer
+unit checks passed, and independent review confirmed the platform visibility and
+Shift+Arrow context corrections. The user accepted the sheet on desktop on
+2026-11-28: “looks great, accepted”.
+
+Final `npm run test:big5-all` passed with 1,434/1,434 configured Node tests
+and all Linux Electron and authentic workflows. An intermediate run hit the
+existing time limit during Stamp coverage; the final run passed without a
+timeout change. Logs: `/tmp/opencode/p57-shortcuts/`.
 
 ## Welcome → Open
 

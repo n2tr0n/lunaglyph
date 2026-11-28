@@ -146,6 +146,58 @@ app.whenReady().then(async () => {
     // JavaScript evaluation reply from a renderer that no longer exists.
     help.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"}); await ended;
     console.log("PASS: supported Help → real acknowledgement artwork/content → Escape close (Source Code route retained)");
+    const shortcutsItem = menu.application_menu.getMenuItemById("keyboard_shortcuts");
+    assert.ok(shortcutsItem, "Help offers Keyboard Shortcuts");
+    const beforeHelp = await snapshot(keeper);
+    const otherWindowIds = new Set(BrowserWindow.getAllWindows().map(child => child.id));
+    const shortcutWindows = () => BrowserWindow.getAllWindows().filter(child => !otherWindowIds.has(child.id));
+    async function openShortcuts() {
+        const created = new Promise(resolve => app.once("browser-window-created", (_event, child) => {
+            child.webContents.once("did-finish-load", () => resolve(child));
+        }));
+        shortcutsItem.click();
+        shortcutsItem.click();
+        const child = await created;
+        await require("./setup-tests").wait(child, "require('@electron/remote').getCurrentWindow().isVisible()");
+        assert.match(child.webContents.getURL(), /keyboard-shortcuts\.html$/);
+        return child;
+    }
+    async function escapeShortcuts(child) {
+        const closed = new Promise(resolve => child.once("closed", resolve));
+        child.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"});
+        await closed;
+        assert.equal(shortcutWindows().length, 0);
+        assert.equal(await keeper.webContents.executeJavaScript("document.querySelector('#big5-attribute-picker')?.open"), false);
+        assert.deepEqual(await snapshot(keeper), beforeHelp);
+    }
+    const shortcuts = await openShortcuts();
+    const text = await shortcuts.webContents.executeJavaScript("document.body.innerText");
+    for (const heading of ["Keyboard Shortcuts", "Files", "Editing", "Selection & placement", "Character bank", "View"])
+        assert.ok(text.includes(heading), `Help shows ${heading}`);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+Z/ : /Ctrl\+Y/);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+E/ : /Ctrl\+Shift\+E/);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+,/ : /Ctrl\+,/);
+    if (process.platform === "darwin") assert.doesNotMatch(text, /Ctrl\+Y|Ctrl\+Shift\+Z/);
+    else {
+        assert.match(text, /Ctrl\+Shift\+Z/);
+        assert.doesNotMatch(text, /Cmd\+Shift\+Z/);
+    }
+    assert.doesNotMatch(text, /Page Up|Page Down|Ctrl\/Cmd/);
+    assert.match(text, /F1[–-]F12/);
+    if (!keeper.isFocused()) {
+        const focused = new Promise(resolve => keeper.once("focus", resolve));
+        keeper.focus();
+        await focused;
+    }
+    const refocused = new Promise(resolve => shortcuts.once("focus", resolve));
+    shortcutsItem.click();
+    await refocused;
+    assert.deepEqual(shortcutWindows().map(child => child.id), [shortcuts.id]);
+    await escapeShortcuts(shortcuts);
+    const reopenedShortcuts = await openShortcuts();
+    assert.notEqual(reopenedShortcuts.id, shortcuts.id);
+    await escapeShortcuts(reopenedShortcuts);
+    console.log("PASS: Keyboard Shortcuts content, singleton focus, Escape isolation and reopen");
     for (const [file, bytes] of [...originals, ...rawFiles]) assert.deepEqual(fs.readFileSync(file), bytes);
     assert.deepEqual(fs.readFileSync(acceptancePath), acceptanceBytes);
     completed = true;
