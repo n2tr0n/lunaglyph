@@ -4,9 +4,9 @@
 This is the milestone checklist; individual changes still need agreed behavior
 and verification. The order below does not set implementation priority.
 
-1. [ ] **Welcome screen:** [**Open…**](#welcome--open) is accepted; **Recent files**
-   still needs its own design and implementation. **New** already works in the accepted
-   [P5.2 mockup](2026-11-24-p5-2-welcome-mockup.md).
+1. [x] **Welcome screen:** **New** was accepted in the
+   [P5.2 mockup](2026-11-24-p5-2-welcome-mockup.md), and
+   [**Open…**](#welcome--open) was accepted in P5.7.
 2. [ ] **Reset settings:** Add a way to restore application settings to defaults.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
@@ -58,4 +58,4 @@ runs; all three interactions completed.
 
 The user accepted the scoped Welcome → Open workflow on 2026-11-27
 (“accepted”). This closes the acceptance item; no individual desktop scenarios
-were reported. **Recent files** is a separate task.
+were reported. The user dropped **Recent files** from the Welcome scope.
