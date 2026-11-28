@@ -16,8 +16,8 @@ and verification. The order below does not set implementation priority.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
    selecting changes.
-6. [ ] **Choose Character tabs:** Replace the Collection dropdown with
-   **Favorites** and **Built-ins** tabs.
+6. [x] **Choose Character tabs — closed without implementation:** Keep the
+   Collection dropdown.
 7. [ ] **Glyph ordering:** Review the order in **All characters** and other
    **Choose Character** categories.
 8. [ ] **Historical colour accuracy:** Check displayed and saved colours against
