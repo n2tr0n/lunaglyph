@@ -12,7 +12,7 @@ and verification. The order below does not set implementation priority.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
    Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo. See the
-   [approved shortcut slice](#editor-menu-shortcuts).
+   [desktop-accepted shortcut slice](#editor-menu-shortcuts).
 4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
@@ -44,9 +44,13 @@ editor menu actions and enablement:
 
 - **File → Export PNG…:** Ctrl+Shift+E on Windows/Linux, Cmd+Shift+E on macOS.
 - **Edit → Settings…:** Ctrl+, on Windows/Linux, Cmd+, on macOS. The Welcome
-  Settings button is unchanged; Ctrl+, is reserved rather than used for bank paging.
-- **Edit → Toggle Insert Mode (Insert):** display the existing artwork-focused
-  key as a label hint, with no native accelerator and the existing checkbox behavior.
+  Settings button is unchanged; Ctrl+, is reserved rather than used for bank
+  paging. Electron displays the comma key as **Comma** in the Windows/Linux
+  native menu.
+- **Edit → Toggle Insert Mode:** after desktop feedback, the user approved
+  showing **Insert** in the native shortcut column on Windows/Linux with
+  `registerAccelerator: false`. macOS retains **Toggle Insert Mode (Insert)** as
+  a label hint. The existing artwork-focused key and checkbox behavior still apply.
 
 History and Selection C/M bindings remain as accepted. The misaligned
 bottom-right Insert indicator is a separate [backlog item](../../final-polish.md).
@@ -60,13 +64,20 @@ An isolated Linux/Xvfb check sent X11 key events to production startup with both
 the local profile-v1 and shipped configuration. Settings opened, Insert updated
 its checkbox, export was unavailable during Settings, and the export shortcut
 wrote one PNG using an instrumented save picker. Native Windows/macOS testing
-and user desktop acceptance remain pending.
+remains pending.
 
 Final `npm run test:big5-all` passed: 1,428/1,428 configured Node tests and
 the Linux Electron and authentic workflows. An earlier run stopped during
 B5-0021 authentic typing after Insert had toggled; the focused starting-commit
 run and final aggregate both passed that step, so the cause was not established.
 Run logs: `/tmp/opencode/p57-menu/`.
+
+After the Insert hint moved to the shortcut column, all 10 menu-policy tests
+and the Linux/Xvfb Selection menu regression passed. A native X11 probe
+confirmed that pressing Insert twice still toggles both the artwork mode and
+the checkbox in both directions. Follow-up logs: `/tmp/opencode/p57-insert/`.
+The user accepted the scoped desktop follow-up on 2026-11-28: “perfect.
+approved”. This closes the three-change shortcut slice.
 
 ## Welcome → Open
 

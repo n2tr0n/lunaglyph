@@ -92,8 +92,9 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         const insertItem = edit.find(item => item.id === 'toggle_insert_mode');
         assert.equal(exportItem.accelerator, 'CmdorCtrl+Shift+E');
         assert.equal(settingsItem.accelerator, 'CmdorCtrl+,');
-        assert.equal(insertItem.label, 'Toggle Insert Mode (Insert)');
-        assert.equal(insertItem.accelerator, undefined);
+        assert.equal(insertItem.label, platform === 'darwin' ? 'Toggle Insert Mode (Insert)' : 'Toggle Insert Mode');
+        assert.equal(insertItem.accelerator, platform === 'darwin' ? undefined : 'Insert');
+        assert.equal(insertItem.registerAccelerator, platform === 'darwin' ? undefined : false);
         assert.equal(insertItem.type, 'checkbox');
 
         const ready = {menu, ready: true, editMode: 'overwrite'};
