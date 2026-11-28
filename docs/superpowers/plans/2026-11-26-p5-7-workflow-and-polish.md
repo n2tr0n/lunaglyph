@@ -16,7 +16,8 @@ and verification. The order below does not set implementation priority.
 4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
-   selecting changes.
+   selecting changes. Canvas resize, crop, selection transforms, guides, and
+   reference images are [backlogged outside P5.7](../../final-polish.md#roadmap-work-and-deferred-follow-ups).
 6. [x] **Choose Character tabs — closed without implementation:** Keep the
    Collection dropdown.
 7. [ ] **Glyph ordering:** Review the order in **All characters** and other

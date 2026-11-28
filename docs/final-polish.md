@@ -118,6 +118,15 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 ## Roadmap work and deferred follow-ups
 
+**Feature backlog outside P5.7** — recorded for future review; no implementation
+selected.
+
+- [ ] **Canvas resize:** Change the artwork’s row and column count.
+- [ ] **Crop:** Trim artwork to a selected region.
+- [ ] **Selection transforms:** Review operations such as rotating and flipping a selection.
+- [ ] **Guides:** Review layout guides and drawing grids.
+- [ ] **Reference images:** Review opening, showing/hiding, and clearing an image reference.
+
 - [ ] **Final PTT compatibility acceptance (deferred BBS work):** Draw and edit real PTT artwork using the characters and ANSI controls it relies on, preserving layout, colours, blink, split colours, and original byte identity where unchanged; preserve source and report unsupported content instead of silently substituting or dropping it. Compare representative originals and edited ANSI exports in pinned `ptt-term` with recorded fonts; cross-check a named desktop client before claiming desktop BBS fidelity. Batch-test the full supplied collection locally through import, ANSI export, and replay (currently 5,168 distinct text files out of 5,172 inputs; account separately for one duplicate and three binary exclusions). Report passes, known limitations, and failures; require zero unexplained differences in the supported scope. This is one acceptance gate, not a claim that the existing usage scan or PNG workflow passes it.
 - [ ] **Extensive PTT rendering tests (deferred BBS work):** Start with the previously used `ptt-term` (https://github.com/ptt/ptt-term), pinned to `c782dff8a88449a6402e63a21b28c2db2b0e00d2`. The previous probe checked the parser and drawing buffer, not visual output. As part of the compatibility work above, compare authentic artwork and targeted glyph samples across pinned PTT client/font setups. Record glyph shapes and placeholders, including the expanded glyph set and UMing HK private-use pairs, plus grid placement, colours, and split colours. Record client differences separately from MoeB5ius PNG behavior.
 
