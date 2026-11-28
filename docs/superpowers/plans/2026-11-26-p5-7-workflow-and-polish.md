@@ -8,7 +8,7 @@ and verification. The order below does not set implementation priority.
    [P5.2 mockup](2026-11-24-p5-2-welcome-mockup.md), and
    [**Open…**](#welcome--open) was accepted in P5.7.
    [**Settings**](#welcome--settings) was accepted on desktop.
-2. [ ] **Reset settings:** Add a way to restore application settings to defaults.
+2. [x] **Reset settings:** Restore the shared [Settings panel](#reset-settings) to defaults.
 3. [ ] **Menus and keyboard shortcuts:** Review remaining menus and bindings
    under the [P5.1 workflow](2026-10-19-p5-1-ui-refinement-workflow.md).
    Ctrl+Y Redo is already accepted; keep Ctrl+Z Undo.
@@ -86,3 +86,40 @@ the desktop”). This is separate from the automated results.
 The standalone editor Settings harness stopped at its toolbar-height assertion
 (`58 !== 48`, `test/electron/settings-tests.js:140`) on both this work and the
 unchanged `6aef27f` baseline, with identical configured resource identities.
+
+## Reset settings
+
+Approved scope: **Reset to defaults** in the shared Welcome and editor Settings
+panel turns glyph preview borders off and restores light blue (`#b0e8ff`).
+The action is disabled when both settings already match their defaults.
+Confirmation defaults to **Cancel**; Escape cancels without leaving Settings.
+The confirmation says **Restore default settings?** and replaces the visible
+contents of the panel without resizing it. The action covers preferences
+offered in the shared Settings panel, including future additions as they are
+integrated into Reset.
+Saving uses the existing glyph-border preference path and updates open Big5
+editors and Welcome after persistence. A failed save keeps the last committed
+values and reports the error in Settings.
+
+A wider reset was considered. The preference file also holds legacy options,
+profile selection, and character-bank data, while the shared panel exposes
+only glyph border settings. The approved reset preserves those other settings
+and data, including personal banks and favorites, navigation, Big5 resources,
+artwork, undo history, and backups.
+
+The configured Linux/Xvfb Settings regression passed for a confirmed reset,
+Escape cancellation, failed persistence, preserved preference records and open
+artwork, and a stale confirmation after another editor saved new settings.
+The broadcast regression reproduced disabled confirmation controls before the
+fix. Logs: `/tmp/opencode/p5-7-reset-concurrent-red.log` and
+`/tmp/opencode/p57-reset-final-focused.log`.
+
+Final configured Linux/Xvfb verification passed on `dcd5d5a` plus this change:
+31/31 production startup cases, including resetting from Welcome and opening
+an editor with the persisted defaults (`/tmp/opencode/p57-reset-final-startup.log`);
+`npm run test:big5-all` passed 1,424/1,424 core tests with zero skips, plus
+Electron and authentic workflows (`/tmp/opencode/p57-reset-final-matrix.log`).
+After the layout polish, the focused reset checks and all three Welcome
+Settings startup cases passed again (`/tmp/opencode/p57-reset-polish-focused.log`,
+`/tmp/opencode/p57-reset-polish-welcome.log`). The user accepted the final
+appearance (“looks perfect”); this records visual acceptance.

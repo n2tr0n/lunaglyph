@@ -4,9 +4,13 @@
 #big5-settings-modal > .glyph-border-picker { width: 600px; max-width: 100vw; max-height: 100vh; overflow: auto; }
 #big5-settings-feedback { position: fixed; bottom: 8px; right: 8px; z-index: 10001; background: #202124; color: #f28b82; }
 #big5-settings-feedback:empty { display: none; }
-.big5-settings-panel { box-sizing: border-box; width: 520px; max-width: 100vw; padding: 28px 32px 24px; background: #202124; color: #e8eaed; font: 14px Roboto, "Segoe UI", sans-serif; }
+.big5-settings-panel { position: relative; box-sizing: border-box; width: 520px; max-width: 100vw; padding: 28px 32px 24px; background: #202124; color: #e8eaed; font: 14px Roboto, "Segoe UI", sans-serif; }
 .big5-settings-panel[hidden] { display: none; }
 .big5-settings-panel h1 { margin: 0 0 26px; font-size: 22px; font-weight: 500; }
+.big5-settings-panel [data-settings-content][hidden] { display: block; visibility: hidden; }
+.big5-settings-confirmation { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 28px 32px 24px; }
+.big5-settings-confirmation h1 { margin: 0; }
+.big5-settings-confirm-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: auto; }
 .big5-settings-toggle { display: flex; align-items: center; gap: 10px; margin: 16px 0; }
 .big5-settings-toggle input { margin: 0; accent-color: #8ab4f8; }
 .big5-settings-color-row { margin-left: 24px; display: flex; align-items: center; gap: 12px; }
@@ -15,7 +19,7 @@
 .big5-settings-panel button:hover:not(:disabled) { background: #303134; }
 .big5-settings-panel button:disabled { opacity: .5; cursor: default; }
 .big5-settings-panel :focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
-.big5-settings-panel footer { display: flex; justify-content: flex-end; margin-top: 24px; }
+.big5-settings-panel footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; }
 .big5-settings-panel [data-settings-error] { color: #f28b82; }
 .big5-settings-panel [data-settings-error]:empty { display: none; }
 .glyph-border-picker header { margin-bottom: 19px; }

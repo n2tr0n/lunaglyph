@@ -107,6 +107,16 @@ app.whenReady().then(async () => {
             await wait(`!document.querySelector('.glyph-border-picker')`);
             assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
                 'Current border color #3b72e8');
+            if (expectation.welcomeReset) {
+                stage = 'resetting Settings from Welcome';
+                await script(`document.querySelector('[data-settings-reset]').click(); true`);
+                assert.equal(await script(`document.activeElement.hasAttribute('data-settings-cancel')`), true);
+                await script(`document.querySelector('[data-settings-reset-confirm]').click(); true`);
+                await wait(`!document.querySelector('[data-settings-confirm]')`);
+                assert.equal(await script(`document.documentElement.dataset.big5GlyphGuides`), 'false');
+                assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
+                    'Current border color #b0e8ff');
+            }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Native launch requests must wait while Settings is open');
             const closing = new Promise(resolve => ipcMain.once('test_welcome_settings_closing', resolve));
             welcome.focus();
@@ -332,9 +342,10 @@ app.whenReady().then(async () => {
     assert.equal(states.length, expectation.windows);
     if (expectation.welcomeSettings) {
         const doc = BrowserWindow.getAllWindows()[0];
-        assert.equal(await doc.webContents.executeJavaScript(`document.documentElement.dataset.big5GlyphGuides`), 'true');
+        const expectedBorders = expectation.welcomeReset ? {version:1, visible:false, color:'#b0e8ff'} : {version:1, visible:true, color:'#3b72e8'};
+        assert.equal(await doc.webContents.executeJavaScript(`document.documentElement.dataset.big5GlyphGuides`), String(expectedBorders.visible));
         const saved = require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8'));
-        assert.deepEqual(saved.big5_glyph_borders, {version:1, visible:true, color:'#3b72e8'});
+        assert.deepEqual(saved.big5_glyph_borders, expectedBorders);
     }
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
     if (expectation.defaultProfile) {

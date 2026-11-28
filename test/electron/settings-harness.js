@@ -37,11 +37,11 @@ app.whenReady().then(async () => {
         } : handler);
     };
     const remember = prefs.rememberGlyphBorderSettings;
-    let gate, rejectWrite = false, settingsWrites = 0, settingsWriteFailures = 0;
+    let gate, rejectWrite = false, rejectNextWrite = false, settingsWrites = 0, settingsWriteFailures = 0;
     prefs.rememberGlyphBorderSettings = async (...request) => {
         settingsWrites++;
         if (gate) await gate.promise;
-        if (rejectWrite) { settingsWriteFailures++; throw Object.assign(Error('Test-owned persistence rejection'), {code: 'GLYPH_BORDER_SAVE_FAILED'}); }
+        if (rejectWrite || rejectNextWrite) { rejectNextWrite = false; settingsWriteFailures++; throw Object.assign(Error('Test-owned persistence rejection'), {code: 'GLYPH_BORDER_SAVE_FAILED'}); }
         return remember(...request);
     };
     const menuModule = require('../../app/menu'), menus = new Map(), build = menuModule.document_menu;
@@ -80,6 +80,9 @@ app.whenReady().then(async () => {
         if (request.kind === 'menuState') {
             const item = menus.get(win.id).getMenuItemById(request.id); return item ? {enabled: item.enabled, checked: item.checked, label: item.label, submenu: !!item.submenu} : null;
         }
+        if (request.kind === 'settingsAuthority') return {snapshot: prefs.readGlyphBorderSettings(),
+            preferences: require('json5').parse(preferenceBytes().toString())};
+        if (request.kind === 'rejectNextSettingsWrite') { rejectNextWrite = true; return; }
         if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach('1.3');
         assert.equal(win.isFocused(), true, 'trusted input targets focused test-owned window');
         if (request.kind === 'mouse') return win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', request.params);
@@ -266,6 +269,33 @@ app.whenReady().then(async () => {
                 await invoke(writer, 'openDraft', before.settings.color); await invoke(writer, 'apply'); await invoke(writer, 'closedModal');
             }
         } finally { release(); modalGate = null; modalGateId = undefined; enteredModalGate = undefined; }
+    }
+    if (regression === 'panel-reset') {
+        const reset = await create(configPath), writer = await create(configPath);
+        await resourceIdentity(reset); await resourceIdentity(writer);
+        prefs.set('p57_reset_sentinel', {preserve: true});
+        console.log(await invoke(reset, 'resetFlow'));
+        const authority = prefs.readGlyphBorderSettings();
+        assert.deepEqual(authority.settings, {version: 1, visible: false, color: '#b0e8ff'});
+        const disk = require('json5').parse(preferenceBytes().toString());
+        assert.deepEqual(disk.big5_glyph_borders, authority.settings, 'successful Reset is durable');
+        assert.deepEqual(disk.p57_reset_sentinel, {preserve: true});
+        await invoke(writer, 'setVisibility', true);
+        await invoke(writer, 'openDraft', '#123456'); await invoke(writer, 'apply'); await invoke(writer, 'closedModal');
+        await invoke(reset, 'openResetConfirmation');
+        await invoke(writer, 'setVisibility', false);
+        await invoke(writer, 'openDraft', '#2468ac'); await invoke(writer, 'apply'); await invoke(writer, 'closedModal');
+        const concurrent = prefs.readGlyphBorderSettings();
+        const confirmationState = await invoke(reset, 'resetConfirmationState');
+        assert.equal(confirmationState.cancelDisabled, false, 'broadcast must not disable Cancel');
+        assert.equal(confirmationState.resetDisabled, false, 'broadcast must not disable Reset');
+        console.log(await invoke(reset, 'confirmStaleReset'));
+        assert.deepEqual(prefs.readGlyphBorderSettings(), concurrent, 'stale confirmation cannot overwrite newer window commit');
+        const afterConflictDisk = require('json5').parse(preferenceBytes().toString());
+        assert.deepEqual(afterConflictDisk.big5_glyph_borders, concurrent.settings, 'stale Reset preserves committed disk record');
+        assert.deepEqual(afterConflictDisk.p57_reset_sentinel, {preserve: true});
+        for (const window of BrowserWindow.getAllWindows()) window.destroy();
+        clearTimeout(timer); app.exit(0); return;
     }
     if (regression) { for (const window of BrowserWindow.getAllWindows()) window.destroy(); clearTimeout(timer); app.exit(0); return; }
     const invalid = await create('/nonexistent/settings-test-config.json');
