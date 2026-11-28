@@ -247,6 +247,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             select.onclick = () => { slot = index; choiceGeneration++; render(); };
             const key = bank.slots[index];
             const value = node("span", key ? "" : "Empty", select); value.dataset.personalSlotValue = String(index);
+            if (!key) value.dataset.empty = "";
             select.setAttribute("aria-label", `F${index + 1} ${key ? key.toUpperCase() : "Empty"}`);
             if (key) preview(value, key, token, reason => select.setAttribute("aria-label", `F${index + 1} ${key.toUpperCase()} · ${reason}`));
         }
@@ -260,6 +261,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             nameInput.disabled = createButton.disabled = false;
             favouritesButton.disabled = false;
             transferCopy.disabled = transferCut.disabled = transferStatus.phase !== "ready";
+            cancelButton.disabled = confirmButton.disabled = false;
         }
         transferSubmit.disabled = !transferIntent || transferStatus.phase !== "ready";
         transferCancel.disabled = !transferIntent;
@@ -356,6 +358,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         const capturedId = confirmId, token = generation;
         if (!capturedId || !getState().banks.some(item => item.id === capturedId)) return;
         confirmId = null; deletion.hidden = true;
+        favouritesButton.focus();
         apply({type: "deleteBank", bankId: capturedId}, token);
     };
     clearButton.onclick = () => { if (bankId) apply({type: "assignSlot", bankId, slot, key: null}); };

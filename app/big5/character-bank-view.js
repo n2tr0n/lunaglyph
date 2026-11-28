@@ -69,10 +69,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const gridEntries = () => {
         const filtered = fixedEntries(scriptFilter);
         if (!personalSource) return filtered;
-        const source = entries().filter(Boolean);
-        if (scriptFilter === "all") return source.filter(entry => !entry.privateSlot);
-        const keys = new Set(filtered.map(entry => entry.key));
-        return source.filter(entry => keys.has(entry.key));
+        return entries().filter(Boolean);
     };
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
@@ -103,7 +100,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         scriptFilter = personalSource ? "all" : group;
         if (key) {
             selectedKey = key;
-            if (catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
+            if (!personalSource && catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
             let location = locateEntry(gridEntries(), key);
             if (!location && scriptFilter !== "all") {
                 // A direct chooser entry point can supply a glyph from another category.
@@ -285,7 +282,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
                 !entries().some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
         slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen; });
-        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control.dataset.gridEntry !== undefined && (control.dataset.glyphAvailable !== "true" || renderFailures.has(control.dataset.key))); });
+        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control === typeSelect && !!personalSource) ||
+            (control.dataset.gridEntry !== undefined && (control.dataset.glyphAvailable !== "true" || renderFailures.has(control.dataset.key))); });
         if (manageControl) manageControl.hidden = !!assignment;
     }
     function render() {
@@ -309,7 +307,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
     typeSelect.onchange = () => {
-        if (isBlocked() || !chooserOpen || !(typeSelect.value === "all" || Object.hasOwn(catalog.chooserGroups, typeSelect.value) ||
+        if (isBlocked() || !chooserOpen || personalSource || !(typeSelect.value === "all" || Object.hasOwn(catalog.chooserGroups, typeSelect.value) ||
             (typeSelect.value === "uming-hk" && catalog.umingHK?.length) ||
             (typeSelect.value === "private-slots" && catalog.privateSlots?.length))) return;
         scriptFilter = typeSelect.value;

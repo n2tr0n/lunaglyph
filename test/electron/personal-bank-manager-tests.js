@@ -153,6 +153,100 @@ async function initialEmptyManagerLayout(catalog) {
     }
 }
 
+async function stableFavoritesManagerLayout(catalog) {
+    let state = {...emptyPersonalProfile(), favourites: ["41"], banks: [
+        {id: "f".repeat(32), name: "Last favorite", slots: Array(12).fill(null)}
+    ]};
+    const root = document.createElement("div"); document.body.append(root);
+    const manager = createPersonalBankManager({root, catalog, getState: () => state,
+        mutate: async operation => {
+            state = reducePersonalBanks(state, operation).state;
+            manager.update();
+            return {ok: true};
+        }});
+    const click = selector => {
+        const control = root.querySelector(selector);
+        assert.ok(control, `missing ${selector}`);
+        assert.equal(control.disabled, false, `${selector} is enabled`);
+        assert.equal(control.closest("[hidden]"), null, `${selector} is visible`);
+        control.click();
+        return control;
+    };
+    const bounds = () => {
+        const {left, top, width, height} = root.getBoundingClientRect();
+        return {left, top, width, height};
+    };
+    const sameBounds = (expected, context) => {
+        const actual = bounds();
+        for (const key of ["left", "top", "width", "height"])
+            assert.ok(Math.abs(actual[key] - expected[key]) < 0.5, `${context} changes dialog ${key}: ${expected[key]} -> ${actual[key]}`);
+    };
+    const wasDark = document.body.classList.contains("dark");
+    try {
+        manager.open();
+        const baseline = bounds();
+        assert.ok(baseline.height >= 440 && baseline.height <= 460,
+            `wide manager remains compact near 450px: ${JSON.stringify(baseline)}`);
+        assert.ok(baseline.left >= 0 && baseline.top >= 0 && baseline.left + baseline.width <= innerWidth &&
+            baseline.top + baseline.height <= innerHeight, `manager stays inside viewport: ${JSON.stringify(baseline)}`);
+        const empty = root.querySelector("[data-personal-slot-value='1']");
+        for (const dark of [true, false]) {
+            document.body.classList.toggle("dark", dark);
+            const background = getComputedStyle(root).backgroundColor;
+            assert.equal(getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor, background,
+                `${dark ? "dark" : "light"} empty slot background matches the manager: manager=${background}, slot=${getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor}, empty=${empty.outerHTML}`);
+        }
+        document.body.classList.add("dark");
+        click(`[data-personal-select-bank="${"f".repeat(32)}"]`);
+        assert.equal(root.querySelector("[data-personal-editor]").hidden, false, "named favorite editor is visible before Delete");
+        click("[data-personal-delete]");
+        sameBounds(baseline, "opening Delete confirmation");
+        click("[data-personal-cancel-delete]");
+        assert.equal(state.banks.length, 1, "cancel leaves the named favorite persisted");
+        assert.equal(document.activeElement, root.querySelector("[data-personal-delete]"), "cancel restores focus to Delete");
+        sameBounds(baseline, "canceling Delete confirmation");
+        click("[data-personal-delete]");
+        const confirm = root.querySelector("[data-personal-confirm-delete]");
+        assert.ok(confirm && !confirm.disabled && !confirm.closest("[hidden]"), "Delete confirmation is available");
+        confirm.focus();
+        assert.equal(document.activeElement, confirm, "confirm action receives keyboard focus before activation");
+        confirm.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(state.banks.length, 0, "confirm deletes the final named favorite");
+        assert.equal(root.querySelector("[data-personal-editor]").hidden, false, "empty named-favorite state remains visible");
+        assert.equal(root.querySelector("[data-personal-slots] p")?.textContent, "Create a favorite to get started.");
+        assert.equal(document.activeElement, root.querySelector("[data-personal-show-favourites]"),
+            "confirming deletion moves focus to a stable visible manager control");
+        sameBounds(baseline, "deleting the final named favorite");
+        click("[data-personal-show-favourites]");
+        sameBounds(baseline, "switching to Favorites");
+        click("[data-personal-transfer-copy]");
+        sameBounds(baseline, "opening Copy form");
+        click("[data-personal-transfer-cancel]");
+        sameBounds(baseline, "canceling Copy form");
+        click("[data-personal-transfer-cut]");
+        sameBounds(baseline, "opening Cut form");
+        click("[data-personal-transfer-cancel]");
+        sameBounds(baseline, "canceling Cut form");
+        state = reducePersonalBanks(state, {type: "createBank", name: "After transfers"},
+            {createBankId: () => "e".repeat(32)}).state;
+        manager.update();
+        click(`[data-personal-select-bank="${state.banks[0].id}"]`);
+        click("[data-personal-delete]");
+        for (const selector of ["[data-personal-cancel-delete]", "[data-personal-confirm-delete]"]) {
+            const control = root.querySelector(selector);
+            assert.equal(control.disabled, false, `${selector} is enabled after canceling Copy/Cut`);
+            assert.equal(control.closest("[hidden]"), null, `${selector} is visible after opening Delete`);
+        }
+        click("[data-personal-confirm-delete]");
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(state.banks.length, 0, "confirmation deletes the named favorite after canceled transfers");
+    } finally {
+        document.body.classList.toggle("dark", wasDark);
+        manager.dispose(); root.remove();
+    }
+}
+
 async function integrationCorrections(resources, catalog) {
     const failures = [];
     const check = (name, test) => { try { test(); } catch (error) { failures.push(`${name}: ${error.message}`); } };
@@ -408,6 +502,7 @@ async function run() {
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
     await initialEmptyManagerLayout(catalog);
+    await stableFavoritesManagerLayout(catalog);
     await renamePublications(catalog);
     await integrationCorrections(resources, catalog);
     await favouriteTransferManager(catalog);

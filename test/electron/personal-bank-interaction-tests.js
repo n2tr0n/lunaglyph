@@ -50,6 +50,14 @@ async function run({configPath}) {
             assert.ok(state, `Missing production control ${selector}`); assert.equal(state.disabled, false);
             return js(`document.querySelector(${JSON.stringify(selector)}).click();true`);
         };
+        const trustedClick = async selector => {
+            const point = await js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});if(!node||node.disabled||node.closest('[hidden]'))throw Error('Missing, hidden or disabled trusted target: '+${JSON.stringify(selector)});const r=node.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+            await js(`globalThis.personalTrustedClickReceipt=new Promise(resolve=>document.addEventListener('click',event=>resolve({trusted:event.isTrusted,target:event.target.closest(${JSON.stringify(selector)})===document.querySelector(${JSON.stringify(selector)})}),{once:true,capture:true}));true`);
+            for (const type of ["mouseDown", "mouseUp"])
+                await sendInput(win.webContents, {type, x: point.x, y: point.y, button: "left", clickCount: 1});
+            assert.deepEqual(await js("personalTrustedClickReceipt"), {trusted: true, target: true},
+                `Trusted click activates ${selector}`);
+        };
         const change = (selector, value) => selector === '[data-bank-group]' ? js(`require(${JSON.stringify(chooserControls)}).chooseCollection(${JSON.stringify(value)})`) : js(`(()=>{const node=document.querySelector(${JSON.stringify(selector)});node.value=${JSON.stringify(value)};node.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
         const context = () => js(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo,typingColors:s.typingColors}})`);
         {
@@ -101,6 +109,44 @@ async function run({configPath}) {
         assert.match(bankId, /^[a-f0-9]{32}$/);
         assert.equal(await js("document.querySelector('[data-personal-select-bank]').textContent"), "<img> Lines");
         assert.equal(await js("document.querySelector('[data-personal-banks] img') === null"), true);
+        await js("document.querySelector('[data-personal-name]').value='Delete regression';void 0");
+        await click("[data-personal-create]"); await idle();
+        const deleteBankId = await js("[...document.querySelectorAll('[data-personal-select-bank]')].find(n=>n.textContent==='Delete regression').dataset.personalSelectBank");
+        assert.match(deleteBankId, /^[a-f0-9]{32}$/);
+        await trustedClick("[data-personal-show-favourites]");
+        for (const transfer of ["copy", "cut"]) {
+            await trustedClick(`[data-personal-transfer-${transfer}]`);
+            await trustedClick("[data-personal-transfer-cancel]");
+            await idle();
+        }
+        await trustedClick(`[data-personal-select-bank="${deleteBankId}"]`);
+        await trustedClick("[data-personal-delete]");
+        const managerGeometry = await js("(()=>{const r=document.querySelector('[data-personal-manager]').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()");
+        assert.ok(managerGeometry.height >= 440 && managerGeometry.height <= 460,
+            `Production wide manager is compact: ${JSON.stringify(managerGeometry)}`);
+        await trustedClick("[data-personal-cancel-delete]");
+        assert.equal(await js(`[...document.querySelectorAll('[data-personal-select-bank]')].some(n=>n.textContent==='Delete regression')`), true,
+            "trusted Cancel retains the named favorite");
+        await trustedClick("[data-personal-delete]");
+        await trustedClick("[data-personal-confirm-delete]");
+        await idle();
+        assert.equal(await js(`[...document.querySelectorAll('[data-personal-select-bank]')].some(n=>n.textContent==='Delete regression')`), false,
+            "trusted Delete removes the named favorite after canceled Copy and Cut");
+        win.webContents.debugger.attach("1.3");
+        await win.webContents.debugger.sendCommand("Emulation.setDeviceMetricsOverride",
+            {width: 440, height: 280, deviceScaleFactor: 1, mobile: false});
+        await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+        const constrainedManager = await js("(()=>{const n=document.querySelector('[data-personal-manager]'),r=n.getBoundingClientRect(),c=document.querySelector('[data-personal-close]');c.scrollIntoView({block:'center'});const q=c.getBoundingClientRect();return {viewport:[innerWidth,innerHeight],dialog:[r.x,r.y,r.width,r.height],overflowY:getComputedStyle(n).overflowY,close:[q.x,q.y,q.width,q.height],scrollable:n.scrollHeight>n.clientHeight}})()");
+        assert.ok(constrainedManager.dialog[0] >= 0 && constrainedManager.dialog[1] >= 0 &&
+            constrainedManager.dialog[0] + constrainedManager.dialog[2] <= constrainedManager.viewport[0] &&
+            constrainedManager.dialog[1] + constrainedManager.dialog[3] <= constrainedManager.viewport[1],
+        `Short/narrow manager stays in viewport: ${JSON.stringify(constrainedManager)}`);
+        assert.equal(constrainedManager.overflowY, "auto");
+        assert.ok(constrainedManager.scrollable, `short/narrow dialog exposes overflow by scrolling: ${JSON.stringify(constrainedManager)}`);
+        assert.ok(constrainedManager.close[1] >= 0 && constrainedManager.close[1] + constrainedManager.close[3] <= constrainedManager.viewport[1],
+            `Footer remains reachable by scrolling: ${JSON.stringify(constrainedManager)}`);
+        await win.webContents.debugger.sendCommand("Emulation.clearDeviceMetricsOverride");
+        win.webContents.debugger.detach();
         await click("[data-personal-choose]");
         await click('[data-grid-entry][data-key="41"]'); await idle();
         await js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");

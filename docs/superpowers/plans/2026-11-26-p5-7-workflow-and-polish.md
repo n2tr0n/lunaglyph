@@ -26,14 +26,9 @@ and verification. The order below does not set implementation priority.
 9. [ ] **Obsolete shape controls:** Review whether any controls still need
    removal. Cleanup remains deferred unless a specific change is selected;
    accepted shape behavior stays closed.
-10. [ ] **Favorites manager polish:** Give the manager an aesthetic pass so
-    opening, canceling, or confirming Delete doesn't resize the dialog, and
-    check for similar layout shifts. Match empty favorite slots to the
-    window background. In **Choose Character**, when **Favorites** or a
-    named favorite is selected, show all its characters and grey out the
-    dropdown at **All characters**. Confirm which control should be disabled
-    before implementation: **Collection** switches sources today; **Type**
-    filters the selected source.
+10. [x] **Favorites manager polish:** The [bounded design](#favorites-manager-polish)
+     covers steady dialog bounds, matching empty-slot backgrounds, and
+     disabling **Type** while browsing Favorites or a named favorite.
 
 Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
@@ -131,3 +126,45 @@ After the layout polish, the focused reset checks and all three Welcome
 Settings startup cases passed again (`/tmp/opencode/p57-reset-polish-focused.log`,
 `/tmp/opencode/p57-reset-polish-welcome.log`). The user accepted the final
 appearance (“looks perfect”); this records visual acceptance.
+
+## Favorites manager polish
+
+The user confirmed **Type** and approved the bounded design. Implemented on
+`p5.7` and accepted by the user across all scoped desktop checks.
+
+- **Choose Character:** Show all characters in **Favorites** and named favorites
+  under the existing paging and glyph-availability rules. Disable **Type** at
+  **All types**, its current label. Mute the disabled text and arrow in both
+  themes. Keep **Collection** usable for switching sources and re-enable
+  **Type** in the built-in collection.
+- **Manager layout:** Use a stable, viewport-bounded dialog size and scroll as
+  needed. Keep Delete confirmation inside the dialog. Reserving space for
+  the confirmation alone would not prevent a size change after deleting the
+  last named favorite. Following desktop feedback, cap the manager at 450 px
+  and restore the confirmation buttons after leaving the Copy/Cut form.
+- **Empty slots:** Match the dialog background in light and dark themes.
+  Keep selection and keyboard focus visible. Desktop feedback identified a
+  separate gray band in the unused bottom row of **Choose Character**. The
+  grid now shows the chooser background in unused space and keeps lines
+  between populated cells.
+
+Focused Linux/Xvfb checks passed for switching from ASCII to mixed Favorites,
+named favorites, and empty-slot colors in both themes. The visible manager
+kept equal outer bounds through Delete open, cancel and confirm (including
+last-favorite deletion), list switching, and opening or canceling the Copy/Cut
+form. Review reproduced keyboard focus loss on Delete confirmation; focus now
+stays in the manager. Focused logs: `/tmp/opencode/p57-favorites-final-view.log`
+and `/tmp/opencode/p57-favorites-review-green-manager.log`.
+
+The production Electron selector tested the unused-row color in both themes
+with both bundled configurations. The production manager interaction test
+used trusted clicks to cancel Copy and Cut, cancel Delete, then confirm Delete.
+It also verified the compact dialog and a scroll-reachable footer at 440×280
+(`/tmp/opencode/p5-7-personal-bank-interaction.log`).
+
+Configured Linux/Xvfb `npm run test:big5-all` passed 1,424/1,424 core
+tests with zero skips, plus Electron and authentic workflows
+(`/tmp/opencode/p57-favorites-compact-aggregate.log`). After the disabled
+Type styling adjustment, the focused production chooser check passed again
+(`/tmp/opencode/p57-disabled-type-selector.log`). The user's subsequent
+desktop acceptance is separate from these automated results.

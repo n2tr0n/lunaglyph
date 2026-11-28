@@ -59,6 +59,43 @@ app.whenReady().then(async () => {
         await change("[data-script-filter]", "ascii");
         await wait("!!document.querySelector('[data-grid-entry][data-key=\"41\"] canvas')", "ASCII glyph renders");
     };
+    const assertFullwidthUnusedArea = async (label, capturePixel = true) => {
+        await change("[data-script-filter]", "fullwidth");
+        await wait("document.querySelectorAll('[data-grid-entry]').length === 84", "Full-width Latin & digits has 84 entries");
+        const paint = await js(`(() => {
+            const chooser=document.querySelector("[data-chooser]"), grid=chooser.querySelector(".big5-character-grid");
+            const style=getComputedStyle(grid), entry=getComputedStyle(grid.querySelector("[data-grid-entry]"));
+            const oldScrollTop=grid.scrollTop; grid.scrollTop=grid.scrollHeight;
+            const r=grid.getBoundingClientRect(), rowCount=style.gridTemplateRows.split(" ").length;
+            const chooserBackground=getComputedStyle(chooser).backgroundColor;
+            const sample={x:Math.floor(r.left+18),y:Math.floor(r.top+(rowCount-1)*37+18-grid.scrollTop)};
+            return {count:grid.querySelectorAll("[data-grid-entry]").length, gridBackground:style.backgroundColor,
+                chooserRgb:(chooserBackground.match(/[0-9]+/g)||[]).slice(0,3).map(Number),
+                separatorPaint:entry.boxShadow,
+                oldScrollTop, rows:rowCount, columns:style.gridTemplateColumns.split(" ").length, height:style.height,
+                viewportWidth:innerWidth, sample};
+        })()`);
+        assert.equal(paint.count, 84, `${label}: Full-width Latin & digits retains its 84 interactive entries`);
+        assert.equal(paint.gridBackground, "rgba(0, 0, 0, 0)", `${label}: unused grid area does not paint an opaque separator background`);
+        const expectedColumns = paint.viewportWidth <= 490 ? 6 : paint.viewportWidth <= 650 ? 8 : 12;
+        assert.equal(paint.columns, expectedColumns, `${label}: responsive grid column count remains unchanged`);
+        assert.equal(paint.rows, expectedColumns === 6 ? 16 : expectedColumns === 8 ? 12 : 8,
+            `${label}: fixed responsive grid row count remains unchanged`);
+        assert.match(paint.separatorPaint, /rgb\(70, 75, 84\) 1px 0px 0px 0px/,
+            `${label}: occupied cells retain thin vertical separators`);
+        assert.match(paint.separatorPaint, /rgb\(70, 75, 84\) 0px 1px 0px 0px/,
+            `${label}: occupied cells retain thin horizontal separators`);
+        try {
+            if (capturePixel) {
+                const pixel = await win.webContents.capturePage({x:paint.sample.x,y:paint.sample.y,width:1,height:1});
+                const rgba = [...pixel.toBitmap()];
+                assert.deepEqual([rgba[2],rgba[1],rgba[0]], paint.chooserRgb,
+                    `${label}: screenshot pixel in the unused final row matches chooser background`);
+            }
+        } finally {
+            await js(`document.querySelector(".big5-character-grid").scrollTop=${paint.oldScrollTop}`);
+        }
+    };
     const rect = selector => js(`(() => {
         const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
         return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
@@ -284,6 +321,8 @@ app.whenReady().then(async () => {
                 win.webContents.setZoomFactor(zoom); await settle();
                 await open(); await ascii(); await hover(glyph);
                 await wait("!!document.querySelector('[data-entry-preview] canvas')", "Layout preview renders");
+                await assertFullwidthUnusedArea(`${width}px/${zoom}/${dark ? "dark" : "light"}`, zoom === 1);
+                await change("[data-script-filter]", "ascii");
                 const geometry = await js(`(() => {
                     const chooser=document.querySelector("[data-chooser]"), r=chooser.getBoundingClientRect();
                     const grid=document.querySelector(".big5-character-grid");

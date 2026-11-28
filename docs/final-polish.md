@@ -48,7 +48,7 @@ The user accepted [switching tools with a box selected](superpowers/plans/2026-1
 
 The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md). The backlog below retains the individual item status and prior acceptance records.
 
-- [ ] **Favorites manager polish:** Keep the dialog steady during Delete, blend empty slots into the window background, and show all characters in Favorites and named favorites with filtering disabled. The exact dropdown behavior is open in the [P5.7 milestone plan](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#p57--workflow-and-polish).
+- [x] **Favorites manager polish:** Keep the dialog steady during Delete, blend empty slots into the window background, and show all characters in Favorites and named favorites with **Type** disabled. See the [P5.7 verification and desktop acceptance](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#favorites-manager-polish).
 
 ## Ideas
 
