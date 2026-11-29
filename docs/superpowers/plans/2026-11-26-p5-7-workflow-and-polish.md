@@ -25,9 +25,9 @@ and verification. The order below does not set implementation priority.
    Collection dropdown.
 7. [ ] **Glyph ordering:** Review the order in **All characters** and other
    **Choose Character** categories.
-8. [ ] **Historical colour accuracy:** Check displayed and saved colours against
-   documented reference palettes and behavior. Distinguish converter agreement
-   from independently verified BBS fidelity.
+8. [x] **Historical colour accuracy:** The user closed the
+    [colour review](#historical-colour-accuracy) and accepted the current palette
+    as the working BBS assumption.
 9. [ ] **Obsolete shape controls:** Review whether any controls still need
    removal. Cleanup remains deferred unless a specific change is selected;
    accepted shape behavior stays closed.
@@ -153,6 +153,27 @@ then explicitly accepted all keyboard drawing items. Linux/Xvfb verified both
 paging directions and stopping on either key release or artwork focus loss;
 log: `/tmp/opencode/p57-bank-hold-green.log`. Native Windows/macOS checks
 remain pending.
+
+## Historical colour accuracy
+
+The user closed this P5.7 item and accepted the existing 16-colour palette as
+the working BBS assumption. The RGB values match the local converter,
+the [AAC Windows XP Console preset](../../architecture/aac-data-research.md#palettes-and-font-configuration),
+the [ansi.azure handoff](../../architecture/aac-azure-handoff-references.md),
+and the pinned `ptt/ptt-term` default source. AAC VGA and original Moebius EGA
+use different shades.
+
+On Linux/Xvfb, a production check verified all 16 foreground and eight supported
+artwork background shades, swatches, an independently coloured split glyph with
+Blink on one half, exact `.mb5` save/reopen, and visible-phase PNG pixels. Four
+authentic edit/save/reopen workflows passed. All 28 previously approved renders
+matched their frozen MoeB5ius snapshots; the supplied converter PNGs still
+differ, mostly around glyph edges. `B5-0022` now imports Blink and has no
+separately approved frozen pixel baseline.
+
+The review changed no colour behaviour. The palette assumption does not establish
+historical client fidelity or settle Blink and bright-background behaviour;
+independent BBS compatibility validation remains separate.
 
 ## Welcome → Open
 
