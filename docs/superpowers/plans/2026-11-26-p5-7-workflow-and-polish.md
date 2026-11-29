@@ -15,8 +15,8 @@ and verification. The order below does not set implementation priority.
    [desktop-accepted shortcut slice](#editor-menu-shortcuts) and
    [Keyboard Shortcuts help](#keyboard-shortcuts-help).
    [Closed by the user on 2026-11-28](#menu-and-shortcut-closeout).
-4. [ ] **Keyboard drawing:** [Artwork-focused drawing shortcuts](#keyboard-drawing);
-   desktop acceptance pending.
+4. [x] **Keyboard drawing:** The user accepted all
+   [artwork-focused drawing shortcuts](#keyboard-drawing).
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
    selecting changes. Canvas resize, crop, selection transforms, guides, and
@@ -148,10 +148,10 @@ checks passed in isolation without changing the time limit or assertions.
 The remaining Stamp, Freehand, input, and workflow stages passed in separate
 bounded Xvfb runs. Logs:
 `/tmp/opencode/p57-drawing-{verified,selection-matrix,tools-matrix,workflows-matrix}.log`.
-The user accepted hold-to-repeat bank paging after the follow-up change.
-Linux/Xvfb verified both directions and stopping on either key release or
-artwork focus loss; log: `/tmp/opencode/p57-bank-hold-green.log`. Desktop
-acceptance of the other drawing shortcuts and native Windows/macOS checks
+The user first accepted hold-to-repeat bank paging after the follow-up change,
+then explicitly accepted all keyboard drawing items. Linux/Xvfb verified both
+paging directions and stopping on either key release or artwork focus loss;
+log: `/tmp/opencode/p57-bank-hold-green.log`. Native Windows/macOS checks
 remain pending.
 
 ## Welcome → Open
