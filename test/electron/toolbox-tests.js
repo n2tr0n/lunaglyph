@@ -13,7 +13,7 @@ async function toolbox() {
     assert.equal($("big5-tool-colorize"), null, 'Standalone Colorize is retired');
     for (const id of ["fill", "eyedropper", "line", "rectangle", "ellipse"]) assert.ok($(`big5-tool-${id}`), `${id} is available in the sidebar`);
     assert.equal($("big5-tool-mode"), null, "Shape families replace the Other tools selector");
-    assert.ok($("big5-shape-mode"), "Shape mode is contextual to the selected family");
+    for (const id of ["big5-shape-mode", "big5-rectangle-fill", "big5-ellipse-fill"]) assert.equal($(id), null, `${id} is retired`);
     assert.equal(activeTool(), "select");
     assert.equal($("big5-tool-select").getAttribute("aria-pressed"), "true");
     assert.equal($("big5-draw-controls").hidden, true);
@@ -124,7 +124,6 @@ async function toolbox() {
         $("big5-tool-select").focus();
         assert.notEqual(getComputedStyle($("big5-tool-select")).outlineStyle, "none", "Keyboard focus remains visible");
     } finally { document.body.classList.toggle("dark", initialDark); }
-    assert.equal($("big5-shape-mode").value, "character");
     for (const family of ["line", "rectangle", "ellipse"]) {
         const familyBefore = ui.session.snapshot();
         await selectTool(`${family}-character`);
@@ -138,23 +137,19 @@ async function toolbox() {
         assert.equal(activeTool(), `${family}-colorize`);
         assert.equal($("big5-colorize-channels"), null);
         assert.equal($(`big5-${family}-colorize`).getAttribute('aria-pressed'), 'true');
-        assert.equal($("big5-shape-mode-label").hidden, true);
         $(`big5-tool-${family}`).click(); await ui.idle();
         assert.equal(activeTool(), `${family}-colorize`, "Clicking the active family retains its current mode");
         assert.deepEqual(ui.session.snapshot(), familyBefore);
-        if (family === "rectangle") assert.equal($("big5-rectangle-fill-label").hidden, true);
-        if (family === "ellipse") assert.equal($("big5-ellipse-fill-label").hidden, true);
     }
     await selectTool("draw-colorize");
     assert.equal(activeTool(), "draw-colorize");
     assert.equal($("big5-draw-colorize").getAttribute("aria-pressed"), "true");
     assert.equal($("big5-colorize-channels"), null);
-    assert.equal($("big5-shape-mode").hidden, true);
     assert.equal($("big5-tool-draw").getAttribute("aria-pressed"), "true");
     await require('./draw-controls').setColorizeChannels(false,true);
     for (const tool of ["fill", "eyedropper"]) {
         const snapshot = ui.session.snapshot(); await selectTool(tool);
-        assert.equal(activeTool(), tool); assert.equal($("big5-shape-mode").hidden, true);
+        assert.equal(activeTool(), tool);
         assert.equal($("big5-colors"), null); assert.equal($("big5-apply"), null);
         assert.equal($("big5-draw-controls").hidden, true);
         assert.equal($("big5-colorize-channels"), null);

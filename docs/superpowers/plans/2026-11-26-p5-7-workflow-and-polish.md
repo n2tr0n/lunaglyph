@@ -28,9 +28,8 @@ and verification. The order below does not set implementation priority.
 8. [x] **Historical colour accuracy:** The user closed the
     [colour review](#historical-colour-accuracy) and accepted the current palette
     as the working BBS assumption.
-9. [ ] **Obsolete shape controls:** Review whether any controls still need
-   removal. Cleanup remains deferred unless a specific change is selected;
-   accepted shape behavior stays closed.
+9. [x] **Obsolete shape controls:** The user accepted the
+    [cleanup](#obsolete-shape-controls) on desktop.
 10. [x] **Favorites manager polish:** The [bounded design](#favorites-manager-polish)
      covers steady dialog bounds, matching empty-slot backgrounds, and
      disabling **Type** while browsing Favorites or a named favorite.
@@ -39,6 +38,30 @@ Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Obsolete shape controls
+
+Removed the hidden Big5 **Shape mode**, **Rectangle style**, and **Ellipse style**
+dropdowns and their event wiring. Shape modes still use the visible toolbars;
+right-clicking Rectangle or Ellipse still switches between Outline and Filled.
+The resource-blocking check now verifies that the live Line button is disabled.
+
+The Rectangle process test failed on the original panel because the retired
+controls were present, then passed after removal. On Linux/Xvfb,
+`npm run test:big5-all` passed (1,434 core tests, no failures or skips, plus
+the configured Electron and authentic-workflow stages). Seven additional runs
+passed: the Line, Rectangle and Ellipse bar tests, the authentic Rectangle and
+Ellipse harnesses, Colorize interaction, and the new-artwork artist workflow.
+Each focused run used `timeout --kill-after=5s 120s bash scripts/headless-run.sh
+node_modules/.bin/electron` with its harness and arguments. The bar tests and
+new-artwork workflow used `app/big5/data/default-config.json`; the other focused
+runs used the wrapper's `.local-corpus/moebius-experiment/profile-v1/config.json`.
+Full logs are in `/tmp/opencode/p57-shape-cleanup.LuHuTz/`.
+
+The user accepted the cleanup on 2026-11-28 after receiving the desktop smoke
+check: switch Line, Rectangle and Ellipse into and out of Colorize; right-click
+Rectangle and Ellipse to draw a small Outline and Filled example of each. This
+records user acceptance of the scoped cleanup separately from Xvfb verification.
 
 ## Choose Character glyph ordering
 

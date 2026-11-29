@@ -30,7 +30,8 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-personal-manager').hidden"),false); await click('[data-personal-close]');
     await click('#big5-rectangle-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle();
-    assert.deepEqual(await js("['big5-shape-mode-label','big5-rectangle-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true]);
+    assert.deepEqual(await js(`['big5-shape-mode','big5-rectangle-fill','big5-ellipse-fill']
+        .flatMap(id => [id, id + '-label']).filter(id => document.getElementById(id))`), [], 'Retired shape dropdowns and labels are absent');
     assert.equal(await js("['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');
@@ -69,7 +70,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(await state(),before);
     for(const family of ['draw','line','ellipse']) { await click('#big5-tool-'+family); assert.equal(await js(`document.getElementById('big5-rectangle-controls').hidden`),true); }
     assert.equal(await js("document.getElementById('big5-apply')===null"),true,'Apply is retired');
-    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
+    assert.equal(await js("document.getElementById('big5-shape-mode-label')===null"),true);
     assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false);
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize');

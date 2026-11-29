@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
     assert.equal(await js("document.getElementById('big5-personal-manager').hidden"),false); await click('[data-personal-close]');
     await click('#big5-ellipse-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle();
-    assert.deepEqual(await js("['big5-shape-mode-label','big5-ellipse-fill-label'].map(id=>document.getElementById(id).hidden)"),[true,true]);
+    assert.equal(await js("['big5-shape-mode-label','big5-ellipse-fill-label'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');

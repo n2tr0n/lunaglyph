@@ -95,37 +95,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onChange: colors => queueTypingColors(colors),
         onFeedback: message => showError(message, {severity: 'warning'})});
     const typingColors = () => typingPalette.getColors();
-    const shapeModeLabel = make("label", "big5-shape-mode-label", "Shape mode ", typing);
-    const shapeMode = make("select", "big5-shape-mode", null, shapeModeLabel);
-    for (const [value, label] of [["character", "Character"], ["colorize", "Colorize"]]) { const option = document.createElement("option"); option.value = value; option.textContent = label; shapeMode.appendChild(option); }
-    shapeMode.onchange = () => { const family = getTool().split("-")[0]; if (["line", "rectangle", "ellipse"].includes(family)) requestTool(`${family}-${shapeMode.value}`); };
     const drawControls = make("div", "big5-draw-controls", null, typing);
     const lineControls = make("div", "big5-line-controls", null, typing);
     const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
     const ellipseControls = make("div", "big5-ellipse-controls", null, typing);
     let paintFg = true, paintBg = false;
-    const fillLabel = make("label", "big5-rectangle-fill-label", "Rectangle style ", typing);
-    const fill = make("select", "big5-rectangle-fill", null, fillLabel);
-    for (const [value, label] of [["outline", "Outline"], ["filled", "Filled"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; fill.appendChild(option);
-    }
-    fillLabel.hidden = true;
-    const ellipseFillLabel = make("label", "big5-ellipse-fill-label", "Ellipse style ", typing);
-    const ellipseFill = make("select", "big5-ellipse-fill", null, ellipseFillLabel);
-    for (const [value, label] of [["outline", "Outline"], ["filled", "Filled"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; ellipseFill.appendChild(option);
-    }
-    ellipseFillLabel.hidden = true;
     function updateToolControls() {
         if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
         root.dataset.activeTool = getTool();
         banks?.setCompact(getTool() === "select");
-        const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
-        shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool() || ellipseTool();
-        shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
         hoverFields.hidden = getTool() !== "fill";
         eyedropperReadout.hidden = getTool() !== "eyedropper";
-        fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         lineControls.hidden = !lineTool();
         rectangleControls.hidden = !rectangleTool();
@@ -133,11 +113,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (status) {
             const disabled = !toolAllowed() || blockToolSwitchForPreview(), drawDisabled = status.selectionMode === "preview";
             toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
-            shapeMode.disabled = disabled;
-            fill.disabled = ellipseFill.disabled = disabled;
         }
-        fillLabel.hidden = true;
-        ellipseFillLabel.hidden = true;
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         updateCompactHeight();
@@ -202,8 +178,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
         updateToolControls(); return true;
     }
-    fill.onchange = () => requestShapeStyle("rectangle", fill.value);
-    ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => attributePicker.isOpen() || !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
