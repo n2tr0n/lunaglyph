@@ -15,7 +15,8 @@ and verification. The order below does not set implementation priority.
    [desktop-accepted shortcut slice](#editor-menu-shortcuts) and
    [Keyboard Shortcuts help](#keyboard-shortcuts-help).
    [Closed by the user on 2026-11-28](#menu-and-shortcut-closeout).
-4. [ ] **Keyboard drawing:** Refine the controls for drawing from the keyboard.
+4. [ ] **Keyboard drawing:** [Artwork-focused drawing shortcuts](#keyboard-drawing);
+   desktop acceptance pending.
 5. [ ] **Original Moebius comparison:** Compare existing workflows with
    upstream, including canvas resizing, and review the findings before
    selecting changes. Canvas resize, crop, selection transforms, guides, and
@@ -110,6 +111,48 @@ Final `npm run test:big5-all` passed with 1,434/1,434 configured Node tests
 and all Linux Electron and authentic workflows. An intermediate run hit the
 existing time limit during Stamp coverage; the final run passed without a
 timeout change. Logs: `/tmp/opencode/p57-shortcuts/`.
+
+## Keyboard drawing
+
+Approved separately from the completed menu pass. With artwork focus, Ctrl on
+Linux/Windows or Cmd on macOS provides:
+
+- **1–7:** Select/Text, Draw, Fill, Eyedropper, Line, Rectangle, Ellipse.
+- **[ / ]:** Step the shared Draw brush width within 1–9.
+- **Page Up / Page Down:** Step the visible Select/Text bank with its existing
+  wrap. A tap steps once; holding starts repeating after 300 ms and steps
+  every 100 ms. Releasing either key or leaving artwork focus stops the hold.
+- **Shift+Up / Down:** Step the sidebar foreground. **Shift+Left / Right:** Step
+  the sidebar background. Both use the existing colour picker's 16-colour wrap.
+
+The existing controls remain authoritative. Fields and dialogs keep keyboard
+ownership; active gestures and floating placement block the new actions. A
+settled selection still permits bank paging and sidebar colour changes. Plain
+artwork typing, Selection C/M, F1–F12, Insert, Escape, Ctrl+Z Undo, Ctrl+Y Redo
+and the existing macOS history bindings remain in place. Choose Character grid
+paging and right-side split colours retain their own controls. Help lists the
+new shortcuts with the platform modifier.
+
+The Linux/Xvfb authentic-workflow harness checks artwork typing, field and
+picker focus, settled and floating selections, width limits, navigation wrap,
+colour cycling, and Undo/Redo. Independent review found that releasing a
+modifier in Notifications could leave drawing shortcuts blocked; the focused
+regression reproduced it before the key release was observed in capture.
+The brush-width and bank persistence harnesses also passed. An X11 input probe
+against production startup verified delivery of the four shortcut groups.
+Logs: `/tmp/opencode/p57-drawing-{trusted-final,width,bank,native-final}.log`.
+The aggregate `npm run test:big5-all` run passed 1,434/1,434 core tests with
+zero skips, then reached the existing 240-second Electron limit in the
+authentic Selection stage. The same Selection interaction and authentic
+checks passed in isolation without changing the time limit or assertions.
+The remaining Stamp, Freehand, input, and workflow stages passed in separate
+bounded Xvfb runs. Logs:
+`/tmp/opencode/p57-drawing-{verified,selection-matrix,tools-matrix,workflows-matrix}.log`.
+The user accepted hold-to-repeat bank paging after the follow-up change.
+Linux/Xvfb verified both directions and stopping on either key release or
+artwork focus loss; log: `/tmp/opencode/p57-bank-hold-green.log`. Desktop
+acceptance of the other drawing shortcuts and native Windows/macOS checks
+remain pending.
 
 ## Welcome → Open
 

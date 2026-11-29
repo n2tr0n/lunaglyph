@@ -641,6 +641,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             },
             cancelEyedropper: () => panel?.cancelEyedropper(),
             openAttributePicker: () => panel?.openAttributePicker(),
+            onDrawingShortcut: (...action) => panel?.drawingShortcut(...action),
             captureSample: () => {
                 const ownedPanel = panel, resources = session.activeResources(), status = session.snapshot(), accept = ownedPanel?.captureSample();
                 if (!accept) return null;

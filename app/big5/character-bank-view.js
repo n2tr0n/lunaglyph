@@ -313,8 +313,12 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         scriptFilter = typeSelect.value;
         gridPages[scriptFilter] = 0; render();
     };
-    previous.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), -1, totalBanks())); render(); publishNavigation(); };
-    next.onclick = () => { if (isBlocked() || chooserOpen) return; setActivePage(stepPage(activePage(), 1, totalBanks())); render(); publishNavigation(); };
+    function stepBank(delta) {
+        if (isBlocked() || chooserOpen) return;
+        setActivePage(stepPage(activePage(), delta, totalBanks())); render(); publishNavigation();
+    }
+    previous.onclick = () => stepBank(-1);
+    next.onclick = () => stepBank(1);
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
     bankInput.oninput = updateBankInputWidth;
     cancel.onclick = () => close(true);
@@ -340,6 +344,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     render();
     return {
         setCompact,
+        stepBank,
         requestChooser: requestOpen,
         setManageControl(control) {
             manageControl = control;

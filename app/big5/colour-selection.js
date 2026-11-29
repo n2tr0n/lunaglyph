@@ -2,6 +2,9 @@
 const {types: {isProxy}} = require("node:util");
 const {fail} = require("./util");
 
+const COLOUR_ARROW_STEPS = {ArrowUp: ["fg", -1], ArrowDown: ["fg", 1], ArrowLeft: ["bg", -1], ArrowRight: ["bg", 1]};
+const stepColour = (index, delta) => (index + delta + 16) % 16;
+
 function record(value, keys) {
     if (!value || typeof value !== "object" || isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype) fail("INVALID_COMMAND", "Invalid colour attributes");
     const descriptors = Object.getOwnPropertyDescriptors(value), ownKeys = Reflect.ownKeys(descriptors);
@@ -38,4 +41,4 @@ function previewColours(attrs) {
     if (!colour(result.fg) || !Number.isInteger(result.bg) || result.bg < 0 || result.bg > 7 || typeof result.blink !== "boolean") fail("INVALID_COMMAND", "Invalid canonical preview attributes");
     return Object.freeze({fg: result.fg, bg: result.bg});
 }
-module.exports = {captureColourSelection, characterAttrs, colorizeAttrs, cleanupAttrs, previewColours};
+module.exports = {captureColourSelection, characterAttrs, colorizeAttrs, cleanupAttrs, previewColours, COLOUR_ARROW_STEPS, stepColour};

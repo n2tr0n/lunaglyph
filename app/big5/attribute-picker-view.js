@@ -1,3 +1,5 @@
+const {COLOUR_ARROW_STEPS, stepColour} = require("./colour-selection");
+
 function createAttributePicker({root, palette, onChange, onOpenChange, focusArtwork, onCloseWhileHeld}) {
     const dialog = document.createElement("dialog");
     dialog.id = "big5-attribute-picker";
@@ -73,16 +75,14 @@ function createAttributePicker({root, palette, onChange, onOpenChange, focusArtw
     dialog.append(cross);
     root.append(dialog);
 
-    const arrows = {ArrowUp: ["fg", -1], ArrowDown: ["fg", 1], ArrowLeft: ["bg", -1], ArrowRight: ["bg", 1]};
     function keyDown(event) {
         event.stopPropagation();
         if (event.isComposing) return;
         heldKeys.add(event.code || event.key);
-        const arrow = arrows[event.key];
-        if (arrow) {
+        if (Object.hasOwn(COLOUR_ARROW_STEPS, event.key)) {
             event.preventDefault();
-            const [channel, step] = arrow;
-            change(channel, (colors[channel] + step + 16) % 16);
+            const [channel, step] = COLOUR_ARROW_STEPS[event.key];
+            change(channel, stepColour(colors[channel], step));
         } else if (event.key === "Escape" || event.key === "Enter" || event.code === "NumpadEnter") {
             event.preventDefault();
             if (event.repeat) return;

@@ -46,6 +46,16 @@ app.whenReady().then(async () => {
     // blank document alive so logical close/reopen and Help can all complete.
     process.env.MOEB5_LOCAL_CONFIG = originalDefault;
     const keeper = await main.new_document_window(); await idle(keeper);
+    await require("./drawing-shortcut-tests").run(keeper, {
+        idle, evalInEditor: source => keeper.webContents.executeJavaScript(source),
+        showNotification: () => keeper.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            ui.notify({message: "Focus target for drawing shortcut verification", severity: "warning"});
+        })`),
+        snapshot: win => win.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            const {state, typingColors, selectionMode, canUndo, line} = ui.session.snapshot();
+            return {state, typingColors, selectionMode, canUndo, lineActive: !!line};
+        })`)
+    });
     const projects = new Map();
     for (const id of ["B5-0021", "B5-0012", "B5-0030", "B5-0018"]) {
         process.env.MOEB5_LOCAL_CONFIG = id === "B5-0021" || id === "B5-0012" ? originalDefault : expandedDefault;
@@ -182,7 +192,9 @@ app.whenReady().then(async () => {
         assert.match(text, /Ctrl\+Shift\+Z/);
         assert.doesNotMatch(text, /Cmd\+Shift\+Z/);
     }
-    assert.doesNotMatch(text, /Page Up|Page Down|Ctrl\/Cmd/);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Page Up/ : /Ctrl\+Page Up/);
+    assert.ok(text.includes("Page Down"));
+    assert.doesNotMatch(text, /Ctrl\/Cmd/);
     assert.match(text, /F1[–-]F12/);
     if (!keeper.isFocused()) {
         const focused = new Promise(resolve => keeper.once("focus", resolve));

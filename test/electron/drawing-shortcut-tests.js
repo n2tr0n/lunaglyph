@@ -1,0 +1,186 @@
+const assert = require("node:assert/strict");
+const {wait} = require("./setup-tests");
+
+async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
+    const modifier = process.platform === "darwin" ? "meta" : "control";
+    const debuggerSession = win.webContents.debugger;
+    debuggerSession.attach("1.3");
+    const dispatch = (method, params) => debuggerSession.sendCommand(`Input.${method}`, params);
+    const primaryKey = modifier === "meta"
+        ? {key: "Meta", code: "MetaLeft", windowsVirtualKeyCode: 91}
+        : {key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17};
+    const modifierBits = {alt: 1, control: 2, meta: 4, shift: 8};
+    const namedKeys = {
+        "[": ["BracketLeft", 219], "]": ["BracketRight", 221],
+        PageUp: ["PageUp", 33], PageDown: ["PageDown", 34], Escape: ["Escape", 27],
+        ArrowLeft: ["ArrowLeft", 37], ArrowUp: ["ArrowUp", 38], ArrowRight: ["ArrowRight", 39], ArrowDown: ["ArrowDown", 40],
+    };
+    function keyParams(keyCode, modifiers) {
+        const [code, windowsVirtualKeyCode] = namedKeys[keyCode] ||
+            [/^\d$/.test(keyCode) ? `Digit${keyCode}` : `Key${keyCode.toUpperCase()}`, keyCode.toUpperCase().charCodeAt(0)];
+        return {key: keyCode, code, windowsVirtualKeyCode, modifiers: modifiers.reduce((bits, name) => bits | modifierBits[name], 0)};
+    }
+    async function key(keyCode, modifiers = [modifier]) {
+        const params = keyParams(keyCode, modifiers);
+        const text = !modifiers.length && keyCode.length === 1 ? keyCode : undefined;
+        await dispatch("dispatchKeyEvent", {...params, type: text ? "keyDown" : "rawKeyDown", ...(text ? {text} : {})});
+        await dispatch("dispatchKeyEvent", {...params, type: "keyUp"});
+        await idle(win);
+    }
+    async function nativeHistoryKey(keyCode, cellByte, modifiers = [modifier]) {
+        win.webContents.sendInputEvent({type: "keyDown", keyCode, modifiers});
+        win.webContents.sendInputEvent({type: "keyUp", keyCode, modifiers});
+        const controller = JSON.stringify(require.resolve("../../app/big5/controller"));
+        await wait(win, `require(${controller}).ready.then(ui => ui.session.snapshot().state.cells[2].bytes[0] === ${cellByte})`);
+    }
+    const activeTool = () => evalInEditor("document.getElementById('big5-panel').dataset.activeTool");
+    const width = () => evalInEditor("Number(document.getElementById('big5-draw-brush-number').textContent)");
+    const page = () => evalInEditor("Number(document.querySelector('[data-bank-page-input]').value)");
+    const focusArtwork = () => evalInEditor("document.getElementById('big5-text-input').focus()");
+    const before = await snapshot(win);
+    win.focus();
+    win.webContents.focus();
+    await focusArtwork();
+
+    for (const modifiers of [[modifier, "alt"], [modifier, "shift"], [modifier === "meta" ? "control" : "meta"]]) {
+        await key("2", modifiers);
+        assert.equal(await activeTool(), "select", "Tool shortcuts require the exact platform modifier");
+    }
+    for (const [digit, tool] of [["2", "freehand"], ["3", "fill"], ["4", "eyedropper"], ["5", "line-character"],
+        ["6", "rectangle-character"], ["7", "ellipse-character"], ["1", "select"]]) {
+        await key(digit);
+        assert.equal(await activeTool(), tool, `${modifier}+${digit} selects ${tool}`);
+    }
+
+    const firstPage = await page();
+    await key("PageDown");
+    assert.equal(await page(), firstPage + 1);
+    await evalInEditor("document.querySelector('[data-bank-page-input]').focus()");
+    await key("PageUp");
+    assert.equal(await page(), firstPage + 1, "The bank number field retains keyboard ownership");
+    await focusArtwork();
+    await key("PageUp");
+    assert.equal(await page(), firstPage);
+    await key("PageUp");
+    assert.equal(await page(), await evalInEditor("Number(document.querySelector('[data-bank-page-input]').max)"));
+    await key("PageDown");
+    assert.equal(await page(), firstPage);
+
+    const down = keyParams("PageDown", [modifier]);
+    await dispatch("dispatchKeyEvent", {...down, type: "rawKeyDown"});
+    assert.equal(await page(), firstPage + 1, "A held chord starts with one immediate bank step");
+    await wait(win, `Number(document.querySelector('[data-bank-page-input]').value) === ${firstPage + 2}`);
+    await dispatch("dispatchKeyEvent", {...primaryKey, type: "keyUp"});
+    const releasedPage = await page();
+    await evalInEditor("new Promise(resolve => setTimeout(resolve, 350))");
+    assert.equal(await page(), releasedPage, "Releasing the modifier stops paging even if Page Down remains held");
+    await dispatch("dispatchKeyEvent", {...down, type: "keyUp", modifiers: 0});
+
+    const up = keyParams("PageUp", [modifier]);
+    const total = await evalInEditor("Number(document.querySelector('[data-bank-page-input]').max)");
+    const reverseTarget = ((releasedPage - 3 + total) % total) + 1;
+    await dispatch("dispatchKeyEvent", {...up, type: "rawKeyDown"});
+    await wait(win, `Number(document.querySelector('[data-bank-page-input]').value) === ${reverseTarget}`);
+    await dispatch("dispatchKeyEvent", {...up, type: "keyUp"});
+    const afterPageRelease = await page();
+    await evalInEditor("new Promise(resolve => setTimeout(resolve, 350))");
+    assert.equal(await page(), afterPageRelease, "Releasing Page Up stops paging while the modifier stays held");
+    await dispatch("dispatchKeyEvent", {...down, type: "rawKeyDown"});
+    await evalInEditor("document.querySelector('[data-bank-page-input]').focus()");
+    const afterBlur = await page();
+    await evalInEditor("new Promise(resolve => setTimeout(resolve, 350))");
+    assert.equal(await page(), afterBlur, "Moving focus to the bank field stops the hold");
+    await dispatch("dispatchKeyEvent", {...down, type: "keyUp"});
+    await focusArtwork();
+    for (let index = afterBlur; index > firstPage; index--) await key("PageUp");
+    assert.equal(await page(), firstPage);
+
+    await key("a");
+    assert.equal((await snapshot(win)).selectionMode, "rectangle");
+    await key("PageDown");
+    assert.equal(await page(), firstPage + 1, "Bank navigation remains available with a settled selection");
+    await key("ArrowUp", [modifier, "shift"]);
+    assert.equal((await snapshot(win)).typingColors.fg, 6, "Sidebar colours can still change with a settled selection");
+    await key("c", []);
+    assert.equal((await snapshot(win)).selectionMode, "preview", "Selection C still starts floating copy");
+    await key("2");
+    await key("PageUp");
+    await key("ArrowDown", [modifier, "shift"]);
+    assert.equal(await activeTool(), "select");
+    assert.equal(await page(), firstPage + 1);
+    assert.equal((await snapshot(win)).typingColors.fg, 6);
+    assert.equal((await snapshot(win)).selectionMode, "preview", "Drawing shortcuts leave floating placement alone");
+    await key("Escape", []);
+    if ((await snapshot(win)).selectionMode === "rectangle") await key("Escape", []);
+    await key("PageUp");
+    await key("ArrowDown", [modifier, "shift"]);
+    assert.equal(await page(), firstPage);
+    assert.deepEqual((await snapshot(win)).typingColors, before.typingColors);
+
+    await key("2");
+    await key("PageDown");
+    assert.equal(await page(), firstPage, "A hidden bank is not paged from Draw");
+    await key("]");
+    assert.equal(await width(), 2);
+    for (let i = 0; i < 8; i++) await key("]");
+    assert.equal(await width(), 9);
+    for (let i = 0; i < 7; i++) await key("[");
+    await key("[");
+    await key("[");
+    assert.equal(await width(), 1);
+    await key("5");
+    await key("]");
+    assert.equal(await width(), 1, "A shape does not change Draw width");
+
+    const bounds = await evalInEditor(`(() => {
+        const r = document.getElementById('canvas_container').getBoundingClientRect();
+        return {x: Math.ceil(r.left + 4), y: Math.ceil(r.top + 4)};
+    })()`);
+    await dispatch("dispatchMouseEvent", {type: "mousePressed", button: "left", buttons: 1, clickCount: 1, ...bounds});
+    await idle(win);
+    assert.equal((await snapshot(win)).lineActive, true, "The shape gesture is active before pressing the modifier");
+    await dispatch("dispatchKeyEvent", {...primaryKey, type: "rawKeyDown", modifiers: modifierBits[modifier]});
+    await idle(win);
+    assert.equal((await snapshot(win)).lineActive, false, "The modifier has canceled and drained the shape");
+    await key("2");
+    assert.equal(await activeTool(), "line-character", "A chord started during a shape cannot switch tools after its modifier cancels the shape");
+    await showNotification();
+    await evalInEditor("document.getElementById('big5-notification-list').focus()");
+    assert.equal(await evalInEditor("document.activeElement.id"), "big5-notification-list");
+    await dispatch("dispatchKeyEvent", {...primaryKey, type: "keyUp"});
+    await dispatch("dispatchMouseEvent", {type: "mouseReleased", button: "left", clickCount: 1, ...bounds});
+    await idle(win);
+    await focusArtwork();
+    await key("2");
+    assert.equal(await activeTool(), "freehand", "A modifier released in Notifications does not latch future artwork shortcuts");
+
+    await key("ArrowUp", [modifier, "shift"]);
+    assert.deepEqual((await snapshot(win)).typingColors, {fg: 6, bg: 0});
+    await key("ArrowLeft", [modifier, "shift"]);
+    assert.deepEqual((await snapshot(win)).typingColors, {fg: 6, bg: 15});
+    await key("ArrowDown", [modifier, "shift"]);
+    await key("ArrowRight", [modifier, "shift"]);
+    const after = await snapshot(win);
+    assert.deepEqual(after.typingColors, before.typingColors);
+    assert.deepEqual(after.state, before.state, "Drawing settings don't edit artwork");
+    assert.equal(after.canUndo, before.canUndo);
+
+    await key("1");
+    await key("Escape", []);
+    assert.equal(await evalInEditor("document.getElementById('big5-attribute-picker').open"), true);
+    await key("2");
+    assert.equal(await activeTool(), "select", "The colour picker keeps drawing shortcuts out of artwork");
+    await key("Escape", []);
+    assert.equal(await evalInEditor("document.activeElement.id"), "big5-text-input");
+
+    await key("2", []);
+    await key("[", []);
+    await key("]", []);
+    assert.deepEqual((await snapshot(win)).state.cells.slice(0, 3).map(cell => cell.bytes), [[50], [91], [93]]);
+    debuggerSession.detach();
+    await nativeHistoryKey("Z", 32);
+    await nativeHistoryKey(process.platform === "darwin" ? "Z" : "Y", 93, process.platform === "darwin" ? [modifier, "shift"] : [modifier]);
+    console.log("PASS: trusted drawing shortcuts, focus, gesture admission, typing, and Undo/Redo");
+}
+
+module.exports = {run};

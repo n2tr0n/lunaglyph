@@ -1,13 +1,16 @@
-function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
+const TOOLBOX_TOOLS = [["select", "Select/Text"], ["draw", "Draw"], ["fill", "Fill"], ["eyedropper", "Eyedropper"],
+    ["line", "Line"], ["rectangle", "Rectangle"], ["ellipse", "Ellipse"]];
+
+function createToolboxView({root, onTool, onShapeStyle}) {
     const icons = {select: "select", draw: "brush", fill: "fill", eyedropper: "sample", line: "line", rectangle: "rectangle_outline", ellipse: "ellipse_outline"};
-    const buttons = [["select", "Select/Text", onSelect], ["draw", "Draw", onDraw], ["fill", "Fill", () => onTool("fill")], ["eyedropper", "Eyedropper", () => onTool("eyedropper")], ...[["line", "Line"], ["rectangle", "Rectangle"], ["ellipse", "Ellipse"]].map(([id, label]) => [id, label, () => onTool(id)])].map(([id, label, action]) => {
+    const buttons = TOOLBOX_TOOLS.map(([id, label]) => {
         const button = document.createElement("button");
         button.id = `big5-tool-${id}`; button.type = "button";
         button.title = label; button.setAttribute("aria-label", label);
         const icon = document.createElement("img");
         icon.src = `../img/${icons[id]}.png`; icon.alt = ""; icon.setAttribute("aria-hidden", "true");
         button.appendChild(icon);
-        button.onclick = () => { if (!button.disabled) action(); };
+        button.onclick = () => { if (!button.disabled) onTool(id); };
         if (["rectangle", "ellipse"].includes(id)) button.oncontextmenu = event => {
             event.preventDefault();
             if (!button.disabled) onShapeStyle(id);
@@ -33,4 +36,4 @@ function createToolboxView({root, onSelect, onDraw, onTool, onShapeStyle}) {
         root.remove();
     }};
 }
-module.exports = {createToolboxView};
+module.exports = {createToolboxView, TOOLBOX_TOOLS};

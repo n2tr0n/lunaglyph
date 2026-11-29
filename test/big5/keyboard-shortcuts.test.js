@@ -55,7 +55,8 @@ test("Keyboard Shortcuts page provides platform-aware, selectable shortcut secti
     assert.match(html, /<kbd>C<\/kbd>.*<kbd>M<\/kbd>/s);
     assert.match(html, /opens the colour picker/);
     assert.match(html, /Toggle insert mode/);
-    assert.doesNotMatch(html, /Page Up|Page Down|function-key characters are configurable|Windows\/Linux/);
+    assert.match(html, /Ctrl\+Page Up.*Ctrl\+Page Down/);
+    assert.doesNotMatch(html, /function-key characters are configurable|Windows\/Linux/);
     assert.doesNotMatch(html, /Ctrl\/Cmd/);
     assert.match(html, /<kbd>/);
     assert.match(css, /overflow-y:\s*auto/);
