@@ -138,6 +138,7 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 - [x] **Katakana toolbar paging — delivered with shared Type order, accepted 2026-11-24:** choosing a Katakana glyph now takes F1–F12 to the matching Katakana row, rather than falling back to All types. The [picker/strip follow-up](superpowers/plans/2026-11-24-picker-strip-order.md) verified the row on both selector profiles. This closes paging, not any future Katakana-specific curation.
 - [x] **Obsolete shape-control cleanup — desktop accepted in P5.7:** Removed the three hidden Big5 dropdowns. The visible shape toolbars and Outline/Filled switching are unchanged. See the [P5.7 verification and acceptance record](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#obsolete-shape-controls).
 - [ ] **P5 scope and closeout decision:** Review the open items with the user, agree which are in scope, and complete the accepted items with verification/user acceptance or explicitly defer them. See the [P5 milestone acceptance gate](architecture/project-spec.md#6-production-delivery-milestones). This checklist does not make the open ideas mandatory.
+- [ ] **Increase canvas limits (after P5.7):** Raise MoeB5ius's maximum to 500 columns by 2,000 rows (1,000,000 cells). The P5.7 canvas resize uses the existing limits of 80 columns, 300 rows, and 24,000 cells.
 
 ## Reconciliation notes — 2026-11-17
 
