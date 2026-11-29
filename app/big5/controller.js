@@ -14,6 +14,7 @@ const {createPreview} = require("./preview");
 const {createBankNavigationPersistence} = require("./bank-navigation");
 const {createPersonalBankClient} = require("./personal-bank-client");
 const {createPersonalBankLifecycle} = require("./personal-bank-lifecycle");
+const {createResizeDialog} = require("./resize-dialog");
 const {createWorkspaceView} = require("../document/ui/workspace-view");
 const {createWorkspaceControls, bindWorkspaceZoom} = require("../document/ui/workspace-controls");
 const win = remote.getCurrentWindow();
@@ -38,7 +39,7 @@ function settingsCommand(cmd) {
 let pendingDocumentChanges = 0;
 const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
-    "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"]);
+    "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors", "showResizeCanvas"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
@@ -51,6 +52,11 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "resizeCanvas" || (cmd.type === "showResizeCanvas" && (!ui || Object.keys(cmd).length !== 1))) return;
+    if (ui?.isResizeOpen() && cmd.type !== "close") {
+        if (cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
+        return;
+    }
     if (settingsCommand(cmd)) return;
     if (settingsShell?.isOpen()) {
         if (cmd.type !== 'close') return;
@@ -207,6 +213,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
     let leavePending = 0, leaveGeneration = 0;
     let nativeDialogPending = 0, selectionStartPending = false;
+    let resizeOwner = null;
     // Window-local tool setting, independent of document/resource panel lifetimes.
     let drawBrushSize = 1;
     const setBrushSize = size => {
@@ -215,13 +222,18 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     };
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
-    const ordinaryFormFocused = target => !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
+    const ordinaryFormFocused = target => !!resizeOwner || !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
         !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
     function selectionStartAllowed() {
         const status = session.snapshot();
         return alive() && !setupChoosing && !pendingDocumentChanges && !leavePending && !nativeDialogPending && !selectionStartPending &&
             !ordinaryFormFocused(document.activeElement) && !panel?.toolChangeBusy() && !input?.interactionBusy() &&
             !status.closed && !status.saving && !status.blockedReasons.length && status.selectionMode === 'rectangle' && !!status.rectangle && !status.preview;
+    }
+    function resizeAllowed(status = session.snapshot()) {
+        return alive() && !setupChoosing && !pendingDocumentChanges && !leavePending && !nativeDialogPending && !selectionStartPending &&
+            !settingsShell.isOpen() && !panel?.chooserOpen() && !panel?.attributePickerOpen() && !panel?.toolChangeBusy() &&
+            !input?.interactionBusy() && !input?.quarantined() && !status.closed && !status.saving && !status.blockedReasons.length && !status.preview;
     }
     async function nativeDialog(show) {
         nativeDialogPending++;
@@ -278,7 +290,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
-                onPickerCloseWhileHeld: keys => input?.suppressPickerKeyRepeats(keys),
+                onPickerCloseWhileHeld: keys => input?.suppressKeyRepeats(keys),
                 activateBank: choice => {
                     if (settingsShell.isOpen()) return;
                     const epoch = session.snapshot().documentEpoch;
@@ -439,6 +451,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             if (cmd.type.startsWith('cancel')) return artworkCommand(cmd);
         }
         if (settingsCommand(cmd)) return Promise.resolve({ok: true});
+        if (resizeOwner && !["resizeCanvas", "close"].includes(cmd.type)) return Promise.resolve({ok: false, changed: false,
+            error: {code: "INPUT_ROUTE_DISABLED", message: "Close Set Canvas Size before using artwork commands"}});
         if (selectionStarts.has(cmd.type)) {
             if (!selectionStartAllowed()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Selection actions are currently unavailable'}});
             selectionStartPending = true;
@@ -557,6 +571,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     async function handleCommand(cmd) {
         if (!cmd || typeof cmd.type !== "string") return;
+        if (resizeOwner) {
+            if (cmd.type !== "close") return;
+            resizeDialog.close(false);
+        }
         if (settingsCommand(cmd)) return;
         if (settingsShell.isOpen()) return;
         const epoch = session.snapshot().documentEpoch;
@@ -564,6 +582,13 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
         if (panel?.attributePickerOpen() && ["open", "save", "saveAs", "revert", "exportPng", "resolveResources"].includes(cmd.type)) return;
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
+        if (cmd.type === "showResizeCanvas") {
+            const status = session.snapshot();
+            if (epoch !== status.documentEpoch || !resizeAllowed(status) || ordinaryFormFocused(document.activeElement)) return;
+            resizeOwner = {epoch, state: status.state};
+            resizeDialog.open(status.state.columns, status.state.rows);
+            return;
+        }
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type) &&
             (ordinaryFormFocused(document.activeElement) || input?.quarantined())) return;
         if (["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll"].includes(cmd.type)) input?.resetForShortcut();
@@ -614,11 +639,28 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     try { painted = await renderer.render(session.snapshot().state); }
     catch (error) { notificationView.dispose(); statusView.dispose(); throw error; }
     if (!alive()) { notificationView.dispose(); statusView.dispose(); return; }
+    const resizeDialog = createResizeDialog({document, suppressKeyRepeat: key => input?.suppressKeyRepeats([key]),
+        async onApply(columns, rows) {
+            const status = session.snapshot();
+            if (!resizeAllowed(status) || resizeOwner?.epoch !== status.documentEpoch || resizeOwner.state !== status.state) {
+                return {ok: false, error: {message: "Artwork changed or is busy. Close this dialog and try again."}};
+            }
+            if (columns === status.state.columns && rows === status.state.rows) return {ok: true};
+            return command({type: "resizeCanvas", columns, rows});
+        },
+        onOpenChange(open, restoreFocus) {
+            if (!open) resizeOwner = null;
+            if (!alive()) return;
+            if (restoreFocus) input?.focus();
+            refreshToolControls();
+            send("big5_form_focus", {focused: ordinaryFormFocused(document.activeElement), resizeOpen: open});
+        }
+    });
     return {activate() {
         statusView.update(session.snapshot());
         refreshPanel(session.snapshot()); previewView.commit(painted, session.snapshot());
         const disposeWorkspaceZoom = bindWorkspaceZoom({document, viewport: elements.viewport,
-            canHandle: () => alive() && !setupChoosing && !settingsShell.isOpen() && !panel?.chooserOpen() &&
+            canHandle: () => alive() && !setupChoosing && !resizeOwner && !settingsShell.isOpen() && !panel?.chooserOpen() &&
                 !nativeDialogPending && !leavePending && !pendingDocumentChanges && !input?.interactionBusy() &&
                 (!formFocused(document.activeElement) || input?.ownsFocus(document.activeElement)),
             onCommand: type => handleCommand({type})});
@@ -654,7 +696,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || settingsShell.isOpen() || selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
+            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || !!resizeOwner || settingsShell.isOpen() || selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
                 eligible: event => {
@@ -668,12 +710,14 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const blur = () => queueMicrotask(focus);
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
+              resizeDialog.dispose();
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
-            settingsAllowed: () => !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
+            isResizeOpen: () => !!resizeOwner,
+            settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&
-                (!selectionStarts.has(type) || selectionStartAllowed())}),
+                (!selectionStarts.has(type) || selectionStartAllowed()) && (type !== "showResizeCanvas" || resizeAllowed())}),
              idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 }

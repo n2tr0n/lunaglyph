@@ -1,6 +1,6 @@
 const path = require("node:path");
 const {isDeepStrictEqual, types: {isProxy}} = require("node:util");
-const {createBlank, validateState, unitAt} = require("./model");
+const {createBlank, validateDimensions, validateState, unitAt} = require("./model");
 const {createEditHistory} = require("./edit-history");
 const {createEditorSnapshot, validateEditorSnapshot, moveCursor} = require("./edit-cursor");
 const {planTextEdit} = require("./text-edit");
@@ -8,6 +8,7 @@ const {prepareTextInput} = require("./text-input");
 const {captureEncodedInput} = require("./encoded-input");
 const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
+const {resizeState} = require("./resize-edit");
 const {importAnsi} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
@@ -35,7 +36,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let fillGeneration = 0, pendingFill = null;
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
-    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "place", "replace", "colors", "select", "navigate", "resolveResources",
+    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate", "resolveResources",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
@@ -109,12 +110,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     function wrapOperation(state) {
         const before = history.snapshot();
-        const repair = position => moveCursor(createEditorSnapshot(state, {x: position.x, y: position.y}, profile),
-            {type: "point", x: position.x, y: position.y}, profile);
+        const repair = position => unitAt(state, Math.min(position.x, state.columns - 1), Math.min(position.y, state.rows - 1));
         const cursorPoint = repair(before.cursor), selectionPoint = repair(before.selection);
-        const selection = {...selectionPoint.selection};
-        if (selection.x === before.selection.x && unitAt(state, selection.x, selection.y).width === 2) selection.half = before.selection.half;
-        const next = freeze({state, cursor: {...cursorPoint.cursor, preferredX: before.cursor.preferredX}, selection, rectangle: null});
+        const cursor = {x: cursorPoint.x, y: cursorPoint.y, preferredX: Math.min(before.cursor.preferredX, state.columns - 1)};
+        const selection = {x: selectionPoint.x, y: selectionPoint.y, half: 0};
+        if (selection.x === before.selection.x && selection.y === before.selection.y && selectionPoint.width === 2) selection.half = before.selection.half;
+        const next = freeze({state, cursor, selection, rectangle: null});
         validateEditorSnapshot(next, profile);
         return {snapshot: next, transaction: {before, after: next}, diagnostics: []};
     }
@@ -231,7 +232,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 requireUsable(); return {ok: true, changed: false, bytes: await renderer.exportPng(history.snapshot().state)};
         }
     }
-    async function editCommand(command) {
+    async function editCommand(command, resizeBase) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         if (halfBlockCommands.includes(command.type)) return halfBlockCoordinator.execute(command);
         if (lineCommands.includes(command.type)) return lineCoordinator.execute(command);
@@ -283,7 +284,14 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             return {ok: true, changed: next !== before, render: painted};
         }
         let result, originalText;
-        if (["commitText", "typeEncoded", "deleteText", "backspaceText", "enterText"].includes(command.type)) {
+        if (command.type === "resizeCanvas") {
+            if (saving || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Finish the active operation before resizing");
+            const before = history.snapshot().state;
+            if (resizeBase.epoch !== documentEpoch || resizeBase.state !== before) fail("STALE_RESIZE", "Artwork changed. Close Set Canvas Size and try again.");
+            const state = resizeState(before, command.columns, command.rows, profile);
+            if (state === before) return {ok: true, changed: false};
+            result = wrapOperation(state);
+        } else if (["commitText", "typeEncoded", "deleteText", "backspaceText", "enterText"].includes(command.type)) {
             let planned;
             if (command.type === "typeEncoded") {
                 if (command.documentEpoch !== documentEpoch || command.profileHash !== profile.fingerprint) fail("STALE_INPUT", "Encoded input belongs to different document resources");
@@ -329,11 +337,23 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             ...(Number.isInteger(error.offset) && error.offset >= 0 ? {offset: error.offset} : {})}};
     }
     function dispatch(command) {
+        let resizeBase;
         try {
             if (isProxy(command)) fail("INVALID_COMMAND", "Command must not be a proxy");
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "resizeCanvas") {
+                const fields = Object.getOwnPropertyDescriptors(command);
+                if (Reflect.ownKeys(fields).length !== 3 || ["columns", "rows"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid resize fields");
+                const {columns, rows} = command;
+                validateDimensions(columns, rows);
+                requireUsable();
+                selectionCoordinator.guard(type.value);
+                if (saving || destructivePending || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Finish the active operation before resizing");
+                resizeBase = {epoch: documentEpoch, state: history.snapshot().state};
+                command = {type: type.value, columns, rows};
+            }
             if (type.value === "setTypingColors") {
                 if (![Object.prototype, null].includes(Object.getPrototypeOf(command))) fail("INVALID_COMMAND", "Invalid typing colour command");
                 const fields = Object.getOwnPropertyDescriptors(command);
@@ -395,7 +415,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }
         if (destructivePending && !strokeCommands.includes(command.type)) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
-        const pending = edits.then(() => editCommand(command));
+        const pending = edits.then(() => editCommand(command, resizeBase));
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);
     }

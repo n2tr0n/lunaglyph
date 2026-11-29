@@ -31,7 +31,7 @@ and verification. The order below does not set implementation priority.
 10. [x] **Favorites manager polish:** The [bounded design](#favorites-manager-polish)
     covers steady dialog bounds, matching empty-slot backgrounds, and
     disabling **Type** while browsing Favorites or a named favorite.
-11. [ ] **[Canvas resize](#canvas-resize):** Change the dimensions of existing artwork.
+11. [x] **[Canvas resize](#canvas-resize):** Change the dimensions of existing artwork. Desktop accepted.
 12. [ ] **[Selection transforms and placement](#selection-transforms-and-placement):**
     Flip, rotate, Over, Underneath, and Transparent.
 13. [ ] **[Layout guides and drawing grids](#layout-guides-and-drawing-grids).**
@@ -63,6 +63,9 @@ If the new right edge cuts through a two-cell Big5 character, trim the whole
 character and leave its in-bounds cell blank. One Undo restores the prior
 dimensions and exact artwork, including both halves and their attributes;
 Redo reapplies the resize.
+
+See the [canvas resize implementation and verification record](2026-11-28-p5-7-canvas-resize.md).
+The user reported that desktop tests passed and accepted the feature on 2026-11-28.
 
 ### Selection transforms and placement
 

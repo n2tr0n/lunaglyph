@@ -49,6 +49,29 @@ test('macOS Welcome focus restores the application menu after editor focus', () 
 });
 
 for (const platform of ['linux', 'darwin', 'win32']) {
+    test(`Set Canvas Size is editor-only and respects current menu admission on ${platform}`, () => {
+        const policy = loadMenu(platform), sent = [];
+        const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);
+        assert.equal(policy.application_menu.getMenuItemById('set_canvas_size'), undefined);
+        const item = menu.items.find(item => item.label === '&Edit').submenu.find(item => item.id === 'set_canvas_size');
+        assert.equal(item.accelerator, 'CmdorCtrl+Alt+C');
+        assert.equal(item.enabled, false);
+        const ready = {menu, ready: true};
+        for (const overrides of [{saving: true}, {blocked: true}, {settingsOpen: true}, {pickerOpen: true},
+            {formFocused: true}, {nativeActionPending: true}, {selectionMode: 'preview'}, {closeRequested: true}]) {
+            policy.update_state({...ready, ...overrides});
+            assert.equal(item.enabled, false, JSON.stringify(overrides));
+            item.click();
+        }
+        assert.deepEqual(sent, []);
+        for (const selectionMode of ['unit', 'rectangle']) {
+            policy.update_state({...ready, selectionMode});
+            assert.equal(item.enabled, true);
+            item.click();
+        }
+        assert.deepEqual(sent.map(([channel, command]) => [channel, command.type]),
+            [['big5_command', 'showResizeCanvas'], ['big5_command', 'showResizeCanvas']]);
+    });
     test(`Undo and Redo accelerators on ${platform}`, () => {
         const policy = loadMenu(platform);
         const menu = policy.document_menu({id: 1, send() {}}, false);

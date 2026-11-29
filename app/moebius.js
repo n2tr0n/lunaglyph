@@ -71,8 +71,15 @@ async function new_document_window(options = {}) {
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
-            if (doc.destroyed || doc.formFocused || input.isComposing || input.alt || !(darwin ? input.meta : input.control)) return;
+            if (doc.destroyed || doc.formFocused || input.isComposing || !(darwin ? input.meta : input.control)) return;
             const key = input.key.toLowerCase();
+            if (input.alt) {
+                if (input.shift || (darwin ? input.control : input.meta) || (input.code !== "KeyC" && key !== "c")) return;
+                event.preventDefault();
+                const item = doc.menu.getMenuItemById("set_canvas_size");
+                if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
+                return;
+            }
             if (key === "y" && (darwin || !input.control || input.meta || input.shift)) return;
             const id = {c: "copy_selection", x: "cut_selection", v: "paste_block", a: "select_all", z: input.shift ? "redo" : "undo",
                 ...(!darwin && key === "y" && !input.shift ? {y: "redo"} : {})}[key];
@@ -286,11 +293,14 @@ electron.ipcMain.on("big5_open_complete", (event, payload) => {
 electron.ipcMain.on("big5_form_focus", (event, payload) => {
     event.returnValue = false;
     const hasPicker = Object.hasOwn(payload ?? {}, "pickerOpen");
-    if (!payloadKeys(payload, hasPicker ? ["id", "focused", "pickerOpen"] : ["id", "focused"]) ||
-        typeof payload.focused !== "boolean" || (hasPicker && typeof payload.pickerOpen !== "boolean")) return;
+    const hasResize = Object.hasOwn(payload ?? {}, "resizeOpen");
+    if (!payloadKeys(payload, ["id", "focused", ...(hasPicker ? ["pickerOpen"] : []), ...(hasResize ? ["resizeOpen"] : [])]) ||
+        typeof payload.focused !== "boolean" || (hasPicker && typeof payload.pickerOpen !== "boolean") ||
+        (hasResize && (typeof payload.resizeOpen !== "boolean" || (payload.resizeOpen && !payload.focused)))) return;
     const doc = big5Window(event, payload.id);
     if (doc) {
         if (hasPicker) doc.pickerOpen = payload.pickerOpen;
+        if (hasResize) doc.resizeOpen = payload.resizeOpen;
         doc.formFocused = payload.focused;
         doc.win.webContents.setIgnoreMenuShortcuts(payload.focused);
         menu.update_state(doc);
@@ -344,7 +354,7 @@ function settleNativeAction(doc) {
 async function startNew(win) {
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, startWelcomeNew);
     const doc = win && docs[win.id];
-    if (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.nativeActionPending)) return;
+    if (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen || doc.nativeActionPending)) return;
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try { return await new_document_window(); }
     finally { if (doc) settleNativeAction(doc); }
@@ -399,7 +409,7 @@ function show_open_error(file, error) {
 async function open(win, current = false) {
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, openFromWelcome);
     if (win && (!docs[win.id] || win.isDestroyed())) return;
-    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
+    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].resizeOpen || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try {

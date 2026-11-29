@@ -46,6 +46,21 @@ app.whenReady().then(async () => {
     // blank document alive so logical close/reopen and Help can all complete.
     process.env.MOEB5_LOCAL_CONFIG = originalDefault;
     const keeper = await main.new_document_window(); await idle(keeper);
+    const resizeWin = await main.open_file(raw("B5-0021")); assert.ok(resizeWin); await idle(resizeWin);
+    const resizeFile = path.join(scratch, "resized-503.mb5");
+    const resizeState = await require("./canvas-resize-tests").run(resizeWin, {idle, file: resizeFile});
+    await close(resizeWin);
+    const resizedReopen = await main.open_file(resizeFile); assert.ok(resizedReopen); await idle(resizedReopen);
+    assert.deepEqual((await snapshot(resizedReopen)).state, resizeState);
+    await close(resizedReopen);
+    console.log("PASS: B5-0021 canvas resize shortcut, cancel, split trimming, exact Undo/Redo, PNG pixels and editable reopen");
+    if (process.argv.includes("--resize-only")) {
+        await close(keeper);
+        clearTimeout(timeout);
+        completed = true;
+        app.exit(0);
+        return;
+    }
     await require("./drawing-shortcut-tests").run(keeper, {
         idle, evalInEditor: source => keeper.webContents.executeJavaScript(source),
         showNotification: () => keeper.webContents.executeJavaScript(`${controller}.ready.then(ui => {

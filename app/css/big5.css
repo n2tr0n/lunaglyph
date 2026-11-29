@@ -322,6 +322,21 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
     box-shadow: 0 16px 50px #0009;
 }
 #big5-attribute-picker::backdrop { background: #0006; }
+#big5-resize-dialog {
+    color-scheme: dark;
+    color: #eee;
+    background: #25282e;
+    border: 1px solid #505762;
+    padding: 16px;
+}
+#big5-resize-dialog::backdrop { background: #0006; }
+#big5-resize-dialog h2 { margin: 0 0 12px; font-size: 16px; }
+#big5-resize-dialog label { display: grid; grid-template-columns: 1fr 7ch; gap: 12px; margin: 6px 0; align-items: center; }
+#big5-resize-dialog input { min-width: 0; }
+#big5-resize-dialog p { margin: 10px 0; }
+#big5-resize-dialog [role="alert"] { color: #ffb0ae; max-width: 26ch; }
+#big5-resize-dialog [role="alert"]:empty { margin: 0; }
+#big5-resize-dialog footer { display: flex; gap: 8px; justify-content: flex-end; }
 .big5-attribute-cross {
     --swatch: min(20px, (100vw - 48px) / 17, (100vh - 48px) / 17);
     position: relative;

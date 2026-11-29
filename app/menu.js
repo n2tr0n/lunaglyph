@@ -40,7 +40,7 @@ class MenuEvent extends events.EventEmitter {
     get modal_menu() { return electron.Menu.buildFromTemplate([...(darwin ? [supported_app] : []), {label: "File", submenu: [{role: "close"}]}, ...(darwin ? [window_menu_items] : []), supported_help]); }
     get application_menu() { return application; }
     update_state(doc) {
-        const locked = doc.settingsOpen || doc.settingsSaving;
+        const locked = doc.settingsOpen || doc.settingsSaving || doc.resizeOpen;
         const ready = !!doc.ready, idle = ready && !doc.saving && !locked, editable = idle && !doc.blocked;
         const fileAvailable = !doc.pickerOpen;
         const values = {save: editable && fileAvailable, save_as: editable && fileAvailable, revert_to_last_save: idle && fileAvailable && !!doc.file,
@@ -53,7 +53,8 @@ class MenuEvent extends events.EventEmitter {
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
              new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
-            settings: !doc.settingsSaving && !doc.nativeActionPending};
+             settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
+             set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview"};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
@@ -62,7 +63,7 @@ class MenuEvent extends events.EventEmitter {
     }
     document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
         const command = type => () => win.send("big5_command", {type});
-        const selectionCommand = (type, id) => () => {
+        const enabledCommand = (type, id) => () => {
             if (menus[win.id]?.getMenuItemById(id)?.enabled) win.send("big5_command", {type});
         };
         const template = [
@@ -91,13 +92,15 @@ class MenuEvent extends events.EventEmitter {
                     id: "toggle_insert_mode", type: "checkbox",
                     ...(process.platform === "darwin" ? {} : {accelerator: "Insert", registerAccelerator: false}), enabled: false,
                     click(menuItem) { win.send("big5_command", {type: "setEditMode", mode: menuItem.checked ? "insert" : "overwrite"}); }},
+                {label: "Set Canvas Size…", id: "set_canvas_size", accelerator: "CmdorCtrl+Alt+C", enabled: false,
+                    click: enabledCommand("showResizeCanvas", "set_canvas_size")},
                 {label: 'Settings…', id: 'settings', accelerator: 'CmdorCtrl+,', click: command('showSettings')},
             ]},
             // Plain letters belong to the renderer's artwork input, never to a
             // native accelerator (including macOS, which ignores registerAccelerator).
             {label: "&Selection", submenu: [
-                {label: "Move selection (M)", id: "move_block", enabled: false, click: selectionCommand("beginMoveBlock", "move_block")},
-                {label: "Copy selection (C)", id: "copy_block", enabled: false, click: selectionCommand("beginCopyBlock", "copy_block")},
+                {label: "Move selection (M)", id: "move_block", enabled: false, click: enabledCommand("beginMoveBlock", "move_block")},
+                {label: "Copy selection (C)", id: "copy_block", enabled: false, click: enabledCommand("beginCopyBlock", "copy_block")},
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},

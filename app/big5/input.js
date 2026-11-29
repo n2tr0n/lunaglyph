@@ -641,7 +641,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         [sink, "blur", blur], [window, "blur", windowBlur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener, capture] of listeners) target.addEventListener(type, listener, capture);
     return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover,
-        suppressPickerKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
+        suppressKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
         interactionBusy,
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
