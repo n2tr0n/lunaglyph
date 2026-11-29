@@ -42,7 +42,7 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors", "showResizeCanvas"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
-const referenceActions = new Set(["openReferenceImage", "toggleReferenceImage", "clearReferenceImage", "increaseReferenceOpacity", "decreaseReferenceOpacity"]);
+const referenceActions = new Set(["openReferenceImage", "toggleReferenceImage", "increaseReferenceOpacity", "decreaseReferenceOpacity"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-command");
@@ -277,10 +277,6 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         }
         if (type === "toggleReferenceImage") {
             referenceShown = referenceLoaded && !referenceShown;
-            publishReferenceState();
-        } else if (type === "clearReferenceImage") {
-            referenceImage.style.removeProperty("background-image");
-            referenceLoaded = referenceShown = false;
             publishReferenceState();
         } else if (referenceShown) {
             setReferenceOpacity(referenceOpacity + (type === "increaseReferenceOpacity" ? 5 : -5));

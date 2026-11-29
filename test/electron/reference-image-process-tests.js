@@ -59,7 +59,8 @@ app.whenReady().then(async () => {
     }
     assert.ok(item("open_reference_image")?.enabled, "View menu offers Open Reference Image");
     assert.ok(!item("show_reference_image").enabled && !item("show_reference_image").checked);
-    assert.ok(!item("clear_reference_image").enabled && !item("increase_reference_opacity").enabled);
+    assert.equal(item("clear_reference_image"), null, "View menu has no Clear Reference Image action");
+    assert.ok(!item("increase_reference_opacity").enabled);
     assert.equal(await js(image), "none");
 
     const fixture = nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255, 0, 0, 255, 255]), {width: 2, height: 1});
@@ -105,6 +106,15 @@ app.whenReady().then(async () => {
         await settle();
         assert.equal(pickerCalls, calls + 1, "Menu opens the native picker once");
     }
+    async function openFirstImageWithShortcut(file) {
+        nextPath = file;
+        const calls = pickerCalls;
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await key("O", ["control", "alt"]);
+        await wait(win, `${controller}.then(ui => ui.idle()).then(() => true)`);
+        await settle();
+        assert.equal(pickerCalls, calls + 1, "Ctrl+Alt+O opens the native picker once");
+    }
     async function key(keyCode, modifiers) {
         win.webContents.sendInputEvent({type: "keyDown", keyCode, modifiers});
         win.webContents.sendInputEvent({type: "keyUp", keyCode, modifiers});
@@ -122,7 +132,10 @@ app.whenReady().then(async () => {
     try {
         win.webContents.debugger.attach("1.3");
         await js(`${controller}.then(ui => ui.focusArtwork())`);
-        await openImage(pngPath);
+        await key("Tab", ["control"]);
+        assert.equal(await js(shown), false, "Ctrl+Tab is inert without a reference image");
+        assert.equal(pickerCalls, 0);
+        await openFirstImageWithShortcut(pngPath);
         const original = await js(image);
         assert.match(original, /^url\("data:image\/png;base64,/);
         assert.equal(await js(opacity), 0.4);
@@ -255,13 +268,8 @@ app.whenReady().then(async () => {
         win.webContents.sendInputEvent({type: "keyUp", keyCode: "Z"});
         await settle();
         assert.equal((await state()).dirty, true, "Artwork pointer and typing input still work with the overlay shown");
-        item("clear_reference_image").click();
-        await settle();
-        assert.equal(await js(image), "none");
-        assert.ok(!item("show_reference_image").enabled && !item("show_reference_image").checked);
-        assert.equal(item("clear_reference_image").enabled, false);
-        await key("Tab", ["control"]);
-        assert.equal(await js(image), "none");
+        assert.ok(item("show_reference_image").enabled && item("show_reference_image").checked,
+            "Reference remains available after artwork edits without a Clear action");
         console.log(`PASS: reference image menu, Ctrl+Tab, opacity, geometry and artwork isolation (${authentic ? "authentic 503.ans" : "shipped profile"})`);
     } finally {
         dialog.showOpenDialog = originalPicker;

@@ -58,7 +58,6 @@ class MenuEvent extends events.EventEmitter {
              set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
              open_reference_image: referenceAvailable,
              show_reference_image: referenceAvailable && !!doc.referenceLoaded,
-             clear_reference_image: referenceAvailable && !!doc.referenceLoaded,
              increase_reference_opacity: referenceAvailable && !!doc.referenceShown,
              decrease_reference_opacity: referenceAvailable && !!doc.referenceShown};
         for (const [id, enabled] of Object.entries(values)) {
@@ -115,12 +114,10 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
                 {type: "separator"},
-                {label: "Open Reference Image…", id: "open_reference_image", enabled: false,
+                {label: "Open Reference Image…", id: "open_reference_image", accelerator: "Ctrl+Alt+O", enabled: false,
                     click: enabledCommand("openReferenceImage", "open_reference_image")},
                 {label: "Show Reference Image", id: "show_reference_image", type: "checkbox", accelerator: "Ctrl+Tab", enabled: false,
                     click: enabledCommand("toggleReferenceImage", "show_reference_image")},
-                {label: "Clear Reference Image", id: "clear_reference_image", enabled: false,
-                    click: enabledCommand("clearReferenceImage", "clear_reference_image")},
                 {label: "Increase Reference Opacity", id: "increase_reference_opacity", accelerator: "Alt+]", enabled: false,
                     click: enabledCommand("increaseReferenceOpacity", "increase_reference_opacity")},
                 {label: "Decrease Reference Opacity", id: "decrease_reference_opacity", accelerator: "Alt+[", enabled: false,

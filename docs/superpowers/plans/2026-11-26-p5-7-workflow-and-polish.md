@@ -82,21 +82,20 @@ for on-canvas alignment.
 ### Reference image
 
 Follow [Moebius’s reference-image workflow](https://github.com/blocktronics/moebius/blob/1f624d6/app/document/ui/ui.js#L22-L42):
-open an image, show or hide it, and clear it. Add **Alt+mouse wheel** and
+open an image and show or hide it. Add **Alt+mouse wheel** and
 corresponding keyboard controls to adjust opacity.
 
-In **View**, open a PNG or JPEG at 40% opacity, show or hide it with
-**Ctrl+Tab** or **Show Reference Image**, and remove it with
-**Clear Reference Image**. Hiding retains the last opacity. **Alt+wheel**
-over the artwork and **Alt+[** / **Alt+]** adjust opacity in five-point steps
+Use **Ctrl+Alt+O** or **View → Open Reference Image…** to open a PNG or JPEG
+at 40% opacity. **Ctrl+Tab** or **Show Reference Image** hides or shows it
+while retaining the last opacity. **Alt+wheel** over the artwork and
+**Alt+[** / **Alt+]** adjust opacity in five-point steps
 from 0% to 100%. A successfully opened replacement starts at 40%; canceling
 or choosing an unreadable file keeps the previous reference.
 
 The image fits the artwork width, retains its aspect ratio, and scrolls and
 zooms with the canvas. It stays in the current window when another artwork is
 opened there. It is excluded from artwork history, editable saves, the
-navigator preview, and PNG export. **Open Reference Image…** is menu-only:
-the upstream shortcut is already used by **Open in Current Window…**.
+navigator preview, and PNG export.
 
 The focused Linux/Xvfb production test first failed on the missing View
 command. It passed with the shipped `app/big5/data/default-config.json` and
@@ -116,6 +115,10 @@ acceptance remains separate from these automated results.
 Review reproduced overlapping artwork and reference pickers. The focused
 test now verifies that artwork Open is unavailable during reference picking,
 queued export waits for the picker, and closing discards a late image choice.
+
+The focused test also passed with both profiles after the control revision:
+trusted Ctrl+Alt+O opens the picker once, and View no longer offers a separate
+Clear action.
 
 ## Obsolete shape controls
 
