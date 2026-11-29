@@ -1,4 +1,4 @@
-const {ipcRenderer} = require("electron");
+const {ipcRenderer, nativeImage} = require("electron");
 const remote = require("@electron/remote");
 const path = require("node:path");
 const {isDeepStrictEqual, types: {isProxy}} = require('node:util');
@@ -42,6 +42,7 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors", "showResizeCanvas"]);
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
+const referenceActions = new Set(["openReferenceImage", "toggleReferenceImage", "clearReferenceImage", "increaseReferenceOpacity", "decreaseReferenceOpacity"]);
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-command");
@@ -52,6 +53,14 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (referenceActions.has(cmd.type)) {
+        if (!ui || Object.keys(cmd).length !== 1) return;
+        if (cmd.type === "openReferenceImage") {
+            queued.push({cmd});
+            drain();
+        } else void ui.handleReferenceAction(cmd.type);
+        return;
+    }
     if (cmd.type === "resizeCanvas" || (cmd.type === "showResizeCanvas" && (!ui || Object.keys(cmd).length !== 1))) return;
     if (ui?.isResizeOpen() && cmd.type !== "close") {
         if (cmd.type === "open" && Number.isSafeInteger(cmd.requestId) && cmd.requestId > 0) send("big5_open_complete", {requestId: cmd.requestId});
@@ -91,6 +100,7 @@ function receive(cmd) {
 function drain() {
     for (const {cmd, receipt, changesDocument} of queued.splice(0)) delivery = delivery.then(() => {
         if (!alive()) return;
+        if (cmd.type === "openReferenceImage") return ui.handleReferenceAction(cmd.type);
         if (receipt) {
             const current = ui.nativeContext(cmd.type);
             if (!current.authorized || current.documentEpoch !== receipt.documentEpoch) return;
@@ -214,6 +224,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     let leavePending = 0, leaveGeneration = 0;
     let nativeDialogPending = 0, selectionStartPending = false;
     let resizeOwner = null;
+    const referenceImage = $("reference_image");
+    const defaultReferenceOpacity = 40;
+    let referenceLoaded = false, referenceShown = false, referenceOpacity = defaultReferenceOpacity;
+    referenceImage.hidden = true;
     // Window-local tool setting, independent of document/resource panel lifetimes.
     let drawBrushSize = 1;
     const setBrushSize = size => {
@@ -224,6 +238,60 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!resizeOwner || !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
         !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
+    function referenceActionAllowed() {
+        const status = session.snapshot();
+        return alive() && !status.closed && !status.saving && !setupChoosing && !pendingDocumentChanges && !leavePending &&
+            !selectionStartPending && !ordinaryFormFocused(document.activeElement) && !panel?.attributePickerOpen() &&
+            !panel?.toolChangeBusy() && !input?.interactionBusy() && !input?.quarantined();
+    }
+    function publishReferenceState() {
+        referenceImage.hidden = !referenceShown;
+        send("big5_reference_state", {loaded: referenceLoaded, shown: referenceShown});
+    }
+    function setReferenceOpacity(percent) {
+        referenceOpacity = Math.max(0, Math.min(100, percent));
+        referenceImage.style.opacity = referenceOpacity / 100;
+    }
+    async function handleReferenceAction(type) {
+        if (!referenceActionAllowed()) {
+            if (type === "toggleReferenceImage" && alive()) publishReferenceState();
+            return;
+        }
+        if (type === "openReferenceImage") {
+            const epoch = session.snapshot().documentEpoch;
+            try {
+                const result = await nativeDialog(() => ipcRenderer.invoke("big5_pick_reference_image", {id: win.id}));
+                if (!result || result.canceled || !referenceActionAllowed() || epoch !== session.snapshot().documentEpoch) return;
+                const file = result.filePaths[0];
+                if (!file || !/\.(png|jpe?g)$/i.test(file)) throw new Error("Choose a PNG or JPEG image.");
+                const image = nativeImage.createFromPath(file);
+                if (image.isEmpty()) throw new Error("The selected PNG or JPEG could not be read.");
+                referenceImage.style.backgroundImage = `url("${image.toDataURL()}")`;
+                setReferenceOpacity(defaultReferenceOpacity);
+                referenceLoaded = referenceShown = true;
+                publishReferenceState();
+            } catch (error) {
+                if (referenceActionAllowed()) notifier.push({message: `Could not open reference image: ${error.message}`, severity: "error"});
+            }
+            return;
+        }
+        if (type === "toggleReferenceImage") {
+            referenceShown = referenceLoaded && !referenceShown;
+            publishReferenceState();
+        } else if (type === "clearReferenceImage") {
+            referenceImage.style.removeProperty("background-image");
+            referenceLoaded = referenceShown = false;
+            publishReferenceState();
+        } else if (referenceShown) {
+            setReferenceOpacity(referenceOpacity + (type === "increaseReferenceOpacity" ? 5 : -5));
+        }
+    }
+    function referenceWheel(event) {
+        if (!referenceShown || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            !event.deltaY || !referenceActionAllowed()) return;
+        event.preventDefault();
+        setReferenceOpacity(referenceOpacity + (event.deltaY < 0 ? 5 : -5));
+    }
     function selectionStartAllowed() {
         const status = session.snapshot();
         return alive() && !setupChoosing && !pendingDocumentChanges && !leavePending && !nativeDialogPending && !selectionStartPending &&
@@ -664,6 +732,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 !nativeDialogPending && !leavePending && !pendingDocumentChanges && !input?.interactionBusy() &&
                 (!formFocused(document.activeElement) || input?.ownsFocus(document.activeElement)),
             onCommand: type => handleCommand({type})});
+        elements.canvas_container.addEventListener("wheel", referenceWheel, {passive: false});
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getBrushSize: () => drawBrushSize,
             getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
@@ -711,9 +780,10 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         document.addEventListener("focusin", focus); document.addEventListener("focusout", blur);
         window.addEventListener("unload", () => {
               resizeDialog.dispose();
+             elements.canvas_container.removeEventListener("wheel", referenceWheel);
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
+        return {session, command, controls, view, handleCommand, handleReferenceAction, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&

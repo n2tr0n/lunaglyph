@@ -283,6 +283,16 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — MoeB5ius`);
     menu.update_state(doc);
 });
+electron.ipcMain.on("big5_reference_state", (event, payload) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+        !payloadKeys(payload, ["id", "loaded", "shown"]) || typeof payload.loaded !== "boolean" ||
+        typeof payload.shown !== "boolean" || (payload.shown && !payload.loaded)) return;
+    const doc = big5Window(event, payload.id);
+    if (!doc?.ready) return;
+    doc.referenceLoaded = payload.loaded;
+    doc.referenceShown = payload.shown;
+    menu.update_state(doc);
+});
 electron.ipcMain.on("big5_open_complete", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id", "requestId"]) || !Number.isSafeInteger(payload.requestId) || payload.requestId < 1) return;
@@ -351,6 +361,24 @@ function settleNativeAction(doc) {
     try { doc.win.webContents.mainFrame?.send('big5_settings_changed', snapshot); }
     catch { /* A disappearing recipient cannot invalidate committed settings. */ }
 }
+electron.ipcMain.handle("big5_pick_reference_image", async (event, payload) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || !payloadKeys(payload, ["id"])) return null;
+    const doc = big5Window(event, payload.id);
+    if (!doc?.ready || doc.closeRequested || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen ||
+        doc.pickerOpen || doc.saving || doc.nativeActionPending) return null;
+    doc.nativeActionPending = "referenceImage";
+    menu.update_state(doc);
+    try {
+        const result = await electron.dialog.showOpenDialog(doc.win, {
+            title: "Open Reference Image",
+            filters: [{name: "Images", extensions: ["png", "jpg", "jpeg"]}],
+            properties: ["openFile"]
+        });
+        return doc.closeRequested || doc.win.isDestroyed() ? null : result;
+    } finally {
+        settleNativeAction(doc);
+    }
+});
 async function startNew(win) {
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, startWelcomeNew);
     const doc = win && docs[win.id];

@@ -42,7 +42,8 @@ class MenuEvent extends events.EventEmitter {
     update_state(doc) {
         const locked = doc.settingsOpen || doc.settingsSaving || doc.resizeOpen;
         const ready = !!doc.ready, idle = ready && !doc.saving && !locked, editable = idle && !doc.blocked;
-        const fileAvailable = !doc.pickerOpen;
+        const fileAvailable = !doc.pickerOpen && doc.nativeActionPending !== "referenceImage";
+        const referenceAvailable = idle && fileAvailable && !doc.formFocused && !doc.closeRequested && !doc.nativeActionPending;
         const values = {save: editable && fileAvailable, save_as: editable && fileAvailable, revert_to_last_save: idle && fileAvailable && !!doc.file,
             export_png: editable && fileAvailable, resolve_big5: idle && fileAvailable && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
@@ -54,12 +55,19 @@ class MenuEvent extends events.EventEmitter {
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
              new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
              settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
-             set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview"};
+             set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
+             open_reference_image: referenceAvailable,
+             show_reference_image: referenceAvailable && !!doc.referenceLoaded,
+             clear_reference_image: referenceAvailable && !!doc.referenceLoaded,
+             increase_reference_opacity: referenceAvailable && !!doc.referenceShown,
+             decrease_reference_opacity: referenceAvailable && !!doc.referenceShown};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
         const insert = doc.menu.getMenuItemById("toggle_insert_mode");
         if (insert) insert.checked = doc.editMode === "insert";
+        const reference = doc.menu.getMenuItemById("show_reference_image");
+        if (reference) reference.checked = !!doc.referenceShown;
     }
     document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
         const command = type => () => win.send("big5_command", {type});
@@ -106,6 +114,17 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
                 {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
+                {type: "separator"},
+                {label: "Open Reference Image…", id: "open_reference_image", enabled: false,
+                    click: enabledCommand("openReferenceImage", "open_reference_image")},
+                {label: "Show Reference Image", id: "show_reference_image", type: "checkbox", accelerator: "Ctrl+Tab", enabled: false,
+                    click: enabledCommand("toggleReferenceImage", "show_reference_image")},
+                {label: "Clear Reference Image", id: "clear_reference_image", enabled: false,
+                    click: enabledCommand("clearReferenceImage", "clear_reference_image")},
+                {label: "Increase Reference Opacity", id: "increase_reference_opacity", accelerator: "Alt+]", enabled: false,
+                    click: enabledCommand("increaseReferenceOpacity", "increase_reference_opacity")},
+                {label: "Decrease Reference Opacity", id: "decrease_reference_opacity", accelerator: "Alt+[", enabled: false,
+                    click: enabledCommand("decreaseReferenceOpacity", "decrease_reference_opacity")},
             ]},
         ];
         if (darwin) template.unshift(supported_app);
