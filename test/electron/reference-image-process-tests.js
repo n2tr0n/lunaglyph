@@ -106,14 +106,14 @@ app.whenReady().then(async () => {
         await settle();
         assert.equal(pickerCalls, calls + 1, "Menu opens the native picker once");
     }
-    async function openFirstImageWithShortcut(file) {
+    async function openImageWithShortcut(file, modifiers) {
         nextPath = file;
         const calls = pickerCalls;
         await js(`${controller}.then(ui => ui.focusArtwork())`);
-        await key("O", ["control", "alt"]);
+        await key("O", modifiers);
         await wait(win, `${controller}.then(ui => ui.idle()).then(() => true)`);
         await settle();
-        assert.equal(pickerCalls, calls + 1, "Ctrl+Alt+O opens the native picker once");
+        assert.equal(pickerCalls, calls + 1, "Reference-image shortcut opens its picker once");
     }
     async function key(keyCode, modifiers) {
         win.webContents.sendInputEvent({type: "keyDown", keyCode, modifiers});
@@ -135,7 +135,17 @@ app.whenReady().then(async () => {
         await key("Tab", ["control"]);
         assert.equal(await js(shown), false, "Ctrl+Tab is inert without a reference image");
         assert.equal(pickerCalls, 0);
-        await openFirstImageWithShortcut(pngPath);
+        let artworkPickerCalls = 0;
+        dialog.showOpenDialogSync = () => { artworkPickerCalls++; return undefined; };
+        await openImageWithShortcut(pngPath, [process.platform === "darwin" ? "meta" : "control", "shift"]);
+        assert.equal(artworkPickerCalls, 0, "Reference-image shortcut never opens artwork picker");
+        const referenceCallsBeforeArtworkShortcut = pickerCalls;
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await key("O", ["control", "alt"]);
+        await settle();
+        assert.equal(artworkPickerCalls, 1, "Ctrl+Alt+O opens artwork picker");
+        assert.equal(pickerCalls, referenceCallsBeforeArtworkShortcut, "Ctrl+Alt+O never opens reference picker");
+        dialog.showOpenDialogSync = originalSyncPicker;
         const original = await js(image);
         assert.match(original, /^url\("data:image\/png;base64,/);
         assert.equal(await js(opacity), 0.4);

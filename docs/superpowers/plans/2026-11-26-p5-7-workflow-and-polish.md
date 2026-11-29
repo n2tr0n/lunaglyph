@@ -85,8 +85,10 @@ Follow [Moebius’s reference-image workflow](https://github.com/blocktronics/mo
 open an image and show or hide it. Add **Alt+mouse wheel** and
 corresponding keyboard controls to adjust opacity.
 
-Use **Ctrl+Alt+O** or **View → Open Reference Image…** to open a PNG or JPEG
-at 40% opacity. **Ctrl+Tab** or **Show Reference Image** hides or shows it
+Use **Ctrl+Shift+O** (**Cmd+Shift+O** on macOS) or **View → Open Reference
+Image…** to open a PNG or JPEG at 40% opacity. **Ctrl+Alt+O** (**Ctrl+Option+O**
+on macOS) opens artwork in the current window. **Ctrl+Tab** or
+**Show Reference Image** hides or shows the reference
 while retaining the last opacity. **Alt+wheel** over the artwork and
 **Alt+[** / **Alt+]** adjust opacity in five-point steps
 from 0% to 100%. A successfully opened replacement starts at 40%; canceling
@@ -116,9 +118,9 @@ Review reproduced overlapping artwork and reference pickers. The focused
 test now verifies that artwork Open is unavailable during reference picking,
 queued export waits for the picker, and closing discards a late image choice.
 
-The focused test also passed with both profiles after the control revision:
-trusted Ctrl+Alt+O opens the picker once, and View no longer offers a separate
-Clear action.
+The focused tests cover the swapped shortcuts: Ctrl+Shift+O opens the
+reference picker once, Ctrl+Alt+O opens the artwork picker, and View no longer
+offers a separate Clear action.
 
 ## Obsolete shape controls
 

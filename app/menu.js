@@ -77,7 +77,7 @@ class MenuEvent extends events.EventEmitter {
             {label: "&File", submenu: [
                 {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document", win);}},
                 {label: "Open…", id: "open", accelerator: "CmdorCtrl+O", click() {event.emit("open", win);}},
-                {label: "Open in Current Window…", id: "open_in_current_window", accelerator: "CmdorCtrl+Shift+O", click() {event.emit("open_in_current_window", win);}},
+                {label: "Open in Current Window…", id: "open_in_current_window", accelerator: "Ctrl+Alt+O", click() {event.emit("open_in_current_window", win);}},
                 ...(darwin ? [{role: "recentDocuments", submenu: [{role: "clearRecentDocuments"}]}] : []),
                 {label: "Resolve Project Resources…", id: "resolve_big5", enabled: false, click: command("resolveResources")},
                 {label: "Save", id: "save", accelerator: "CmdorCtrl+S", enabled: false, click: command("save")},
@@ -114,7 +114,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
                 {type: "separator"},
-                {label: "Open Reference Image…", id: "open_reference_image", accelerator: "Ctrl+Alt+O", enabled: false,
+                {label: "Open Reference Image…", id: "open_reference_image", accelerator: "CmdorCtrl+Shift+O", enabled: false,
                     click: enabledCommand("openReferenceImage", "open_reference_image")},
                 {label: "Show Reference Image", id: "show_reference_image", type: "checkbox", accelerator: "Ctrl+Tab", enabled: false,
                     click: enabledCommand("toggleReferenceImage", "show_reference_image")},
