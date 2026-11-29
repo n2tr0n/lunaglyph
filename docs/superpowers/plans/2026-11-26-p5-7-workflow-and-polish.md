@@ -23,8 +23,8 @@ and verification. The order below does not set implementation priority.
    reference images are [backlogged outside P5.7](../../final-polish.md#roadmap-work-and-deferred-follow-ups).
 6. [x] **Choose Character tabs — closed without implementation:** Keep the
    Collection dropdown.
-7. [ ] **Glyph ordering:** Review the order in **All characters** and other
-   **Choose Character** categories.
+7. [x] **Glyph ordering:** The user closed the [Choose Character review](#choose-character-glyph-ordering)
+   and kept the current order in **All characters** and the other categories.
 8. [x] **Historical colour accuracy:** The user closed the
     [colour review](#historical-colour-accuracy) and accepted the current palette
     as the working BBS assumption.
@@ -39,6 +39,25 @@ Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Choose Character glyph ordering
+
+The user closed this review in P5.7 on 2026-11-28, resolving the earlier
+“later P5” label in the [P5 backlog](../../final-polish.md). The current order
+stays in place.
+
+- **All characters → All types** lists printable ASCII first, then ascending
+  encoded Big5 pairs, retaining exact-byte aliases and disabled entries. The
+  current default lists 151 intentionally blank pairs under **Private-use slots**.
+- **Drawing glyphs** and **Arrows & pointers** group related shapes and directions.
+  Other built-in types follow encoded order. **Full-width Latin & digits** starts
+  with `ｇ ａ ｂ ｄ …` before the main letter and digit runs. Reordering a built-in
+  list would also move its F1–F12 positions and could change the contents of
+  remembered bank pages.
+- **Favorites** follows addition order; named collections follow assigned slots.
+
+The catalog review covered the current default and older Ruby mappings. The 22
+focused catalog and bank-navigation tests passed; no desktop visual check was run.
 
 ## Menu and shortcut closeout
 

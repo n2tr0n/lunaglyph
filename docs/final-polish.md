@@ -132,7 +132,7 @@ selected.
 - [ ] **Extensive PTT rendering tests (deferred BBS work):** Start with the previously used `ptt-term` (https://github.com/ptt/ptt-term), pinned to `c782dff8a88449a6402e63a21b28c2db2b0e00d2`. The previous probe checked the parser and drawing buffer, not visual output. As part of the compatibility work above, compare authentic artwork and targeted glyph samples across pinned PTT client/font setups. Record glyph shapes and placeholders, including the expanded glyph set and UMing HK private-use pairs, plus grid placement, colours, and split colours. Record client differences separately from MoeB5ius PNG behavior.
 
 - [x] **Choose Character tabs — closed without implementation:** Keep the Collection drop-down.
-- [ ] **Validate glyph ordering — later P5:** Review the order of glyphs in **All characters** and the other **Choose Character** categories.
+- [x] **Validate glyph ordering — closed in P5.7:** The user accepted the [Choose Character review](superpowers/plans/2026-11-26-p5-7-workflow-and-polish.md#choose-character-glyph-ordering) and chose to retain the current order in **All characters** and the other categories.
 
 - [x] **Choose Character page-number width — user accepted 2026-11-25:** The grid page-number box fits three digits. Page validation stays unchanged. The focused layout and paging checks passed on both profiles; see the [P5.2 plan](superpowers/plans/2026-11-24-p5-2-everyday-workflow-polish.md#3-choose-character-page-number-width).
 
