@@ -10,6 +10,7 @@
 <body>
     <main>
         <h1>Keyboard Shortcuts</h1>
+        <p class="hint">Canvas editing shortcuts require artwork focus. When a field or dialog has focus, use its controls or the shortcuts listed under Dialogs.</p>
         <section>
             <h2>Files</h2>
             <dl>
@@ -45,10 +46,13 @@
             <dl>
                 <div><dt><kbd>C</kbd></dt><dd>Start a floating copy of the active selection</dd></div>
                 <div><dt><kbd>M</kbd></dt><dd>Start moving the active selection</dd></div>
-                <div><dt><kbd>Enter</kbd></dt><dd>Place the floating selection preview</dd></div>
-                <div><dt><kbd>Arrow keys</kbd></dt><dd>Move the floating preview or the drawing cursor. When there’s no preview, hold <kbd>Shift</kbd> to extend a selection.</dd></div>
-                <div><dt><kbd>Delete</kbd></dt><dd>Clear the selected rectangle</dd></div>
-                <div><dt><kbd>Escape</kbd></dt><dd>Cancel placement or deselect; when idle, opens the colour picker</dd></div>
+                <div><dt><kbd>Arrow keys</kbd></dt><dd>Move the drawing cursor or, during placement, move the floating preview one cell</dd></div>
+                <div><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>Move the drawing cursor to the start or end of the row</dd></div>
+                <div><dt><kbd>Shift+Arrow keys</kbd> / <kbd>Shift+Home</kbd> / <kbd>Shift+End</kbd></dt><dd>Extend a selection when no preview is floating</dd></div>
+                <div><dt><kbd>Shift+click</kbd></dt><dd>Extend a selection from its anchor</dd></div>
+                <div><dt><kbd>Backspace</kbd> / <kbd>Delete</kbd></dt><dd>In Select/Text, delete the character before or at the cursor; Delete clears a selected rectangle</dd></div>
+                <div><dt><kbd>Enter</kbd></dt><dd>In Select/Text, move to the start of the next row; during placement, place the floating preview</dd></div>
+                <div><dt><kbd>Escape</kbd></dt><dd>Cancels placement or deselects. With no active operation, opens the colour picker.</dd></div>
             </dl>
         </section>
         <section>
@@ -58,13 +62,15 @@
                 <div><dt><kbd data-platform-modifier>Ctrl+[</kbd> / <kbd data-platform-modifier>Ctrl+]</kbd></dt><dd>Decrease or increase brush width in Draw (1–9)</dd></div>
                 <div><dt><kbd data-platform-modifier>Ctrl+Shift+↑</kbd> / <kbd data-platform-modifier>Ctrl+Shift+↓</kbd></dt><dd>Cycle foreground colour</dd></div>
                 <div><dt><kbd data-platform-modifier>Ctrl+Shift+←</kbd> / <kbd data-platform-modifier>Ctrl+Shift+→</kbd></dt><dd>Cycle background colour</dd></div>
+                <div><dt><kbd>Ctrl+click</kbd></dt><dd>Set the background colour from a shared palette swatch (right-click also works)</dd></div>
             </dl>
         </section>
         <section>
-        <h2>Character bank</h2>
-        <dl>
-            <div><dt><kbd>F1</kbd>–<kbd>F12</kbd></dt><dd>Type the character in the corresponding bank slot at the cursor</dd></div>
+            <h2>Character bank</h2>
+            <dl>
+                <div><dt><kbd>F1</kbd>–<kbd>F12</kbd></dt><dd>Type the character in the corresponding bank slot at the cursor</dd></div>
                 <div><dt><kbd data-platform-modifier>Ctrl+Page Up</kbd> / <kbd data-platform-modifier>Ctrl+Page Down</kbd></dt><dd>Previous or next bank in Select/Text; hold to repeat</dd></div>
+                <div><dt><kbd>Shift+F10</kbd> / <kbd>Menu</kbd></dt><dd>Toggle a favourite on a focused glyph in Choose Character, or remove a focused favourite in Manage Banks</dd></div>
             </dl>
         </section>
         <section>
@@ -73,7 +79,33 @@
                 <div><dt><kbd class="modifier" data-platform-modifier>Ctrl</kbd>+<kbd>=</kbd></dt><dd>Zoom in</dd></div>
                 <div><dt><kbd class="modifier" data-platform-modifier>Ctrl</kbd>+<kbd>-</kbd></dt><dd>Zoom out</dd></div>
                 <div><dt><kbd class="modifier" data-platform-modifier>Ctrl</kbd>+<kbd>0</kbd></dt><dd>Actual size</dd></div>
+                <div><dt><kbd>Ctrl+wheel</kbd></dt><dd>Zoom in or out with the pointer over the artwork viewport</dd></div>
+                <div><dt><kbd>Middle-click</kbd></dt><dd>Reset zoom to 100% with the pointer over the artwork viewport</dd></div>
                 <div><dt><kbd class="modifier" data-platform-modifier>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></dt><dd>Open reference image</dd></div>
+                <div><dt><kbd>Ctrl+Tab</kbd></dt><dd>Show or hide the reference image once one is loaded</dd></div>
+                <div class="platform-other"><dt><kbd>Alt+wheel</kbd></dt><dd>Adjust visible reference image opacity over the artwork: up increases, down decreases</dd></div>
+                <div class="platform-mac" hidden><dt><kbd>Option+wheel</kbd></dt><dd>Adjust visible reference image opacity over the artwork: up increases, down decreases</dd></div>
+                <div class="platform-other"><dt><kbd>Alt+[</kbd> / <kbd>Alt+]</kbd></dt><dd>Decrease or increase visible reference image opacity</dd></div>
+                <div class="platform-mac" hidden><dt><kbd>Option+[</kbd> / <kbd>Option+]</kbd></dt><dd>Decrease or increase visible reference image opacity</dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>Dialogs</h2>
+            <dl>
+                <div><dt><kbd>Arrow keys</kbd></dt><dd>In the colour picker, change foreground with ↑/↓ and background with ←/→</dd></div>
+                <div><dt><kbd>Escape</kbd> / <kbd>Enter</kbd></dt><dd>Close the colour picker, keeping any changes already made</dd></div>
+                <div><dt><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></dt><dd>Move focus forward or backward through dialog controls</dd></div>
+                <div><dt><kbd>Enter</kbd></dt><dd>Submit dimensions from a Set Canvas Size field, or submit the name in the Manage Banks Copy/Cut form</dd></div>
+                <div><dt><kbd>Escape</kbd></dt><dd>Close Choose Character, a Draw palette, or Acknowledgements. Dismiss the current form or close the window in Manage Banks or Settings; cancel Set Canvas Size.</dd></div>
+            </dl>
+        </section>
+        <section class="platform-mac" hidden>
+            <h2>macOS app and window</h2>
+            <dl>
+                <div><dt><kbd>Cmd+H</kbd></dt><dd>Hide MoeB5ius</dd></div>
+                <div><dt><kbd>Cmd+Option+H</kbd></dt><dd>Hide other apps</dd></div>
+                <div><dt><kbd>Cmd+M</kbd></dt><dd>Minimize the current window</dd></div>
+                <div><dt><kbd>Cmd+Q</kbd></dt><dd>Quit MoeB5ius</dd></div>
             </dl>
         </section>
         <p class="hint">Press Escape to close this window.</p>

@@ -197,6 +197,30 @@ app.whenReady().then(async () => {
     }
     const shortcuts = await openShortcuts();
     const text = await shortcuts.webContents.executeJavaScript("document.body.innerText");
+    const shortcutRows = await shortcuts.webContents.executeJavaScript(`
+        Array.from(document.querySelectorAll("dl > div:not([hidden])"), row => ({
+            keys: row.querySelector("dt").textContent.trim(),
+            action: row.querySelector("dd").textContent.trim()
+        }))
+    `);
+    const mac = process.platform === "darwin";
+    for (const [keys, action] of [
+        [mac ? "Ctrl+Option+O" : "Ctrl+Alt+O", /open in current window/i],
+        [mac ? "Cmd+Shift+O" : "Ctrl+Shift+O", /open reference image/i],
+        ["Ctrl+wheel", /zoom.*viewport/i],
+        ["Middle-click", /reset zoom to 100%/i],
+        [mac ? "Option+wheel" : "Alt+wheel", /reference image opacity/i],
+        [mac ? "Option+[ / Option+]" : "Alt+[ / Alt+]", /reference image opacity/i],
+        ["Ctrl+Tab", /show or hide the reference image/i],
+        ["Home / End", /start or end of the row/i],
+        ["Shift+Arrow keys / Shift+Home / Shift+End", /selection/i],
+        ["Shift+click", /selection/i],
+        ["Backspace / Delete", /before or at the cursor/i],
+        ["Ctrl+click", /background colour/i],
+        ["Shift+F10 / Menu", /toggle a favourite/i],
+        ["Escape / Enter", /close the colour picker.*keeping/i],
+        ["Tab / Shift+Tab", /move.*focus/i]
+    ]) assert.ok(shortcutRows.some(row => row.keys === keys && action.test(row.action)), `Help lists ${keys} for ${action}`);
     for (const heading of ["Keyboard Shortcuts", "Files", "Editing", "Selection & placement", "Character bank", "View"])
         assert.ok(text.includes(heading), `Help shows ${heading}`);
     assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+Z/ : /Ctrl\+Y/);
