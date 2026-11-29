@@ -17,10 +17,8 @@ and verification. The order below does not set implementation priority.
    [Closed by the user on 2026-11-28](#menu-and-shortcut-closeout).
 4. [x] **Keyboard drawing:** The user accepted all
    [artwork-focused drawing shortcuts](#keyboard-drawing).
-5. [ ] **Original Moebius comparison:** Compare existing workflows with
-   upstream, including canvas resizing, and review the findings before
-   selecting changes. Canvas resize, crop, selection transforms, guides, and
-   reference images are [backlogged outside P5.7](../../final-polish.md#roadmap-work-and-deferred-follow-ups).
+5. [x] **Original Moebius comparison:** Reviewed the workflows, including
+   canvas resize, and selected four [separate P5.7 feature items](#moebius-workflow-follow-ups).
 6. [x] **Choose Character tabs — closed without implementation:** Keep the
    Collection dropdown.
 7. [x] **Glyph ordering:** The user closed the [Choose Character review](#choose-character-glyph-ordering)
@@ -31,13 +29,58 @@ and verification. The order below does not set implementation priority.
 9. [x] **Obsolete shape controls:** The user accepted the
     [cleanup](#obsolete-shape-controls) on desktop.
 10. [x] **Favorites manager polish:** The [bounded design](#favorites-manager-polish)
-     covers steady dialog bounds, matching empty-slot backgrounds, and
-     disabling **Type** while browsing Favorites or a named favorite.
+    covers steady dialog bounds, matching empty-slot backgrounds, and
+    disabling **Type** while browsing Favorites or a named favorite.
+11. [ ] **[Canvas resize](#canvas-resize):** Change the dimensions of existing artwork.
+12. [ ] **[Selection transforms and placement](#selection-transforms-and-placement):**
+    Flip, rotate, Over, Underneath, and Transparent.
+13. [ ] **[Layout guides and drawing grids](#layout-guides-and-drawing-grids).**
+14. [ ] **[Reference image](#reference-image):** Include wheel and keyboard opacity controls.
 
 Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
 validation is separate, and P7 remains collaboration in the
 [project roadmap](../../architecture/project-spec.md#6-production-delivery-milestones).
+
+## Moebius workflow follow-ups
+
+The comparison used [Blocktronics Moebius 1.0.29 at `1f624d6`](https://github.com/blocktronics/moebius/tree/1f624d62654d614177635ab18a288253c3b917eb).
+All 234 file paths and contents match the initial MoeB5ius snapshot `d54103a`;
+the published `1.0.29` tag points to different source. The user reviewed the
+findings and selected the following feature items in this order. Each is
+handled separately, starting with resize. Starting canvas height, crop, and
+repeat stamping were not selected. The menu and shortcut review remains closed;
+bindings for these features belong to their own items.
+
+### Canvas resize
+
+Match Moebius’s [Set Canvas Size dialog](https://github.com/blocktronics/moebius/blob/1f624d6/app/modals/resize.js#L17-L43)
+and [resize behavior](https://github.com/blocktronics/moebius/blob/1f624d6/app/libtextmode/textmode.js#L219-L234):
+prefill the current columns and rows, keep the top-left anchored, add blank
+cells at the right or bottom when growing, and trim those edges when shrinking.
+Keep the existing MoeB5ius limits of 80 columns, 300 rows, and 24,000 cells.
+If the new right edge cuts through a two-cell Big5 character, trim the whole
+character and leave its in-bounds cell blank. One Undo restores the prior
+dimensions and exact artwork, including both halves and their attributes;
+Redo reapplies the resize.
+
+### Selection transforms and placement
+
+Follow [Moebius’s floating-block workflow](https://github.com/blocktronics/moebius/blob/1f624d6/app/document/tools/cursor.js#L291-L341)
+for flip and rotate, and provide **Over**, **Underneath**, and **Transparent**
+placement controls and keys. Set the Big5 behavior for transforming two-cell
+characters when this item is designed.
+
+### Layout guides and drawing grids
+
+Follow [Moebius’s layout guides and drawing grids](https://github.com/blocktronics/moebius/blob/1f624d6/app/menu.js#L256-L269)
+for on-canvas alignment.
+
+### Reference image
+
+Follow [Moebius’s reference-image workflow](https://github.com/blocktronics/moebius/blob/1f624d6/app/document/ui/ui.js#L22-L42):
+open an image, show or hide it, and clear it. Add **Alt+mouse wheel** and
+corresponding keyboard controls to adjust opacity.
 
 ## Obsolete shape controls
 
