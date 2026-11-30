@@ -35,7 +35,7 @@ and verification. The order below does not set implementation priority.
 12. [ ] **[Selection transforms and placement](#selection-transforms-and-placement):**
     Flip, rotate, Over, Underneath, and Transparent.
 13. [ ] **[Layout guides and drawing grids](#layout-guides-and-drawing-grids).**
-14. [ ] **[Reference image](#reference-image):** Include wheel and keyboard opacity controls.
+14. [x] **[Reference image](#reference-image):** Wheel and keyboard opacity controls. Accepted and closed by the user.
 
 Record each item's disposition in the [P5 backlog](../../final-polish.md)
 as it is verified and accepted or explicitly deferred. Full PTT compatibility
@@ -111,8 +111,7 @@ timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/elec
 The authentic workspace zoom pixel check also passed. `npm run test:big5-all`
 passed 1,444 core tests with no failures or skips, plus the configured
 Electron and authentic workflow stages
-(`/tmp/opencode/p57-reference-final-big5-all.log`). Native Linux desktop
-acceptance remains separate from these automated results.
+(`/tmp/opencode/p57-reference-final-big5-all.log`).
 
 Review reproduced overlapping artwork and reference pickers. The focused
 test now verifies that artwork Open is unavailable during reference picking,
@@ -121,6 +120,9 @@ queued export waits for the picker, and closing discards a late image choice.
 The focused tests cover the swapped shortcuts: Ctrl+Shift+O opens the
 reference picker once, Ctrl+Alt+O opens the artwork picker, and View no longer
 offers a separate Clear action.
+
+The user explicitly accepted and closed the final reference-image workflow.
+This acceptance is separate from the automated Linux/Xvfb results above.
 
 ## Obsolete shape controls
 
