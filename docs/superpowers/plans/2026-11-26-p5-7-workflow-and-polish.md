@@ -254,6 +254,15 @@ For cheatsheet tuning passes, run the focused Help-window or editable-art
 checks affected by each change. Run the full Big5 regression matrix once the
 layout, page content, and window controls are close to final.
 
+The user approved the revised art and asked to close the Keyboard Shortcuts
+feature. Final Linux/Xvfb verification: `npm run test:big5-all` passed all
+1,444 core tests with zero failures or skips, plus the Electron and authentic
+workflows. The Help check covered native-size display, pagination, window
+reuse, and edit/save/reopen of all four `.mb5` pages. The separate authentic
+`503.ans` reference-image process check also passed. Logs:
+`/tmp/opencode/lunaglyph-shortcuts-closeout.log` and
+`/tmp/opencode/lunaglyph-shortcuts-reference-closeout.log`.
+
 ## Keyboard drawing
 
 Approved separately from the completed menu pass. With artwork focus, Ctrl on
