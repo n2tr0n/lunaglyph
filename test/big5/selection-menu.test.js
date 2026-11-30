@@ -88,7 +88,7 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);
         const labels = Array.from(menu.items, item => item.label.replace('&', ''));
         assert.deepEqual(labels.slice(labels.indexOf('Edit'), labels.indexOf('Edit') + 3), ['Edit', 'Selection', 'View']);
-        const items = menu.items.find(item => item.label === '&Selection').submenu;
+        const items = menu.items.find(item => item.label === '&Selection').submenu.filter(item => ['move_block', 'copy_block'].includes(item.id));
         assert.deepEqual(Array.from(items, item => item.label), ['Move selection (M)', 'Copy selection (C)']);
         for (const item of items) { assert.equal(item.accelerator, undefined); assert.equal(item.enabled, false); item.click(); }
         assert.deepEqual(sent, [], 'A disabled/stale native click must not dispatch');
@@ -107,6 +107,36 @@ for (const platform of ['linux', 'darwin', 'win32']) {
                 assert.deepEqual(sent, [], 'Disabled native callback must respect current main-process lock');
             }
         }
+    });
+    test(`Floating selection controls track the committed mode on ${platform}`, () => {
+        const policy = loadMenu(platform), sent = [];
+        const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);
+        const flip = menu.getMenuItemById('flip_selection_x');
+        const stamp = menu.getMenuItemById('stamp_selection');
+        const under = menu.getMenuItemById('selection_underneath');
+        const over = menu.getMenuItemById('selection_over');
+        const ready = {menu, ready: true, selectionMode: 'preview', previewValid: true, placementMode: 'over'};
+        policy.update_state(ready);
+        assert.equal(flip.accelerator, undefined);
+        assert.equal(over.checked, true);
+        assert.equal(under.checked, false);
+        under.checked = true; under.click();
+        assert.equal(under.checked, false, 'Keep the confirmed status until the renderer applies the mode');
+        flip.click(); stamp.click();
+        assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+            ['big5_command', {type: 'setPreviewPlacementMode', mode: 'underneath'}],
+            ['big5_command', {type: 'transformPreview', direction: 'x'}],
+            ['big5_command', {type: 'stampPreview'}],
+        ]);
+        policy.update_state({...ready, placementMode: 'underneath', previewValid: false});
+        assert.equal(over.checked, false);
+        assert.equal(under.checked, true);
+        assert.equal(stamp.enabled, false);
+        assert.equal(flip.enabled, true);
+        policy.update_state({...ready, formFocused: true});
+        assert.equal(flip.enabled, false);
+        policy.update_state({...ready, selectionMode: 'unit'});
+        assert.equal(over.checked, false);
     });
     test(`PNG export, Settings, and Insert menu shortcuts on ${platform}`, () => {
         const policy = loadMenu(platform), sent = [];

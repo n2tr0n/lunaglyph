@@ -119,6 +119,8 @@ body[data-backend="big5"]:has(#big5-loading:not([hidden])) { --toolbar-height: v
 #big5-text-input { position: fixed; left: -10000px; top: 0; width: 1px; height: 1px; opacity: 0; }
 #big5-floating-preview { position: absolute; pointer-events: none; z-index: 11; outline: 1px solid cyan; }
 #big5-floating-preview canvas { display: block; }
+#big5-floating-preview:not([data-phase="hidden"]) canvas[data-blink-phase="hidden"],
+#big5-floating-preview[data-phase="hidden"] canvas[data-blink-phase="visible"] { display: none; }
 #big5-floating-preview[data-valid="false"] { outline: 2px dashed #ff6060; opacity: .7; }
 #big5-preview-spill { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
 #big5-preview-spill > div { position: absolute; width: 10px; height: 20px; box-sizing: border-box; border: 1px dashed #ffb040; background: #ffb04040; }

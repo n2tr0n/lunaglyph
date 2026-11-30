@@ -21,7 +21,8 @@ async function run({scratch}) {
     };
     const menu = () => ipcRenderer.invoke("p2c-native", {menuState: true});
     const select = () => ok({type: "selectRectangle", anchor: {x: 2, y: 0}, focus: {x: 2, y: 1}});
-    const enabled = async expected => { const state = await menu(); assert.deepEqual(state.selection.map(item => item.enabled), [expected, expected]); };
+    const startActions = state => state.selection.filter(item => ["move_block", "copy_block"].includes(item.id));
+    const enabled = async expected => { const state = await menu(); assert.deepEqual(startActions(state).map(item => item.enabled), [expected, expected]); };
     ui.focusArtwork();
     const state = await menu(), labels = state.labels.map(label => label.replace('&', ''));
     assert.equal(state.edit.find(item => item.id === 'undo').accelerator, 'CmdorCtrl+Z');
@@ -82,7 +83,7 @@ async function run({scratch}) {
         console.log('PASS: Ctrl+Y registered main-handler simulation/fallback exactly once; Ctrl+Z/Shift+Z retained; repeats/modifiers/forms/Settings/composition/quarantine/plain-y/disabled gates');
     }
     assert.deepEqual(labels.slice(labels.indexOf('Edit'), labels.indexOf('Edit') + 3), ['Edit', 'Selection', 'View']);
-    assert.deepEqual(state.selection.map(({id, label, accelerator}) => ({id, label, accelerator})), [
+    assert.deepEqual(startActions(state).map(({id, label, accelerator}) => ({id, label, accelerator})), [
         {id: 'move_block', label: 'Move selection (M)', accelerator: null}, {id: 'copy_block', label: 'Copy selection (C)', accelerator: null}]);
     assert.equal($("big5-copy-block"), null); assert.equal($("big5-move-block"), null);
     assert.equal($("big5-place-preview"), null); assert.equal($("big5-cancel-preview"), null); assert.equal($("big5-block-controls"), null);

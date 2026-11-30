@@ -122,6 +122,38 @@ function setup() {
 function rect(x, y, columns, rows) { return {x, y, columns, rows}; }
 const attrs = cell => ({fg: cell.fg, bg: cell.bg});
 
+test("transparent skips black ASCII spaces but writes coloured spaces", () => {
+    const {profile, snapshot, state} = setup();
+    const block = extractBlock(state, rect(3, 0, 2, 1), profile);
+    const input = structuredClone(block);
+    input.cells[1].bg = 2;
+    const result = planBlockEdit(snapshot, {type: "placeBlock", block: input, x: 2, y: 0, mode: "transparent"}, profile);
+    assert.deepEqual(result.snapshot.state.cells.slice(1, 3), state.cells.slice(1, 3));
+    assert.equal(result.snapshot.state.cells[3].bg, 2);
+});
+
+test("underneath skips an entire pair if either destination cell is occupied", () => {
+    const {profile, snapshot, state} = setup();
+    const block = extractBlock(state, rect(1, 0, 2, 1), profile);
+    const skipped = planBlockEdit(snapshot, {type: "placeBlock", block, x: 2, y: 0, mode: "underneath"}, profile);
+    assert.deepEqual(skipped.snapshot, snapshot);
+    assert.equal(getBlockEditMetadata(skipped).filteredUnits, 1);
+    assert.equal(getBlockEditMetadata(skipped).omittedUnits, 0);
+    const fitted = planBlockEdit(snapshot, {type: "placeBlock", block, x: 3, y: 0, mode: "underneath"}, profile);
+    assert.deepEqual(fitted.snapshot.state.cells[3].bytes, [0xa2, 0x69]);
+});
+
+test("underneath evaluates the pending source clear and accepts a derived move payload", () => {
+    const {profile, snapshot, state} = setup();
+    const source = rect(1, 0, 2, 1);
+    const original = extractBlock(state, source, profile);
+    const block = require("../../app/big5/block-transform").transformBlock(original, "x", profile);
+    const result = planBlockEdit(snapshot, {type: "moveRectangle", source, block, x: 2, y: 0, mode: "underneath"}, profile);
+    assert.deepEqual(result.snapshot.state.cells[1].bytes, [32]);
+    assert.deepEqual(result.snapshot.state.cells[2].bytes, [0xa2, 0x69]);
+    assert.throws(() => planBlockEdit(snapshot, {type: "moveRectangle", source, block: structuredClone(block), x: 2, y: 0}, profile), {code: "INVALID_BLOCK"});
+});
+
 for (const api of ["extract", "move"]) for (const kind of ["anchor-getter", "bounds-getter", "focus-coordinate-getter", "endpoints", "extra", "hidden", "inherited", "hidden-extra", "symbol"]) test(`task2_fix1_legacy_source_${api}_rejects_${kind}_without_getter_reads`, () => {
     const {state, profile, snapshot} = setup();
     const block = extractBlock(state, rect(1, 0, 2, 1), profile);

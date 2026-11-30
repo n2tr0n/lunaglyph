@@ -265,11 +265,14 @@ require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMai
     }});
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
-    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode"]) ||
+    const hasPlacement = !!status && Object.hasOwn(status, "placementMode");
+    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode", ...(hasPlacement ? ["placementMode"] : [])]) ||
         !["dirty", "saving", "canUndo", "canRedo", "blocked", "hasRectangle", "previewValid"].every(key => typeof status[key] === "boolean") ||
         !["unit", "rectangle", "preview"].includes(status.selectionMode) ||
         (status.selectionMode === "rectangle" && !status.hasRectangle) || (status.selectionMode === "unit" && status.hasRectangle) ||
-        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo)) || !["overwrite", "insert"].includes(status.editMode)) return;
+        (status.selectionMode !== "preview" && status.previewValid) || (status.selectionMode === "preview" && (status.canUndo || status.canRedo)) ||
+        (hasPlacement && !(status.selectionMode === "preview" ? ["over", "underneath", "transparent"].includes(status.placementMode) : status.placementMode === null)) ||
+        !["overwrite", "insert"].includes(status.editMode)) return;
     try {
         if (status.path !== null && classifyFile(status.path).kind !== "project") return;
         if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
@@ -279,7 +282,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
     doc.editMode = status.editMode;
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
-        hasRectangle: status.hasRectangle, previewValid: status.previewValid});
+        hasRectangle: status.hasRectangle, previewValid: status.previewValid, placementMode: status.placementMode});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
     doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — MoeB5ius`);
     menu.update_state(doc);

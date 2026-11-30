@@ -133,19 +133,28 @@ async function clickFailure({scratch}) {
     await ok({type: "commitText", text: "B", documentEpoch: snap().documentEpoch}); const second = snap();
     await ok({type: "undo"});
     const artworkContext = () => ({state: snap().state, cursor: snap().cursor, selection: snap().selection, rectangle: snap().rectangle});
-    for (const phase of [0, 1]) {
+    for (const {route, phase} of [
+        {route: "positionPreview", phase: 0},
+        {route: "transformPreview", phase: 0},
+        {route: "transformPreview", phase: 1}
+    ]) {
         const before = snap(); assert.equal(before.canUndo, true); assert.equal(before.canRedo, true);
         clipboard.writeText("P"); await ok({type: "beginPaste"});
         const retained = snap(), displayed = $("ice_color_container").firstChild;
         faults.takeCommands(); faults.failRenderAfter(phase);
-        await pointer("pointerdown", 20, 4); await pointer("pointerup", 20, 4);
+        if (route === "positionPreview") {
+            await pointer("pointerdown", 20, 4); await pointer("pointerup", 20, 4);
+        } else {
+            const result = await ui.command({type: "transformPreview", direction: "x"});
+            assert.equal(result.error?.code, "INJECTED_PREVIEW_RENDER");
+        }
         const commands = faults.takeCommands();
-        console.log("CLICK_FAILURE_RESULT:", JSON.stringify({phase, commands, consumed: faults.pendingFault() === null,
+        console.log("PREVIEW_FAILURE_RESULT:", JSON.stringify({route, phase, commands, consumed: faults.pendingFault() === null,
             artworkRetained: snap().state === retained.state, previewRetained: snap().preview === retained.preview,
             error: $("big5-error").textContent}));
-        assert.equal(faults.pendingFault(), null, "Fault must be consumed by actual session reposition rendering");
-        assert.deepEqual(commands, ["positionPreview"], "Failed click reposition must not dispatch placement at old destination");
-        assert.deepEqual(snap(), retained, "Failed click preserves full artwork/context/checkpoint/history/preview snapshot");
+        assert.equal(faults.pendingFault(), null, "Fault must be consumed by rendering this preview, before placement");
+        assert.deepEqual(commands, [route], "A preview render failure must never dispatch placement");
+        assert.deepEqual(snap(), retained, "Failed preview render preserves full artwork/context/checkpoint/history/preview snapshot");
         assert.equal(snap().preview, retained.preview); assert.equal($("ice_color_container").firstChild, displayed);
         assert.match($("big5-error").textContent, /INJECTED_PREVIEW_RENDER/);
         await key("Escape");

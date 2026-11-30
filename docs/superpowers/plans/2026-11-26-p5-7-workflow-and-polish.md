@@ -71,8 +71,10 @@ The user reported that desktop tests passed and accepted the feature on 2026-11-
 
 Follow [Moebius’s floating-block workflow](https://github.com/blocktronics/moebius/blob/1f624d6/app/document/tools/cursor.js#L291-L341)
 for flip and rotate, and provide **Over**, **Underneath**, and **Transparent**
-placement controls and keys. Set the Big5 behavior for transforming two-cell
-characters when this item is designed.
+placement controls and keys. The approved scope also includes repeat **Stamp**
+and **Center Horizontally**. See the [Selection design and implementation
+record](2026-11-29-p5-7-selection-transforms-and-placement.md) for Big5 behavior,
+the approved glyph exceptions and verification.
 
 ### Layout guides and drawing grids
 

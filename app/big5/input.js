@@ -1,5 +1,6 @@
 const {COLOUR_ARROW_STEPS} = require("./colour-selection");
 const {TOOLBOX_TOOLS} = require("./toolbox-view");
+const floatingSelectionControls = require("../floating-selection-controls");
 
 function formFocused(target) { return !!target?.closest?.("input,select,textarea,button,[contenteditable='true']"); }
 function cellFromPointer(event, element, state, outside = false) {
@@ -572,6 +573,15 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         } else if (event.key === "Insert" && !event.shiftKey) {
             event.preventDefault(); command({type: "setEditMode", mode: status.editMode === "insert" ? "overwrite" : "insert"});
         } else if (status.preview) {
+            const floating = !event.shiftKey && floatingSelectionControls.find(control => control.key === keyName);
+            if (floating) {
+                event.preventDefault();
+                if (!event.repeat && !quarantined && (floating.key !== "s" || status.preview.valid)) {
+                    const id = status.preview.id;
+                    run(() => snapshot().preview?.id === id && command(floating.command));
+                }
+                return;
+            }
             if (action && event.key.startsWith("Arrow")) {
                 event.preventDefault(); run(() => { const p = snapshot().preview?.position; if (p) return command({type: "positionPreview", x: p.x + (action === "left" ? -1 : action === "right" ? 1 : 0), y: p.y + (action === "up" ? -1 : action === "down" ? 1 : 0)}); });
             } else if (event.key === "Enter") { event.preventDefault(); run(() => command({type: "placePreview"})); }

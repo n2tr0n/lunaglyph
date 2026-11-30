@@ -1,9 +1,11 @@
 const electron = require("electron");
 const events = require("events");
 const {drawingGridPresets} = require("./drawing-grid-presets");
+const floatingSelectionControls = require("./floating-selection-controls");
 const darwin = process.platform === "darwin";
 const menus = [];
 const drawingGridStates = new WeakMap();
+const selectionModes = new WeakMap();
 const supported_app = {label: "MoeB5ius", submenu: [
     {role: "about", label: "About Moebius"},
     {type: "separator"},
@@ -81,6 +83,15 @@ class MenuEvent extends events.EventEmitter {
         if (insert) insert.checked = doc.editMode === "insert";
         const reference = doc.menu.getMenuItemById("show_reference_image");
         if (reference) reference.checked = !!doc.referenceShown;
+        const floating = editable && viewAvailable && doc.selectionMode === "preview";
+        const mode = doc.selectionMode === "preview" ? doc.placementMode ?? "over" : null;
+        selectionModes.set(doc.menu, mode);
+        for (const control of floatingSelectionControls) {
+            const item = doc.menu.getMenuItemById(control.id);
+            if (!item) continue;
+            item.enabled = floating && (control.key !== "s" || !!doc.previewValid);
+            if (control.command.mode) item.checked = control.command.mode === mode;
+        }
     }
     document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
         const command = type => () => win.send("big5_command", {type});
@@ -132,6 +143,15 @@ class MenuEvent extends events.EventEmitter {
             {label: "&Selection", submenu: [
                 {label: "Move selection (M)", id: "move_block", enabled: false, click: enabledCommand("beginMoveBlock", "move_block")},
                 {label: "Copy selection (C)", id: "copy_block", enabled: false, click: enabledCommand("beginCopyBlock", "copy_block")},
+                {type: "separator"},
+                ...floatingSelectionControls.map(({id, label, command}) => ({id, label, enabled: false,
+                    ...(command.mode ? {type: "checkbox", checked: false} : {}),
+                    click() {
+                        const menu = menus[win.id], item = menu?.getMenuItemById(id);
+                        if (!item) return;
+                        if (command.mode) item.checked = command.mode === selectionModes.get(menu);
+                        if (item.enabled) win.send("big5_command", command);
+                    }})),
             ]},
             {label: "&View", submenu: [
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},

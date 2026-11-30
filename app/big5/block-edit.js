@@ -5,8 +5,11 @@ const {validateEditorSnapshot} = require("./edit-cursor");
 const {validateRectangle, validateFootprint, normalizeRectangle} = require("./selection");
 const {fail, freeze} = require("./util");
 const {copyBlock: validateBlock} = require("./block");
+const {isTransformedFrom} = require("./block-transform");
 
 const metadata = new WeakMap();
+const placementModes = Object.freeze(["over", "underneath", "transparent"]);
+const blackSpace = cell => cell.bytes?.length === 1 && cell.bytes[0] === 32 && cell.bg === 0;
 function keys(value, expected, code = "INVALID_BLOCK") {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail(code, "Malformed block operation data");
     for (const key of Reflect.ownKeys(value)) {
@@ -72,7 +75,8 @@ function planBlockEdit(snapshot, command, profile) {
     if(!command||typeof command!=="object"||Array.isArray(command)) fail("INVALID_OPERATION","Malformed block command");
     const type=Object.getOwnPropertyDescriptor(command,"type");
     if(!type||!type.enumerable||!Object.hasOwn(type,"value")) fail("INVALID_OPERATION","Block command type must be an own data field");
-    keys(command,type.value==="clearRectangle"?["type"]:type.value==="placeBlock"?["type","block","x","y"]:type.value==="moveRectangle"?["type","source","block","x","y"]:[],"INVALID_OPERATION");
+    const modeField = Object.hasOwn(command, "mode") ? ["mode"] : [];
+    keys(command,type.value==="clearRectangle"?["type"]:type.value==="placeBlock"?["type","block","x","y",...modeField]:type.value==="moveRectangle"?["type","source","block","x","y",...modeField]:[],"INVALID_OPERATION");
     const before=detached(snapshot,"INVALID_CONTEXT"); if(!Object.hasOwn(before,"rectangle")) before.rectangle=null;
     if(type.value==="clearRectangle") {
         if(!snapshot.rectangle) fail("INVALID_OPERATION","Clear requires a selection");
@@ -80,21 +84,31 @@ function planBlockEdit(snapshot, command, profile) {
         return result(before,state,ctx,profile,[],null,0,false);
     }
     const block=validateBlock(command.block,profile), ref=block.reference||{x:0,y:0};
+    const mode = modeField.length ? command.mode : "over";
+    if (!placementModes.includes(mode)) fail("INVALID_OPERATION", "Unknown placement mode");
     if(!Number.isInteger(command.x)||!Number.isInteger(command.y)) fail("INVALID_OPERATION","Placement coordinates must be integers");
     const ox=command.x-ref.x, oy=command.y-ref.y;
     let source=null, sourceContext=null;
     if(type.value==="moveRectangle") {
         sourceContext=contextFor(snapshot.state,command.source,profile); source=detached(sourceContext,"INVALID_RECTANGLE");
-        if(source.footprint.columns!==block.columns||source.footprint.rows!==block.rows) fail("INVALID_BLOCK","Move source and block dimensions differ");
         const captured=extractBlock(snapshot.state,command.source,profile);
-        if(!isDeepStrictEqual(captured,block)) fail("INVALID_BLOCK","Move block must be the captured source artwork");
+        if(!isDeepStrictEqual(captured,block) && !isTransformedFrom(command.block,captured)) fail("INVALID_BLOCK","Move block must be the captured source artwork or its transform");
     }
     const state=detached(snapshot.state,"INVALID_STATE"); if(source) clear(state,source.footprint);
-    const fitting=[], units=ownerUnits(block); let omitted=0;
+    const fitting=[], units=ownerUnits(block); let omitted=0, filtered=0;
     for(const unit of units) {
         const x=ox+unit.x,y=oy+unit.y;
         if(x<0||y<0||y>=state.rows||x+unit.width>state.columns) { omitted++; continue; }
+        const target = y * state.columns + x;
+        if ((mode === "transparent" && blackSpace(block.cells[unit.y * block.columns + unit.x])) ||
+            (mode === "underneath" && (!blackSpace(state.cells[target]) ||
+                (unit.width === 2 && !blackSpace(state.cells[target + 1]))))) { filtered++; continue; }
         fitting.push({...unit,bx:unit.x,by:unit.y,x,y});
+    }
+    if (!fitting.length && mode !== "over") {
+        const edit = freeze({snapshot: before, transaction: null, diagnostics: []});
+        metadata.set(edit, freeze({spill: [], placed: null, omittedUnits: omitted, clipped: omitted > 0, filteredUnits: filtered}));
+        return edit;
     }
     const touched=new Set(), spill=new Map();
     for(const unit of fitting) for(let dx=0;dx<unit.width;dx++) touched.add((unit.y*state.columns+unit.x+dx));
@@ -123,9 +137,9 @@ function planBlockEdit(snapshot, command, profile) {
         rect={anchor:{x:ax,y:ay},focus:{x:ax,y:ay},bounds:{x:left,y:top,columns:right-left,rows:bottom-top},footprint:placed};
     }
     const clipped=omitted>0;
-    return result(before,state,rect,profile,[...spill.values()],placed,omitted,clipped);
+    return result(before,state,rect,profile,[...spill.values()],placed,omitted,clipped,filtered);
 }
-function result(before,state,rectangle,profile,spill,placed,omittedUnits,clipped) {
+function result(before,state,rectangle,profile,spill,placed,omittedUnits,clipped,filteredUnits = 0) {
     validateState(state,profile);
     const rectCopy=rectangle===null?null:detached(rectangle,"INVALID_CONTEXT");
     const point=rectCopy?rectCopy.anchor:before.cursor, unit=unitAt(state,point.x,point.y);
@@ -133,8 +147,9 @@ function result(before,state,rectangle,profile,spill,placed,omittedUnits,clipped
     validateEditorSnapshot(after,profile);
     const transaction=sameCells(state.cells,before.state.cells)?null:{before,after};
     const edit=freeze({snapshot:after,transaction,diagnostics:[]});
-    metadata.set(edit,freeze({spill:spill.map(p=>({...p})),placed:placed?detached(placed,"INVALID_CONTEXT"):null,omittedUnits,clipped}));
+    metadata.set(edit,freeze({spill:spill.map(p=>({...p})),placed:placed?detached(placed,"INVALID_CONTEXT"):null,omittedUnits,clipped,
+        ...(filteredUnits ? {filteredUnits} : {})}));
     return edit;
 }
 function getBlockEditMetadata(result) { return metadata.get(result)||freeze({spill:[],placed:null,omittedUnits:0,clipped:false}); }
-module.exports={extractBlock,planBlockEdit,getBlockEditMetadata};
+module.exports={extractBlock,planBlockEdit,getBlockEditMetadata,placementModes};
