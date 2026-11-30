@@ -467,7 +467,9 @@ menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.
 let keyboardShortcutsPending;
 menu.on("show_keyboard_shortcuts", () => {
     if (keyboardShortcutsPending) return;
-    keyboardShortcutsPending = window.static("app/html/keyboard-shortcuts.html", {width: 720, height: 680})
+    keyboardShortcutsPending = window.static("app/html/keyboard-shortcuts.html", {
+        width: 800, height: 560, backgroundColor: "#000000", autoHideMenuBar: true
+    })
         .catch(error => console.error(error))
         .finally(() => { keyboardShortcutsPending = undefined; });
 });

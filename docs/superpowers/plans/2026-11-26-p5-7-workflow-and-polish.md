@@ -237,6 +237,23 @@ and all Linux Electron and authentic workflows. An intermediate run hit the
 existing time limit during Stamp coverage; the final run passed without a
 timeout change. Logs: `/tmp/opencode/p57-shortcuts/`.
 
+The LunaGlyph 月紋 cheatsheet opens as four Big5 art pages in a movable,
+non-resizable Help window. Every page is 80 × 28 cells, displayed at its native
+800 × 560 size. Use Left/Right or click Previous/Next drawn into the artwork.
+The artwork is editable through File → Open:
+[Drawing & character banks](../../../assets/shortcuts/drawing.mb5),
+[Editing & selection](../../../assets/shortcuts/editing.mb5),
+[Files, view & reference](../../../assets/shortcuts/workspace.mb5), and
+[Dialogs & macOS](../../../assets/shortcuts/dialogs.mb5).
+Editing requires the saved runtime and bundled profile. Help previews the
+bundled artwork read-only using the exact profile, font and palette; when its
+resources are unavailable, the full text list remains usable. Font packaging
+and cross-platform release validation stay in P6.
+
+For cheatsheet tuning passes, run the focused Help-window or editable-art
+checks affected by each change. Run the full Big5 regression matrix once the
+layout, page content, and window controls are close to final.
+
 ## Keyboard drawing
 
 Approved separately from the completed menu pass. With artwork focus, Ctrl on

@@ -50,6 +50,7 @@ async function new_modal(file, window_opts, touchbar, touchbar_opts) {
 
 async function static(file, window_opts, touchbar, touchbar_opts) {
     if (static_wins[file] && !static_wins[file].isDestroyed()) {
+        if (static_wins[file].isMinimized()) static_wins[file].restore();
         static_wins[file].focus();
     } else {
         static_wins[file] = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts);

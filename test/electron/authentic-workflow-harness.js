@@ -196,13 +196,53 @@ app.whenReady().then(async () => {
         assert.deepEqual(await snapshot(keeper), beforeHelp);
     }
     const shortcuts = await openShortcuts();
-    const text = await shortcuts.webContents.executeJavaScript("document.body.innerText");
+    const readHelp = expression => shortcuts.webContents.executeJavaScript(expression);
+    const page = () => readHelp("document.getElementById('shortcut-page').textContent");
+    const helpKey = keyCode => {
+        shortcuts.webContents.sendInputEvent({type: "keyDown", keyCode});
+        shortcuts.webContents.sendInputEvent({type: "keyUp", keyCode});
+    };
+    const waitForHelp = expression => require("./setup-tests").wait(shortcuts, expression);
+    assert.equal(shortcuts.isResizable(), false, "The art window stays at its native size");
+    assert.equal(shortcuts.getParentWindow(), null, "The reference is independent of the editor");
+    assert.deepEqual(shortcuts.getContentSize(), [800, 560]);
+    await waitForHelp("document.querySelector('#shortcut-art canvas')?.width === 800");
+    const editorZoom = keeper.webContents.getZoomFactor();
+    try {
+        keeper.webContents.setZoomFactor(1.5);
+        assert.equal(shortcuts.webContents.getZoomFactor(), 1, "Zooming the editor leaves the cheatsheet at 1:1");
+    } finally {
+        keeper.webContents.setZoomFactor(editorZoom);
+    }
+    assert.deepEqual(await readHelp(`(() => {
+        const canvas = document.querySelector("#shortcut-art canvas");
+        const bounds = canvas.getBoundingClientRect();
+        return [canvas.width, canvas.height, bounds.x, bounds.y, bounds.width, bounds.height, document.documentElement.scrollHeight];
+    })()`), [800, 560, 0, 0, 800, 560, 560]);
+    const initialPixels = await readHelp("document.querySelector('#shortcut-art canvas').toDataURL()");
+    assert.match(await page(), /^1 \/ 4/);
+    assert.equal(await readHelp("document.getElementById('shortcut-prev').disabled"), true);
+    helpKey("Right");
+    await waitForHelp("document.getElementById('shortcut-page').textContent.startsWith('2 / 4')");
+    assert.notEqual(await readHelp("document.querySelector('#shortcut-art canvas').toDataURL()"), initialPixels);
+    for (const expected of [3, 4]) {
+        shortcuts.webContents.sendInputEvent({type: "mouseDown", button: "left", clickCount: 1, x: 714, y: 530});
+        shortcuts.webContents.sendInputEvent({type: "mouseUp", button: "left", clickCount: 1, x: 714, y: 530});
+        await waitForHelp(`document.getElementById('shortcut-page').textContent.startsWith('${expected} / 4')`);
+    }
+    assert.equal(await readHelp("document.getElementById('shortcut-next').disabled"), true);
+    assert.equal(await readHelp("document.activeElement.id"), "shortcut-prev");
+    helpKey("Left");
+    await waitForHelp("document.getElementById('shortcut-page').textContent.startsWith('3 / 4')");
+    assert.equal(await readHelp("document.getElementById('shortcut-text').hidden"), true);
     const shortcutRows = await shortcuts.webContents.executeJavaScript(`
         Array.from(document.querySelectorAll("dl > div:not([hidden])"), row => ({
             keys: row.querySelector("dt").textContent.trim(),
             action: row.querySelector("dd").textContent.trim()
         }))
     `);
+    const headings = await readHelp(`Array.from(document.querySelectorAll("#shortcut-text h1, #shortcut-text h2"), heading => heading.textContent)`);
+    const text = [...headings, ...shortcutRows.map(row => row.keys)].join("\n");
     const mac = process.platform === "darwin";
     for (const [keys, action] of [
         [mac ? "Ctrl+Option+O" : "Ctrl+Alt+O", /open in current window/i],
@@ -249,6 +289,43 @@ app.whenReady().then(async () => {
     assert.notEqual(reopenedShortcuts.id, shortcuts.id);
     await escapeShortcuts(reopenedShortcuts);
     console.log("PASS: Keyboard Shortcuts content, singleton focus, Escape isolation and reopen");
+    const bundledConfig = path.resolve("app/big5/data/private-slots-default-config.json");
+    const artEditor = await main.new_document_window({configPath: bundledConfig});
+    await idle(artEditor);
+    const runtime = (await snapshot(artEditor)).state.rendering.runtimeFingerprint;
+    try {
+        for (const name of ["drawing", "editing", "workspace", "dialogs"]) {
+            const file = path.resolve(`assets/shortcuts/${name}.mb5`);
+            const expected = JSON.parse(fs.readFileSync(file)).state;
+            // Read-only Help works across runtimes; ordinary project editing intentionally requires the saved one.
+            if (expected.rendering.runtimeFingerprint !== runtime) continue;
+            dialog.showOpenDialogSync = () => [file];
+            await main.open(artEditor, true);
+            await idle(artEditor);
+            const opened = await snapshot(artEditor);
+            assert.equal(opened.projectPath, file);
+            assert.deepEqual(opened.blockedReasons, []);
+            assert.deepEqual(opened.state, expected);
+            const edited = await artEditor.webContents.executeJavaScript(`${controller}.ready.then(async ui => {
+                const ctx = ui.session.snapshot();
+                const moved = await ui.command({type: "moveCursor", action: {type: "point", x: 4, y: 1}});
+                if (!moved.ok) throw new Error(moved.error.message);
+                const result = await ui.command({type: "commitText", text: "!", documentEpoch: ctx.documentEpoch});
+                if (!result.ok || !ui.session.snapshot().dirty) throw new Error(result.error?.message || "Expected an artwork edit");
+                const save = await ui.command({type: "saveAs", destination: ${JSON.stringify(path.join(scratch, `${name}-edited.mb5`))}});
+                if (!save.ok) throw new Error(save.error.message);
+                return ui.session.snapshot().state;
+            })`);
+            dialog.showOpenDialogSync = () => [path.join(scratch, `${name}-edited.mb5`)];
+            await main.open(artEditor, true);
+            await idle(artEditor);
+            assert.deepEqual((await snapshot(artEditor)).state, edited);
+            console.log(`PASS: editable shortcut page ${name} opens, edits, saves and reopens`);
+        }
+    } finally {
+        dialog.showOpenDialogSync = previousOpen;
+        await close(artEditor);
+    }
     for (const [file, bytes] of [...originals, ...rawFiles]) assert.deepEqual(fs.readFileSync(file), bytes);
     assert.deepEqual(fs.readFileSync(acceptancePath), acceptanceBytes);
     completed = true;
