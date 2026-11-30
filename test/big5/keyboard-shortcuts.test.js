@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const {createRequire} = require("node:module");
 const vm = require("node:vm");
 const path = require("node:path");
 
@@ -14,9 +15,11 @@ function loadMenu(platform) {
         }
     }});
     const module = {exports: {}}, events = [];
-    vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, "../../app/menu.js"), "utf8"), {
+    const file = path.resolve(__dirname, "../../app/menu.js");
+    const menuRequire = createRequire(file);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), {
         module, process: {platform},
-        require: name => name === "electron" ? {Menu: {buildFromTemplate}} : require(name)
+        require: name => name === "electron" ? {Menu: {buildFromTemplate}} : menuRequire(name)
     });
     module.exports.on("show_keyboard_shortcuts", () => events.push("show"));
     return {menu: module.exports.document_menu({id: 1, send() {}}, false), events};

@@ -34,7 +34,7 @@ and verification. The order below does not set implementation priority.
 11. [x] **[Canvas resize](#canvas-resize):** Change the dimensions of existing artwork. Desktop accepted.
 12. [ ] **[Selection transforms and placement](#selection-transforms-and-placement):**
     Flip, rotate, Over, Underneath, and Transparent.
-13. [ ] **[Layout guides and drawing grids](#layout-guides-and-drawing-grids).**
+13. [x] **[Drawing grids](#layout-guides-and-drawing-grids):** accepted by the user.
 14. [x] **[Reference image](#reference-image):** Wheel and keyboard opacity controls. Accepted and closed by the user.
 
 Record each item's disposition in the [P5 backlog](../../final-polish.md)
@@ -76,8 +76,60 @@ characters when this item is designed.
 
 ### Layout guides and drawing grids
 
-Follow [Moebius’s layout guides and drawing grids](https://github.com/blocktronics/moebius/blob/1f624d6/app/menu.js#L256-L269)
-for on-canvas alignment.
+The user approved **View → Drawing Grids** with the five
+[Moebius grid sizes](https://github.com/blocktronics/moebius/blob/1f624d6/app/menu.js#L262-L267):
+**4×2, 6×3, 8×4, 12×6, 16×8** terminal cells. The separate layout-guide presets
+were dropped. No new keyboard shortcuts.
+
+Each editor window starts with the grid off. Choose a size to replace the active
+grid, or choose the checked size again to turn it off. Dashed lines mark internal
+cell boundaries from the top-left, including on canvases with partial tiles.
+The grid follows zoom and scroll, refits on resize and Undo/Redo, and stays
+selected when artwork is replaced in the same window. It can be shown with a
+reference image. It is pointer-transparent, does not snap input, and is excluded
+from artwork, history, the navigator, editable saves, and PNG export.
+
+The grid sits above the displayed artwork and reference, and below the cursor,
+selection contour, and floating-block overlay. Live shapes paint into the
+artwork display, so the grid remains visible over them while aligning a shape,
+as it does after the shape is committed.
+
+Linux/Xvfb verification uses the production Drawing Grids process test:
+
+```bash
+timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/drawing-grid-process-tests.js
+timeout --kill-after=5s 120s bash scripts/headless-run.sh node_modules/.bin/electron test/electron/drawing-grid-process-tests.js --authentic
+```
+
+The test first reproduced the missing View submenu. Independent review found
+that a preset click already in transit could apply after Set Canvas Size opened.
+The test reproduced that race; the renderer now rejects the change while the
+dialog is active and reports the applied preset back to the native menu.
+The focused checks passed on the shipped `app/big5/data/private-slots-default-config.json`
+and on the wrapper's local profile-v1 with authentic `503.ans`, including
+visible grid pixels, input at a grid line, resize and Undo/Redo, non-multiple
+canvas sizes, per-window isolation, and unchanged navigator, save, and export
+output. The authentic reference-image process check also passed. Logs:
+`/tmp/opencode/p57-grid-{shipped,authentic,reference-authentic}.log`.
+
+The first complete-matrix attempt after the menu test-loader fix passed 1,444
+core tests with zero failures or skips,
+plus the Electron runtime, rendering and UI checks. It stopped in the native
+editing harness on the B5-0030 Enter/cursor assertion. The later Electron
+Selection, Stamp and Freehand stages and both workflow stages passed
+separately. All 31 startup cases passed. Logs:
+`/tmp/opencode/p57-grid-{final-big5-all,electron-remainder,workflows,startup}.log`.
+The uninstrumented authentic editing check passed on base `51f4760` and
+failed at different native input assertions on the working tree. Two sequential
+diagnostic runs per version with input-event tracing in scratch copies passed
+on both the base and the working-tree code; the cause was not isolated. Logs:
+`/tmp/opencode/p57-grid-editing-{baseline,current,authentic}.log` and
+`/tmp/opencode/p57-grid-key-{base,candidate,base-repeat,candidate-repeat}.log`.
+The final serial `npm run test:big5-all` passed all 1,444 core tests with
+zero failures or skips, plus the full Electron and authentic-workflow
+stages (`/tmp/opencode/p57-grid-serial-big5-all.log`).
+The user accepted Drawing Grids on 2026-11-29. No individual desktop test
+scenarios were reported.
 
 ### Reference image
 

@@ -296,6 +296,8 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 .big5-personal-prototype button, .big5-personal-prototype input { margin: 4px; }
 .big5-personal-prototype > section:first-of-type { display: flex; align-items: center; gap: 8px; }
 #big5-selection-contour { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 10; }
+#big5-drawing-grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#big5-drawing-grid line { stroke: rgba(160, 160, 160, .45); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 #big5-selection-contour[hidden] { display: none; }
 /* Clip both strokes to the footprint to leave one artwork pixel inside. */
 #big5-selection-contour > path { fill: none; stroke-width: 2px; }

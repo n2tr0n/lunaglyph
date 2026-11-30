@@ -100,6 +100,7 @@ async function new_document_window(options = {}) {
                 if (doc.settingsSaving) return;
                 if (doc.settingsOpen) doc.closeAfterSettings = true;
                 else doc.closeRequested = true;
+                menu.update_state(doc);
                 if (doc.shellReady) win.send("big5_command", {type: "close"});
             } else cleanup(win.id);
         });
@@ -292,6 +293,13 @@ electron.ipcMain.on("big5_reference_state", (event, payload) => {
     doc.referenceLoaded = payload.loaded;
     doc.referenceShown = payload.shown;
     menu.update_state(doc);
+});
+electron.ipcMain.on("big5_drawing_grid_state", (event, payload) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+        !payloadKeys(payload, ["id", "requestId", "presetId"]) ||
+        !Number.isSafeInteger(payload.requestId) || payload.requestId < 1) return;
+    const doc = big5Window(event, payload.id);
+    if (doc?.ready) menu.confirmDrawingGrid(doc.menu, payload.requestId, payload.presetId);
 });
 electron.ipcMain.on("big5_open_complete", (event, payload) => {
     event.returnValue = false;

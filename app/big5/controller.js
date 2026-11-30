@@ -43,6 +43,8 @@ const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection"
 const documentChanges = new Set(["open", "revert", "close", "resolveResources"]);
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
 const referenceActions = new Set(["openReferenceImage", "toggleReferenceImage", "increaseReferenceOpacity", "decreaseReferenceOpacity"]);
+const {drawingGridPresets} = require("../drawing-grid-presets");
+const {createDrawingGridView} = require("./drawing-grid-view");
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {candidateCommands: lineCommands, captureCandidateCommand: captureLineCommand} = require("./line-command");
 const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-command");
@@ -53,6 +55,13 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "setDrawingGrid") {
+        if (!ui || !Object.hasOwn(cmd, "presetId") || !Object.hasOwn(cmd, "requestId") || Object.keys(cmd).length !== 3 ||
+            !Number.isSafeInteger(cmd.requestId) || cmd.requestId < 1) return;
+        const preset = drawingGridPresets.find(entry => entry.id === cmd.presetId);
+        if (preset || cmd.presetId === null) ui.setDrawingGrid(preset ?? null, cmd.requestId);
+        return;
+    }
     if (referenceActions.has(cmd.type)) {
         if (!ui || Object.keys(cmd).length !== 1) return;
         if (cmd.type === "openReferenceImage") {
@@ -209,6 +218,9 @@ async function boot() {
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
     const {profile, rendering, renderer} = defaultBundle;
+    const drawingGrid = createDrawingGridView({element: $("big5-drawing-grid"),
+        cellWidth: rendering.cellWidth, cellHeight: rendering.cellHeight});
+    let activeGrid = null;
     const notificationView = require('./notification-view').createNotificationView({document,
         focusArtwork: () => input?.focus(), allowed: () => alive() && !settingsShell.isOpen() && !panel?.chooserOpen()});
     const notifier = {push: notificationView.store.push, attachPersistentFeedback: notificationView.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
@@ -238,6 +250,16 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!resizeOwner || !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
         !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
+    function setDrawingGrid(preset, requestId) {
+        const status = session.snapshot();
+        if (!status.closed && !status.saving && !leavePending && !pendingDocumentChanges &&
+            !ordinaryFormFocused(document.activeElement) && !panel?.attributePickerOpen()) {
+            drawingGrid.setPreset(preset);
+            activeGrid = preset;
+        }
+        // A modal can take focus between the native click and renderer delivery.
+        send("big5_drawing_grid_state", {requestId, presetId: activeGrid?.id ?? null});
+    }
     function referenceActionAllowed() {
         const status = session.snapshot();
         return alive() && !status.closed && !status.saving && !setupChoosing && !pendingDocumentChanges && !leavePending &&
@@ -428,12 +450,15 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         displayedArtwork = render;
         if (!render) {
             const state = session.snapshot().state;
-            view.setArtwork({width: state.columns * 10, height: state.rows * 20, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], preview_collection: []});
+            const width = state.columns * rendering.cellWidth, height = state.rows * rendering.cellHeight;
+            view.setArtwork({width, height, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], preview_collection: []});
+            drawingGrid.setArtworkSize(width, height);
             updateBlinkClock(); showPhase(true);
             outline.hidden = true; return;
         }
         const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
         view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [], blink_on_collection: [], preview_collection: previews});
+        drawingGrid.setArtworkSize(render.width, render.height);
         updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
@@ -779,7 +804,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
              elements.canvas_container.removeEventListener("wheel", referenceWheel);
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, handleReferenceAction, refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
+        return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid,
+             refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
             nativeContext: type => ({documentEpoch: session.snapshot().documentEpoch, authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() &&

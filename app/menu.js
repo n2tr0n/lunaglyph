@@ -1,7 +1,9 @@
 const electron = require("electron");
 const events = require("events");
+const {drawingGridPresets} = require("./drawing-grid-presets");
 const darwin = process.platform === "darwin";
 const menus = [];
+const drawingGridStates = new WeakMap();
 const supported_app = {label: "MoeB5ius", submenu: [
     {role: "about", label: "About Moebius"},
     {type: "separator"},
@@ -35,15 +37,26 @@ function debug_menu_template(win) {
     return {label: "Debug", submenu: [{label: "Open Dev Tools", click() {win.openDevTools({mode: "detach"});}}]};
 }
 
+function checkDrawingGrid(grids, presetId) {
+    for (const item of grids.submenu.items) item.checked = item.id === presetId;
+}
+
 class MenuEvent extends events.EventEmitter {
     set_application_menu() { if (darwin) electron.Menu.setApplicationMenu(application); }
     get modal_menu() { return electron.Menu.buildFromTemplate([...(darwin ? [supported_app] : []), {label: "File", submenu: [{role: "close"}]}, ...(darwin ? [window_menu_items] : []), supported_help]); }
     get application_menu() { return application; }
+    confirmDrawingGrid(menu, requestId, presetId) {
+        const state = drawingGridStates.get(menu);
+        if (!state || state.requestId !== requestId ||
+            (presetId !== null && !drawingGridPresets.some(preset => preset.id === presetId))) return;
+        state.presetId = presetId;
+        checkDrawingGrid(menu.getMenuItemById("drawing_grids"), presetId);
+    }
     update_state(doc) {
         const locked = doc.settingsOpen || doc.settingsSaving || doc.resizeOpen;
         const ready = !!doc.ready, idle = ready && !doc.saving && !locked, editable = idle && !doc.blocked;
         const fileAvailable = !doc.pickerOpen && doc.nativeActionPending !== "referenceImage";
-        const referenceAvailable = idle && fileAvailable && !doc.formFocused && !doc.closeRequested && !doc.nativeActionPending;
+        const viewAvailable = idle && fileAvailable && !doc.formFocused && !doc.closeRequested && !doc.nativeActionPending;
         const values = {save: editable && fileAvailable, save_as: editable && fileAvailable, revert_to_last_save: idle && fileAvailable && !!doc.file,
             export_png: editable && fileAvailable, resolve_big5: idle && fileAvailable && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
@@ -56,10 +69,11 @@ class MenuEvent extends events.EventEmitter {
              new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
              settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
              set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
-             open_reference_image: referenceAvailable,
-             show_reference_image: referenceAvailable && !!doc.referenceLoaded,
-             increase_reference_opacity: referenceAvailable && !!doc.referenceShown,
-             decrease_reference_opacity: referenceAvailable && !!doc.referenceShown};
+             drawing_grids: viewAvailable,
+             open_reference_image: viewAvailable,
+             show_reference_image: viewAvailable && !!doc.referenceLoaded,
+             increase_reference_opacity: viewAvailable && !!doc.referenceShown,
+             decrease_reference_opacity: viewAvailable && !!doc.referenceShown};
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
@@ -73,6 +87,16 @@ class MenuEvent extends events.EventEmitter {
         const enabledCommand = (type, id) => () => {
             if (menus[win.id]?.getMenuItemById(id)?.enabled) win.send("big5_command", {type});
         };
+        const gridState = {presetId: null, requestId: 0};
+        function toggleDrawingGrid(presetId) {
+            const grids = menus[win.id]?.getMenuItemById("drawing_grids");
+            if (!grids) return;
+            if (grids.enabled) gridState.presetId = gridState.presetId === presetId ? null : presetId;
+            // Electron toggles the clicked item before invoking its handler.
+            checkDrawingGrid(grids, gridState.presetId);
+            if (grids.enabled) win.send("big5_command", {type: "setDrawingGrid",
+                presetId: gridState.presetId, requestId: ++gridState.requestId});
+        }
         const template = [
             {label: "&File", submenu: [
                 {label: "New", id: "new_document", accelerator: "CmdorCtrl+N", click() {event.emit("new_document", win);}},
@@ -113,6 +137,9 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
                 {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
+                {label: "Drawing Grids", id: "drawing_grids", enabled: false, submenu: drawingGridPresets.map(({id, columns, rows}) => ({
+                    id, label: `${columns}×${rows}`, type: "checkbox", checked: false, click: () => toggleDrawingGrid(id)
+                }))},
                 {type: "separator"},
                 {label: "Open Reference Image…", id: "open_reference_image", accelerator: "CmdorCtrl+Shift+O", enabled: false,
                     click: enabledCommand("openReferenceImage", "open_reference_image")},
@@ -129,6 +156,7 @@ class MenuEvent extends events.EventEmitter {
         template.push(supported_help);
         if (debug) template.push(debug_menu_template(win));
         const menu = electron.Menu.buildFromTemplate(template); menus[win.id] = menu;
+        drawingGridStates.set(menu, gridState);
         return menu;
     }
     get dock_menu() {
