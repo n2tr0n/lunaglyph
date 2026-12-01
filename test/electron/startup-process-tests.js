@@ -11,6 +11,10 @@ const digit = path.join(scratch, 'split-digit.ans');
 const digitHex = '1b5b33316d981b5b33326d41';
 fs.writeFileSync(digit, Buffer.from(digitHex, 'hex'));
 const candidate = {defaultProfile: '0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8', defaultEntries: 19877};
+const legacyFavourites = {version: 1, profiles: {
+    [candidate.defaultProfile]: {revision: 1, favourites: ['41'], banks: [],
+        navigation: {kind: 'fixed', bankId: null, page: 0}},
+}};
 const reviewFile = path.resolve('.local-corpus/font-recon/p51b-observed/candidate-config.json');
 const reviewConfig = JSON.parse(fs.readFileSync(reviewFile, 'utf8'));
 const unavailableFonts = ['missing', 'wrong'].map(kind => {
@@ -46,6 +50,13 @@ const cases = [
         expected: {windows: 0, errors: 0, welcomeClose: method}})),
     {name: 'welcome-new-before-reveal', args: [], expected: {windows: 1, errors: 0, earlyNew: true}},
     {name: 'welcome-settings', args: [], expected: {windows: 1, errors: 0, welcomeSettings: true, welcomeReset: true}},
+    {name: 'renamed-profile-favourites', args: [], legacyPreferences: {big5_personal_character_banks: legacyFavourites},
+        expected: {windows: 1, errors: 0, renamedPreferences: {hash: candidate.defaultProfile, expected: ['41']}}},
+    {name: 'renamed-profile-existing-preferences', args: [], legacyPreferences: {big5_personal_character_banks: legacyFavourites},
+        preferences: {debug: false},
+        expected: {windows: 1, errors: 0, renamedPreferences: {hash: candidate.defaultProfile, expected: []}}},
+    {name: 'renamed-profile-invalid-legacy', args: [], legacyPreferences: '{unclosed',
+        expected: {windows: 1, errors: 0, renamedPreferences: {hash: candidate.defaultProfile, expected: []}}},
     {name: 'welcome-settings-os-open', args: [], expected: {windows: 1, errors: 0, welcomeSettings: true, settingsOSFile: one, sources: [one]}},
     {name: 'welcome-settings-menu-new-pending', args: [], expected: {windows: 1, errors: 0, menuNewPending: true}},
     {name: 'welcome-setup-recover', args: [], environmentPath: '   ',
@@ -77,11 +88,20 @@ const cases = [
 ];
 for (const item of cases) {
     if (process.env.MOEB5_STARTUP_CASE && !item.name.includes(process.env.MOEB5_STARTUP_CASE)) continue;
-    const userData = path.join(scratch, item.name); fs.mkdirSync(userData);
+    const appData = path.join(scratch, item.name);
+    const userData = item.legacyPreferences ? path.join(appData, 'LunaGlyph') : appData;
+    fs.mkdirSync(userData, {recursive: true});
+    const legacyFile = path.join(appData, 'moebius', 'preferences.json');
+    const legacyText = typeof item.legacyPreferences === 'string' ? item.legacyPreferences : JSON.stringify(item.legacyPreferences);
+    if (item.legacyPreferences) {
+        fs.mkdirSync(path.dirname(legacyFile));
+        fs.writeFileSync(legacyFile, legacyText);
+    }
     if (item.preferences) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify(item.preferences));
     const resultFile = path.join(scratch, item.name + '.json');
     const env = {...process.env, MOEB5_STARTUP_USER_DATA: userData, MOEB5_STARTUP_RESULT: resultFile,
         MOEB5_STARTUP_EXPECT: JSON.stringify({welcome: !item.args.length && !item.expected.preReadyOS, ...item.expected})};
+    if (item.legacyPreferences) env.XDG_CONFIG_HOME = appData;
     if (Object.hasOwn(item, 'environmentPath')) {
         if (item.environmentPath === undefined) delete env.MOEB5_LOCAL_CONFIG;
         else env.MOEB5_LOCAL_CONFIG = item.environmentPath;
@@ -93,5 +113,12 @@ for (const item of cases) {
     console.log(item.name, child.stdout, child.stderr);
     assert.equal(child.status, 0, `${item.name}: real production startup failed (${child.error || ''})`);
     assert.ok(fs.existsSync(resultFile));
+    if (item.legacyPreferences) {
+        assert.equal(fs.readFileSync(legacyFile, 'utf8'), legacyText);
+        const written = require('json5').parse(fs.readFileSync(path.join(userData, 'preferences.json'), 'utf8'));
+        assert.equal(written.nick, 'LunaGlyph artist');
+        assert.deepEqual(written.big5_personal_character_banks,
+            item.preferences ? undefined : item.legacyPreferences.big5_personal_character_banks);
+    }
     console.log('PASS:', item.name, fs.readFileSync(resultFile, 'utf8'));
 }

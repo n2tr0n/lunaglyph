@@ -38,9 +38,9 @@ async function run({win, scratch}) {
     assert.deepEqual(redo, {ok: true, canvas: true});
     await barrier(win, "void 0"); assert.match(win.getTitle(), /^\* /);
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(file)}}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — MoeB5ius");
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — LunaGlyph");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:'/tmp/opencode/no-such-file.mb5',kind:'project'}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — MoeB5ius");
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — LunaGlyph");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:1})).then(result=>result.ok)`);
     // Native accelerator must undo exactly one of two edits; a second renderer
     // route would undo the glyph placement too. Forms must retain native shortcuts.
