@@ -1,0 +1,290 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {app, dialog, ipcMain, nativeImage} = require("electron");
+const {wait} = require("./setup-tests");
+
+require("../../app/big5/runtime").configureSoftwareRuntime(app);
+app.setAppPath(path.resolve(__dirname, "../.."));
+const scratch = fs.mkdtempSync("/tmp/opencode/reference-image-");
+app.setPath("userData", scratch);
+const authentic = process.argv.includes("--authentic");
+const configPath = authentic ? process.env.MOEB5_LOCAL_CONFIG : path.resolve("app/big5/data/default-config.json");
+const controller = `require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready`;
+const timer = setTimeout(() => { console.error("Reference image check timed out"); app.exit(1); }, 115000);
+
+app.whenReady().then(async () => {
+    assert.ok(configPath, "Authentic run requires the local profile");
+    const main = require("../../app/moebius");
+    const menu = require("../../app/menu");
+    const documentMenu = menu.document_menu;
+    const menus = new Map();
+    menu.document_menu = function (win, ...args) {
+        const result = documentMenu.call(this, win, ...args);
+        menus.set(win.id, result);
+        return result;
+    };
+    const win = await main.new_document_window({configPath});
+    win.setContentSize(1000, 740);
+    const js = script => win.webContents.executeJavaScript(script).catch(error => {
+        throw new Error(`Renderer check failed: ${script}`, {cause: error});
+    });
+    const command = cmd => js(`${controller}.then(async ui => {
+        const {ok, error} = await ui.command(${JSON.stringify(cmd)});
+        return {ok, error};
+    })`);
+    const settle = async () => {
+        await js(`${controller}.then(ui => ui.idle())`);
+        await js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    };
+    const item = id => menus.get(win.id).getMenuItemById(id);
+    const view = "document.getElementById('reference_image')";
+    const image = `getComputedStyle(${view}).backgroundImage`;
+    const shown = `!${view}.hidden && getComputedStyle(${view}).display !== 'none'`;
+    const opacity = `Number(getComputedStyle(${view}).opacity)`;
+    const state = () => js(`${controller}.then(ui => {
+        const {state, cursor, selectionMode, rectangle, dirty, canUndo, canRedo} = ui.session.snapshot();
+        return {state, cursor, selectionMode, rectangle, dirty, canUndo, canRedo};
+    })`);
+    const png = () => js(`${controller}.then(async ui => {
+        const result = await ui.command({type: 'exportPng'});
+        if (!result.ok) throw Error(result.error.message);
+        return Buffer.from(result.bytes).toString('base64');
+    })`);
+
+    await settle();
+    if (authentic) {
+        const result = await command({type: "open", kind: "ansi", path: path.resolve(".local-corpus/intake/ANS/503.ans")});
+        assert.equal(result.ok, true, JSON.stringify(result.error));
+    }
+    assert.ok(item("open_reference_image")?.enabled, "View menu offers Open Reference Image");
+    assert.ok(!item("show_reference_image").enabled && !item("show_reference_image").checked);
+    assert.equal(item("clear_reference_image"), null, "View menu has no Clear Reference Image action");
+    assert.ok(!item("increase_reference_opacity").enabled);
+    assert.equal(await js(image), "none");
+
+    const fixture = nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255, 0, 0, 255, 255]), {width: 2, height: 1});
+    const pngPath = path.join(scratch, "reference.png");
+    const jpegPath = path.join(scratch, "reference.jpg");
+    const invalidPath = path.join(scratch, "invalid.png");
+    const projectPath = path.join(scratch, "artwork.mb5");
+    fs.writeFileSync(pngPath, fixture.toPNG());
+    fs.writeFileSync(jpegPath, fixture.toJPEG(90));
+    fs.writeFileSync(invalidPath, "not an image");
+    const saved = await command({type: "saveAs", destination: projectPath});
+    assert.equal(saved.ok, true, JSON.stringify(saved.error));
+    const baselineProject = fs.readFileSync(projectPath);
+    const baseline = await state();
+    const baselinePng = await png();
+    const preview = () => js("Array.from(document.querySelectorAll('#preview canvas'), canvas => canvas.toDataURL()).join(' ')");
+    const baselinePreview = await preview();
+
+    const originalPicker = dialog.showOpenDialog, originalSyncPicker = dialog.showOpenDialogSync, originalSavePicker = dialog.showSaveDialog;
+    let nextPath, pickerCalls = 0, pickerHold;
+    dialog.showOpenDialog = async () => {
+        pickerCalls++;
+        if (pickerHold) return pickerHold();
+        return {canceled: !nextPath, filePaths: nextPath ? [nextPath] : []};
+    };
+    function holdPicker() {
+        const {promise: entered, resolve: signalEntry} = deferred();
+        const {promise: result, resolve: finish} = deferred();
+        pickerHold = () => { signalEntry(); return result; };
+        return {entered, finish};
+    }
+    function deferred() {
+        // Electron 28 runs Node 18, before Promise.withResolvers.
+        let resolve;
+        const promise = new Promise(done => { resolve = done; });
+        return {promise, resolve};
+    }
+    async function openImage(file) {
+        nextPath = file;
+        const calls = pickerCalls;
+        item("open_reference_image").click();
+        await wait(win, `${controller}.then(ui => ui.idle()).then(() => true)`);
+        await settle();
+        assert.equal(pickerCalls, calls + 1, "Menu opens the native picker once");
+    }
+    async function openImageWithShortcut(file, modifiers) {
+        nextPath = file;
+        const calls = pickerCalls;
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await key("O", modifiers);
+        await wait(win, `${controller}.then(ui => ui.idle()).then(() => true)`);
+        await settle();
+        assert.equal(pickerCalls, calls + 1, "Reference-image shortcut opens its picker once");
+    }
+    async function key(keyCode, modifiers) {
+        win.webContents.sendInputEvent({type: "keyDown", keyCode, modifiers});
+        win.webContents.sendInputEvent({type: "keyUp", keyCode, modifiers});
+        await settle();
+    }
+    const point = target => js(`(() => {
+            const r = document.getElementById(${JSON.stringify(target)}).getBoundingClientRect();
+            return {x: Math.ceil(Math.max(0, r.left) + 20), y: Math.ceil(Math.max(0, r.top) + 20)};
+        })()`);
+    async function wheel(target, deltaY, modifiers) {
+        const {x, y} = await point(target);
+        await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers});
+        await settle();
+    }
+    try {
+        win.webContents.debugger.attach("1.3");
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await key("Tab", ["control"]);
+        assert.equal(await js(shown), false, "Ctrl+Tab is inert without a reference image");
+        assert.equal(pickerCalls, 0);
+        let artworkPickerCalls = 0;
+        dialog.showOpenDialogSync = () => { artworkPickerCalls++; return undefined; };
+        await openImageWithShortcut(pngPath, [process.platform === "darwin" ? "meta" : "control", "shift"]);
+        assert.equal(artworkPickerCalls, 0, "Reference-image shortcut never opens artwork picker");
+        const referenceCallsBeforeArtworkShortcut = pickerCalls;
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await key("O", ["control", "alt"]);
+        await settle();
+        assert.equal(artworkPickerCalls, 1, "Ctrl+Alt+O opens artwork picker");
+        assert.equal(pickerCalls, referenceCallsBeforeArtworkShortcut, "Ctrl+Alt+O never opens reference picker");
+        dialog.showOpenDialogSync = originalSyncPicker;
+        const original = await js(image);
+        assert.match(original, /^url\("data:image\/png;base64,/);
+        assert.equal(await js(opacity), 0.4);
+        assert.equal(await js(shown), true);
+        assert.equal(item("show_reference_image").checked, true);
+        await wheel("canvas_container", -120, 1);
+        await key("]", ["alt"]);
+        item("increase_reference_opacity").click();
+        await settle();
+        assert.equal(await js(opacity), 0.55);
+
+        await key("Tab", ["control"]);
+        assert.equal(await js(shown), false, "Ctrl+Tab hides the reference");
+        assert.equal(item("show_reference_image").checked, false);
+        assert.equal(item("increase_reference_opacity").enabled, false);
+        await wheel("canvas_container", -120, 1);
+        await key("Tab", ["control"]);
+        assert.equal(await js(shown), true, "Ctrl+Tab shows the reference");
+        assert.equal(await js(opacity), 0.55, "Showing again restores opacity");
+        assert.equal(item("show_reference_image").checked, true);
+
+        await js("document.querySelector('[data-bank-page-input]').focus()");
+        assert.equal(await js("document.activeElement.matches('[data-bank-page-input]')"), true);
+        await key("Tab", ["control"]);
+        await wheel("canvas_container", -120, 1);
+        assert.equal(await js(shown), true, "Form focus suppresses the toggle");
+        assert.equal(await js(opacity), 0.55, "Form focus suppresses opacity");
+        await js(`${controller}.then(ui => ui.focusArtwork())`);
+        await wheel("toolbar", -120, 1);
+        await wheel("canvas_container", 120, 0);
+        assert.equal(await js(opacity), 0.55, "Plain and out-of-artwork wheel do not set opacity");
+        await key("[", ["alt"]);
+        assert.equal(await js(opacity), 0.5);
+        await wheel("canvas_container", 120, 1);
+        assert.equal(await js(opacity), 0.45);
+        for (let step = 0; step < 12; step++) item("decrease_reference_opacity").click();
+        await settle();
+        assert.equal(await js(opacity), 0);
+        assert.equal(item("show_reference_image").checked, true, "Zero opacity is still shown");
+        for (let step = 0; step < 22; step++) item("increase_reference_opacity").click();
+        await settle();
+        assert.equal(await js(opacity), 1);
+
+        await openImage(null);
+        await openImage(invalidPath);
+        await wait(win, "document.getElementById('big5-notifications').textContent.includes('Could not open reference image')");
+        assert.equal(await js(image), original);
+        assert.equal(await js(opacity), 1);
+        await openImage(jpegPath);
+        assert.notEqual(await js(image), original);
+        assert.equal(await js(opacity), 0.4);
+        item("show_reference_image").click();
+        await settle();
+        assert.equal(await js(shown), false, "Menu click can also hide the reference");
+        await key("Tab", ["control"]);
+        assert.equal(await js(shown), true);
+
+        await wheel("canvas_container", -120, 2);
+        assert.ok(Math.abs(win.webContents.zoomFactor - 1.1) < 1e-10, "Ctrl+wheel still zooms");
+        const alignment = await js(`(() => {
+            const canvas = document.getElementById('canvas_container'), viewport = document.getElementById('viewport');
+            viewport.scrollLeft = 30; viewport.scrollTop = 30;
+            const a = canvas.getBoundingClientRect(), b = ${view}.getBoundingClientRect(), style = getComputedStyle(${view});
+            return {same: ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]),
+                scrolled: !!(viewport.scrollLeft || viewport.scrollTop), fit: style.backgroundSize, hit: style.pointerEvents};
+        })()`);
+        assert.deepEqual(alignment, {same: true, scrolled: true, fit: "100%", hit: "none"});
+        assert.deepEqual(await state(), baseline, "Reference controls preserve artwork, cursor, selection and history");
+        assert.equal(await preview(), baselinePreview);
+        assert.equal(await png(), baselinePng);
+        assert.equal((await command({type: "save"})).ok, true);
+        assert.deepEqual(fs.readFileSync(projectPath), baselineProject);
+
+        let competingOpens = 0;
+        dialog.showOpenDialogSync = () => { competingOpens++; };
+        const held = holdPicker();
+        item("open_reference_image").click();
+        await held.entered;
+        await main.open(win, true);
+        assert.equal(competingOpens, 0, "The reference picker prevents the main-process artwork picker from opening");
+        assert.equal(item("open_in_current_window").enabled, false);
+        assert.equal(item("save_as").enabled, false);
+        assert.equal(item("export_png").enabled, false);
+        let competingSaves = 0;
+        dialog.showSaveDialog = async () => {
+            competingSaves++;
+            return {canceled: true};
+        };
+        // Model a command already in transit when main disabled its menu item.
+        win.send("big5_command", {type: "exportPng"});
+        await js("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+        assert.equal(competingSaves, 0, "Renderer file commands wait for the reference picker to settle");
+        held.finish({canceled: true, filePaths: []});
+        pickerHold = null;
+        await settle();
+        assert.equal(item("save_as").enabled, true);
+        assert.equal(competingSaves, 1, "The queued export can open its picker after the reference picker closes");
+
+        const beforeOpen = await js(image);
+        assert.equal((await command({type: "open", kind: "project", path: projectPath})).ok, true);
+        assert.equal(await js(image), beforeOpen, "Opening artwork in this window retains its reference");
+        const other = await main.new_document_window({configPath});
+        await other.webContents.executeJavaScript(`${controller}.then(ui => ui.idle())`);
+        assert.equal(await other.webContents.executeJavaScript(image), "none");
+        assert.equal(menus.get(other.id).getMenuItemById("show_reference_image").enabled, false);
+        const late = holdPicker();
+        menus.get(other.id).getMenuItemById("open_reference_image").click();
+        await late.entered;
+        const otherId = other.id;
+        let latePublications = 0;
+        const countLate = (_event, payload) => { if (payload.id === otherId && payload.loaded) latePublications++; };
+        ipcMain.on("big5_reference_state", countLate);
+        try {
+            const closed = new Promise(resolve => other.once("closed", resolve));
+            other.close();
+            late.finish({canceled: false, filePaths: [pngPath]});
+            pickerHold = null;
+            await closed;
+            assert.equal(latePublications, 0, "Closing discards a reference choice returned by the pending picker");
+        } finally {
+            ipcMain.removeListener("big5_reference_state", countLate);
+        }
+
+        win.focus();
+        const {x, y} = await point("canvas_container");
+        await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1});
+        await win.webContents.debugger.sendCommand("Input.dispatchMouseEvent", {type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1});
+        win.webContents.sendInputEvent({type: "keyDown", keyCode: "Z"});
+        win.webContents.sendInputEvent({type: "char", keyCode: "Z"});
+        win.webContents.sendInputEvent({type: "keyUp", keyCode: "Z"});
+        await settle();
+        assert.equal((await state()).dirty, true, "Artwork pointer and typing input still work with the overlay shown");
+        assert.ok(item("show_reference_image").enabled && item("show_reference_image").checked,
+            "Reference remains available after artwork edits without a Clear action");
+        console.log(`PASS: reference image menu, Ctrl+Tab, opacity, geometry and artwork isolation (${authentic ? "authentic 503.ans" : "shipped profile"})`);
+    } finally {
+        dialog.showOpenDialog = originalPicker;
+        dialog.showOpenDialogSync = originalSyncPicker;
+        dialog.showSaveDialog = originalSavePicker;
+        menu.document_menu = documentMenu;
+    }
+}).then(() => { clearTimeout(timer); app.exit(0); }, error => { console.error(error); app.exit(1); });

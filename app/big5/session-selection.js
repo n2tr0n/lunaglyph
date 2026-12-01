@@ -1,8 +1,9 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {createRectangle} = require("./selection");
-const {extractBlock, planBlockEdit, getBlockEditMetadata} = require("./block-edit");
+const {extractBlock, planBlockEdit, getBlockEditMetadata, placementModes} = require("./block-edit");
 const {copyBlock} = require("./block");
+const {transformBlock} = require("./block-transform");
 const {encodeClipboard, decodeClipboard} = require("./clipboard-codec");
 const {createBlank} = require("./model");
 const {fail, freeze} = require("./util");
@@ -10,8 +11,10 @@ const {fail, freeze} = require("./util");
 const shapes = Object.freeze({selectRectangle: ["type", "anchor", "focus"], selectAll: ["type"], deselect: ["type"],
     copySelection: ["type"], cutSelection: ["type"], clearSelection: ["type"], beginCopyBlock: ["type"],
     beginMoveBlock: ["type"], beginPaste: ["type"], positionPreview: ["type", "x", "y"],
-    placePreview: ["type"], cancelPreview: ["type"]});
+    placePreview: ["type"], cancelPreview: ["type"], stampPreview: ["type"], centerPreview: ["type"],
+    transformPreview: ["type", "direction"], setPreviewPlacementMode: ["type", "mode"]});
 const selectionCommands = Object.freeze(Object.keys(shapes));
+const floatingActions = Object.freeze(["transformPreview", "setPreviewPlacementMode", "centerPreview", "stampPreview"]);
 function record(value, keys) {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Command must be a data record");
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -27,13 +30,15 @@ function captureSelectionCommand(command, type) {
         for (const point of [captured.anchor, captured.focus]) if (!Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) fail("INVALID_COMMAND", "Rectangle endpoints require integer coordinates");
     }
     if (type === "positionPreview" && (!Number.isSafeInteger(captured.x) || !Number.isSafeInteger(captured.y))) fail("INVALID_COMMAND", "Preview position requires integer physical coordinates");
+    if (type === "transformPreview" && !["x", "y"].includes(captured.direction)) fail("INVALID_COMMAND", "Unknown block transform");
+    if (type === "setPreviewPlacementMode" && !placementModes.includes(captured.mode)) fail("INVALID_COMMAND", "Unknown placement mode");
     return freeze(captured);
 }
 
 // This coordinator has no stack, document or renderer of its own. All callbacks
 // execute inside the session's edit queue; history remains the commit authority.
 function createSelectionCoordinator({getHistory, getProfile, getRendering, getRenderer, getEpoch, getTypingColors, clipboard, publish, feedback}) {
-    let preview = null;
+    let preview = null, nextPreviewId = 0;
     const history = () => getHistory();
     function requireRectangle() {
         const rect = history().snapshot().rectangle;
@@ -50,18 +55,26 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
     }
     function plan(value) {
         return planBlockEdit(value.preSnapshot, {type: value.kind === "move" ? "moveRectangle" : "placeBlock",
-            ...(value.kind === "move" ? {source: value.source} : {}), block: value.block, ...value.position}, getProfile());
+            ...(value.kind === "move" ? {source: value.source} : {}), block: value.block, ...value.position, mode: value.mode}, getProfile());
     }
-    async function paintPreview(value) {
+    async function paintPreview(value, renderedState) {
         const result = plan(value), metadata = getBlockEditMetadata(result);
-        const valid = !!metadata.placed || value.kind === "move";
-        const blank = createBlank({columns: value.block.columns, rows: value.block.rows, profile: getProfile(), rendering: getRendering()});
-        const artifact = {...blank, cells: value.block.cells.map((cell, i) => cell || blank.cells[i])};
-        const blockRender = await getRenderer().render(artifact);
-        const candidateRender = await getRenderer().render(result.snapshot.state);
+        const valid = !!metadata.placed || (value.kind === "move" && value.mode === "over");
+        let blockRender = preview?.block === value.block ? preview.display.blockRender : null;
+        if (!blockRender) {
+            const blank = createBlank({columns: value.block.columns, rows: value.block.rows, profile: getProfile(), rendering: getRendering()});
+            const artifact = {...blank, cells: value.block.cells.map((cell, i) => cell || blank.cells[i])};
+            blockRender = await getRenderer().render(artifact);
+        }
+        const candidateRender = renderedState && !result.transaction ? renderedState : await getRenderer().render(result.snapshot.state);
         // Canvas artifacts are intentionally not deep-frozen; editor/block data is.
         return Object.freeze({...value, valid, validity: freeze({valid, code: valid ? null : "NO_FITTING_CONTENT"}),
-            display: Object.freeze({blockRender, candidateRender, spill: metadata.spill, placed: metadata.placed})});
+             display: Object.freeze({blockRender, candidateRender, spill: metadata.spill, placed: metadata.placed})});
+    }
+    async function updatePreview(value) {
+        preview = await paintPreview(value);
+        publish();
+        return {ok: true, changed: false, preview};
     }
     async function commitBlock(result, beforeCommit) {
         const render = result.transaction || beforeCommit ? await getRenderer().render(result.snapshot.state) : undefined;
@@ -74,7 +87,7 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
         preview: () => preview,
         reset() { preview = null; },
         guard(type) {
-            if (preview && !["positionPreview", "placePreview", "cancelPreview", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback"].includes(type)) fail("PREVIEW_ACTIVE", "Place or cancel the active block preview first");
+            if (preview && !["positionPreview", "placePreview", "cancelPreview", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...floatingActions].includes(type)) fail("PREVIEW_ACTIVE", "Place or cancel the active block preview first");
             if (history().snapshot().rectangle && ["commitText", "typeEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors"].includes(type)) fail("RECTANGLE_ACTIVE", "Clear/deselect the rectangle or use a block command");
         },
         async execute(command) {
@@ -121,23 +134,40 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                     }
                     const position = freeze(source ? {x: source.bounds.x, y: source.bounds.y} : {x: before.cursor.x, y: before.cursor.y});
                     const next = await paintPreview({kind: command.type === "beginMoveBlock" ? "move" : command.type === "beginCopyBlock" ? "copy" : "paste",
-                        block, preSnapshot: before, documentEpoch: getEpoch(), source, position});
+                         id: ++nextPreviewId, mode: "over", block, preSnapshot: before, documentEpoch: getEpoch(), source, position});
                     preview = next; feedback(diagnostics, originalText); publish();
                     return {ok: true, changed: false, preview, diagnostics, ...(originalText !== undefined ? {originalText} : {})};
                 }
                 case "positionPreview": {
                     const retained = requirePreview();
-                    if (!Number.isSafeInteger(command.x) || !Number.isSafeInteger(command.y)) fail("INVALID_COMMAND", "Preview position requires integer physical coordinates");
-                    const next = await paintPreview({...retained, position: freeze({x: command.x, y: command.y})});
-                    preview = next; publish(); return {ok: true, changed: false, preview};
+                    return updatePreview({...retained, position: freeze({x: command.x, y: command.y})});
                 }
-                case "placePreview": {
+                case "transformPreview": {
+                    const retained = requirePreview();
+                    const block = transformBlock(retained.block, command.direction, profile, getRenderer());
+                    return updatePreview({...retained, block});
+                }
+                case "setPreviewPlacementMode": {
+                    const retained = requirePreview();
+                    if (retained.mode === command.mode) return {ok: true, changed: false, preview: retained};
+                    return updatePreview({...retained, mode: command.mode});
+                }
+                case "centerPreview": {
+                    const retained = requirePreview();
+                    const {block, position} = retained;
+                    const x = Math.max(0, Math.floor((before.state.columns - block.columns) / 2)) + block.reference.x;
+                    if (x === position.x) return {ok: true, changed: false, preview: retained};
+                    return updatePreview({...retained, position: freeze({x, y: position.y})});
+                }
+                case "placePreview": case "stampPreview": {
                     const retained = requirePreview();
                     if (!retained.valid) fail("NO_FITTING_CONTENT", "No whole character fits; reposition or cancel the preview");
                     const result = plan(retained);
                     // Always re-render: PNG/export can supersede a display artifact's revision.
                     const render = await getRenderer().render(result.snapshot.state);
-                    requirePreview(); history().commit(result); preview = null; publish();
+                    const next = command.type === "stampPreview" ? await paintPreview({...retained,
+                        kind: retained.kind === "move" ? "copy" : retained.kind, source: null, preSnapshot: result.snapshot}, render) : null;
+                    requirePreview(); history().commit(result); preview = next; publish();
                     return {ok: true, changed: !!result.transaction, render, diagnostics: result.diagnostics};
                 }
                 case "cancelPreview": {
@@ -149,4 +179,4 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
         }
     });
 }
-module.exports = {selectionCommands, captureSelectionCommand, createSelectionCoordinator};
+module.exports = {selectionCommands, floatingActions, captureSelectionCommand, createSelectionCoordinator};

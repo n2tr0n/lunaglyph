@@ -8,7 +8,9 @@ async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const complete = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
     // Simulate a retained identity absent from this view's catalogue; default UAO maps every structural pair.
-    const catalog = {...complete, all: complete.all.filter(entry => entry.key !== "8140")};
+    const privateFixture = {...complete.all.find(entry => entry.key === "43"), privateSlot: true};
+    const catalog = {...complete, all: complete.all.filter(entry => entry.key !== "8140").map(entry => entry.key === "43" ? privateFixture : entry),
+        privateSlots: [privateFixture]};
     const host = document.createElement("div"); document.body.append(host);
     const id = "a".repeat(32), activations = [], selections = [], navigation = [], operations = [];
     let personal = emptyPersonalProfile();
@@ -64,6 +66,18 @@ async function run({configPath}) {
     assert.deepEqual(personal.favourites, ["41"]); assert.equal(activations.length, 1); assert.equal(selections.length, 0);
     assert.equal(host.querySelector("[data-chooser]").hidden, false, "Favourite action does not close chooser");
     click('[data-chooser-cancel]'); assert.equal(view.getActiveSource(), `personal:bank:${id}`);
+    personal = {...personal, favourites: ["41", "a440"]};
+    view.updatePersonal(personal);
+    selectCollection("ascii", host);
+    assert.equal(host.querySelector("[data-script-filter]").value, "ascii", "the chooser is open on its ASCII Type filter");
+    assert.equal(host.querySelector('[data-grid-entry][data-key="a440"]'), null, "the non-ASCII favorite is outside the current filter");
+    selectCollection("personal:favourites", host);
+    assert.equal(host.querySelector("[data-script-filter]").disabled, true, "switching in-dialog to Favorites disables Type");
+    assert.deepEqual([...host.querySelectorAll("[data-grid-entry]")].map(entry => entry.dataset.key), ["41", "a440"],
+        "switching from ASCII Type to Favorites shows the mixed saved collection");
+    click("[data-chooser-cancel]");
+    personal = {...personal, favourites: ["41"]};
+    view.updatePersonal(personal);
     const before = view.snapshot(), assignments = [], cancellations = [];
     assert.equal(view.openAssignmentChooser({initialKey: "41", onChoose: key => assignments.push(key), onCancel: () => cancellations.push(true)}), true);
     click('[data-grid-entry][data-key="42"]');
@@ -72,6 +86,23 @@ async function run({configPath}) {
     view.openAssignmentChooser({initialKey: "41", onChoose: key => assignments.push(key), onCancel: () => cancellations.push(true)});
     click('[data-chooser-cancel]'); assert.deepEqual(assignments, ["42"]); assert.equal(cancellations.length, 1);
     select("personal:favourites"); await turn(); assert.deepEqual(view.getBankSlot(0).bytes, [65]);
+    select("ascii"); await turn();
+    select("personal:favourites"); await turn();
+    assert.equal(host.querySelector("[data-script-filter]").value, "all", "personal sources reset a previous built-in type filter");
+    assert.equal(host.querySelector("[data-script-filter]").disabled, true, "Type is disabled while browsing Favorites");
+    assert.equal(host.querySelectorAll("[data-grid-entry]").length, 1, "Favorites shows its eligible entries without the built-in filter");
+    select(`personal:bank:${id}`); await turn();
+    assert.equal(host.querySelector("[data-script-filter]").disabled, true, "Type is disabled for named favorites");
+    select("all"); await turn();
+    assert.equal(host.querySelector("[data-script-filter]").disabled, false, "Type is enabled again in the built-in collection");
+    select("personal:favourites"); await turn();
+    const privateKey = catalog.privateSlots[0].key;
+    view.updatePersonal({...personal, favourites: [privateKey]});
+    view.requestChooser(privateKey); await turn();
+    assert.equal(host.querySelector("[data-script-filter]").value, "all", "opening a personal source with an initial private key does not apply a built-in type filter");
+    assert.equal(host.querySelector("[data-script-filter]").disabled, true);
+    assert.ok(host.querySelector(`[data-grid-entry][data-key="${privateKey}"]`), "saved private-slot identity remains eligible in its personal source");
+    click("[data-chooser-cancel]");
     view.updatePersonal({...personal, favourites: ["8140"]}); await turn();
     assert.equal(view.getBankSlot(0), null); assert.match(host.querySelector('[data-glyph]').title, /unmapped|not declared|UNMAPPED/i);
     select(`personal:bank:${id}`);

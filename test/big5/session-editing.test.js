@@ -25,7 +25,7 @@ async function setup(t, options = {}) {
         {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0, blink: false}]},
         {type: "place", x: 1, y: 0, bytes: [0xa4, 0x40], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]},
         {type: "place", x: 3, y: 0, bytes: [89], attrs: [{fg: 5, bg: 4, blink: false}]},
-        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: false}]},
+        {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: !!options.resizeBlink}]},
         {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1, blink: false}]}
     ]) state = applyOperation(state, command, p).state;
     const file = path.join(dir, "fixture.mb5");
@@ -39,6 +39,75 @@ const context = s => { const {state, cursor, selection} = s.snapshot(); return {
 const point = (s, x, y = 0) => s.dispatch({type: "moveCursor", action: {type: "point", x, y}});
 const text = (s, value, epoch = s.snapshot().documentEpoch) => s.dispatch({type: "commitText", text: value, documentEpoch: epoch});
 const cells = s => s.snapshot().state.cells.map(c => [c.bytes, c.fg, c.bg]);
+const resize = (s, columns, rows) => s.dispatch({type: "resizeCanvas", columns, rows});
+
+test("resize is one edit and Undo restores exact cut artwork and editor context", async t => {
+    const {s} = await setup(t, {resizeBlink: true});
+    await point(s, 5, 1);
+    await s.dispatch({type: "selectRectangle", anchor: {x: 4, y: 0}, focus: {x: 5, y: 1}});
+    const before = s.snapshot();
+    assert.equal((await resize(s, 5, 1)).changed, true);
+    const after = s.snapshot();
+    assert.deepEqual(after.state.cells[4], {owner: 4, bytes: [32], fg: 7, bg: 0, blink: false});
+    assert.deepEqual(after.cursor, {x: 4, y: 0, preferredX: 4});
+    assert.equal(after.rectangle, null);
+    assert.equal(after.dirty, true);
+    assert.equal(after.documentEpoch, before.documentEpoch);
+    assert.equal(after.projectPath, before.projectPath);
+    await s.dispatch({type: "undo"});
+    assert.deepEqual(s.snapshot().state, before.state);
+    assert.equal(s.snapshot().state.cells[5].blink, true);
+    assert.deepEqual(s.snapshot().rectangle, before.rectangle);
+    assert.deepEqual(s.snapshot().cursor, before.cursor);
+    assert.equal(s.snapshot().dirty, false);
+    await s.dispatch({type: "redo"});
+    assert.deepEqual(s.snapshot().state, after.state);
+    assert.equal(s.snapshot().rectangle, null);
+});
+
+test("invalid, no-op, and failed-render resize preserve artwork and the redo branch", async t => {
+    const options = {};
+    const {s} = await setup(t, options);
+    await s.dispatch({type: "place", x: 0, y: 1, bytes: [65]});
+    await s.dispatch({type: "undo"});
+    const before = s.snapshot().state;
+    assert.equal(s.snapshot().canRedo, true);
+    assert.equal((await resize(s, 6, 2)).changed, false);
+    assert.equal((await resize(s, 81, 2)).error.code, "INVALID_STATE");
+    options.failRender = true;
+    assert.match((await resize(s, 4, 1)).error.message, /injected render failure/);
+    assert.equal(s.snapshot().state, before);
+    assert.equal(s.snapshot().dirty, false);
+    assert.equal(s.snapshot().canRedo, true);
+});
+
+test("resize rejects a floating block without changing its preview or artwork", async t => {
+    const {s} = await setup(t);
+    await s.dispatch({type: "selectRectangle", anchor: {x: 1, y: 0}, focus: {x: 2, y: 0}});
+    assert.equal((await s.dispatch({type: "beginCopyBlock"})).ok, true);
+    const before = s.snapshot();
+    assert.equal((await resize(s, 4, 1)).error.code, "PREVIEW_ACTIVE");
+    assert.equal(s.snapshot().preview, before.preview);
+    assert.equal(s.snapshot().state, before.state);
+});
+
+test("resize refuses artwork changed by an earlier queued edit", async t => {
+    const options = {};
+    const {s} = await setup(t, options);
+    let release;
+    options.renderGate = new Promise(resolve => { release = resolve; });
+    t.after(() => release());
+    const started = new Promise(resolve => { options.renderStarted = resolve; });
+    const edit = s.dispatch({type: "place", x: 0, y: 1, bytes: [65]});
+    await started;
+    const resizeRequest = resize(s, 4, 1);
+    release();
+    options.renderGate = null;
+    assert.equal((await edit).ok, true);
+    assert.equal((await resizeRequest).error?.code, "STALE_RESIZE");
+    assert.equal(s.snapshot().state.columns, 6);
+    assert.deepEqual(s.snapshot().state.cells[6].bytes, [65]);
+});
 
 test("bank click overwrite preserves typing mode, advances by width and stops at row edge with undo/redo", async t => {
     const {s} = await setup(t);

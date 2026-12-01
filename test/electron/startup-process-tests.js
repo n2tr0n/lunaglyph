@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const scratch = fs.mkdtempSync('/tmp/opencode/moeb5-startup-');
 const one = path.join(scratch, 'cli.ANS'), two = path.join(scratch, 'cli-two.ans');
 fs.writeFileSync(one, 'A'); fs.writeFileSync(two, 'B');
+const missing = path.join(scratch, 'missing.ans'), broken = path.join(scratch, 'broken.mb5');
+fs.writeFileSync(broken, 'not an editable project');
 const digit = path.join(scratch, 'split-digit.ans');
 const digitHex = '1b5b33316d981b5b33326d41';
 fs.writeFileSync(digit, Buffer.from(digitHex, 'hex'));
@@ -43,10 +45,29 @@ const cases = [
     ...['button','escape'].map(method => ({name: `welcome-close-${method}`, args: [],
         expected: {windows: 0, errors: 0, welcomeClose: method}})),
     {name: 'welcome-new-before-reveal', args: [], expected: {windows: 1, errors: 0, earlyNew: true}},
+    {name: 'welcome-settings', args: [], expected: {windows: 1, errors: 0, welcomeSettings: true, welcomeReset: true}},
+    {name: 'welcome-settings-os-open', args: [], expected: {windows: 1, errors: 0, welcomeSettings: true, settingsOSFile: one, sources: [one]}},
+    {name: 'welcome-settings-menu-new-pending', args: [], expected: {windows: 1, errors: 0, menuNewPending: true}},
     {name: 'welcome-setup-recover', args: [], environmentPath: '   ',
         preferences: {debug: false, sentinel: {preserve: true}},
         expected: {windows: 1, errors: 0, setupError: 'Invalid environment configuration path', action: 'recover',
             recoveryConfig: process.env.MOEB5_LOCAL_CONFIG}},
+    {name: 'welcome-open-ansi', args: [],
+        expected: {welcomeOpen: 'ansi', windows: 2, errors: 1, sources: [one, two], missing, errorPaths: ['missing.ans']}},
+    {name: 'welcome-open-project', args: [],
+        expected: {welcomeOpen: 'project', windows: 1, errors: 0, project: path.join(scratch, 'welcome.mb5')}},
+    {name: 'welcome-open-existing', args: [],
+        expected: {welcomeOpen: 'existing', windows: 1, errors: 0, sources: [one]}},
+    {name: 'welcome-open-continue-after-close', args: [],
+        expected: {welcomeOpen: 'continue-after-close', windows: 1, errors: 0, firstPath: one, sources: [two]}},
+    {name: 'welcome-open-renderer-exit', args: [],
+        expected: {welcomeOpen: 'renderer-exit', crashPath: one}},
+    {name: 'welcome-open-invalid-project', args: [],
+        expected: {welcomeOpen: 'invalid-project', broken}},
+    ...['recover', 'close'].map(action => ({name: `welcome-open-setup-${action}`, args: [], environmentPath: '   ',
+        preferences: {debug: false, sentinel: {preserve: true}},
+        expected: {welcomeOpen: 'setup', windows: 1, errors: 0, sources: [one],
+            setupError: 'Invalid environment configuration path', action, recoveryConfig: process.env.MOEB5_LOCAL_CONFIG}})),
     ...unavailableFonts,
     {name: 'no-file', args: [], expected: {windows: 1, errors: 0}},
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0, welcome: true}},

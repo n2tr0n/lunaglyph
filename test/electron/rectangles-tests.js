@@ -14,7 +14,7 @@ async function environment(){
 }
 async function interactions(){
     const env=await environment(),{ui,$,ok,event,tool,fill,channels,choose,pixels}=env;
-    await tool("rectangle-character");await ui.idle();assert.equal($("big5-tool-rectangle").dataset.style,"outline");assert.equal($("big5-rectangle-fill-label").hidden,true);await tool("line-character");await ui.idle();assert.equal($("big5-rectangle-controls").hidden,true);await tool("rectangle-colorize");await ui.idle();assert.equal($("big5-rectangle-paint-fg").disabled,false);
+    await tool("rectangle-character");await ui.idle();assert.equal($("big5-tool-rectangle").dataset.style,"outline");assert.equal($("big5-rectangle-fill-label"),null);await tool("line-character");await ui.idle();assert.equal($("big5-rectangle-controls").hidden,true);await tool("rectangle-colorize");await ui.idle();assert.equal($("big5-rectangle-paint-fg").disabled,false);
     const bytes=ui.session.activeResources().profile.lookup([162,204])?[162,204]:[162,98];await choose(bytes);await ok({type:"setTypingColors",fg:6,bg:3});
     await ok({type:"place",x:2,y:0,bytes:[164,64],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     for(const style of ["outline","filled"]){await tool("rectangle-character");await ui.idle();fill(style);await ui.idle();const before=context(ui.session.snapshot()),p=pixels(),want=structuredClone(before);want.state.cells[2]={blink: false, owner:2,bytes:[32],fg:9,bg:4};

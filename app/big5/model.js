@@ -1,13 +1,17 @@
 const {fail, freeze} = require("./util");
 const {isProxy} = require("node:util").types;
 
-function dimensions(columns, rows) {
-    if (!Number.isInteger(columns) || columns < 1 || columns > 80 || !Number.isInteger(rows) || rows < 1 || rows > 300 || columns * rows > 24000) fail("INVALID_STATE", "Invalid grid dimensions");
+const GRID_LIMITS = Object.freeze({columns: 80, rows: 300, cells: 24000});
+
+function validateDimensions(columns, rows) {
+    if (!Number.isInteger(columns) || columns < 1 || columns > GRID_LIMITS.columns || !Number.isInteger(rows) || rows < 1 || rows > GRID_LIMITS.rows || columns * rows > GRID_LIMITS.cells) fail("INVALID_STATE", "Invalid grid dimensions");
 }
+
+function blankCell(owner) { return {owner, bytes: [32], fg: 7, bg: 0, blink: false}; }
 
 function validateState(state, profile) {
     if (!state || typeof state !== "object") fail("INVALID_STATE", "Invalid state");
-    dimensions(state.columns, state.rows);
+    validateDimensions(state.columns, state.rows);
     if (!Array.isArray(state.cells) || state.cells.length !== state.columns * state.rows) fail("INVALID_STATE", "Incomplete cell grid");
     if (profile && (state.profileId !== profile.id || state.profileHash !== profile.fingerprint)) fail("RESOURCE_MISMATCH", "State mapping profile differs");
     for (let i = 0; i < state.cells.length; i++) {
@@ -31,9 +35,9 @@ function validateState(state, profile) {
 }
 
 function createBlank({columns, rows, profile, rendering}) {
-    dimensions(columns, rows);
+    validateDimensions(columns, rows);
     const state = {
-        columns, rows, cells: Array.from({length: columns * rows}, (_, owner) => ({owner, bytes: [32], fg: 7, bg: 0, blink: false})),
+        columns, rows, cells: Array.from({length: columns * rows}, (_, owner) => blankCell(owner)),
         profileId: profile.id, profileHash: profile.fingerprint, rendering: structuredClone(rendering), source: null
     };
     validateState(state, profile);
@@ -48,4 +52,4 @@ function unitAt(state, x, y) {
         bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
 }
 
-module.exports = {createBlank, validateState, unitAt};
+module.exports = {GRID_LIMITS, validateDimensions, blankCell, createBlank, validateState, unitAt};

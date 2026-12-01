@@ -48,6 +48,69 @@ const rect = (s, x = 1, y = 0, fx = 2, fy = y) => s.dispatch({type: "selectRecta
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 const expectOk = async result => assert.equal((await result).ok, true);
 
+test("a floating transform and center preserve an uncommitted move until stamp", async () => {
+    const {s, calls} = await setup();
+    await expectOk(rect(s, 0, 0, 3));
+    const before = context(s);
+    await expectOk(s.dispatch({type: "beginMoveBlock"}));
+    await expectOk(s.dispatch({type: "transformPreview", direction: "x"}));
+    assert.deepEqual(s.snapshot().preview.block.cells.map(c => c.bytes), [[89], [164, 64], null, [88]]);
+    assert.deepEqual(context(s), before);
+    const previousRender = s.snapshot().preview.display.blockRender;
+    calls.length = 0;
+    await expectOk(s.dispatch({type: "centerPreview"}));
+    assert.deepEqual(s.snapshot().preview.position, {x: 1, y: 0});
+    assert.equal(s.snapshot().preview.display.blockRender, previousRender);
+    assert.deepEqual(calls, ["render"]);
+});
+
+test("failed stamp is atomic, and Escape keeps two independent successful stamps", async () => {
+    const {s, options} = await setup();
+    await expectOk(rect(s, 0, 0, 0));
+    const original = context(s);
+    await expectOk(s.dispatch({type: "beginMoveBlock"}));
+    await expectOk(s.dispatch({type: "setPreviewPlacementMode", mode: "underneath"}));
+    await expectOk(s.dispatch({type: "positionPreview", x: 1, y: 1}));
+    const floating = s.snapshot();
+    options.renderFailure = true;
+    assert.equal((await s.dispatch({type: "stampPreview"})).ok, false);
+    assert.equal(s.snapshot().preview, floating.preview);
+    assert.deepEqual(context(s), original);
+    options.renderFailure = false;
+    await expectOk(s.dispatch({type: "stampPreview"}));
+    const first = context(s);
+    assert.deepEqual(first.state.cells[0].bytes, [32]);
+    assert.deepEqual(first.state.cells[7].bytes, [88]);
+    assert.equal(s.snapshot().preview.kind, "copy");
+    assert.equal(s.snapshot().preview.mode, "underneath");
+    await expectOk(s.dispatch({type: "positionPreview", x: 2, y: 1}));
+    await expectOk(s.dispatch({type: "stampPreview"}));
+    await expectOk(s.dispatch({type: "cancelPreview"}));
+    const second = context(s);
+    assert.deepEqual(second.state.cells[8].bytes, [88]);
+    await expectOk(s.dispatch({type: "undo"}));
+    assert.deepEqual(context(s), first);
+    await expectOk(s.dispatch({type: "undo"}));
+    assert.deepEqual(context(s), original);
+    await expectOk(s.dispatch({type: "redo"}));
+    await expectOk(s.dispatch({type: "redo"}));
+    assert.deepEqual(context(s), second);
+});
+
+test("a filtered Move remains floating and leaves the source untouched", async () => {
+    const {s} = await setup();
+    await expectOk(rect(s, 0, 0, 0));
+    const before = context(s);
+    await expectOk(s.dispatch({type: "beginMoveBlock"}));
+    await expectOk(s.dispatch({type: "setPreviewPlacementMode", mode: "underneath"}));
+    await expectOk(s.dispatch({type: "positionPreview", x: 1, y: 0}));
+    assert.equal(s.snapshot().preview.valid, false);
+    assert.equal((await s.dispatch({type: "placePreview"})).ok, false);
+    assert.equal((await s.dispatch({type: "stampPreview"})).ok, false);
+    assert.deepEqual(context(s), before);
+    assert.equal(s.snapshot().preview.kind, "move");
+});
+
 test("rectangle expands, copy retains context, clear/cut retain rectangle and complete history", async () => {
     const {s, clipboard, calls} = await setup();
     await expectOk(rect(s, 2, 0, 2));

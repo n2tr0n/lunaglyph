@@ -17,7 +17,7 @@ function install() {
                 if (remaining !== null) {
                     if (remaining === 0) {
                         remaining = null;
-                        throw Object.assign(new Error("Injected click reposition render failure"), {code: "INJECTED_PREVIEW_RENDER"});
+                        throw Object.assign(new Error("Injected floating preview render failure"), {code: "INJECTED_PREVIEW_RENDER"});
                     }
                     remaining--;
                 }

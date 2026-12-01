@@ -2,7 +2,7 @@ const {createCharacterCatalog, builtInBank} = require("./character-banks");
 const {BANK_GROUP_IDS} = require("./bank-preferences");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs} = require("./drawing-attributes");
-const {characterAttrs, previewColours} = require("./colour-selection");
+const {characterAttrs, previewColours, stepColour} = require("./colour-selection");
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createAttributePicker} = require("./attribute-picker-view");
@@ -83,50 +83,29 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
-    const toolbox = createToolboxView({root: toolboxRoot, onSelect: () => requestTool("select"),
-        onDraw: () => requestTool(status?.selectionMode === "rectangle" && drawingTool() ? getTool() : "freehand"), onTool: id => {
-        if (["line", "rectangle", "ellipse"].includes(id)) {
-            const current = getTool();
-            return requestTool(current.startsWith(`${id}-`) ? current : `${id}-character`);
-        }
+    function requestToolboxTool(id) {
+        if (id === "draw") return requestTool(status?.selectionMode === "rectangle" && drawingTool() ? getTool() : "freehand");
+        if (["line", "rectangle", "ellipse"].includes(id)) return requestTool(getTool().startsWith(`${id}-`) ? getTool() : `${id}-character`);
         return requestTool(id);
-    }, onShapeStyle: family => requestShapeStyle(family, shapeStyles[family] === "outline" ? "filled" : "outline")});
+    }
+    const toolbox = createToolboxView({root: toolboxRoot, onTool: requestToolboxTool,
+        onShapeStyle: family => requestShapeStyle(family, shapeStyles[family] === "outline" ? "filled" : "outline")});
     const typingPalette = createTypingPalette({root: paletteRoot, palette: rendering.palette,
         isAllowed: () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen(),
         onChange: colors => queueTypingColors(colors),
         onFeedback: message => showError(message, {severity: 'warning'})});
     const typingColors = () => typingPalette.getColors();
-    const shapeModeLabel = make("label", "big5-shape-mode-label", "Shape mode ", typing);
-    const shapeMode = make("select", "big5-shape-mode", null, shapeModeLabel);
-    for (const [value, label] of [["character", "Character"], ["colorize", "Colorize"]]) { const option = document.createElement("option"); option.value = value; option.textContent = label; shapeMode.appendChild(option); }
-    shapeMode.onchange = () => { const family = getTool().split("-")[0]; if (["line", "rectangle", "ellipse"].includes(family)) requestTool(`${family}-${shapeMode.value}`); };
     const drawControls = make("div", "big5-draw-controls", null, typing);
     const lineControls = make("div", "big5-line-controls", null, typing);
     const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
     const ellipseControls = make("div", "big5-ellipse-controls", null, typing);
     let paintFg = true, paintBg = false;
-    const fillLabel = make("label", "big5-rectangle-fill-label", "Rectangle style ", typing);
-    const fill = make("select", "big5-rectangle-fill", null, fillLabel);
-    for (const [value, label] of [["outline", "Outline"], ["filled", "Filled"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; fill.appendChild(option);
-    }
-    fillLabel.hidden = true;
-    const ellipseFillLabel = make("label", "big5-ellipse-fill-label", "Ellipse style ", typing);
-    const ellipseFill = make("select", "big5-ellipse-fill", null, ellipseFillLabel);
-    for (const [value, label] of [["outline", "Outline"], ["filled", "Filled"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = label; ellipseFill.appendChild(option);
-    }
-    ellipseFillLabel.hidden = true;
     function updateToolControls() {
         if (root.dataset.activeTool !== getTool() || !toolAllowed() || transitionWork.size) { updateHover(null); onHoverInvalidated(); }
         root.dataset.activeTool = getTool();
         banks?.setCompact(getTool() === "select");
-        const shapeFamily = getTool().split("-")[0], isShape = ["line", "rectangle", "ellipse"].includes(shapeFamily);
-        shapeModeLabel.hidden = shapeMode.hidden = !isShape || lineTool() || rectangleTool() || ellipseTool();
-        shapeMode.value = getTool().endsWith("-colorize") ? "colorize" : "character";
         hoverFields.hidden = getTool() !== "fill";
         eyedropperReadout.hidden = getTool() !== "eyedropper";
-        fill.value = shapeStyles.rectangle; ellipseFill.value = shapeStyles.ellipse;
         drawControls.hidden = !drawingTool();
         lineControls.hidden = !lineTool();
         rectangleControls.hidden = !rectangleTool();
@@ -134,11 +113,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (status) {
             const disabled = !toolAllowed() || blockToolSwitchForPreview(), drawDisabled = status.selectionMode === "preview";
             toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
-            shapeMode.disabled = disabled;
-            fill.disabled = ellipseFill.disabled = disabled;
         }
-        fillLabel.hidden = true;
-        ellipseFillLabel.hidden = true;
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         updateCompactHeight();
@@ -203,8 +178,6 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
         updateToolControls(); return true;
     }
-    fill.onchange = () => requestShapeStyle("rectangle", fill.value);
-    ellipseFill.onchange = () => requestShapeStyle("ellipse", ellipseFill.value);
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
     const modalOpen = () => attributePicker.isOpen() || !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
@@ -226,11 +199,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onBlink: () => requestTool(getTool() === "draw-blink" ? toolState.snapshot().drawMode : "draw-blink"),
         onReplace: () => requestTool(getTool() === "draw-replace" ? toolState.snapshot().drawMode : "draw-replace"),
         onHalfBlock: () => requestTool(getTool() === "draw-half-block" ? toolState.snapshot().drawMode : "draw-half-block"),
-        onBrushSize: delta => {
-            if (![-1, 1].includes(delta) || !drawingTool() || getTool() === "stamp") return;
-            changeDrawing(() => setBrushSize(Math.max(1, Math.min(9, getBrushSize() + delta))),
-                () => drawingTool() && getTool() !== "stamp", {deferBrushInvalidation: true});
-        },
+        onBrushSize: stepBrushWidth,
         onChannel: channel => {
             const owner = transitionGeneration;
             changeDrawing(() => { if (channel === 'fg') paintFg = !paintFg; else paintBg = !paintBg; },
@@ -287,6 +256,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                 () => owner === transitionGeneration && getTool() === 'ellipse-colorize');
         },
         onFeedback: message => showError(message, {severity:'warning'})});
+    function stepBrushWidth(delta) {
+        const canSize = () => drawingTool() && getTool() !== "stamp";
+        const size = Math.max(1, Math.min(9, getBrushSize() + delta));
+        if (!canSize() || size === getBrushSize()) return;
+        changeDrawing(() => setBrushSize(size), canSize, {deferBrushInvalidation: true});
+    }
     function changeDrawing(change, ownsIntent = () => true, {deferBrushInvalidation = false} = {}) {
         const intent = ++drawingIntent;
         // Size is captured by the path, not a brush attribute. Let a normally
@@ -500,6 +475,18 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();
     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+    drawingShortcut(type, value, delta) {
+        if (!toolAllowed() || status.preview || transitionWork.size) return;
+        if (type === "tool") return requestToolboxTool(value);
+        if (type === "width") return stepBrushWidth(value);
+        if (type === "bank" && getTool() === "select") return banks?.stepBank(value);
+        if (type === "colour") {
+            const colors = typingColors();
+            colors[value] = stepColour(colors[value], delta);
+            typingPalette.update({colors});
+            queueTypingColors(colors);
+        }
+    },
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
     openAttributePicker() {

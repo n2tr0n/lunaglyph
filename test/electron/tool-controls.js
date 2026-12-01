@@ -32,7 +32,10 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
         // drags now use Freehand overwrite. Strict stampEncoded core tests remain separate.
         assert.equal(activeTool(root), 'freehand', 'Artist Draw uses unified click/drag overwrite');
     } else {
-        const [family, mode] = value.split("-");
+        const family = value.split("-")[0];
+        if (!["line", "rectangle", "ellipse"].includes(family) || ![`${family}-character`, `${family}-colorize`].includes(value)) {
+            throw new TypeError(`Unsupported tool route: ${value}`);
+        }
         const button = sidebar.querySelector(`#big5-tool-${family}`);
         assert.ok(button, `Sidebar offers ${family}`);
         // Same-family context requests must register immediately, including
@@ -43,15 +46,9 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
             button.click();
             await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
         }
-        if (['line', 'rectangle', 'ellipse'].includes(family)) {
-            const node = root.querySelector(`#big5-${family}-colorize`);
-            assert.ok(node && !node.closest('[hidden]'), `Visible ${family} mode offers ${value}`);
-            if (activeTool(root) !== value) node.click();
-        } else {
-            const node = root.querySelector("#big5-shape-mode");
-            assert.ok(node, `Contextual shape mode offers ${value}`);
-            node.value = mode; node.dispatchEvent(new Event("change", {bubbles: true}));
-        }
+        const node = root.querySelector(`#big5-${family}-colorize`);
+        assert.ok(node && !node.closest('[hidden]'), `Visible ${family} mode offers ${value}`);
+        if (activeTool(root) !== value) node.click();
     }
     if (!requestOnly) await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
 }

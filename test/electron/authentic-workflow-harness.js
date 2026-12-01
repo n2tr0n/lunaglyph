@@ -46,6 +46,31 @@ app.whenReady().then(async () => {
     // blank document alive so logical close/reopen and Help can all complete.
     process.env.MOEB5_LOCAL_CONFIG = originalDefault;
     const keeper = await main.new_document_window(); await idle(keeper);
+    const resizeWin = await main.open_file(raw("B5-0021")); assert.ok(resizeWin); await idle(resizeWin);
+    const resizeFile = path.join(scratch, "resized-503.mb5");
+    const resizeState = await require("./canvas-resize-tests").run(resizeWin, {idle, file: resizeFile});
+    await close(resizeWin);
+    const resizedReopen = await main.open_file(resizeFile); assert.ok(resizedReopen); await idle(resizedReopen);
+    assert.deepEqual((await snapshot(resizedReopen)).state, resizeState);
+    await close(resizedReopen);
+    console.log("PASS: B5-0021 canvas resize shortcut, cancel, split trimming, exact Undo/Redo, PNG pixels and editable reopen");
+    if (process.argv.includes("--resize-only")) {
+        await close(keeper);
+        clearTimeout(timeout);
+        completed = true;
+        app.exit(0);
+        return;
+    }
+    await require("./drawing-shortcut-tests").run(keeper, {
+        idle, evalInEditor: source => keeper.webContents.executeJavaScript(source),
+        showNotification: () => keeper.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            ui.notify({message: "Focus target for drawing shortcut verification", severity: "warning"});
+        })`),
+        snapshot: win => win.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            const {state, typingColors, selectionMode, canUndo, line} = ui.session.snapshot();
+            return {state, typingColors, selectionMode, canUndo, lineActive: !!line};
+        })`)
+    });
     const projects = new Map();
     for (const id of ["B5-0021", "B5-0012", "B5-0030", "B5-0018"]) {
         process.env.MOEB5_LOCAL_CONFIG = id === "B5-0021" || id === "B5-0012" ? originalDefault : expandedDefault;
@@ -146,6 +171,161 @@ app.whenReady().then(async () => {
     // JavaScript evaluation reply from a renderer that no longer exists.
     help.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"}); await ended;
     console.log("PASS: supported Help → real acknowledgement artwork/content → Escape close (Source Code route retained)");
+    const shortcutsItem = menu.application_menu.getMenuItemById("keyboard_shortcuts");
+    assert.ok(shortcutsItem, "Help offers Keyboard Shortcuts");
+    const beforeHelp = await snapshot(keeper);
+    const otherWindowIds = new Set(BrowserWindow.getAllWindows().map(child => child.id));
+    const shortcutWindows = () => BrowserWindow.getAllWindows().filter(child => !otherWindowIds.has(child.id));
+    async function openShortcuts() {
+        const created = new Promise(resolve => app.once("browser-window-created", (_event, child) => {
+            child.webContents.once("did-finish-load", () => resolve(child));
+        }));
+        shortcutsItem.click();
+        shortcutsItem.click();
+        const child = await created;
+        await require("./setup-tests").wait(child, "require('@electron/remote').getCurrentWindow().isVisible()");
+        assert.match(child.webContents.getURL(), /keyboard-shortcuts\.html$/);
+        return child;
+    }
+    async function escapeShortcuts(child) {
+        const closed = new Promise(resolve => child.once("closed", resolve));
+        child.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"});
+        await closed;
+        assert.equal(shortcutWindows().length, 0);
+        assert.equal(await keeper.webContents.executeJavaScript("document.querySelector('#big5-attribute-picker')?.open"), false);
+        assert.deepEqual(await snapshot(keeper), beforeHelp);
+    }
+    const shortcuts = await openShortcuts();
+    const readHelp = expression => shortcuts.webContents.executeJavaScript(expression);
+    const page = () => readHelp("document.getElementById('shortcut-page').textContent");
+    const helpKey = keyCode => {
+        shortcuts.webContents.sendInputEvent({type: "keyDown", keyCode});
+        shortcuts.webContents.sendInputEvent({type: "keyUp", keyCode});
+    };
+    const waitForHelp = expression => require("./setup-tests").wait(shortcuts, expression);
+    assert.equal(shortcuts.isResizable(), false, "The art window stays at its native size");
+    assert.equal(shortcuts.getParentWindow(), null, "The reference is independent of the editor");
+    assert.deepEqual(shortcuts.getContentSize(), [800, 560]);
+    await waitForHelp("document.querySelector('#shortcut-art canvas')?.width === 800");
+    const editorZoom = keeper.webContents.getZoomFactor();
+    try {
+        keeper.webContents.setZoomFactor(1.5);
+        assert.equal(shortcuts.webContents.getZoomFactor(), 1, "Zooming the editor leaves the cheatsheet at 1:1");
+    } finally {
+        keeper.webContents.setZoomFactor(editorZoom);
+    }
+    assert.deepEqual(await readHelp(`(() => {
+        const canvas = document.querySelector("#shortcut-art canvas");
+        const bounds = canvas.getBoundingClientRect();
+        return [canvas.width, canvas.height, bounds.x, bounds.y, bounds.width, bounds.height, document.documentElement.scrollHeight];
+    })()`), [800, 560, 0, 0, 800, 560, 560]);
+    const initialPixels = await readHelp("document.querySelector('#shortcut-art canvas').toDataURL()");
+    assert.match(await page(), /^1 \/ 4/);
+    assert.equal(await readHelp("document.getElementById('shortcut-prev').disabled"), true);
+    helpKey("Right");
+    await waitForHelp("document.getElementById('shortcut-page').textContent.startsWith('2 / 4')");
+    assert.notEqual(await readHelp("document.querySelector('#shortcut-art canvas').toDataURL()"), initialPixels);
+    for (const expected of [3, 4]) {
+        shortcuts.webContents.sendInputEvent({type: "mouseDown", button: "left", clickCount: 1, x: 714, y: 530});
+        shortcuts.webContents.sendInputEvent({type: "mouseUp", button: "left", clickCount: 1, x: 714, y: 530});
+        await waitForHelp(`document.getElementById('shortcut-page').textContent.startsWith('${expected} / 4')`);
+    }
+    assert.equal(await readHelp("document.getElementById('shortcut-next').disabled"), true);
+    assert.equal(await readHelp("document.activeElement.id"), "shortcut-prev");
+    helpKey("Left");
+    await waitForHelp("document.getElementById('shortcut-page').textContent.startsWith('3 / 4')");
+    assert.equal(await readHelp("document.getElementById('shortcut-text').hidden"), true);
+    const shortcutRows = await shortcuts.webContents.executeJavaScript(`
+        Array.from(document.querySelectorAll("dl > div:not([hidden])"), row => ({
+            keys: row.querySelector("dt").textContent.trim(),
+            action: row.querySelector("dd").textContent.trim()
+        }))
+    `);
+    const headings = await readHelp(`Array.from(document.querySelectorAll("#shortcut-text h1, #shortcut-text h2"), heading => heading.textContent)`);
+    const text = [...headings, ...shortcutRows.map(row => row.keys)].join("\n");
+    const mac = process.platform === "darwin";
+    for (const [keys, action] of [
+        [mac ? "Ctrl+Option+O" : "Ctrl+Alt+O", /open in current window/i],
+        [mac ? "Cmd+Shift+O" : "Ctrl+Shift+O", /open reference image/i],
+        ["Ctrl+wheel", /zoom.*viewport/i],
+        ["Middle-click", /reset zoom to 100%/i],
+        [mac ? "Option+wheel" : "Alt+wheel", /reference image opacity/i],
+        [mac ? "Option+[ / Option+]" : "Alt+[ / Alt+]", /reference image opacity/i],
+        ["Ctrl+Tab", /show or hide the reference image/i],
+        ["Home / End", /start or end of the row/i],
+        ["Shift+Arrow keys / Shift+Home / Shift+End", /selection/i],
+        ["Shift+click", /selection/i],
+        ["Backspace / Delete", /before or at the cursor/i],
+        ["Ctrl+click", /background colour/i],
+        ["Shift+F10 / Menu", /toggle a favourite/i],
+        ["Escape / Enter", /close the colour picker.*keeping/i],
+        ["Tab / Shift+Tab", /move.*focus/i]
+    ]) assert.ok(shortcutRows.some(row => row.keys === keys && action.test(row.action)), `Help lists ${keys} for ${action}`);
+    for (const heading of ["Keyboard Shortcuts", "Files", "Editing", "Selection & placement", "Character bank", "View"])
+        assert.ok(text.includes(heading), `Help shows ${heading}`);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+Z/ : /Ctrl\+Y/);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+E/ : /Ctrl\+Shift\+E/);
+    assert.match(text, process.platform === "darwin" ? /Cmd\+,/ : /Ctrl\+,/);
+    if (process.platform === "darwin") assert.doesNotMatch(text, /Ctrl\+Y|Ctrl\+Shift\+Z/);
+    else {
+        assert.match(text, /Ctrl\+Shift\+Z/);
+        assert.doesNotMatch(text, /Cmd\+Shift\+Z/);
+    }
+    assert.match(text, process.platform === "darwin" ? /Cmd\+Page Up/ : /Ctrl\+Page Up/);
+    assert.ok(text.includes("Page Down"));
+    assert.doesNotMatch(text, /Ctrl\/Cmd/);
+    assert.match(text, /F1[–-]F12/);
+    if (!keeper.isFocused()) {
+        const focused = new Promise(resolve => keeper.once("focus", resolve));
+        keeper.focus();
+        await focused;
+    }
+    const refocused = new Promise(resolve => shortcuts.once("focus", resolve));
+    shortcutsItem.click();
+    await refocused;
+    assert.deepEqual(shortcutWindows().map(child => child.id), [shortcuts.id]);
+    await escapeShortcuts(shortcuts);
+    const reopenedShortcuts = await openShortcuts();
+    assert.notEqual(reopenedShortcuts.id, shortcuts.id);
+    await escapeShortcuts(reopenedShortcuts);
+    console.log("PASS: Keyboard Shortcuts content, singleton focus, Escape isolation and reopen");
+    const bundledConfig = path.resolve("app/big5/data/private-slots-default-config.json");
+    const artEditor = await main.new_document_window({configPath: bundledConfig});
+    await idle(artEditor);
+    const runtime = (await snapshot(artEditor)).state.rendering.runtimeFingerprint;
+    try {
+        for (const name of ["drawing", "editing", "workspace", "dialogs"]) {
+            const file = path.resolve(`assets/shortcuts/${name}.mb5`);
+            const expected = JSON.parse(fs.readFileSync(file)).state;
+            // Read-only Help works across runtimes; ordinary project editing intentionally requires the saved one.
+            if (expected.rendering.runtimeFingerprint !== runtime) continue;
+            dialog.showOpenDialogSync = () => [file];
+            await main.open(artEditor, true);
+            await idle(artEditor);
+            const opened = await snapshot(artEditor);
+            assert.equal(opened.projectPath, file);
+            assert.deepEqual(opened.blockedReasons, []);
+            assert.deepEqual(opened.state, expected);
+            const edited = await artEditor.webContents.executeJavaScript(`${controller}.ready.then(async ui => {
+                const ctx = ui.session.snapshot();
+                const moved = await ui.command({type: "moveCursor", action: {type: "point", x: 4, y: 1}});
+                if (!moved.ok) throw new Error(moved.error.message);
+                const result = await ui.command({type: "commitText", text: "!", documentEpoch: ctx.documentEpoch});
+                if (!result.ok || !ui.session.snapshot().dirty) throw new Error(result.error?.message || "Expected an artwork edit");
+                const save = await ui.command({type: "saveAs", destination: ${JSON.stringify(path.join(scratch, `${name}-edited.mb5`))}});
+                if (!save.ok) throw new Error(save.error.message);
+                return ui.session.snapshot().state;
+            })`);
+            dialog.showOpenDialogSync = () => [path.join(scratch, `${name}-edited.mb5`)];
+            await main.open(artEditor, true);
+            await idle(artEditor);
+            assert.deepEqual((await snapshot(artEditor)).state, edited);
+            console.log(`PASS: editable shortcut page ${name} opens, edits, saves and reopens`);
+        }
+    } finally {
+        dialog.showOpenDialogSync = previousOpen;
+        await close(artEditor);
+    }
     for (const [file, bytes] of [...originals, ...rawFiles]) assert.deepEqual(fs.readFileSync(file), bytes);
     assert.deepEqual(fs.readFileSync(acceptancePath), acceptanceBytes);
     completed = true;

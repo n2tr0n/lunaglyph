@@ -52,7 +52,7 @@ async function run({win, scratch}) {
         require(${JSON.stringify(path.resolve(__dirname, 'source-warning-assertions'))}).assertSourceArrival(document, ui.session.snapshot().state.source?.diagnostics || []);
         window.__sourceBeforeRecovery = ui.session.snapshot().state.source;
     })()`);
-    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-shape-mode').disabled"), true, "Blocked project disables the contextual shape mode");
+    assert.equal(await win.webContents.executeJavaScript("document.getElementById('big5-tool-line').disabled"), true, "Blocked project disables the live shape tool");
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===null)`), true);
     assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'exportPng'})).then(r=>r.error.code)`), "SESSION_BLOCKED");
     await win.webContents.executeJavaScript("document.getElementById('big5-dismiss-notifications').click(); true");

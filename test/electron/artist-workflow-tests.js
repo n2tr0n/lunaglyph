@@ -61,7 +61,7 @@ async function createDrawing({file, calibration}) {
     await tool("draw-colorize"); await change('#big5-drawing-split', false); await ok({type: "setTypingColors", fg: 9, bg: 0}); want.cells[245].fg = 9;
     await transact("new physical-half Colorize", () => drag([5, 3]));
     unchanged = context(ui.session.snapshot()); await tool("eyedropper"); await drag([5, 3]);
-    assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode").hidden, true); assert.equal(require("./tool-controls").activeTool(), "draw-colorize");
+    assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode"), null); assert.equal(require("./tool-controls").activeTool(), "draw-colorize");
     assert.deepEqual(ui.session.snapshot().typingColors, {fg: 12, bg: 1}, 'Sampling either half supplies physical left to the sidebar');
     assert.equal($("#big5-stamp-character"), null, "Artist workflow does not depend on a separate brush status display");
     assert.equal(require('./draw-controls').rightIndex('fg'), "9");

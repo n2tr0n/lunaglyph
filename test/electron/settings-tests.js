@@ -68,6 +68,98 @@ async function panelFlow() {
     await key('Escape'); await wait(() => !modal());
     return 'PASS: Settings panel native action, indentation/swatch, child Apply/Cancel/Escape hierarchy, visible-only Tab trap and parent Escape';
 }
+async function resetFlow() {
+    await openPanel();
+    const root = modal(), panel = root.querySelector('.big5-settings-panel');
+    const reset = panel.querySelector('[data-settings-reset]');
+    assert.ok(reset, 'Settings exposes a panel Reset to defaults action');
+    const close = panel.querySelector('[data-settings-close]');
+    const resetRect = reset.getBoundingClientRect(), closeRect = close.getBoundingClientRect();
+    assert.equal(resetRect.top + resetRect.height / 2, closeRect.top + closeRect.height / 2,
+        'Reset and Close share a footer row');
+    assert.ok(resetRect.right <= closeRect.left, 'Reset does not overlap Close and stays on the left');
+    const checkbox = panel.querySelector('input[type=checkbox]');
+    assert.equal(reset.disabled, true, 'reset is disabled at defaults');
+    const ui = await ready(), artworkBefore = structuredClone(ui.session.snapshot());
+    checkbox.click(); await wait(() => !checkbox.disabled && checkbox.checked);
+    panel.querySelector('[data-settings-color]').click();
+    await wait(() => !!modal().querySelector('.gbp-hex'));
+    const hex = modal().querySelector('input[type=text]');
+    hex.value = '#345678'; hex.dispatchEvent(new Event('input', {bubbles: true}));
+    await apply(); await wait(() => panelVisible());
+    assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
+    const customAuthority = await input({kind: 'settingsAuthority'});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678'});
+    assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
+    const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
+    const panelRect = panel.getBoundingClientRect();
+    reset.focus(); reset.click();
+    await wait(() => !!panel.querySelector('[data-settings-confirm]'));
+    const confirmation = panel.querySelector('[data-settings-confirm]');
+    assert.equal(confirmation.querySelector('[data-settings-reset-prompt]').textContent, 'Restore default settings?');
+    assert.equal(confirmation.querySelectorAll('button').length, 2, 'confirmation contains only Cancel and Reset actions');
+    assert.equal(panel.getBoundingClientRect().width, panelRect.width);
+    assert.equal(panel.getBoundingClientRect().height, panelRect.height, 'confirmation preserves panel geometry');
+    assert.equal(panel.querySelector('[data-settings-content]').hidden, true, 'settings content is hidden during confirmation');
+    assert.equal(panel.querySelector('[data-settings-content]').inert, true, 'settings content is inert during confirmation');
+    assert.equal(confirmation.getClientRects().length > 0, true, 'confirmation is visible');
+    assert.equal(confirmation.querySelector('[data-settings-cancel]').textContent, 'Cancel');
+    assert.equal(confirmation.querySelector('[data-settings-reset-confirm]').textContent, 'Reset');
+    assert.equal(document.activeElement, confirmation.querySelector('[data-settings-cancel]'), 'Cancel receives default focus');
+    await key('Escape');
+    await wait(() => !panel.querySelector('[data-settings-confirm]'));
+    assert.equal(panel.getBoundingClientRect().height, panelRect.height, 'cancel restores the original panel geometry');
+    assert.equal(panel.querySelector('[data-settings-content]').hidden, false);
+    assert.equal(panel.querySelector('[data-settings-content]').inert, false);
+    assert.equal(document.activeElement, reset, 'Escape cancels and restores Reset focus');
+    assert.equal(checkbox.checked, true, 'cancel does not change committed settings');
+    assert.deepEqual(await input({kind: 'settingsAuthority'}), customAuthority, 'cancel leaves in-memory and on-disk preferences unchanged');
+    reset.click(); await wait(() => !!panel.querySelector('[data-settings-confirm]'));
+    await input({kind: 'rejectNextSettingsWrite'});
+    panel.querySelector('[data-settings-reset-confirm]').click();
+    await wait(() => !checkbox.disabled && !!panel.querySelector('[data-settings-error]').textContent);
+    assert.deepEqual((await input({kind: 'settingsAuthority'})).snapshot, customAuthority.snapshot, 'failed Reset retains committed values');
+    assert.deepEqual((await input({kind: 'settingsAuthority'})).preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'failed Reset preserves disk values');
+    assert.equal(document.activeElement, reset, 'failed Reset restores focus');
+    reset.click(); await wait(() => !!panel.querySelector('[data-settings-confirm]'));
+    panel.querySelector('[data-settings-reset-confirm]').click();
+    await wait(() => !checkbox.disabled);
+    assert.equal(checkbox.checked, before.visible);
+    assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(176, 232, 255)');
+    assert.equal(reset.disabled, true);
+    assert.equal(panel.querySelector('[data-settings-error]').textContent, '', 'successful retry clears the previous reset error');
+    assert.equal(document.activeElement, checkbox, 'successful Reset focuses an enabled fallback when Reset becomes disabled');
+    assert.deepEqual((await input({kind: 'settingsAuthority'})).snapshot.settings, before);
+    assert.deepEqual(ui.session.snapshot(), artworkBefore, 'reset preserves the open artwork and its history');
+    await closePanel();
+    return 'PASS: shared Settings Reset confirms, cancels without writing, persists scoped defaults, preserves unrelated preferences and open artwork';
+}
+async function openResetConfirmation() {
+    await openPanel();
+    const reset = modal().querySelector('[data-settings-reset]');
+    assert.equal(reset.disabled, false, 'non-default settings enable Reset');
+    reset.click();
+    await wait(() => !!modal().querySelector('[data-settings-confirm]'));
+}
+async function resetConfirmationState() {
+    const confirmation = modal()?.querySelector('[data-settings-confirm]');
+    assert.ok(confirmation, 'confirmation remains open after another window publishes');
+    return {
+        cancelDisabled: confirmation.querySelector('[data-settings-cancel]').disabled,
+        resetDisabled: confirmation.querySelector('[data-settings-reset-confirm]').disabled,
+        snapshot: (await input({kind: 'settingsAuthority'})).snapshot
+    };
+}
+async function confirmStaleReset() {
+    const confirmation = modal()?.querySelector('[data-settings-confirm]');
+    assert.ok(confirmation, 'stale confirmation remains available for explicit action');
+    assert.equal(confirmation.querySelector('[data-settings-cancel]').disabled, false);
+    assert.equal(confirmation.querySelector('[data-settings-reset-confirm]').disabled, false);
+    confirmation.querySelector('[data-settings-reset-confirm]').click();
+    await wait(() => !modal().querySelector('[data-settings-confirm]'));
+    assert.match(modal().querySelector('[data-settings-error]').textContent, /conflict|changed|revision/i, 'stale reset announces a conflict');
+    return 'PASS: stale Reset cannot overwrite another window commit';
+}
 const panelVisible = () => modal()?.getAttribute('aria-label') === 'Settings' && !!modal().querySelector('.big5-settings-panel')?.getClientRects().length;
 async function openPanel() { if (!modal()) await menu('settings'); await wait(panelVisible); }
 async function startupDefault() {
@@ -397,4 +489,4 @@ async function authenticSettings({id, rawPath, file, expected}) {
     console.log(`PASS: Settings ${id} ${expected ? 'continued' : 'initial'} four independent visible/hidden default/custom combinations; full snapshot/history/source/split attrs/save bytes/native PNG pixels+bytes`);
     return want;
 }
-module.exports = {startupDefault, panelToggleFocus, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, pendingResourceLoss, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};
+module.exports = {startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, pendingResourceLoss, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};

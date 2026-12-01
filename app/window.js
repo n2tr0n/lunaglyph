@@ -34,7 +34,8 @@ function new_welcome() {
         webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: false,
             preload: require("node:path").join(__dirname, "windows/welcome.js")}
     });
-    if (!darwin) win.removeMenu();
+    if (darwin) win.on("focus", () => menu.set_application_menu());
+    else win.removeMenu();
     win.webContents.on("will-navigate", event => event.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
     win.once("ready-to-show", () => { if (!win.isDestroyed()) win.show(); });
@@ -49,6 +50,7 @@ async function new_modal(file, window_opts, touchbar, touchbar_opts) {
 
 async function static(file, window_opts, touchbar, touchbar_opts) {
     if (static_wins[file] && !static_wins[file].isDestroyed()) {
+        if (static_wins[file].isMinimized()) static_wins[file].restore();
         static_wins[file].focus();
     } else {
         static_wins[file] = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts);

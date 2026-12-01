@@ -10,9 +10,11 @@ const errors = [];
 const unhandled = [], readiness = [], completed = [], readinessMs = [];
 const startupViews = new Map();
 let welcomeAdmission;
+let selectedFromWelcome = false;
 const started = Date.now();
 const expectation = JSON.parse(process.env.MOEB5_STARTUP_EXPECT);
-if (expectation.checkLoading || expectation.shellFailure) app.once('ready', () =>
+const welcomeActions = `['welcome-new','welcome-open'].map(id => document.getElementById(id).disabled)`;
+if (expectation.checkLoading || expectation.shellFailure || expectation.welcomeOpen === 'ansi' || expectation.crashPath || expectation.welcomeSettings) app.once('ready', () =>
     session.defaultSession.setPreloads([require('node:path').join(__dirname, 'startup-loading-preload.js')]));
 process.on('unhandledRejection', error => unhandled.push(error.message));
 ipcMain.on('big5_shell_ready', (event, data) => {
@@ -38,6 +40,13 @@ if (expectation.checkLoading) ipcMain.on('test_startup_resources_pending', ({sen
 let closeOnReady;
 ipcMain.on('big5_ready', (event, data) => {
     readiness.push([data.id, 'ready']); readinessMs.push(Date.now()-started);
+    if (selectedFromWelcome && !completed.length) {
+        const chooser = BrowserWindow.getAllWindows().find(win => isPage(win, 'welcome'));
+        assert.ok(chooser, 'Welcome must remain until a selected file opens');
+        setImmediate(() => {
+            if (!completed.length) assert.equal(chooser.isDestroyed(), false, 'Editor readiness alone must not dismiss Welcome');
+        });
+    }
     if (expectation.closeOnReady && !closeOnReady) {
         const win = BrowserWindow.fromId(data.id);
         closeOnReady = new Promise(resolve => win.once('closed', resolve));
@@ -48,7 +57,7 @@ ipcMain.on('big5_ready', (event, data) => {
 ipcMain.on('big5_open_complete', (event, data) => completed.push([data.id, data.requestId]));
 ipcMain.on('test_welcome_admission', (_event, data) => { welcomeAdmission = data; });
 dialog.showErrorBox = (title, message) => errors.push(message);
-require('../../app/moebius');
+const {new_document_window, open_file} = require('../../app/moebius');
 const initialDefaultPreference = expectation.preservePreferences ? require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8')) : null;
 if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expectation.preReadyOS); // Linux simulation only, not macOS validation.
 let stage = 'waiting for initial window';
@@ -67,6 +76,58 @@ app.whenReady().then(async () => {
         assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Launch must not pre-create an editor');
         assert.deepEqual(readiness, []);
         assert.deepEqual(welcome.getContentSize(), [720, 600]);
+        if (expectation.welcomeSettings) {
+            stage = 'opening Settings from Welcome';
+            const script = source => welcome.webContents.executeJavaScript(source);
+            assert.equal(await script(`document.getElementById('welcome-settings').disabled`), false);
+            await script(`document.getElementById('welcome-settings').focus(); document.getElementById('welcome-settings').click(); true`);
+            const modal = '#big5-settings-modal';
+            const wait = async source => {
+                while (!await script(source)) await new Promise(resolve => setTimeout(resolve, 20));
+            };
+            await wait(`!!document.querySelector('${modal} input')`);
+            assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
+            assert.equal(await script(`document.querySelector('main').inert`), true);
+            const menu = require('../../app/menu');
+            menu.emit('new_document');
+            menu.emit('open');
+            if (expectation.settingsOSFile) {
+                app.emit('open-file', {preventDefault() {}}, expectation.settingsOSFile);
+            }
+            await script(`document.querySelector('${modal} input').click(); true`);
+            await wait(`document.documentElement.dataset.big5GlyphGuides === 'true'`);
+            await script(`document.querySelector('[data-settings-color]').click(); true`);
+            await wait(`!!document.querySelector('.gbp-native-sample canvas')`);
+            assert.deepEqual(await script(`(() => {const c = document.querySelector('.gbp-native-sample canvas'); return [c.width, c.height];})()`), [10, 20]);
+            await script(`(() => {
+                const hex = document.querySelector('.gbp-hex input');
+                hex.value = '#3B72E8'; hex.dispatchEvent(new Event('input', {bubbles:true}));
+                document.querySelector('.gbp-apply').click(); return true;
+            })()`);
+            await wait(`!document.querySelector('.glyph-border-picker')`);
+            assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
+                'Current border color #3b72e8');
+            if (expectation.welcomeReset) {
+                stage = 'resetting Settings from Welcome';
+                await script(`document.querySelector('[data-settings-reset]').click(); true`);
+                assert.equal(await script(`document.activeElement.hasAttribute('data-settings-cancel')`), true);
+                await script(`document.querySelector('[data-settings-reset-confirm]').click(); true`);
+                await wait(`!document.querySelector('[data-settings-confirm]')`);
+                assert.equal(await script(`document.documentElement.dataset.big5GlyphGuides`), 'false');
+                assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
+                    'Current border color #b0e8ff');
+            }
+            assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Native launch requests must wait while Settings is open');
+            const closing = new Promise(resolve => ipcMain.once('test_welcome_settings_closing', resolve));
+            welcome.focus();
+            welcome.webContents.sendInputEvent({type:'keyDown', keyCode:'Escape'});
+            await closing;
+            assert.equal(await script(`document.querySelector('${modal} input').disabled`), true, 'Settings controls lock until Close settles');
+            welcome.webContents.send('test_release_welcome_settings_close');
+            await wait(`!document.querySelector('${modal}')`);
+            assert.equal(await script(`document.activeElement.id`), 'welcome-settings');
+            assert.equal(await script(`document.querySelector('main').inert`), false);
+        }
         if (expectation.welcomeClose) {
             const closed = new Promise(resolve => welcome.once('closed', () => {
                 assert.deepEqual(readiness, [], 'Closing the chooser must not open an editor');
@@ -107,7 +168,7 @@ app.whenReady().then(async () => {
                 sample();
             })`);
             assert.deepEqual(view, {size:[640,480],border:[true,true,true,true],title:true,blank:true,noNode:true,drag:'drag',reveal:'steps(24)',
-                buttons:[['welcome-new',false],['welcome-open',true],['welcome-settings',true],
+                buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',false],
                     ['welcome-server',true],['welcome-password',true],['welcome-connect',true],['welcome-close',false]]});
             welcome.webContents.debugger.attach('1.3');
             try {
@@ -121,8 +182,13 @@ app.whenReady().then(async () => {
             const foreign = new BrowserWindow({show:false, webPreferences:{nodeIntegration:true, contextIsolation:false, sandbox:false}});
             try {
                 await foreign.loadURL('data:text/html,<title>Unrelated window</title>');
-                assert.equal(await foreign.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('welcome_new')`),
-                    false, 'An unrelated renderer cannot use the welcome New route');
+                for (const command of ['welcome_new', 'welcome_open']) {
+                    assert.equal(await foreign.webContents.executeJavaScript(`require('electron').ipcRenderer.invoke('${command}')`),
+                        false, `An unrelated renderer cannot invoke ${command}`);
+                }
+                const settingsRead = await foreign.webContents.executeJavaScript(
+                    `require('electron').ipcRenderer.invoke('big5_settings_read', {})`);
+                assert.equal(settingsRead.error.code, 'UNAUTHORIZED');
             } finally { foreign.destroy(); }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
         }
@@ -137,7 +203,35 @@ app.whenReady().then(async () => {
                 holdReveal();
             })`);
         }
-        await chooseNew(welcome);
+        if (expectation.menuNewPending) {
+            stage = 'waiting for New from the native menu';
+            const config = require('../../app/big5/profile-config');
+            const load = config.loadLocalConfig;
+            let release;
+            const gate = new Promise(resolve => { release = resolve; });
+            config.loadLocalConfig = async (...args) => {
+                await gate;
+                return load(...args);
+            };
+            require('../../app/menu').emit('new_document');
+            try {
+                while (!await welcome.webContents.executeJavaScript(`document.getElementById('welcome-new').disabled`)) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+                assert.equal(await welcome.webContents.executeJavaScript(`document.getElementById('welcome-settings').disabled`), true);
+                assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
+            } finally {
+                config.loadLocalConfig = load;
+                release();
+            }
+        } else if (expectation.welcomeOpen) {
+            stage = 'opening files from Welcome';
+            await checkWelcomeOpen(welcome);
+            if (expectation.broken || expectation.crashPath) {
+                fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({completed, errors}));
+                clearTimeout(timeout); app.exit(0); return;
+            }
+        } else if (!expectation.settingsOSFile) await chooseNew(welcome);
         if (expectation.closeOnReady) {
             stage = 'waiting for in-flight ready versus Close';
             while (!closeOnReady) await new Promise(resolve => setTimeout(resolve, 20));
@@ -166,7 +260,10 @@ app.whenReady().then(async () => {
         assert.equal(setup.hidden, false); assert.equal(setup.disabled, false); assert.equal(setup.panel, false, 'Lower-priority resources must not load a session');
         assert.equal(await win.webContents.executeJavaScript(`!!document.getElementById('big5-loading')?.getClientRects().length`), false);
         assert.equal(win.isVisible(), true);
-        if (welcome) assert.equal(welcome.isDestroyed(), false, 'Setup must leave a chooser available for retry');
+        if (welcome) {
+            assert.equal(welcome.isDestroyed(), false, 'Setup must leave a chooser available for retry');
+            assert.deepEqual(await welcome.webContents.executeJavaScript(welcomeActions), [true, true]);
+        }
         assert.deepEqual(readiness.filter(([id]) => id === win.id), [[win.id, 'shell']]);
         assert.deepEqual(completed, [], 'Queued Open must remain pending during setup');
         assert.equal(fs.readFileSync(prefsFile, 'utf8'), originalPreferences);
@@ -176,13 +273,14 @@ app.whenReady().then(async () => {
         assert.equal(await win.webContents.executeJavaScript(`document.getElementById('big5-setup').hidden`), false);
         assert.equal(fs.readFileSync(prefsFile, 'utf8'), originalPreferences);
         if (expectation.action === 'recover') {
+            const dismissed = welcome && new Promise(resolve => welcome.once('closed', resolve));
             dialog.showOpenDialog = async () => ({canceled: false, filePaths: [expectation.recoveryConfig]});
             await win.webContents.executeJavaScript(`document.getElementById('big5-setup-choose').click()`);
             const state = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle();const s=ui.session.snapshot(); return {sourcePath:s.sourcePath,dirty:s.dirty};})`);
             assert.equal(state.sourcePath, expectation.sources?.[0] ?? null); assert.equal(state.dirty, false);
             assert.deepEqual(readiness.filter(([id]) => id === win.id).map(([, kind]) => kind), ['shell', 'ready']);
             assert.equal(completed.filter(([id]) => id === win.id).length, expectation.sources ? 1 : 0);
-            if (welcome) assert.equal(welcome.isDestroyed(), true, 'Successful setup recovery dismisses the chooser');
+            if (dismissed) await dismissed;
             const remembered = require('json5').parse(fs.readFileSync(prefsFile, 'utf8'));
             assert.equal(remembered.big5_default_config_path, fs.realpathSync(expectation.recoveryConfig));
             assert.deepEqual(remembered.sentinel, {preserve: true});
@@ -199,7 +297,7 @@ app.whenReady().then(async () => {
         const closed = new Promise(resolve => win.once('closed', resolve)); win.close(); await closed;
         if (welcome && expectation.action !== 'recover') {
             assert.equal(welcome.isDestroyed(), false, 'A setup failure must not dismiss the chooser');
-            assert.equal(await welcome.webContents.executeJavaScript(`!document.getElementById('welcome-new').disabled`), true);
+            await waitForWelcomeActions(welcome);
             const welcomeClosed = new Promise(resolve => welcome.once('closed', resolve)); welcome.close(); await welcomeClosed;
         }
         assert.equal(BrowserWindow.getAllWindows().length, 0);
@@ -222,20 +320,33 @@ app.whenReady().then(async () => {
              try {
                  stage = 'waiting for initial document readiness';
                  states = await Promise.all(wins.map(win => win.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui=>{await ui.idle(); const s=ui.session.snapshot(); return {backend:document.body.dataset.backend,rows:s.state.rows,sourcePath:s.sourcePath,projectPath:s.projectPath,profileHash:s.state.profileHash,entryCount:ui.session.activeResources().profile.entries().length,setupHidden:document.getElementById('big5-setup').hidden,loaded:Object.keys(require.cache).filter(p=>/legacy-controller|document[\\/]doc\\.js|document[\\/]input|document[\\/]tools/.test(p))};})`)));
-                if (expectation.sources && states.some(s => !expectation.sources.includes(s.sourcePath))) throw Error('Imports pending');
+                 if (expectation.sources && states.some(s => !expectation.sources.includes(s.sourcePath))) throw Error('Imports pending');
+                 if (expectation.project && states[0].projectPath !== expectation.project) throw Error('Project open pending');
                 break;
             } catch { /* Page or queued command still starting; bounded below. */ }
         }
         await new Promise(resolve => setTimeout(resolve, 20));
     }
+    if (welcome && !welcome.isDestroyed()) {
+        stage = 'waiting for successful handoff to dismiss Welcome';
+        await new Promise(resolve => welcome.once('closed', resolve));
+    }
     assert.equal(BrowserWindow.getAllWindows().length, expectation.windows);
     assert.equal(welcomeCreated, expectation.welcome, 'Direct file launch must not briefly create the chooser');
     if (welcome) {
         assert.equal(welcome.isDestroyed(), true, 'Editor readiness closes the welcome chooser');
-        assert.equal(readiness.filter(([, kind]) => kind === 'ready').length, expectation.closeOnReady ? 2 : 1, 'One editor per accepted New');
+        const readyCount = expectation.closeOnReady || expectation.project || expectation.firstPath ? 2 : expectation.windows;
+        assert.equal(readiness.filter(([, kind]) => kind === 'ready').length, readyCount);
     }
     assert.equal(errors.length, expectation.errors);
     assert.equal(states.length, expectation.windows);
+    if (expectation.welcomeSettings) {
+        const doc = BrowserWindow.getAllWindows()[0];
+        const expectedBorders = expectation.welcomeReset ? {version:1, visible:false, color:'#b0e8ff'} : {version:1, visible:true, color:'#3b72e8'};
+        assert.equal(await doc.webContents.executeJavaScript(`document.documentElement.dataset.big5GlyphGuides`), String(expectedBorders.visible));
+        const saved = require('json5').parse(fs.readFileSync(require('node:path').join(app.getPath('userData'), 'preferences.json'), 'utf8'));
+        assert.deepEqual(saved.big5_glyph_borders, expectedBorders);
+    }
     for (const state of states) { assert.equal(state.backend, 'big5'); assert.deepEqual(state.loaded, []); }
     if (expectation.defaultProfile) {
         for (const state of states) {
@@ -286,6 +397,7 @@ app.whenReady().then(async () => {
         assert.deepEqual(saved.big5_default_config_path, initialDefaultPreference.big5_default_config_path, 'Do not migrate preferences to achieve the application default');
     }
     if (expectation.sources) assert.deepEqual(states.map(s => s.sourcePath).sort(), expectation.sources.sort());
+    else if (expectation.project) assert.equal(states[0].projectPath, expectation.project);
     else if (expectation.windows) assert.equal(states[0].rows, 23);
     for (const requested of expectation.errorPaths || []) assert.ok(errors.some(e => e.includes(requested)));
     assert.equal(Object.keys(require.cache).some(p => /\/discord\.js$|\/touchbar\.js$/.test(p)), false);
@@ -293,6 +405,124 @@ app.whenReady().then(async () => {
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
+
+async function checkWelcomeOpen(welcome) {
+    assert.deepEqual(await welcome.webContents.executeJavaScript(welcomeActions), [false, false], 'Open must be enabled on Welcome');
+    const clickOpen = () => welcome.webContents.executeJavaScript(`(() => {
+        const open = document.getElementById('welcome-open');
+        open.click(); open.click(); document.getElementById('welcome-new').click();
+        return ${welcomeActions};
+    })()`);
+    let reply, picks = 0;
+    dialog.showOpenDialog = (parent, options) => {
+        assert.equal(parent, welcome);
+        assert.deepEqual(options.filters, [{name: 'Big5 artwork', extensions: ['ans', 'mb5']}]);
+        assert.deepEqual(options.properties, ['openFile', 'multiSelections']);
+        picks++;
+        return new Promise(resolve => { reply = resolve; });
+    };
+    async function beginPick() {
+        assert.deepEqual(await clickOpen(), [true, true], 'Open must be enabled and gate both actions while pending');
+        while (!reply) await new Promise(resolve => setTimeout(resolve, 20));
+        const chosen = reply;
+        reply = null;
+        return chosen;
+    }
+    if (expectation.welcomeOpen === 'ansi') {
+        const cancel = await beginPick();
+        while (!welcomeAdmission) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.deepEqual(welcomeAdmission, {extra:false, duplicate:false, newWhileOpen:false});
+        assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'The picker must not pre-create an editor');
+        cancel({canceled: true, filePaths: []});
+        await waitForWelcomeActions(welcome);
+        assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Cancel must leave just Welcome');
+        assert.deepEqual(errors, []);
+    }
+    const choose = await beginPick();
+    assert.equal(picks, expectation.welcomeOpen === 'ansi' ? 2 : 1);
+    let files = expectation.sources || [expectation.broken || expectation.crashPath];
+    if (expectation.missing) files = [expectation.missing, ...files, files[0]];
+    if (expectation.project) {
+        // Save a valid project with the same real resources as the editor that will reopen it.
+        const editor = await new_document_window();
+        const saved = await editor.webContents.executeJavaScript(`require('../big5/controller').ready.then(async ui =>
+            (await ui.handleCommand({type:'saveAs',destination:${JSON.stringify(expectation.project)}})).ok)`);
+        assert.equal(saved, true);
+        const closed = new Promise(resolve => editor.once('closed', resolve));
+        editor.close(); await closed;
+        files = [expectation.project];
+    }
+    if (expectation.welcomeOpen === 'existing') {
+        const editor = await open_file(expectation.sources[0]);
+        await editor.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui => ui.idle())`);
+        assert.equal(welcome.isDestroyed(), false, 'An unrelated open must not dismiss a busy chooser');
+        const focused = new Promise(resolve => {
+            editor.hide();
+            editor.once('focus', resolve);
+        });
+        choose({canceled: false, filePaths: files});
+        await focused;
+        return;
+    }
+    if (expectation.firstPath) {
+        const config = require('../../app/big5/profile-config');
+        const load = config.loadLocalConfig;
+        let loads = 0, release;
+        const held = new Promise(resolve => { release = resolve; });
+        config.loadLocalConfig = async (...args) => {
+            if (++loads === 2) await held;
+            return load(...args);
+        };
+        const dismissed = new Promise(resolve => welcome.once('closed', resolve));
+        const prematureQuit = () => {
+            console.error('App quit before the rest of the selected files could open');
+            app.exit(1);
+        };
+        app.once('before-quit', prematureQuit);
+        selectedFromWelcome = true;
+        choose({canceled: false, filePaths: [expectation.firstPath, ...files]});
+        await dismissed;
+        const [first] = BrowserWindow.getAllWindows();
+        assert.equal(BrowserWindow.getAllWindows().length, 1, 'Second editor is still waiting on configuration');
+        const closed = new Promise(resolve => first.once('closed', resolve));
+        first.close(); await closed;
+        config.loadLocalConfig = load;
+        release();
+        return;
+    }
+    const readingForCrash = expectation.crashPath && new Promise(resolve => {
+        ipcMain.once('test_welcome_open_read_pending', ({sender}) => resolve(sender));
+    });
+    selectedFromWelcome = true;
+    choose({canceled: false, filePaths: files});
+    if (readingForCrash) {
+        const editor = await readingForCrash;
+        const gone = new Promise(resolve => editor.once('render-process-gone', resolve));
+        editor.forcefullyCrashRenderer();
+        await gone;
+        await waitForWelcomeActions(welcome);
+        assert.equal(completed.length, 0);
+        assert.equal(welcome.isDestroyed(), false, 'Editor renderer exit must leave Welcome usable');
+        assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Remove the crashed editor');
+        assert.equal(errors.length, 1);
+        assert.ok(errors[0].includes('EDITOR_EXITED'));
+        assert.deepEqual(unhandled, []);
+    }
+    if (expectation.broken) {
+        await waitForWelcomeActions(welcome);
+        assert.equal(completed.length, 1, 'A rejected project must settle before re-enabling the chooser');
+        const editor = BrowserWindow.getAllWindows().find(win => isPage(win, 'document'));
+        assert.equal(await editor.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>ui.session.snapshot().projectPath)`), null);
+        assert.ok((await editor.webContents.executeJavaScript('document.body.textContent')).includes('broken.mb5'), 'The editor still reports the open failure');
+        assert.deepEqual(unhandled, []);
+    }
+}
+
+async function waitForWelcomeActions(welcome) {
+    while ((await welcome.webContents.executeJavaScript(welcomeActions)).some(Boolean)) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+}
 
 async function checkLoading(win) {
     const loading = await startupViews.get(win.id);

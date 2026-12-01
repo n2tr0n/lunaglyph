@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     await click('#big5-line-glyph');
     await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,'a2cc')`); await idle(); await frame();
     assert.equal(await js("document.querySelector('#big5-panel').dataset.activeTool"),'line-character');
-    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
+    assert.equal(await js("document.getElementById('big5-shape-mode-label')===null"),true);
     assert.equal(await js("['big5-colors','big5-apply'].every(id=>document.getElementById(id)===null)"),true);
     assert.equal(await js("document.getElementById('big5-colorize-channels')===null"),true);
     assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"),'none');
@@ -95,7 +95,7 @@ app.whenReady().then(async () => {
     await click('#big5-tool-ellipse');
     assert.equal(await js("document.getElementById('big5-apply')===null"),true,'Apply is retired');
     assert.equal(await js("document.getElementById('big5-ellipse-controls').hidden"),false,'Ellipse owns its separate bar');
-    assert.equal(await js("document.getElementById('big5-shape-mode-label').hidden"),true);
+    assert.equal(await js("document.getElementById('big5-shape-mode-label')===null"),true);
     await click('#big5-tool-draw'); await click('#big5-draw-colorize');
     assert.equal(await js("document.getElementById('big5-draw-controls').hidden"),false,'Draw Colorize retains its visible channels');
     await click('#big5-tool-line');

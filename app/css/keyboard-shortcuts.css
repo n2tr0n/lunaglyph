@@ -1,0 +1,66 @@
+body {
+    margin: 0;
+    background: #000000;
+    color: #e6e8ec;
+    overflow-y: auto;
+    user-select: text;
+    font-family: "Courier New", Courier, monospace;
+}
+
+main {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 24px 28px 32px;
+}
+
+h1, h2 { color: #f2c879; }
+h1 { margin: 0 0 8px; font-size: 1.7em; }
+h2 { margin: 22px 0 8px; font-size: 1.1em; }
+.hint { color: #aab0bb; }
+#shortcut-art-view { position: relative; }
+#shortcut-art canvas {
+    display: block;
+    image-rendering: pixelated;
+}
+.art-pager {
+    position: absolute;
+    top: 520px; /* Row 27 of the 10 × 20 pixel artwork grid. */
+    height: 20px;
+    width: 100px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+#shortcut-prev { left: 40px; }
+#shortcut-next { left: 690px; }
+.art-pager:disabled { cursor: default; }
+.art-pager:focus-visible { outline: 1px solid #ffff00; outline-offset: 1px; }
+#shortcut-page { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+dl { margin: 0; }
+dl > div {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 1.2fr;
+    gap: 16px;
+    padding: 5px 0;
+}
+dl > div[hidden] { display: none; }
+dt { font-weight: 600; }
+dd { margin: 0; color: #c3c8d1; }
+kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid #515763;
+    border-radius: 4px;
+    background: #252932;
+    color: #f2f3f5;
+    font: inherit;
+    font-size: .9em;
+    white-space: nowrap;
+}
+@media (max-width: 560px) {
+    main { padding: 18px 16px 24px; }
+    dl > div { grid-template-columns: 1fr; gap: 2px; }
+}
