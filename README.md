@@ -1,8 +1,13 @@
 
-![Moebius Screenshot](docs/screenshot.png)
-# MoeB5ius
+# LunaGlyph 月紋
 
-MoeB5ius is an experimental fork of Moebius that is limited to drawing 'Big 5' style ANSI art, popular in Taiwan and other parts of Asia, seen in places like the PTT BBS system and the defunct ansiart.org archive. It is currently in the pre-alpha state.
+LunaGlyph (formerly MoeB5ius) is a pre-alpha fork of [Moebius](https://github.com/blocktronics/moebius)
+for drawing Taiwanese Big5-family ANSI art, including split-colour editing,
+editable `.mb5` projects, and PNG export.
+
+Existing `.mb5` files remain readable. When the default LunaGlyph profile has
+no preferences file, it reads preferences and Favorites from the previous
+default profile if present. New saves go to the LunaGlyph profile.
 
 ## PNG comparison baseline
 
@@ -127,15 +132,17 @@ PTT/PCMan compatibility, full drawing/IME or cross-platform release readiness.
 ## Upstream Moebius documentation and attribution
 
 The following product description is retained upstream history and attribution,
-not a list of enabled MoeB5ius tools, network services or available fork releases.
+not a list of enabled LunaGlyph tools, network services or available fork releases.
+
+![Upstream Moebius screenshot](docs/screenshot.png)
 
 Moebius is an ANSI Editor for MacOS, Linux and Windows. The major feature that differentiates it from [PabloDraw](https://github.com/blocktronics/pablodraw) is the 'half-block' brush which allows editing in a style closer to Photoshop than a text editor, although you can still use the function and cursor keys to draw with, and you should find that most of the text editing features from PabloDraw are carried over to this editor. The editor is still a work in progress, but anyone who wants to try using it is also encouraged to [log feature requests and bugs](https://github.com/blocktronics/moebius/issues) on the project's GitHub page.
 
 The upstream project offered downloads, packaging recipes and collaboration server
 instructions. They are not instructions for this fork: collaboration server features
-are retired, and the retained `build`/`build-mac`/`build-win`/`build-linux` and
-`rebuild` package scripts are upstream packaging commands, not validated MoeB5ius
-release workflows. MoeB5ius is pre-alpha; no packaged release or Windows/macOS
+are retired. The inherited `build`/`build-mac`/`build-win`/`build-linux` and
+`rebuild` scripts are configured for the fork but remain unvalidated release
+workflows. LunaGlyph is pre-alpha; no packaged release or Windows/macOS
 validation is claimed.
 
 ## Acknowledgements

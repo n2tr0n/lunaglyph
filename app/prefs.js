@@ -1,6 +1,9 @@
 const electron = require("electron");
+const {randomUUID} = require("node:crypto");
 const path = require("path");
-const file = path.join(electron.app.getPath("userData"), "preferences.json");
+const {productName} = require("../package.json");
+const userData = electron.app.getPath("userData");
+const file = path.join(userData, "preferences.json");
 const default_values = {
     nick: "Anonymous",
     group: "",
@@ -49,15 +52,42 @@ const default_values = {
 };
 const fs = require("fs");
 const JSON5 = require("json5");
-const prefs = (fs.existsSync(file)) ? JSON5.parse(fs.readFileSync(file, "utf-8")) : default_values;
+function readPreferences() {
+    if (fs.existsSync(file)) return JSON5.parse(fs.readFileSync(file, "utf8"));
+    const appData = electron.app.getPath("appData");
+    if (userData === path.join(appData, productName)) {
+        // Electron used the previous package name for the default profile.
+        const previousFile = path.join(appData, "moebius", "preferences.json");
+        try {
+            const previous = JSON5.parse(fs.readFileSync(previousFile, "utf8"));
+            if (previous && typeof previous === "object" && !Array.isArray(previous)) return previous;
+        } catch {
+            // The optional old profile may be absent, unreadable or malformed.
+        }
+    }
+    return default_values;
+}
+const prefs = readPreferences();
 const {createBig5PreferenceStore} = require("./big5/preference-store");
 const big5PreferenceStore = createBig5PreferenceStore({file, preferences: prefs});
 
 if (prefs.fkeys == undefined || prefs.fkeys.length == 16) prefs.fkeys = default_values.fkeys;
 
 function set(key, value) {
+    const contents = JSON5.stringify({...prefs, [key]: value}, undefined, "  ");
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    // A first write must not leave a partial file shadowing the legacy profile.
+    const fd = fs.openSync(temporary, "wx", 0o600);
+    try {
+        try { fs.writeFileSync(fd, contents); }
+        finally { fs.closeSync(fd); }
+        fs.renameSync(temporary, file);
+    } catch (error) {
+        try { fs.unlinkSync(temporary); }
+        catch { /* Preserve the write error. */ }
+        throw error;
+    }
     prefs[key] = value;
-    fs.writeFileSync(path.join(electron.app.getPath("userData"), "preferences.json"), JSON5.stringify(prefs, undefined, "  "));
 }
 
 function assign_default(key) {
