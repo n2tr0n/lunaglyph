@@ -32,8 +32,9 @@ and verification. The order below does not set implementation priority.
     covers steady dialog bounds, matching empty-slot backgrounds, and
     disabling **Type** while browsing Favorites or a named favorite.
 11. [x] **[Canvas resize](#canvas-resize):** Change the dimensions of existing artwork. Desktop accepted.
-12. [ ] **[Selection transforms and placement](#selection-transforms-and-placement):**
-    Flip, rotate, Over, Underneath, and Transparent.
+12. [x] **[Selection transforms and placement](#selection-transforms-and-placement):**
+    Flip horizontally and vertically, repeat Stamp, center horizontally, and
+    place in Over, Underneath, or Transparent mode. Desktop accepted.
 13. [x] **[Drawing grids](#layout-guides-and-drawing-grids):** accepted by the user.
 14. [x] **[Reference image](#reference-image):** Wheel and keyboard opacity controls. Accepted and closed by the user.
 
@@ -70,11 +71,13 @@ The user reported that desktop tests passed and accepted the feature on 2026-11-
 ### Selection transforms and placement
 
 Follow [Moebius’s floating-block workflow](https://github.com/blocktronics/moebius/blob/1f624d6/app/document/tools/cursor.js#L291-L341)
-for flip and rotate, and provide **Over**, **Underneath**, and **Transparent**
+for horizontal and vertical flips, and provide **Over**, **Underneath**, and **Transparent**
 placement controls and keys. The approved scope also includes repeat **Stamp**
 and **Center Horizontally**. See the [Selection design and implementation
 record](2026-11-29-p5-7-selection-transforms-and-placement.md) for Big5 behavior,
-the approved glyph exceptions and verification.
+the approved glyph exceptions and verification. Rotate was tried and dropped;
+it is no longer part of P5.7. The user accepted the remaining selection tools
+on desktop on 2026-11-30, closing the final P5.7 checklist item.
 
 ### Layout guides and drawing grids
 

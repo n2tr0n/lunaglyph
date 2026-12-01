@@ -112,6 +112,7 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         const policy = loadMenu(platform), sent = [];
         const menu = policy.document_menu({id: 1, send: (...args) => sent.push(args)}, false);
         const flip = menu.getMenuItemById('flip_selection_x');
+        assert.equal(menu.getMenuItemById('rotate_selection'), undefined);
         const stamp = menu.getMenuItemById('stamp_selection');
         const under = menu.getMenuItemById('selection_underneath');
         const over = menu.getMenuItemById('selection_over');

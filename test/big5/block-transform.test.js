@@ -51,19 +51,6 @@ test("the reviewed horizontal near-match uses the least disruptive available com
     assert.deepEqual(flip(original, "x").cells, [cell(0, [0xa2, 0x6e], 3, 3, true), cell(0, null, 1, 4)]);
 });
 
-test("clockwise rotation swaps dimensions and moves holes with directional content", () => {
-    const original = block(3, 2, [
-        cell(0, [47]), null, cell(2, [65]),
-        cell(3, [66]), cell(4, [67]), null
-    ]);
-    assert.deepEqual(flip(original, "r"), block(2, 3, [
-        cell(0, [66]), cell(1, [92]), cell(2, [67]), null, null, cell(5, [65])
-    ]));
-});
-
-test("rotation leaves a pair or an oversized output unchanged", () => {
-    const pair = block(2, 1, [cell(0, [0xa2, 0x65]), cell(0, null)]);
-    const tall = block(1, 81, Array.from({length: 81}, (_, i) => cell(i, [65])));
-    assert.deepEqual(flip(pair, "r"), pair);
-    assert.deepEqual(flip(tall, "r"), tall);
+test("the flip transformer rejects the removed rotation direction", () => {
+    assert.throws(() => flip(block(1, 1, [cell(0, [65])]), "r"), {code: "INVALID_OPERATION"});
 });

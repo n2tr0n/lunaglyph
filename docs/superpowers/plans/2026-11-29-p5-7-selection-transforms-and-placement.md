@@ -6,11 +6,9 @@ P5.7 [Selection slice](2026-11-26-p5-7-workflow-and-polish.md#selection-transfor
 
 ## Design
 
-- While a selection floats, **X** flips left/right, **Y** flips top/bottom,
-  and **R** rotates 90° clockwise, including holes. The outer footprint stays
-  anchored at its top-left. Rotation swaps dimensions and is a silent no-op
-  if the block contains a two-cell character or the result exceeds the block
-  limits. A relocated pair remains horizontal with its original byte order
+- While a selection floats, **X** flips left/right and **Y** flips top/bottom,
+  including holes. The outer footprint stays anchored at its top-left.
+  A relocated pair remains horizontal with its original byte order
   unless replaced by a reviewed same-width glyph. On verified horizontal mirrors
   the physical halves exchange their attributes; unmirrorable glyphs retain
   their bytes and attributes. Audit the supported encoded repertoires. Prefer
@@ -40,7 +38,7 @@ P5.7 [Selection slice](2026-11-26-p5-7-workflow-and-polish.md#selection-transfor
 - [x] Audit active repertoires and renderer coverage. Add a validated whole-unit
   `transformBlock(block, transform, profile, renderer)` and reviewed lookup. Test
   direct mirrors, inversion/darkening, Blink, split attributes, byte aliases,
-  holes, oversized rotation, and silent fallback. No runtime repertoire scans
+  holes and unchanged glyph fallback. No runtime repertoire scans
   per interaction.
 - [x] Extend `planBlockEdit` with a placement mode defaulting to Over. Verify
   transformed Move provenance against the exact captured source, distinguish
@@ -59,7 +57,7 @@ P5.7 [Selection slice](2026-11-26-p5-7-workflow-and-polish.md#selection-transfor
 - [x] Run focused Node tests, measure matched baseline and candidate large
   selection and authentic workloads, run `npm run test:big5-all`, and obtain
   independent Sol review. Leave changes unstaged.
-- [ ] Obtain separate desktop feedback.
+- [x] Obtain separate desktop feedback.
 
 No mapping, project or clipboard format changes are authorized. Drawing Grids
 remains closed.
@@ -123,6 +121,18 @@ mapped but unrenderable arrow counterpart in the plain base-font configuration.
   command and raster time, not desktop compositor latency.
   Log: `/tmp/opencode/p57-selection-final-benchmark.log`.
 
-Desktop acceptance remains open: check a split-colour mirrored glyph, R on
-single-cell and mixed blocks, and a Move with repeat Stamp followed by Escape
-and Undo. Drawing Grids remains accepted.
+On 2026-11-30 the user dropped Rotate after trying cell-grid and visual
+quarter-turns, including a cell-grid fallback. The edge cases outweighed its
+artistic value. The command, shortcut, and supporting code were removed;
+Rotate is not a pending acceptance task.
+
+After removal, the focused Linux/Xvfb checks passed with shipped resources,
+authentic `503.ans`, and the plain base font. They cover the missing menu
+command, rejected obsolete direction, no floating transform on R, and normal
+`r` typing. `npm run test:big5-all` exited 0 with 1,459 core tests, no failures
+or skips, and all Electron and authentic workflow stages. Logs:
+`/tmp/opencode/p57-drop-rotate-{shipped,authentic,base-font,matrix}.log`.
+
+On 2026-11-30 the user reported that desktop acceptance was complete and
+accepted the remaining selection tools. This is user-reported acceptance
+separate from the automated checks. Drawing Grids remains accepted.

@@ -113,9 +113,11 @@ app.whenReady().then(async () => {
 
     await command({type: "selectRectangle", anchor: {x: 38, y: 1}, focus: {x: 40, y: 1}});
     await command({type: "beginCopyBlock"});
+    const floating = await status();
+    assert.equal(item("rotate_selection"), null);
     await key("r");
-    assert.deepEqual((await status()).preview.dimensions, [1, 3]);
-    assert.deepEqual((await status()).preview.position, {x: 38, y: 1});
+    assert.deepEqual(await status(), floating, "R must not change a floating selection");
+    assert.equal(await ui(`return (await ui.command({type: "transformPreview", direction: "r"})).error?.code;`), "INVALID_COMMAND");
     await key("Escape");
 
     await command({type: "selectRectangle", anchor: {x: 10, y: 4}, focus: {x: 11, y: 4}});
@@ -128,8 +130,6 @@ app.whenReady().then(async () => {
     await key("x");
     const mirrored = (await status()).preview;
     assert.deepEqual(mirrored.bytes, [[0xa2, 0xa9], null]);
-    await key("r");
-    assert.deepEqual((await status()).preview, mirrored, "Rotate is silent on a mixed-width footprint");
     const phasePixels = await js(`new Promise((resolve, reject) => {
         const preview = document.getElementById('big5-floating-preview');
         const started = performance.now(), phases = {};
@@ -164,6 +164,10 @@ app.whenReady().then(async () => {
     await command({type: "saveAs", destination: project});
     await command({type: "open", kind: "project", path: project});
     assert.deepEqual((await status()).cells, committed.cells);
+    await command({type: "moveCursor", action: {type: "point", x: 0, y: 0}});
+    await ui("ui.focusArtwork();");
+    await key("r");
+    assert.deepEqual((await status()).cells[0].bytes, [114], "Plain r still types outside floating placement");
     win.webContents.debugger.detach();
     console.log(`P5.7 selection transforms, placement and stamp: ${authentic ? "authentic 503.ans" : baseFont ? "base-font configuration" : "shipped profile"}`);
     clearTimeout(timer);

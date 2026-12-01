@@ -4,7 +4,7 @@ const {copyBlock} = require("./block");
 const {geometricMask} = require("./geometry");
 const {fail, freeze} = require("./util");
 
-const directions = Object.freeze(["x", "y", "r"]);
+const directions = Object.freeze(["x", "y"]);
 const partners = {
     x: "() [] {} <> /\\ ◢◣ ◥◤ ╱╲ ┌┐ └┘ ├┤ ╭╮ ╰╯ ╔╗ ╚╝ ╠╣ ╒╕ ╘╛ ╓╖ ╙╜ ╞╡ ╟╢ ←→ ⇦⇨ ↖↗ ↙↘ ☜☞ （） ｛｝ ［］ ＜＞ ／＼ 〈〉 《》 「」 『』 【】 〔〕 〖〗 ﹙﹚ ﹛﹜ ﹝﹞ ｢｣ ≦≧".split(" "),
     y: "/\\ ◢◥ ◣◤ ╱╲ ┌└ ┐┘ ┬┴ ╭╰ ╮╯ ╔╚ ╗╝ ╦╩ ╒╘ ╕╛ ╤╧ ╓╙ ╖╜ ╥╨ ↑↓ ⇧⇩ ↖↙ ↗↘ △▽ ▲▼ ︵︶ ︷︸ ︹︺ ︻︼ ︽︾ ︿﹀ ／＼ ￣▁".split(" ")
@@ -19,7 +19,7 @@ const sources = new WeakMap();
 const key = bytes => bytes.length === 1 ? bytes[0] : (bytes[0] << 8) | bytes[1];
 
 function buildRules() {
-    const rules = {x: new Map(), y: new Map(), r: new Map()};
+    const rules = {x: new Map(), y: new Map()};
     for (const direction of ["x", "y"]) {
         for (const [pairs, invert] of [[partners[direction], false], [inversions[direction], true]]) {
             for (const [a, b] of pairs) {
@@ -29,8 +29,6 @@ function buildRules() {
         }
     }
     for (const char of symmetricX) rules.x.set(char, {to: char, invert: false});
-    rules.r.set("/", {to: "\\", invert: false});
-    rules.r.set("\\", {to: "/", invert: false});
     return rules;
 }
 const rules = buildRules();
@@ -41,7 +39,7 @@ function lookupFor(profile, renderer) {
     if (!lookups.has(profile)) lookups.set(profile, new WeakMap());
     const cache = lookups.get(profile), resource = renderer?.glyphStatus ? renderer : profile;
     if (cache.has(resource)) return cache.get(resource);
-    const maps = {x: new Map(), y: new Map(), r: new Map()};
+    const maps = {x: new Map(), y: new Map()};
     const entries = profile.entries();
     const available = new Set();
     const choices = [null, new Map(), new Map()];
@@ -88,18 +86,15 @@ function invertedAttrs(cells, index, width, direction, coverage) {
 function transformBlock(input, direction, profile, renderer) {
     if (!directions.includes(direction)) fail("INVALID_OPERATION", "Unknown block transform");
     const original = copyBlock(input, profile);
-    const rotate = direction === "r";
-    if (rotate && (original.rows > 80 || original.cells.some(cell => cell?.bytes?.length === 2))) return input;
-    const columns = rotate ? original.rows : original.columns;
-    const rows = rotate ? original.columns : original.rows;
+    const {columns, rows} = original;
     const cells = Array(columns * rows).fill(null);
     const map = lookupFor(profile, renderer)[direction];
     for (let i = 0; i < original.cells.length; i++) {
         const lead = original.cells[i];
         if (!lead?.bytes) continue;
         const width = lead.bytes.length, x = i % original.columns, y = Math.floor(i / original.columns);
-        const targetX = rotate || direction === "x" ? columns - (rotate ? y + 1 : x + width) : x;
-        const targetY = rotate ? x : direction === "y" ? rows - 1 - y : y;
+        const targetX = direction === "x" ? columns - x - width : x;
+        const targetY = direction === "y" ? rows - 1 - y : y;
         const owner = targetY * columns + targetX;
         let rule = map.get(key(lead.bytes));
         const inverted = rule?.coverage ? invertedAttrs(original.cells, i, width, direction, rule.coverage) : null;
@@ -114,11 +109,7 @@ function transformBlock(input, direction, profile, renderer) {
             };
         }
     }
-    const reference = original.reference && {
-        x: Math.min(original.reference.x, columns - 1),
-        y: Math.min(original.reference.y, rows - 1)
-    };
-    const result = freeze({...original, columns, rows, cells, ...(reference ? {reference} : {})});
+    const result = freeze({...original, cells});
     sources.set(result, sources.get(input) ?? freeze(original));
     return result;
 }

@@ -30,7 +30,7 @@ function captureSelectionCommand(command, type) {
         for (const point of [captured.anchor, captured.focus]) if (!Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) fail("INVALID_COMMAND", "Rectangle endpoints require integer coordinates");
     }
     if (type === "positionPreview" && (!Number.isSafeInteger(captured.x) || !Number.isSafeInteger(captured.y))) fail("INVALID_COMMAND", "Preview position requires integer physical coordinates");
-    if (type === "transformPreview" && !["x", "y", "r"].includes(captured.direction)) fail("INVALID_COMMAND", "Unknown block transform");
+    if (type === "transformPreview" && !["x", "y"].includes(captured.direction)) fail("INVALID_COMMAND", "Unknown block transform");
     if (type === "setPreviewPlacementMode" && !placementModes.includes(captured.mode)) fail("INVALID_COMMAND", "Unknown placement mode");
     return freeze(captured);
 }
@@ -143,12 +143,9 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                     return updatePreview({...retained, position: freeze({x: command.x, y: command.y})});
                 }
                 case "transformPreview": {
-                    const retained = requirePreview(), original = retained.block;
-                    const block = transformBlock(original, command.direction, profile, getRenderer());
-                    if (block === original) return {ok: true, changed: false, preview: retained};
-                    const position = freeze({x: retained.position.x - original.reference.x + block.reference.x,
-                        y: retained.position.y - original.reference.y + block.reference.y});
-                    return updatePreview({...retained, block, position});
+                    const retained = requirePreview();
+                    const block = transformBlock(retained.block, command.direction, profile, getRenderer());
+                    return updatePreview({...retained, block});
                 }
                 case "setPreviewPlacementMode": {
                     const retained = requirePreview();
