@@ -69,12 +69,6 @@ app.on('browser-window-created', (_event, win) => {
 });
 const timeout = setTimeout(() => { console.error('Production startup deadline', {stage, errors, readiness, readinessMs}); app.exit(1); }, 15000);
 app.whenReady().then(async () => {
-    if (expectation.renamedPreferences) {
-        const prefs = require('../../app/prefs');
-        const {hash, expected} = expectation.renamedPreferences;
-        assert.deepEqual(prefs.readPersonalBanks(hash).favourites, expected);
-        prefs.set('nick', 'LunaGlyph artist');
-    }
     let welcome;
     if (expectation.welcome) {
         stage = 'waiting for the welcome chooser';
@@ -82,7 +76,6 @@ app.whenReady().then(async () => {
         assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Launch must not pre-create an editor');
         assert.deepEqual(readiness, []);
         assert.deepEqual(welcome.getContentSize(), [720, 600]);
-        assert.equal(await welcome.webContents.executeJavaScript('document.title'), 'LunaGlyph');
         if (expectation.welcomeSettings) {
             stage = 'opening Settings from Welcome';
             const script = source => welcome.webContents.executeJavaScript(source);

@@ -1,11 +1,10 @@
 {
-  "name": "lunaglyph",
-  "productName": "LunaGlyph",
+  "name": "moebius",
   "version": "1.0.29",
-  "description": "A Big5-family ANSI art editor for Taiwanese text art",
+  "description": "Modern ANSI Art Editor",
   "repository": {
     "type": "git",
-    "url": "https://github.com/n2tr0n/moeB5ius.git"
+    "url": "https://github.com/blocktronics/moebius.git"
   },
   "main": "app/moebius.js",
   "scripts": {

@@ -78,7 +78,7 @@ function decodeProject(bytes, profileResolver = () => null) {
     const envelope = parseJson(bytes, MAX_PROJECT_BYTES);
     objectKeys(envelope, ["format", "version", "state"]);
     if (![1, PROJECT_VERSION, SUPPLEMENT_PROJECT_VERSION, OBSERVED_PROJECT_VERSION].includes(envelope.version)) fail("UNSUPPORTED_VERSION", "Unsupported editable project version");
-    if (envelope.format !== "moeB5ius-experiment") fail("INVALID_PROJECT", "Not a LunaGlyph editable project");
+    if (envelope.format !== "moeB5ius-experiment") fail("INVALID_PROJECT", "Not a MoeB5ius experiment project");
     let state = envelope.state;
     validateProjectState(state, undefined, envelope.version);
     if (envelope.version === 1) state = {...state, cells: state.cells.map(cell => ({...cell, blink: false}))};

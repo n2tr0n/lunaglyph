@@ -1,11 +1,8 @@
-# LunaGlyph — Agent Guide
+# MoeB5ius — Agent Guide
 
 ## Purpose and scope
 
-LunaGlyph is a pre-alpha fork of Moebius for Taiwanese Big5-family artwork.
-Use `LunaGlyph` as the canonical product name and `lunaglyph` as its package
-slug. `月紋` can accompany the name in artwork or decorative headings. Historical
-MoeB5ius records and compatibility identifiers may retain their original names.
+MoeB5ius is a pre-alpha fork of Moebius for Taiwanese Big5-family artwork.
 The near-term priority is drawing, split-colour editing, editable save/reopen,
 and PNG export against a documented converter-aligned visual baseline.
 It is not a generic Unicode terminal editor with Chinese font support.

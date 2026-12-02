@@ -1,4 +1,4 @@
-# LunaGlyph — Living Project Specification
+# MoeB5ius — Living Project Specification
 
 Status: Draft for review
 
@@ -19,7 +19,7 @@ follows P5 through P8 only when the user explicitly decides it is ready.
 
 ## 1. Purpose and success
 
-LunaGlyph is a modern, drawing-oriented editor for Taiwanese Big5-family artwork.
+MoeB5ius is a modern, drawing-oriented editor for Taiwanese Big5-family artwork.
 Its near-term goal is drawing, editable save/reopen, and PNG export against a
 documented converter-aligned visual baseline. It preserves the useful workflow
 and UI of Moebius while
@@ -320,7 +320,7 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. The existing `.mb5` v1 JSON format is accepted for scoped Linux P3 only; this is not blanket approval of future storage architecture or portability. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P4.5. Performance and responsiveness | Measure and improve drawing/editing responsiveness, especially on Windows, with Linux regression checks; see the [P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md). | Reproducible baselines and profiles are recorded; agreed workload budgets are met; Big5, history, save/reopen and PNG correctness are unchanged; the user confirms improved Windows interaction. No timing targets are assumed before measurement. |
-| P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. The user confirmed LunaGlyph as the final project name. Substantial new features (including local agent API/MCP, hybrid character mode, and ANSI serialization) need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
+| P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. Final project name is settled at the end of P5. Substantial new features (including local agent API/MCP, hybrid character mode, and ANSI serialization) need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
 | P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. Revalidate affected checks after P7/P8 changes. |
 | P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P5's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
 | P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
@@ -330,7 +330,7 @@ P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
 measures and improves responsiveness before P5 product refinement and polish.
 Screen rights and portability constraints early in P5; complete P6 platform and
-distribution readiness under the LunaGlyph name. The sequence is
+distribution readiness after the final project name is settled. The sequence is
 P5 refinement → P6 readiness → P7 collaboration → P8 solo browser drawer → separate,
 user-controlled public release. Completing P6 or P8 does not automatically authorize
 publication. P6 readiness remains necessary before any permitted distribution;
@@ -499,7 +499,7 @@ idea; it is now a P5 refinement backlog item under the revised sequence.
 
 User-required release-preparation work recorded 2026-10-08:
 
-- [ ] Create a new LunaGlyph acknowledgements presentation/artwork for the release,
+- [ ] Create a new MoeB5ius acknowledgements presentation/artwork for the release,
   preserving required upstream credits, copyright/licence notices and third-party
   font/artwork attribution. Verify rights for any new or reused assets.
 - [ ] Update the public project URL and release-facing links/metadata to the final
@@ -507,7 +507,7 @@ User-required release-preparation work recorded 2026-10-08:
   repository will become the private maintenance GitHub repository, not the public
   release destination. Audit the Source Code menu, README, package/build metadata
   and acknowledgements for links that need updating; keep genuine upstream credit
-  links distinct from the LunaGlyph project link.
+  links distinct from the MoeB5ius project link.
 
 The final public repository URL is not yet specified. These are required P6
 readiness follow-ups, not authorization to create/publish repositories, change visibility,

@@ -5,11 +5,9 @@ require("./big5/runtime").configureSoftwareRuntime(electron.app);
 const window = require("./window");
 const menu = require("./menu");
 const path = require("path");
-const {productName} = require("../package.json");
 let last_win_pos;
 const darwin = process.platform === "darwin";
 const win32 = process.platform === "win32";
-if (win32) electron.app.setAppUserModelId("io.github.n2tr0n.lunaglyph");
 const frameless = darwin ? {frame: false, titleBarStyle: "hiddenInset"} : {frame: true};
 let skipWelcomeAtStartup = false;
 let welcome;
@@ -286,7 +284,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
         hasRectangle: status.hasRectangle, previewValid: status.previewValid, placementMode: status.placementMode});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
-    doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — ${productName}`);
+    doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — MoeB5ius`);
     menu.update_state(doc);
 });
 electron.ipcMain.on("big5_reference_state", (event, payload) => {
