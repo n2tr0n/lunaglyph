@@ -1,4 +1,6 @@
-# MoeB5ius Big5 Architecture
+# LunaGlyph Big5 Architecture Research
+
+This research was written under the project's former name, MoeB5ius.
 
 Status: Draft / Pre-alpha
 

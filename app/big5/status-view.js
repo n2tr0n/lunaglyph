@@ -34,14 +34,21 @@ function createStatusView({document}) {
     const graphic = document.createElement('span'); graphic.id = 'big5-selection-graphic'; graphic.setAttribute('role', 'img');
     const detail = document.createElement('span'); detail.id = 'big5-selection-detail'; detail.setAttribute('aria-hidden', 'true');
     selection.append(caption, graphic, detail); bar.prepend(selection);
+    const rightInfo = document.getElementById('right_info');
     const save = document.createElement('div'); save.id = 'big5-save-status'; save.setAttribute('role', 'status');
-    bar.insertBefore(save, document.getElementById('right_info'));
+    bar.insertBefore(save, rightInfo);
+    const insertMode = document.getElementById('insert_mode');
+    const cursorPosition = document.getElementById('cursor_position');
+    rightInfo.insertBefore(insertMode, cursorPosition);
     return {update(status) {
         const value = selectionStatus(status);
         graphic.dataset.kind = value.kind; graphic.setAttribute('aria-label', value.label); graphic.title = value.label;
         graphic.style.width = `${(value.displayCells || 2) * 9}px`;
         detail.textContent = value.detail || '';
         save.textContent = status.saving ? 'Saving…' : status.projectPath && !status.dirty ? 'Saved' : 'Unsaved';
-    }, dispose() { selection.remove(); save.remove(); }};
+    }, dispose() {
+        selection.remove(); save.remove();
+        rightInfo.appendChild(insertMode);
+    }};
 }
 module.exports = {createStatusView};

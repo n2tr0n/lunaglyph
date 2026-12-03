@@ -1,4 +1,4 @@
-# MoeB5ius — Living Project Specification
+# LunaGlyph — Living Project Specification
 
 Status: Draft for review
 
@@ -19,7 +19,7 @@ follows P5 through P8 only when the user explicitly decides it is ready.
 
 ## 1. Purpose and success
 
-MoeB5ius is a modern, drawing-oriented editor for Taiwanese Big5-family artwork.
+LunaGlyph is a modern, drawing-oriented editor for Taiwanese Big5-family artwork.
 Its near-term goal is drawing, editable save/reopen, and PNG export against a
 documented converter-aligned visual baseline. It preserves the useful workflow
 and UI of Moebius while
@@ -128,8 +128,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
-- Independent PTT/PCMan validation, faithful BBS ANSI export, and PTT-oriented
-  serialization optimization; deferred until the later compatibility workstream
+- Independent PTT/PCMan validation and faithful BBS ANSI export are outside the
+  initial PNG-first scope and scheduled for P5.11. PTT-oriented serialization
+  optimization follows validation.
 - Advanced project-format features beyond the required lossless editable save/reopen
 - Advanced convenience features that do not support the agreed baseline
 - OS-level Traditional Chinese IME; optional future work, not an editing or platform-readiness gate.
@@ -320,29 +321,31 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P3. Editable projects and PNG delivery | Lossless editable save/reopen with necessary grid, encoded identity, per-cell/split-colour state, and rendering configuration; PNG export through the editor rendering path. The existing `.mb5` v1 JSON format is accepted for scoped Linux P3 only; this is not blanket approval of future storage architecture or portability. | Save, close, reopen, and continue editing without lost state; exported PNG agrees with the documented displayed artwork. Faithful BBS ANSI is not required. |
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P4.5. Performance and responsiveness | Measure and improve drawing/editing responsiveness, especially on Windows, with Linux regression checks; see the [P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md). | Reproducible baselines and profiles are recorded; agreed workload budgets are met; Big5, history, save/reopen and PNG correctness are unchanged; the user confirms improved Windows interaction. No timing targets are assumed before measurement. |
-| P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. Final project name is settled at the end of P5. Substantial new features (including local agent API/MCP, hybrid character mode, and ANSI serialization) need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
+| P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. The user confirmed LunaGlyph as the final project name. Substantial new features (including local agent API/MCP, hybrid character mode, and ANSI serialization) need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
 | P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. Revalidate affected checks after P7/P8 changes. |
 | P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. Separate from P5's local agent API/MCP. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
 | P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
-| C. Later BBS compatibility and faithful ANSI export | Reference-client selection/setup, terminal/control/boundary validation, codec/profile refinements, ANSI serialization, then semantics-preserving PTT optimization. | Unchanged and edited exports reproduce intended output in a named reference client; exact-byte guarantees and optimization equivalence are tested where promised. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
 measures and improves responsiveness before P5 product refinement and polish.
 Screen rights and portability constraints early in P5; complete P6 platform and
-distribution readiness after the final project name is settled. The sequence is
+distribution readiness under the LunaGlyph name. The sequence is
 P5 refinement → P6 readiness → P7 collaboration → P8 solo browser drawer → separate,
 user-controlled public release. Completing P6 or P8 does not automatically authorize
 publication. P6 readiness remains necessary before any permitted distribution;
 content changed later needs relevant checks revalidated. V demonstrates minimal save/reopen
-and PNG early; P3 hardens them for the usable workflow. C is separate deferred BBS work,
-not a dependency of PNG-first V–P8 or P7/P8, and gates any claim of faithful BBS
-compatibility. IME remains optional future work. Detailed milestones still need
+and PNG early; P3 hardens them for the usable workflow. PTT/BBS acceptance closes P5
+before P6; it does not block acceptance of the earlier PNG-first slices. IME remains
+optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
 
-The [final PTT compatibility acceptance item](../final-polish.md#roadmap-work-and-deferred-follow-ups)
-consolidates the full corpus workflow and independent PTT inspection under C.
-It does not add a dependency to the PNG-first milestones.
+### Remaining P5 milestones
+
+- [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations): raise canvas limits, screen `.mb5` portability constraints, and decide the scope of residual glyph coverage.
+- [**P5.9 — PNG-first drawing capabilities**](../final-polish.md#p59--png-first-drawing-capabilities): true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing, accepted independently.
+- [**P5.10 — Local agent API/MCP**](../final-polish.md#p510--local-agent-apimcp): expose editor workflows through the same rules as the UI.
+- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving with the UMing HK safeguard, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Strict Big5-2003/Big5-HKSCS interchange is an optional format design outside the PTT gate. Any later PTT optimization must preserve validated behavior.
 
 ### P5.1 delivery tracks
 
@@ -466,9 +469,9 @@ or persistence format. The handoff records the bounded implemented and user-acce
 click-stamp slice; it does not settle or authorize remaining P4a behavior. The
 previously planned next-Freehand action is superseded by completed scoped P4a/P4d/P4e
 work and accepted P4f integrated Linux workflows. Half-block drawing remains
-research, not a first-release requirement; IME is optional. ANSI serialization remains
-a P5 backlog item; the supplied corpus round-trip and independent client acceptance are
-tracked together under C. Cross-platform readiness and editable-project portability across computers/app
+research, not a first-release requirement; IME is optional. ANSI serialization,
+the supplied corpus round-trip, and independent client acceptance are tracked
+under P5.11. Cross-platform readiness and editable-project portability across computers/app
 upgrades remain required before any permitted distribution under P6; rights and BBS
 validation remain separate gates, with rights/portability constraints screened early in P5.
 
@@ -499,7 +502,7 @@ idea; it is now a P5 refinement backlog item under the revised sequence.
 
 User-required release-preparation work recorded 2026-10-08:
 
-- [ ] Create a new MoeB5ius acknowledgements presentation/artwork for the release,
+- [ ] Create a new LunaGlyph acknowledgements presentation/artwork for the release,
   preserving required upstream credits, copyright/licence notices and third-party
   font/artwork attribution. Verify rights for any new or reused assets.
 - [ ] Update the public project URL and release-facing links/metadata to the final
@@ -507,7 +510,7 @@ User-required release-preparation work recorded 2026-10-08:
   repository will become the private maintenance GitHub repository, not the public
   release destination. Audit the Source Code menu, README, package/build metadata
   and acknowledgements for links that need updating; keep genuine upstream credit
-  links distinct from the MoeB5ius project link.
+  links distinct from the LunaGlyph project link.
 
 The final public repository URL is not yet specified. These are required P6
 readiness follow-ups, not authorization to create/publish repositories, change visibility,
@@ -560,9 +563,9 @@ the existing recovery path; there is no silent substitution or automatic upgrade
 This contract is accepted for the current Linux setup only. Portability across
 computers and application/runtime upgrades is P6 readiness work required before
 any permitted distribution; see
-the P6 follow-up above. `.ans` remains read-only import; editable ANSI serialization
-is a P5 backlog item. Independent BBS fidelity and the supplied corpus round-trip are
-one later C acceptance gate, not completed by P3's selected-fixture acceptance.
+the P6 follow-up above. `.ans` remains read-only import. Editable ANSI serialization,
+independent BBS fidelity and the supplied corpus round-trip are tracked in P5.11;
+P3's selected-fixture acceptance does not satisfy that gate.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:
@@ -602,10 +605,10 @@ Build tests alongside each capability, not as a final cleanup phase:
   comparisons for later BBS claims. Synthetic cases supplement real material.
 - Codec tests for valid, invalid, truncated, duplicate-mapping, and unmapped bytes.
 - Working-profile tests for supported controls, boundaries, and split-colour effects;
-  actual terminal wrapping/control fidelity is validated in C.
+  actual terminal wrapping/control fidelity is validated in P5.11.
 - Editing invariants, clipboard conversions, and undo/redo restoration.
 - Editable save/reopen equality and continued editing; exported PNG versus the
-  editor's documented rendering. BBS ANSI export equivalence is checked externally in C.
+  editor's documented rendering. BBS ANSI export equivalence is checked externally in P5.11.
 - Tool behavior audited against the supported encoding repertoire.
 - Font configuration, rendering, and packaging tests on each release platform. If
   optional IME is later implemented, test it on supported platforms before claiming
@@ -615,7 +618,7 @@ Build tests alongside each capability, not as a final cleanup phase:
 
 For faithful BBS ANSI export, passing the project's own parser after serialization
 is necessary but insufficient: importer/exporter may share a bug, so independent
-reference-client validation is required in C. For PNG-first work, test declared
+  reference-client validation is required in P5.11. For PNG-first work, test declared
 visual comparisons, edit invariants, save/reopen state, and PNG/display agreement;
 do not demand client access or mark BBS validation complete by assumption.
 

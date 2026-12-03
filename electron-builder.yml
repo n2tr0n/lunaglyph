@@ -1,8 +1,8 @@
 directories:
   output: dist
   buildResources: build
-appId: org.andyherbert.moebius
-productName: Moebius
+appId: io.github.n2tr0n.lunaglyph
+productName: LunaGlyph
 copyright: Copyright © 2022 Andy Herbert
 files:
   # Checkout-local proof-of-concept fonts are not cleared for distribution.
@@ -21,30 +21,30 @@ fileAssociations:
     role: Editor
     icon: document_icon.icns
   - ext: .mb5
-    name: MoeB5ius Editable Project (provisional)
+    name: LunaGlyph Editable Project (provisional)
     role: Editor
     icon: document_icon.icns
 mac:
-  artifactName: Moebius.dmg
+  artifactName: ${productName}.dmg
   category: public.app-category.graphics-design
   target:
   - target: dmg
     arch: [universal]
   darkModeSupport: true
 win:
-  artifactName: Moebius.Setup.exe
+  artifactName: ${productName}.Setup.exe
   target:
   - target: nsis
     arch: [x64, ia32]
   - target: portable
     arch: [x64, ia32]
 portable:
-  artifactName: Moebius.exe
+  artifactName: ${productName}.exe
 linux:
-  artifactName: Moebius.${ext}
+  artifactName: ${productName}.${ext}
   target:
   - target: appImage
   - target: snap
-  description: Moebius is a new ANSI and ASCII Editor for Linux, MacOS, and Windows. The major feature that differentiates it from PabloDraw is the 'half-block' brush which allows editing in a style closer to Photoshop than a text editor, although you can still use the function and cursor keys to draw with, and you should find that most of the text editing features from PabloDraw are carried over to this editor.
+  description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing, editable projects, and PNG export.
   category: Graphics
 electronVersion: 18.2.0

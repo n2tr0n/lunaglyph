@@ -67,10 +67,39 @@ exports.run = async ({scratch}) => {
         }
     }
     await ok({type: 'setEditMode', mode: 'insert'});
+    const insertPosition = () => {
+        const slot = $('insert_mode').getBoundingClientRect();
+        const cursor = $('cursor_position').getBoundingClientRect();
+        assert.ok(slot.width > 0 && Math.abs(slot.right - cursor.left) < .1, 'Insert slot sits immediately before the cursor readout');
+        return [slot.left, cursor.left];
+    };
+    const checkStationaryInsert = async () => {
+        assert.equal($('insert_mode').textContent, 'Ins');
+        const initial = insertPosition();
+        const row = $('cursor_y'), column = $('cursor_x');
+        const original = [row.textContent, column.textContent];
+        // Exercise the layout up to the supported grid limits without resizing artwork.
+        try {
+            for (const [line, col] of [['9', '9'], ['10', '10'], ['99', '79'], ['300', '80']]) {
+                row.textContent = line;
+                column.textContent = col;
+                assert.deepEqual(insertPosition(), initial, 'Coordinate digit changes leave both fields in place');
+                await layout();
+            }
+        } finally {
+            [row.textContent, column.textContent] = original;
+        }
+        await ok({type: 'setEditMode', mode: 'overwrite'});
+        assert.equal($('insert_mode').textContent, '');
+        assert.deepEqual(insertPosition(), initial, 'Overwrite leaves the Insert slot and cursor readout in place');
+        await ok({type: 'setEditMode', mode: 'insert'});
+    };
     for (const dark of [false, true]) {
         document.body.classList.toggle('dark', dark); await layout();
+        await checkStationaryInsert();
         for (let step = 1; step <= 5; step++) {
             ui.controls.zoomIn(); await layout();
+            await checkStationaryInsert();
             for (const id of ['dimensions', 'big5-save-status', 'font_name', 'cursor_position', 'insert_mode']) {
                 if (!$(id).textContent) continue;
                 const {style, gap} = separator(id);

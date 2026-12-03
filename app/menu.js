@@ -2,21 +2,22 @@ const electron = require("electron");
 const events = require("events");
 const {drawingGridPresets} = require("./drawing-grid-presets");
 const floatingSelectionControls = require("./floating-selection-controls");
+const {productName} = require("../package.json");
 const darwin = process.platform === "darwin";
 const menus = [];
 const drawingGridStates = new WeakMap();
 const selectionModes = new WeakMap();
-const supported_app = {label: "MoeB5ius", submenu: [
-    {role: "about", label: "About Moebius"},
+const supported_app = {label: productName, submenu: [
+    {role: "about", label: `About ${productName}`},
     {type: "separator"},
     {type: "separator"},
     {role: "services"},
     {type: "separator"},
-    {role: "hide", label: "Hide Moebius"},
+    {role: "hide", label: `Hide ${productName}`},
     {role: "hideothers"},
     {role: "unhide"},
     {type: "separator"},
-    {role: "quit", label: "Quit Moebius"},
+    {role: "quit", label: `Quit ${productName}`},
 ]};
 const window_menu_items = {label: "Window", submenu: [{role: "minimize"}, {role: "zoom"}, {type: "separator"}, {role: "front"}]};
 const supported_help = {label: "Help", submenu: [
