@@ -2,6 +2,7 @@
 const blinkCommands = Object.freeze(["beginBlink", "extendBlink", "endBlink"]);
 const {fail, freeze} = require("./util");
 const {isProxy} = require("node:util").types;
+const {gridContains} = require("./model");
 function record(input, keys) {
     if (!input || isProxy(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) fail("INVALID_COMMAND", "Expected Blink data record");
     const fields = Object.getOwnPropertyDescriptors(input);
@@ -10,7 +11,7 @@ function record(input, keys) {
 }
 function point(input) {
     const value = record(input, ["x", "y"]);
-    if (!Number.isSafeInteger(value.x) || value.x < 0 || value.x >= 80 || !Number.isSafeInteger(value.y) || value.y < 0 || value.y >= 300) fail("INVALID_COMMAND", "Invalid physical Blink target");
+    if (!gridContains(value.x, value.y)) fail("INVALID_COMMAND", "Invalid physical Blink target");
     return value;
 }
 function captureBlinkPlan(plan) {

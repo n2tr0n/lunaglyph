@@ -1,18 +1,14 @@
-const {unitAt, validateState} = require("./model");
+const {unitAt, validateState, captureState, sealState} = require("./model");
 const {fail, freeze} = require("./util");
-
-function deeplyFrozen(value) {
-    return !value || typeof value !== "object" || (Object.isFrozen(value) && Object.values(value).every(deeplyFrozen));
-}
 
 function applyOperation(state, op, profile) {
     validateState(state, profile);
     // Public callers may supply a deserialized mutable state. Never freeze it or
     // keep its nested references in transactions; core-created snapshots are reused.
-    if (!deeplyFrozen(state)) state = freeze(structuredClone(state));
+    state = captureState(state, profile);
     if (!op || !["place", "replace", "colors"].includes(op.type)) fail("UNSUPPORTED_OPERATION", "Operation is outside this experiment");
     const unit = unitAt(state, op.x, op.y);
-    const after = structuredClone(state);
+    const after = {...state, cells: [...state.cells]};
     let owner = unit.y * state.columns + unit.x;
     if (op.type === "colors") {
         if (!["whole", "left", "right", "split"].includes(op.target) || (op.target !== "whole" && unit.width !== 2) ||
@@ -21,15 +17,17 @@ function applyOperation(state, op, profile) {
         const halves = ["whole", "split"].includes(op.target) ? Array.from({length: unit.width}, (_, i) => i) : [op.target === "left" ? 0 : 1];
         for (const half of halves) {
             const attrs = op.target === "split" ? op.attrs[half] : op;
-            if (attrs.fg !== undefined) after.cells[owner + half].fg = attrs.fg;
-            if (attrs.bg !== undefined) after.cells[owner + half].bg = attrs.bg;
+            const cell = {...after.cells[owner + half]};
+            if (attrs.fg !== undefined) cell.fg = attrs.fg;
+            if (attrs.bg !== undefined) cell.bg = attrs.bg;
+            after.cells[owner + half] = cell;
         }
     } else {
         const entry = profile.lookup(op.bytes);
         if (!entry) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
         if (op.type === "replace") {
             if (entry.width !== unit.width) fail("WIDTH_MISMATCH", "Replacement must have the same cell width");
-            after.cells[owner].bytes = [...entry.bytes];
+            after.cells[owner] = {...after.cells[owner], bytes: [...entry.bytes]};
         } else {
             owner = op.y * state.columns + op.x;
             if (op.x + entry.width > state.columns) fail("OUT_OF_BOUNDS", "Placement would cross row boundary");
@@ -46,15 +44,15 @@ function applyOperation(state, op, profile) {
             }
         }
     }
-    validateState(after, profile);
+    sealState(after, profile, state);
     const sameCells = after.cells.every((cell, i) => {
         const before = state.cells[i];
+        if (cell === before) return true;
         return cell.owner === before.owner && cell.fg === before.fg && cell.bg === before.bg && cell.blink === before.blink &&
             (cell.bytes === null ? before.bytes === null : Array.isArray(before.bytes) &&
                 cell.bytes.length === before.bytes.length && cell.bytes.every((byte, j) => byte === before.bytes[j]));
     });
     if (sameCells) return {state, transaction: null};
-    freeze(after);
     return {state: after, transaction: freeze({before: state, after, affectedOwners: [owner]})};
 }
 module.exports = {applyOperation};

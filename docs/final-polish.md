@@ -131,7 +131,7 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 ## P5.8 — Canvas and project foundations
 
-- [ ] **Increase canvas limits:** Raise LunaGlyph's maximum to 500 columns by 2,000 rows (1,000,000 cells). The P5.7 canvas resize uses the existing limits of 80 columns, 300 rows, and 24,000 cells.
+- [ ] **Increase canvas limits:** Raise LunaGlyph's maximum from 80 columns × 300 rows to 200 columns × 800 rows (160,000 cells). See the [implementation and verification record](superpowers/plans/2026-12-02-p5-8-canvas-limits.md).
 - [ ] **Screen editable-project portability:** Review `.mb5` resource and runtime constraints before committing to storage or font changes. [Full cross-computer and upgrade validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) stays in P6.
 - [ ] **Resolve residual Big5 glyph coverage (F5.6):** Decide whether the 151 intentionally blank private-use slots in the [accepted baseline](architecture/p5-1b-glyph-coverage-research.md#expanded-normal-linux-development-launch) are an accepted limit or need more licensed glyph work. See the [foundation task](architecture/project-spec.md#f5-working-rendering-and-font-baseline).
 

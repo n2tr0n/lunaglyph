@@ -68,6 +68,35 @@ async function run() {
     mutable.cells[0].bg = 1;
     const captured = pixels((await pending).canvases[0]);
     assert.deepEqual(at(captured, 0, 0, 10), [0, 0, 0, 255], "async render captures the requested snapshot");
+    const tall = structuredClone(createBlank({columns: 2, rows: 800, profile: p, rendering: r}));
+    tall.cells[199] = {owner: 199, bytes: [32], fg: 7, bg: 4, blink: false};
+    tall.cells[200] = {owner: 200, bytes: [32], fg: 7, bg: 2, blink: false};
+    tall.cells[1598] = {owner: 1598, bytes: [0xa2, 0x69], fg: 12, bg: 4, blink: true};
+    tall.cells[1599] = {owner: 1598, bytes: null, fg: 10, bg: 1, blink: false};
+    const stripRenderer = createRenderer({profile: p, font, canvasFactory() {
+        const canvas = document.createElement("canvas");
+        const getContext = canvas.getContext.bind(canvas);
+        canvas.getContext = (...args) => {
+            assert.ok(canvas.height <= 2000, "export must not allocate a full-height canvas");
+            return getContext(...args);
+        };
+        return canvas;
+    }});
+    const tallPng = UPNG.decode(Uint8Array.from(await stripRenderer.exportPng(tall)).buffer);
+    assert.deepEqual([tallPng.width, tallPng.height], [20, 16_000]);
+    const tallPixels = new Uint8Array(UPNG.toRGBA8(tallPng)[0]);
+    assert.deepEqual(at(tallPixels, 19, 1999, 20), [0, 0, 128, 255]);
+    assert.deepEqual(at(tallPixels, 0, 2000, 20), [0, 128, 0, 255]);
+    assert.deepEqual(at(tallPixels, 0, 15999, 20), [0, 0, 255, 255]);
+    assert.deepEqual(at(tallPixels, 19, 15999, 20), [0, 255, 0, 255]);
+    const wide = structuredClone(createBlank({columns: 200, rows: 121, profile: p, rendering: r}));
+    wide.cells[24_199].bg = 1;
+    wide.cells[24_199].blink = true;
+    const lazy = await renderer.render(wide);
+    assert.deepEqual(lazy.canvases, [], "large artwork does not retain a full-frame bitmap");
+    const band = lazy.paintBand(112);
+    assert.deepEqual(at(pixels(band.visible), 1999, 179, 2000), [128, 0, 0, 255]);
+    assert.deepEqual(at(pixels(band.hidden), 1999, 179, 2000), [128, 0, 0, 255]);
     return "PASS: exact local font, resource errors, missing glyph, independent split colours, palette, fixed cells, 100-row chunks, PNG equality and stale render rejection";
 }
 module.exports = {run};

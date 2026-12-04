@@ -1,10 +1,10 @@
-const {blankCell, validateDimensions, validateState} = require("./model");
-const {freeze} = require("./util");
+const {blankCell, validateDimensions, validateState, captureState, sealState} = require("./model");
 
 function resizeState(state, columns, rows, profile) {
     validateDimensions(columns, rows);
     validateState(state, profile);
     if (columns === state.columns && rows === state.rows) return state;
+    state = captureState(state, profile);
 
     const cells = Array.from({length: columns * rows}, (_, owner) => blankCell(owner));
     const width = Math.min(columns, state.columns);
@@ -21,7 +21,7 @@ function resizeState(state, columns, rows, profile) {
             x += span;
         }
     }
-    return freeze(structuredClone({...state, columns, rows, cells}));
+    return sealState({...state, columns, rows, cells}, profile);
 }
 
 module.exports = {resizeState};

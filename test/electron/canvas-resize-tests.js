@@ -49,7 +49,7 @@ async function run(win, {idle, file}) {
     const initial = await snapshot();
     await open();
     assert.deepEqual(await dimensions(), [String(initial.state.columns), String(initial.state.rows)]);
-    await size(81, 1);
+    await size(201, 1);
     await submit();
     assert.equal(await inEditor(shown), true);
     assert.ok(await inEditor("return document.querySelector('#big5-resize-dialog [role=alert]').textContent"));

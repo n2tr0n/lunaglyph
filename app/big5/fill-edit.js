@@ -1,10 +1,10 @@
 "use strict";
 const {types: {isProxy}} = require("node:util");
 const {fail, freeze} = require("./util");
-const {validateEditorSnapshot} = require("./edit-cursor");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {findFillRegion} = require("./fill-surface");
 const {planSpaceFillConversions} = require("./fill-conversion");
-const {unitAt} = require("./model");
+const {unitAt, gridContains, captureState, sealState} = require("./model");
 const {geometricMask} = require("./geometry");
 
 function captureFillInput(command) {
@@ -13,8 +13,7 @@ function captureFillInput(command) {
     const fields = Object.getOwnPropertyDescriptors(command);
     if (Reflect.ownKeys(fields).length !== keys.length || keys.some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Fill fields must be own data without extras");
     const value = Object.fromEntries(keys.map(key => [key, fields[key].value]));
-    if (value.type !== "fillColor" || !Number.isSafeInteger(value.x) || value.x < 0 || value.x >= 80 ||
-        !Number.isSafeInteger(value.y) || value.y < 0 || value.y >= 300 || !Number.isInteger(value.color) || value.color < 0 || value.color > 15 ||
+    if (value.type !== "fillColor" || !gridContains(value.x, value.y) || !Number.isInteger(value.color) || value.color < 0 || value.color > 15 ||
         !Number.isInteger(value.pixelX) || value.pixelX < 0 || value.pixelX > 9 || !Number.isInteger(value.pixelY) || value.pixelY < 0 || value.pixelY > 19 ||
         !Number.isSafeInteger(value.documentEpoch) || value.documentEpoch < 0 || typeof value.profileHash !== "string" || !/^[a-f0-9]{64}$/.test(value.profileHash)) fail("INVALID_COMMAND", "Invalid Fill click");
     return freeze(value);
@@ -23,11 +22,11 @@ function captureFillInput(command) {
 function planFill(before, request, profile) {
     validateEditorSnapshot(before, profile);
     if (before.rectangle) fail("RECTANGLE_ACTIVE", "Deselect before filling");
-    const click = captureFillInput(request), {state} = before, {columns, rows} = state;
+    const click = captureFillInput(request), state = captureState(before.state, profile), {columns, rows} = state;
     if (click.profileHash !== state.profileHash) fail("STALE_INPUT", "Fill belongs to other resources");
     if (click.x >= columns || click.y >= rows) fail("OUT_OF_BOUNDS", "Fill seed outside artwork");
     const region = findFillRegion(state, click, profile);
-    const unchanged = (code = null) => freeze({snapshot: structuredClone(before), transaction: null,
+    const unchanged = (code = null) => freeze({snapshot: copyEditorContext(before, state), transaction: null,
         diagnostics: code ? [{code, x: click.x, y: click.y}] : [], refused: code !== null});
     if (!region) return unchanged("FILL_BARRIER");
     if (click.color === region.color) return unchanged();
@@ -76,9 +75,14 @@ function planFill(before, request, profile) {
         region.writes.some(({index,channels}) => !skipped.has(index) && channels.some(channel =>
             (click.color < 8 || channel === "fg") && state.cells[index][channel] !== click.color));
     if (!changed) return freeze({...unchanged(),diagnostics});
-    const after = structuredClone(before);
-    for (const {index, channels} of remaining.writes) for (const channel of channels) {
-        if (!skipped.has(index) && (click.color < 8 || channel === "fg")) after.state.cells[index][channel] = click.color;
+    const after = copyEditorContext(before, {...state, cells: [...state.cells]});
+    for (const {index, channels} of remaining.writes) {
+        if (skipped.has(index)) continue;
+        const changedChannels = channels.filter(channel => (click.color < 8 || channel === "fg") && state.cells[index][channel] !== click.color);
+        if (!changedChannels.length) continue;
+        const cell = {...state.cells[index]};
+        for (const channel of changedChannels) cell[channel] = click.color;
+        after.state.cells[index] = cell;
     }
     for (const {owner, bytes, attrs} of [...conversion.pairs,...exactPairs]) {
         after.state.cells[owner] = {owner, bytes: [...bytes], ...attrs[0]};
@@ -90,7 +94,8 @@ function planFill(before, request, profile) {
         const unit = unitAt(after.state, physicalX, before.selection.y);
         after.selection.x = unit.x; after.selection.half = physicalX - unit.x;
     }
+    sealState(after.state, profile, state);
     validateEditorSnapshot(after, profile);
-    return freeze({snapshot: after, transaction: {before: structuredClone(before), after}, diagnostics, refused: false});
+    return freeze({snapshot: after, transaction: {before: copyEditorContext(before, state), after}, diagnostics, refused: false});
 }
 module.exports = {captureFillInput, planFill};

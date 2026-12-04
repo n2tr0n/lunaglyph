@@ -1,4 +1,5 @@
 "use strict";
+const {createViewportBands, mountBandCanvas} = require("./viewport-bands");
 function selectionContour({x, y, columns, rows, mask}, bounds) {
     const boxRight = bounds.x + bounds.columns, shapeRight = x + columns;
     const extendsLeft = x < bounds.x, extendsRight = shapeRight > boxRight;
@@ -23,7 +24,7 @@ function selectionContour({x, y, columns, rows, mask}, bounds) {
 }
 
 // Display only: these destination-rendered canvases never enter project/PNG I/O.
-function createPreview({layer, outline, showArtwork}) {
+function createPreview({layer, outline, showArtwork, viewport}) {
     const floating = document.createElement("div"); floating.id = "big5-floating-preview";
     const spills = document.createElement("div"); spills.id = "big5-preview-spill";
     const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -35,7 +36,7 @@ function createPreview({layer, outline, showArtwork}) {
     for (const stroke of [underlay, path]) stroke.setAttribute("clip-path", `url(#${clip.id})`);
     contour.append(defs, underlay, path);
     layer.append(floating, spills, contour);
-    let committed = null, displayed = null, paintedPreview = null;
+    let committed = null, displayed = null, paintedPreview = null, refreshBands = null;
     function install(render) { if (render !== displayed) { displayed = render; showArtwork(render); } }
     function update(status) {
         if (status.freehand?.render) committed = status.freehand.render;
@@ -45,6 +46,8 @@ function createPreview({layer, outline, showArtwork}) {
         if (preview) {
             if (preview === paintedPreview) return;
             paintedPreview = preview;
+            refreshBands?.(0, 0);
+            refreshBands = null;
             // Only the floating preview should be visible in this mode.
             contour.setAttribute("hidden", "");
             const {position, block, display} = preview;
@@ -53,26 +56,48 @@ function createPreview({layer, outline, showArtwork}) {
             floating.dataset.valid = String(preview.valid);
             const originX = position.x - block.reference.x, originY = position.y - block.reference.y;
             const placed = display.placed;
+            function maskCanvas(canvas, phase, rowOffset) {
+                if (phase) canvas.dataset.blinkPhase = phase;
+                const ctx = canvas.getContext("2d");
+                for (let y = 0; y < canvas.height / 20; y++) for (let x = 0; x < block.columns; x++) {
+                    // The planner alone decides complete-unit clipping/occupancy.
+                    const px = originX + x - (placed?.x || 0), py = originY + rowOffset + y - (placed?.y || 0);
+                    if (!placed || px < 0 || py < 0 || px >= placed.columns || py >= placed.rows || !placed.mask[py * placed.columns + px]) {
+                        ctx.clearRect(x * 10, y * 20, 10, 20);
+                    }
+                }
+                return canvas;
+            }
             function maskedCanvases(sources, phase) {
                 let rowOffset = 0;
                 return sources.map(source => {
-                    const canvas = document.createElement("canvas"); canvas.width = source.width; canvas.height = source.height;
-                    if (phase) canvas.dataset.blinkPhase = phase;
-                    const ctx = canvas.getContext("2d"); ctx.drawImage(source, 0, 0);
-                    const rows = source.height / 20;
-                    for (let y = 0; y < rows; y++) for (let x = 0; x < block.columns; x++) {
-                        // The planner alone decides complete-unit clipping/occupancy.
-                        const px = originX + x - (placed?.x || 0), py = originY + rowOffset + y - (placed?.y || 0);
-                        const occupied = placed && px >= 0 && py >= 0 && px < placed.columns && py < placed.rows && placed.mask[py * placed.columns + px];
-                        if (!occupied) ctx.clearRect(x * 10, y * 20, 10, 20);
-                    }
-                    rowOffset += rows;
+                    const canvas = document.createElement("canvas");
+                    canvas.width = source.width; canvas.height = source.height;
+                    canvas.getContext("2d").drawImage(source, 0, 0);
+                    maskCanvas(canvas, phase, rowOffset);
+                    rowOffset += source.height / 20;
                     return canvas;
                 });
             }
-            const {canvases, hiddenCanvases} = display.blockRender;
-            floating.replaceChildren(...maskedCanvases(canvases, hiddenCanvases ? "visible" : null),
-                ...maskedCanvases(hiddenCanvases ?? [], "hidden"));
+            const {blockRender} = display;
+            const {canvases, hiddenCanvases} = blockRender;
+            if (blockRender.paintBand) {
+                floating.replaceChildren();
+                const update = createViewportBands(blockRender, ({visible, hidden}, offset) => {
+                    const mounted = [mountBandCanvas(maskCanvas(visible, hidden ? "visible" : null, offset / 20), floating, offset)];
+                    if (hidden) mounted.push(mountBandCanvas(maskCanvas(hidden, "hidden", offset / 20), floating, offset));
+                    return mounted;
+                });
+                refreshBands = (top, bottom) => {
+                    if (bottom <= top) update(0, 0);
+                    else update(top - originY * 20, bottom - originY * 20);
+                };
+                const top = viewport?.scrollTop ?? 0;
+                refreshBands(top, top + (viewport?.clientHeight ?? 0));
+            } else {
+                floating.replaceChildren(...maskedCanvases(canvases, hiddenCanvases ? "visible" : null),
+                    ...maskedCanvases(hiddenCanvases ?? [], "hidden"));
+            }
             spills.replaceChildren(...display.spill.map(({x, y}) => {
                 const cell = document.createElement("div"); cell.dataset.x = x; cell.dataset.y = y;
                 Object.assign(cell.style, {left: `${x * 10}px`, top: `${y * 20}px`}); return cell;
@@ -80,6 +105,7 @@ function createPreview({layer, outline, showArtwork}) {
             outline.hidden = true;
         } else {
             paintedPreview = null;
+            refreshBands = null;
             install(status.line?.render || committed);
             const unit = require("./model").unitAt(status.state, status.cursor.x, status.cursor.y);
             const bounds = status.rectangle?.bounds || {x: unit.x, y: unit.y, columns: unit.width, rows: 1};
@@ -104,7 +130,8 @@ function createPreview({layer, outline, showArtwork}) {
             floating.replaceChildren(); spills.replaceChildren();
         }
     }
-    return {update, setBlinkPhase(visible) { floating.dataset.phase = visible ? "visible" : "hidden"; },
+    return {update, refreshViewport(top, bottom) { refreshBands?.(top, bottom); },
+        setBlinkPhase(visible) { floating.dataset.phase = visible ? "visible" : "hidden"; },
         commit(render, status) { committed = render; update(status); }, dispose() { floating.remove(); spills.remove(); contour.remove(); }};
 }
 module.exports = {createPreview};

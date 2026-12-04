@@ -13,7 +13,7 @@ async function setup(t, options = {}) {
     const p = options.profile || profile(), r = rendering();
     const dir = await fs.mkdtemp("/tmp/opencode/moeb5-session-editing-");
     t.after(() => fs.rm(dir, {recursive: true, force: true}));
-    const bundle = {profile: p, rendering: r, renderer: {async render() {
+    const bundle = {profile: p, rendering: r, renderer: {glyphStatus: () => ({available: true}), async render() {
         if (options.failRender) throw Error("injected render failure");
         if (options.renderGate) { options.renderStarted(); await options.renderGate; }
         return {canvases: []};
@@ -73,12 +73,61 @@ test("invalid, no-op, and failed-render resize preserve artwork and the redo bra
     const before = s.snapshot().state;
     assert.equal(s.snapshot().canRedo, true);
     assert.equal((await resize(s, 6, 2)).changed, false);
-    assert.equal((await resize(s, 81, 2)).error.code, "INVALID_STATE");
+    assert.equal((await resize(s, 201, 2)).error.code, "INVALID_STATE");
     options.failRender = true;
     assert.match((await resize(s, 4, 1)).error.message, /injected render failure/);
     assert.equal(s.snapshot().state, before);
     assert.equal(s.snapshot().dirty, false);
     assert.equal(s.snapshot().canRedo, true);
+});
+
+test("typing at the last pair on a maximum-size canvas supports Undo and Redo", async t => {
+    const {s} = await setup(t);
+    assert.equal((await resize(s, 200, 800)).ok, true);
+    assert.equal((await point(s, 198, 799)).ok, true);
+    const typed = await text(s, "一");
+    assert.equal(typed.ok, true, typed.error?.message);
+    assert.deepEqual(s.snapshot().state.cells.slice(-2), [
+        {owner: 159_998, bytes: [0xa4, 0x40], fg: 7, bg: 0, blink: false},
+        {owner: 159_998, bytes: null, fg: 7, bg: 0, blink: false}
+    ]);
+    assert.equal((await s.dispatch({type: "undo"})).ok, true);
+    assert.deepEqual(s.snapshot().state.cells.at(-1).bytes, [32]);
+    assert.equal((await s.dispatch({type: "redo"})).ok, true);
+    assert.equal(s.snapshot().state.cells.at(-1).bytes, null);
+});
+
+test("drawing gesture admissions reach the new lower-right cell", async t => {
+    const mapping = profile();
+    let lookups = 0;
+    const counted = Object.freeze({...mapping, lookup(bytes) { lookups++; return mapping.lookup(bytes); }});
+    const {s} = await setup(t, {profile: counted});
+    assert.equal((await resize(s, 200, 800)).ok, true);
+    const {documentEpoch, state} = s.snapshot();
+    const identity = {documentEpoch, profileHash: state.profileHash};
+    const origin = {x: 198, y: 799}, endpoint = {x: 199, y: 799};
+    async function dispatch(command) {
+        const result = await s.dispatch({...identity, ...command});
+        assert.equal(result.ok, true, JSON.stringify(result.error));
+    }
+    await dispatch({type: "beginFreehand", strokeId: 1, origin, bytes: [65], fg: 9, bg: 0});
+    const calls = lookups;
+    for (let i = 0; i < 3; i++) assert.equal(s.snapshot().dirty, true);
+    assert.equal(lookups, calls, "reading one immutable live edit must not validate the grid again");
+    await dispatch({type: "extendFreehand", strokeId: 1, targets: [endpoint]});
+    await dispatch({type: "endFreehand", strokeId: 1});
+    assert.deepEqual(s.snapshot().state.cells.at(-1).bytes, [65]);
+    await dispatch({type: "beginColorize", strokeId: 2, origin: endpoint, paintFg: true, paintBg: false, fg: 12, bg: 0});
+    await dispatch({type: "endColorize", strokeId: 2});
+    assert.equal(s.snapshot().state.cells.at(-1).fg, 12);
+    for (const [i, family] of ["Line", "Rectangle", "Ellipse"].entries()) {
+        const lineId = i + 1;
+        await dispatch({type: `begin${family}`, lineId, mode: "character", origin, bytes: [66 + i], fg: 10, bg: 0,
+            ...(i ? {fill: "filled"} : {})});
+        await dispatch({type: `update${family}`, lineId, endpoint});
+        await dispatch({type: `commit${family}`, lineId});
+        assert.deepEqual(s.snapshot().state.cells.at(-1).bytes, [66 + i]);
+    }
 });
 
 test("resize rejects a floating block without changing its preview or artwork", async t => {

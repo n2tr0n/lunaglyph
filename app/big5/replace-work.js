@@ -1,8 +1,8 @@
 "use strict";
 const {isDeepStrictEqual, types:{isProxy}} = require("node:util");
 const {fail, freeze} = require("./util");
-const {validateEditorSnapshot} = require("./edit-cursor");
-const {unitAt} = require("./model");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
+const {unitAt, captureState, sealState} = require("./model");
 const {locateHalfBlockPair} = require("./half-block-pair");
 const {captureReplacePlan} = require("./replace-command");
 const {solveReplacePair} = require("./replace-pair");
@@ -15,7 +15,7 @@ function createReplaceWork(before, colors, profile) {
     const fields = Object.getOwnPropertyDescriptors(colors);
     if (Reflect.ownKeys(fields).length !== 2 || ["from","to"].some(k => !fields[k]?.enumerable || !Object.hasOwn(fields[k],"value"))) fail("INVALID_COMMAND", "Invalid Replace colour fields");
     const {from,to} = captureReplacePlan({from:fields.from.value, to:fields.to.value, targets:[{x:0,y:0}]});
-    const source = freeze(structuredClone(before));
+    const source = freeze(copyEditorContext(before, captureState(before.state, profile)));
     return handle({source, snapshot:source, from, to, profile, groups:new Map()});
 }
 function planReplaceWorkBatch(work, input) {
@@ -30,7 +30,8 @@ function planReplaceWorkBatch(work, input) {
         const prior = groups.get(key), offsets = new Set(prior?.offsets), owner = pair.reason ? index : pair.owner;
         offsets.add(index - owner); groups.set(key, {...prior, owner, pair:!pair.reason, offsets}); affected.add(key);
     }
-    const snapshot = structuredClone(old.snapshot);
+    const base = old.snapshot.state;
+    const snapshot = copyEditorContext(old.snapshot, {...base, cells: [...base.cells]});
     for (const key of affected) {
         const group = groups.get(key), {owner} = group;
         let cells, darkenedCells, converted;
@@ -48,6 +49,7 @@ function planReplaceWorkBatch(work, input) {
     const cursor = unitAt(snapshot.state, source.cursor.x, source.cursor.y), focusX = source.selection.x + source.selection.half;
     const selection = unitAt(snapshot.state, focusX, source.selection.y);
     snapshot.cursor = {...source.cursor,x:cursor.x};snapshot.selection = {...source.selection,x:selection.x,half:focusX-selection.x};
+    sealState(snapshot.state, profile, base);
     validateEditorSnapshot(snapshot, profile);
     const summary = freeze({darkenedCells:[...groups.values()].reduce((sum,g)=>sum+g.darkenedCells,0), convertedPairs:[...groups.values()].filter(g=>g.converted).length});
     freeze(snapshot);

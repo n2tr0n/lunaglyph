@@ -1,9 +1,10 @@
 "use strict";
 const {fail} = require("./util");
+const {GRID_LIMITS} = require("./model");
 
 // The planner and clipboard boundary share this bounded validation/copy authority.
 // Null profile performs structural transport validation only, not mapping validation.
-function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion = null) {
+function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion = null, cellLimit = GRID_LIMITS.cells) {
     if (![null, 1, 2].includes(legacyVersion)) fail(code, "Invalid legacy block version");
     const seen = new WeakSet();
     function visit(value) {
@@ -38,9 +39,11 @@ function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion 
     const canonical = input && Object.hasOwn(input, "reference");
     const block = record(input, canonical ? ["columns", "rows", "profileId", "profileHash", "reference", "cells"] : ["columns", "rows", "profileId", "profileHash", "cells"]);
     if (!canonical) block.reference = {x: 0, y: 0};
-    if (!Number.isInteger(block.columns) || block.columns < 1 || block.columns > 80 || !Number.isInteger(block.rows) || block.rows < 1 || block.rows > 300 || block.columns * block.rows > 24000 ||
+    if (!Number.isInteger(block.columns) || block.columns < 1 || block.columns > GRID_LIMITS.columns ||
+        !Number.isInteger(block.rows) || block.rows < 1 || block.rows > GRID_LIMITS.rows ||
         typeof block.profileId !== "string" || !block.profileId || typeof block.profileHash !== "string" || !/^[a-f0-9]{64}$/.test(block.profileHash) ||
         (profile && (block.profileId !== profile.id || block.profileHash !== profile.fingerprint))) fail(code, "Invalid block dimensions or profile");
+    if (block.columns * block.rows > cellLimit) fail("CLIPBOARD_TOO_LARGE", "Clipboard block exceeds 24,000 cells");
     block.reference = record(block.reference, ["x", "y"]);
     const {x, y} = block.reference;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= block.columns || y >= block.rows) fail(code, "Invalid block reference");

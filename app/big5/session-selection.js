@@ -5,6 +5,7 @@ const {extractBlock, planBlockEdit, getBlockEditMetadata, placementModes} = requ
 const {copyBlock} = require("./block");
 const {transformBlock} = require("./block-transform");
 const {encodeClipboard, decodeClipboard} = require("./clipboard-codec");
+const {MAX_TRANSFER_CELLS} = require("./clipboard-envelope");
 const {createBlank} = require("./model");
 const {fail, freeze} = require("./util");
 
@@ -47,6 +48,11 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
     }
     function requireClipboard() {
         if (!clipboard || typeof clipboard.read !== "function" || typeof clipboard.write !== "function") fail("CLIPBOARD_UNAVAILABLE", "Clipboard transport is unavailable");
+    }
+    function encodeSelection(state, rectangle, profile) {
+        const {columns, rows} = rectangle.footprint ?? rectangle.bounds;
+        if (columns * rows > MAX_TRANSFER_CELLS) fail("CLIPBOARD_TOO_LARGE", "Clipboard block exceeds 24,000 cells");
+        return encodeClipboard(extractBlock(state, rectangle, profile), profile);
     }
     function requirePreview() {
         if (!preview) fail("NO_PREVIEW", "No block preview is active");
@@ -103,16 +109,16 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                 case "deselect":
                     history().move({...before, rectangle: null}); publish(); return {ok: true, changed: false};
                 case "copySelection": {
-                    const block = extractBlock(before.state, requireRectangle(), profile);
+                    const rectangle = requireRectangle();
                     requireClipboard();
-                    if (await clipboard.write(encodeClipboard(block, profile)) !== true) fail("CLIPBOARD_VERIFY_FAILED", "Clipboard write was not verified");
+                    if (await clipboard.write(encodeSelection(before.state, rectangle, profile)) !== true) fail("CLIPBOARD_VERIFY_FAILED", "Clipboard write was not verified");
                     return {ok: true, changed: false};
                 }
                 case "clearSelection": case "cutSelection": {
                     const rectangle = requireRectangle();
-                    const result = planBlockEdit(before, {type: "clearRectangle"}, profile);
                     let representations;
-                    if (command.type === "cutSelection") { requireClipboard(); representations = encodeClipboard(extractBlock(before.state, rectangle, profile), profile); }
+                    if (command.type === "cutSelection") { requireClipboard(); representations = encodeSelection(before.state, rectangle, profile); }
+                    const result = planBlockEdit(before, {type: "clearRectangle"}, profile);
                     return commitBlock(result, representations ? async () => {
                         if (await clipboard.write(representations) !== true) fail("CLIPBOARD_VERIFY_FAILED", "Clipboard write was not verified");
                     } : null);

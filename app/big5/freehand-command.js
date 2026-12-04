@@ -3,6 +3,7 @@ const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
 const {isProxy} = require("node:util").types;
 const {captureDrawingAttrs} = require("./drawing-attributes");
+const {gridContains} = require("./model");
 const freehandCommands = Object.freeze(["beginFreehand", "extendFreehand", "endFreehand"]);
 const MAX_FREEHAND_BATCH = 128;
 function record(value, keys) {
@@ -11,9 +12,9 @@ function record(value, keys) {
     if (Reflect.ownKeys(fields).length !== keys.length || keys.some(k => !fields[k]?.enumerable || !Object.hasOwn(fields[k], "value"))) fail("INVALID_COMMAND", "Unexpected or accessor freehand fields");
     return Object.fromEntries(keys.map(k => [k, fields[k].value]));
 }
-function point(value, minX = -1) {
+function point(value, allowLeftEdge = true) {
     const p = record(value, ["x", "y"]);
-    if (!Number.isSafeInteger(p.x) || p.x < minX || p.x > 79 || !Number.isSafeInteger(p.y) || p.y < 0 || p.y > 299) fail("INVALID_COMMAND", "Invalid freehand point");
+    if (!gridContains(allowLeftEdge && p.x === -1 ? 0 : p.x, p.y)) fail("INVALID_COMMAND", "Invalid freehand point");
     return p;
 }
 function captureFreehandCommand(command) {
@@ -26,7 +27,7 @@ function captureFreehandCommand(command) {
     if (!Number.isSafeInteger(value.strokeId) || value.strokeId < 1 || !Number.isSafeInteger(value.documentEpoch) || value.documentEpoch < 0 || typeof value.profileHash !== "string" || !/^[0-9a-f]{64}$/.test(value.profileHash)) fail("INVALID_COMMAND", "Invalid freehand identity");
     if (value.type === "beginFreehand") {
         const encoded = captureEncodedInput({type: "typeEncoded", bytes: value.bytes, documentEpoch: value.documentEpoch, profileHash: value.profileHash});
-        value.bytes = encoded.bytes; value.origin = point(value.origin, 0);
+        value.bytes = encoded.bytes; value.origin = point(value.origin, false);
         if (split) value.attrs = captureDrawingAttrs(value.attrs, value.bytes.length);
         else if (!Number.isInteger(value.fg) || value.fg < 0 || value.fg > 15 || !Number.isInteger(value.bg) || value.bg < 0 || value.bg > 7) fail("INVALID_COMMAND", "Invalid freehand colours");
     } else if (value.type === "extendFreehand") {

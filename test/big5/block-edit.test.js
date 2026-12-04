@@ -68,7 +68,7 @@ for (const kind of ["owner-half", "orphan", "row-crossing", "unsupported", "deep
         for (let i = 0; i < 10000; i++) deep = {nested: deep};
         block.cells[1].bytes = deep;
     }
-    if (kind === "oversized") { block.columns = 81; block.cells = new Array(81); }
+    if (kind === "oversized") { block.columns = 201; block.cells = new Array(201); }
     if (kind === "shared") block.cells[2] = block.cells[1];
     if (kind === "cycle") block.reference = block;
     assert.throws(() => copyBlock(block, profile), {code: "INVALID_BLOCK"});

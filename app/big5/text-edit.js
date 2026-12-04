@@ -1,8 +1,9 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
-const {validateEditorSnapshot} = require("./edit-cursor");
-const {editRow} = require("./row-edit");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
+const {buildRow} = require("./row-edit");
+const {captureState, sealState} = require("./model");
 const {characterAttrs} = require("./colour-selection");
 
 function object(value, allowed, code = "INVALID_EDIT") {
@@ -53,12 +54,15 @@ function planTextEdit(snapshot, command, profile) {
     } else if (["delete", "backspace", "enter"].includes(command.type)) {
         if (["bytes", "tokens", "originalText"].some(k => Object.hasOwn(command, k))) fail("INVALID_EDIT", "Malformed command");
     }
-    const state = structuredClone(snapshot.state), {columns, rows} = state;
+    const base = captureState(snapshot.state, profile), {columns, rows} = base;
+    const state = {...base, cells: base.cells};
     const diagnostics = [];
     let x = snapshot.cursor.x, y = snapshot.cursor.y;
     const apply = (op, px, py, bytes) => {
-        const result = editRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
-        state.cells.splice(0, state.cells.length, ...result.state.cells);
+        const {fresh, start} = buildRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
+        if (!fresh) return;
+        if (state.cells === base.cells) state.cells = [...base.cells];
+        state.cells.splice(start, columns, ...fresh);
     };
     if (command.type === "type" || command.type === "paste") {
         let ended = false;
@@ -76,7 +80,7 @@ function planTextEdit(snapshot, command, profile) {
             x += token.bytes.length;
         }
         if (command.type === "type" && diagnostics.some(d => d.code === "CHARACTER_WONT_FIT")) {
-            const unchanged = freeze({...structuredClone(snapshot), rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
+            const unchanged = freeze({...copyEditorContext(snapshot, base), rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
             return freeze({snapshot: unchanged, transaction: null, diagnostics: freeze(diagnostics)});
         }
     } else if (command.type === "enter") {
@@ -94,10 +98,11 @@ function planTextEdit(snapshot, command, profile) {
     }
     let finalX = Math.min(x, columns - 1);
     finalX = state.cells[y * columns + finalX].owner - y * columns;
-    let next = freeze({state, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
-    const changed = !isDeepStrictEqual(snapshot.state, next.state);
+    const changed = state.cells !== base.cells && !isDeepStrictEqual(base.cells, state.cells);
+    const edited = changed ? sealState(state, profile, base) : base;
+    let next = freeze({state: edited, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
     if (!changed) next = freeze({...next, rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
-    const before = changed ? freeze(structuredClone(snapshot)) : null;
+    const before = changed ? freeze(copyEditorContext(snapshot, base)) : null;
     const result = {snapshot: next, transaction: changed ? freeze({before, after: next}) : null, diagnostics: freeze(diagnostics)};
     if (Object.hasOwn(command, "originalText")) result.originalText = command.originalText;
     return freeze(result);

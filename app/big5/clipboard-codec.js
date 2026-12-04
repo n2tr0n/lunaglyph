@@ -2,8 +2,9 @@
 const {prepareTextInput} = require("./text-input");
 const {fail} = require("./util");
 const {copyBlock} = require("./block");
+const {GRID_LIMITS} = require("./model");
 const {characterAttrs, cleanupAttrs} = require("./colour-selection");
-const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, dataRecord, captureRepresentations, parseEnvelope} = require("./clipboard-envelope");
+const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope} = require("./clipboard-envelope");
 function blockText(block, profile) {
     const rows = [];
     for (let y = 0; y < block.rows; y++) {
@@ -20,7 +21,7 @@ function blockText(block, profile) {
 function encodeClipboard(input, profile) {
     // Validate before touching caller fields: legacy dense callers still exist
     // until live shape activation, but every new transport emits canonical v3.
-    let block = copyBlock(input, profile, "INVALID_CLIPBOARD");
+    let block = copyBlock(input, profile, "INVALID_CLIPBOARD", null, MAX_TRANSFER_CELLS);
     if (!Object.hasOwn(block, "reference")) {
         block = copyBlock({...block, reference: {x: 0, y: 0}}, profile, "INVALID_CLIPBOARD");
     }
@@ -35,22 +36,24 @@ function encodeClipboard(input, profile) {
 }
 function externalRows(text) {
     const lines = [];
-    let start = 0, scalars = 0;
+    let start = 0, scalars = 0, widest = 1;
     for (let i = 0; i < text.length; i++) {
         const point = text.codePointAt(i);
         if (point === 10) {
             lines.push(text.slice(start, i)); start = i + 1; scalars = 0;
-            if (lines.length >= 300) fail("CLIPBOARD_TOO_LARGE", "External text exceeds row limit");
+            if (lines.length >= GRID_LIMITS.rows) fail("CLIPBOARD_TOO_LARGE", "External text exceeds row limit");
         } else if (point === 13 && text[i + 1] === "\n") {
             lines.push(text.slice(start, i)); start = i + 2; scalars = 0; i++;
-            if (lines.length >= 300) fail("CLIPBOARD_TOO_LARGE", "External text exceeds row limit");
+            if (lines.length >= GRID_LIMITS.rows) fail("CLIPBOARD_TOO_LARGE", "External text exceeds row limit");
         } else {
             if (point <= 0x1f || (point >= 0x7f && point <= 0x9f)) fail("INVALID_TEXT_INPUT", "External text contains control characters");
-            if (++scalars > 80) fail("CLIPBOARD_TOO_LARGE", "External text exceeds column limit");
+            if (++scalars > GRID_LIMITS.columns) fail("CLIPBOARD_TOO_LARGE", "External text exceeds column limit");
+            widest = Math.max(widest, scalars);
             if (point > 0xffff) i++;
         }
     }
     lines.push(text.slice(start));
+    if (widest * lines.length > MAX_TRANSFER_CELLS) fail("CLIPBOARD_TOO_LARGE", "Clipboard block exceeds 24,000 cells");
     return lines;
 }
 function decodeClipboard(input, profile, typingColors) {
@@ -73,10 +76,11 @@ function decodeClipboard(input, profile, typingColors) {
         for (const scalar of line) {
             const token = prepareTextInput(scalar, profile).tokens[0];
             width += token.bytes.length;
-            if (width > 80) fail("CLIPBOARD_TOO_LARGE", "External text exceeds column limit");
+            if (width > GRID_LIMITS.columns) fail("CLIPBOARD_TOO_LARGE", "External text exceeds column limit");
             tokens.push(token.original === undefined ? token : {...token, index: tokens.length});
         }
         columns = Math.max(columns, width); prepared.push(tokens);
+        if (columns * lines.length > MAX_TRANSFER_CELLS) fail("CLIPBOARD_TOO_LARGE", "Clipboard block exceeds 24,000 cells");
     }
     const cells = [], diagnostics = [], rows = lines.length;
     prepared.forEach((tokens, y) => {

@@ -1,6 +1,7 @@
 "use strict";
 const {isProxy} = require("node:util").types;
 const {fail, freeze} = require("./util");
+const {gridContains} = require("./model");
 
 const replaceCommands = Object.freeze(["beginReplace", "extendReplace", "endReplace"]);
 function record(input, keys) {
@@ -11,7 +12,7 @@ function record(input, keys) {
 }
 function point(input) {
     const value = record(input, ["x", "y"]);
-    if (!Number.isSafeInteger(value.x) || value.x < 0 || value.x >= 80 || !Number.isSafeInteger(value.y) || value.y < 0 || value.y >= 300) fail("INVALID_COMMAND", "Invalid physical Replace target");
+    if (!gridContains(value.x, value.y)) fail("INVALID_COMMAND", "Invalid physical Replace target");
     return value;
 }
 function colors(value) {

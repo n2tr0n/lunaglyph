@@ -1,7 +1,13 @@
 const {fail, freeze} = require("./util");
 const {isProxy} = require("node:util").types;
 
-const GRID_LIMITS = Object.freeze({columns: 80, rows: 300, cells: 24000});
+const GRID_LIMITS = Object.freeze({columns: 200, rows: 800, cells: 160_000});
+const capturedStates = new WeakMap();
+
+function gridContains(x, y, columns = GRID_LIMITS.columns, rows = GRID_LIMITS.rows) {
+    return Number.isSafeInteger(x) && x >= 0 && x < columns &&
+        Number.isSafeInteger(y) && y >= 0 && y < rows;
+}
 
 function validateDimensions(columns, rows) {
     if (!Number.isInteger(columns) || columns < 1 || columns > GRID_LIMITS.columns || !Number.isInteger(rows) || rows < 1 || rows > GRID_LIMITS.rows || columns * rows > GRID_LIMITS.cells) fail("INVALID_STATE", "Invalid grid dimensions");
@@ -9,14 +15,21 @@ function validateDimensions(columns, rows) {
 
 function blankCell(owner) { return {owner, bytes: [32], fg: 7, bg: 0, blink: false}; }
 
-function validateState(state, profile) {
+function validateState(state, profile, revalidate = false) {
+    if (!revalidate && capturedStates.has(state) && (!profile || capturedStates.get(state) === profile)) return;
+    validateCells(state, profile);
+}
+
+function validateCells(state, profile, previous = null) {
     if (!state || typeof state !== "object") fail("INVALID_STATE", "Invalid state");
     validateDimensions(state.columns, state.rows);
     if (!Array.isArray(state.cells) || state.cells.length !== state.columns * state.rows) fail("INVALID_STATE", "Incomplete cell grid");
     if (profile && (state.profileId !== profile.id || state.profileHash !== profile.fingerprint)) fail("RESOURCE_MISMATCH", "State mapping profile differs");
+    const keys = ["owner", "bytes", "fg", "bg", "blink"];
     for (let i = 0; i < state.cells.length; i++) {
         const cell = state.cells[i];
-        const keys = ["owner", "bytes", "fg", "bg", "blink"];
+        if (previous && cell === previous[i] && state.cells[i - 1] === previous[i - 1] &&
+            state.cells[i + 1] === previous[i + 1]) continue;
         if (!cell || isProxy(cell) || ![Object.prototype, null].includes(Object.getPrototypeOf(cell)) || Reflect.ownKeys(cell).length !== keys.length ||
             keys.some(key => { const descriptor = Object.getOwnPropertyDescriptor(cell, key); return !descriptor?.enumerable || !Object.hasOwn(descriptor, "value"); })) fail("INVALID_STATE", "Invalid cell schema");
         if (!cell || !Number.isInteger(cell.owner) || cell.owner < 0 || cell.owner > i ||
@@ -34,14 +47,68 @@ function validateState(state, profile) {
     }
 }
 
+function propertyValue(object, key) {
+    const field = Object.getOwnPropertyDescriptor(object, key);
+    if (!field || !Object.hasOwn(field, "value")) fail("INVALID_STATE", "State must contain own data");
+    return field.value;
+}
+
+function freezeData(value, seen) {
+    if (typeof value === "function") fail("INVALID_STATE", "State must contain data only");
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    if (isProxy(value) || ![null, Object.prototype, Array.prototype].includes(Object.getPrototypeOf(value))) {
+        fail("INVALID_STATE", "State must contain plain records and arrays");
+    }
+    seen.add(value);
+    for (const key of Reflect.ownKeys(value)) freezeData(propertyValue(value, key), seen);
+    Object.freeze(value);
+}
+
+// A draft can share immutable cells and metadata only with an already
+// captured base. A frozen parent supplied by a caller is not proof that
+// its descendants are immutable.
+function sealState(state, profile, base) {
+    if (!base || !capturedStates.has(base) || capturedStates.get(base) !== profile) return captureState(state, profile);
+    if (!state || isProxy(state) || Object.getPrototypeOf(state) !== Object.prototype) fail("INVALID_STATE", "Invalid editor draft");
+    const cells = propertyValue(state, "cells"), previous = base.cells;
+    if (isProxy(cells) || !Array.isArray(cells) || Object.getPrototypeOf(cells) !== Array.prototype ||
+        cells.length !== previous.length || Reflect.ownKeys(cells).length !== cells.length + 1) fail("INVALID_STATE", "Invalid draft cells");
+    const seen = new WeakSet();
+    for (const key of Reflect.ownKeys(state)) {
+        if (key === "cells") continue;
+        const value = propertyValue(state, key);
+        if (!Object.hasOwn(base, key) || value !== base[key]) freezeData(value, seen);
+    }
+    if (cells !== previous) for (let i = 0; i < cells.length; i++) {
+        const cell = propertyValue(cells, i);
+        if (cell !== previous[i]) freezeData(cell, seen);
+    }
+    validateCells(state, profile, base.columns === state.columns && base.rows === state.rows ? previous : null);
+    Object.freeze(cells);
+    Object.freeze(state);
+    capturedStates.set(state, profile);
+    return state;
+}
+
+function captureState(state, profile) {
+    if (capturedStates.has(state) && (!profile || capturedStates.get(state) === profile)) return state;
+    const copy = structuredClone(state);
+    validateCells(copy, profile);
+    freezeData(copy, new WeakSet());
+    capturedStates.set(copy, profile);
+    return copy;
+}
+
 function createBlank({columns, rows, profile, rendering}) {
     validateDimensions(columns, rows);
     const state = {
         columns, rows, cells: Array.from({length: columns * rows}, (_, owner) => blankCell(owner)),
         profileId: profile.id, profileHash: profile.fingerprint, rendering: structuredClone(rendering), source: null
     };
-    validateState(state, profile);
-    return freeze(state);
+    validateCells(state, profile);
+    freezeData(state, new WeakSet());
+    capturedStates.set(state, profile);
+    return state;
 }
 
 function unitAt(state, x, y) {
@@ -52,4 +119,4 @@ function unitAt(state, x, y) {
         bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
 }
 
-module.exports = {GRID_LIMITS, validateDimensions, blankCell, createBlank, validateState, unitAt};
+module.exports = {GRID_LIMITS, gridContains, validateDimensions, blankCell, createBlank, validateState, captureState, sealState, unitAt};

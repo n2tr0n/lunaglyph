@@ -35,5 +35,5 @@ test("maximum geometry remains bounded and immutable including no-fit edge slots
 test("malformed rectangle geometry rejects instead of normalizing",()=>{
     assert.equal(typeof path.createRectangleTargets,"function");
     const good={columns:80,rows:300,width:1,origin:{x:0,y:0},endpoint:{x:79,y:299},fill:"outline"};
-    for(const delta of [{columns:81},{rows:301},{width:3},{fill:"ellipse"},{fill:true},{endpoint:{x:80,y:0}},{endpoint:{x:-1,y:0}},{origin:{x:0.5,y:0}},{endpoint:{x:1,y:NaN}}]) assert.throws(()=>path.createRectangleTargets({...good,...delta}));
+    for(const delta of [{columns:201},{rows:801},{width:3},{fill:"ellipse"},{fill:true},{endpoint:{x:80,y:0}},{endpoint:{x:-1,y:0}},{origin:{x:0.5,y:0}},{endpoint:{x:1,y:NaN}}]) assert.throws(()=>path.createRectangleTargets({...good,...delta}));
 });

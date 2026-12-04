@@ -1,7 +1,7 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
-const {validateState, unitAt} = require("./model");
-const {validateEditorSnapshot} = require("./edit-cursor");
+const {validateState, unitAt, captureState, sealState} = require("./model");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {validateRectangle, validateFootprint, normalizeRectangle} = require("./selection");
 const {fail, freeze} = require("./util");
 const {copyBlock: validateBlock} = require("./block");
@@ -77,10 +77,12 @@ function planBlockEdit(snapshot, command, profile) {
     if(!type||!type.enumerable||!Object.hasOwn(type,"value")) fail("INVALID_OPERATION","Block command type must be an own data field");
     const modeField = Object.hasOwn(command, "mode") ? ["mode"] : [];
     keys(command,type.value==="clearRectangle"?["type"]:type.value==="placeBlock"?["type","block","x","y",...modeField]:type.value==="moveRectangle"?["type","source","block","x","y",...modeField]:[],"INVALID_OPERATION");
-    const before=detached(snapshot,"INVALID_CONTEXT"); if(!Object.hasOwn(before,"rectangle")) before.rectangle=null;
+    const base = captureState(snapshot.state, profile);
+    const before = copyEditorContext(snapshot, base);
+    if(!Object.hasOwn(before,"rectangle")) before.rectangle=null;
     if(type.value==="clearRectangle") {
         if(!snapshot.rectangle) fail("INVALID_OPERATION","Clear requires a selection");
-        const ctx=contextFor(snapshot.state,snapshot.rectangle,profile), state=detached(snapshot.state,"INVALID_STATE"); clear(state,ctx.footprint);
+        const ctx=contextFor(base,snapshot.rectangle,profile), state={...base,cells:[...base.cells]}; clear(state,ctx.footprint);
         return result(before,state,ctx,profile,[],null,0,false);
     }
     const block=validateBlock(command.block,profile), ref=block.reference||{x:0,y:0};
@@ -94,7 +96,7 @@ function planBlockEdit(snapshot, command, profile) {
         const captured=extractBlock(snapshot.state,command.source,profile);
         if(!isDeepStrictEqual(captured,block) && !isTransformedFrom(command.block,captured)) fail("INVALID_BLOCK","Move block must be the captured source artwork or its transform");
     }
-    const state=detached(snapshot.state,"INVALID_STATE"); if(source) clear(state,source.footprint);
+    const state={...base,cells:[...base.cells]}; if(source) clear(state,source.footprint);
     const fitting=[], units=ownerUnits(block); let omitted=0, filtered=0;
     for(const unit of units) {
         const x=ox+unit.x,y=oy+unit.y;
@@ -140,7 +142,7 @@ function planBlockEdit(snapshot, command, profile) {
     return result(before,state,rect,profile,[...spill.values()],placed,omitted,clipped,filtered);
 }
 function result(before,state,rectangle,profile,spill,placed,omittedUnits,clipped,filteredUnits = 0) {
-    validateState(state,profile);
+    sealState(state, profile, before.state);
     const rectCopy=rectangle===null?null:detached(rectangle,"INVALID_CONTEXT");
     const point=rectCopy?rectCopy.anchor:before.cursor, unit=unitAt(state,point.x,point.y);
     const after={state,cursor:{x:unit.x,y:unit.y,preferredX:point.x},selection:{x:unit.x,y:unit.y,half:0},rectangle:rectCopy};

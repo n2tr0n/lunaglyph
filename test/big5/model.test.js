@@ -47,7 +47,20 @@ test("invalid occupancy, colours and mapping identities cannot enter the grid", 
         corrupt(state);
         assert.throws(() => validateState(state, p), e => ["INVALID_STATE", "RESOURCE_MISMATCH"].includes(e.code));
     }
-    for (const [columns, rows] of [[0, 1], [81, 1], [1, 301], [1.5, 1]]) {
+    for (const [columns, rows] of [[0, 1], [201, 1], [1, 801], [1.5, 1]]) {
         assert.throws(() => createBlank({columns, rows, profile: p, rendering: rendering()}), {code: "INVALID_STATE"});
+    }
+});
+test("sealing an editor draft cannot cache mutable descendants of frozen records", () => {
+    const {sealState, validateState} = require("../../app/big5/model");
+    const {profile, rendering} = require("./helpers");
+    const mapping = profile();
+    const blank = createBlank({columns: 1, rows: 1, profile: mapping, rendering: rendering()});
+    for (const base of [undefined, blank]) {
+        const bytes = [32], cell = Object.freeze({...blank.cells[0], bytes});
+        const state = sealState(Object.freeze({...blank, cells: Object.freeze([cell])}), mapping, base);
+        if (!Object.isFrozen(bytes)) bytes[0] = 0;
+        assert.deepEqual(state.cells[0].bytes, [32]);
+        assert.doesNotThrow(() => validateState(state, mapping));
     }
 });
