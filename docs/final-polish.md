@@ -131,9 +131,13 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 ## P5.8 — Canvas and project foundations
 
-- [ ] **Increase canvas limits:** Raise LunaGlyph's maximum from 80 columns × 300 rows to 200 columns × 800 rows (160,000 cells). See the [implementation and verification record](superpowers/plans/2026-12-02-p5-8-canvas-limits.md).
-- [ ] **Screen editable-project portability:** Review `.mb5` resource and runtime constraints before committing to storage or font changes. [Full cross-computer and upgrade validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) stays in P6.
-- [ ] **Resolve residual Big5 glyph coverage (F5.6):** Decide whether the 151 intentionally blank private-use slots in the [accepted baseline](architecture/p5-1b-glyph-coverage-research.md#expanded-normal-linux-development-launch) are an accepted limit or need more licensed glyph work. See the [foundation task](architecture/project-spec.md#f5-working-rendering-and-font-baseline).
+- [x] **Increase canvas limits — Linux desktop accepted:** LunaGlyph supports up to 200 columns × 800 rows (160,000 cells). The user accepted the larger canvas on Linux desktop; automated results are in the [verification record](superpowers/plans/2026-12-02-p5-8-canvas-limits.md).
+- [x] **Screen editable-project portability:** `.mb5` keeps exact resource identities and requires a matching mapping, fonts, and rendering runtime. Missing or mismatched resources block use while preserving the saved project. The Linux package bundles the five pinned fonts and uses the checkout's locked Electron version. [Normal installer launch](platform-readiness.md#readiness-checklist) and [cross-computer and upgrade validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) remain P6 work.
+- [x] **Resolve residual Big5 glyph coverage (F5.6) — accepted baseline limit:** Keep all 151 private-use slots intentionally blank but placeable. Defer font import and further glyph work. Document the workflow in the user guide below; downstream ANSI rendering remains part of P5.11 validation. See the [local PTT-term replay](architecture/p5-1b-glyph-coverage-research.md#ptt-term-visual-replay-of-the-remaining-151-pairs).
+
+## P5 documentation follow-up
+
+- [ ] **LunaGlyph user guide:** Use the [artist workflow notes](development/artist-workflow.md) as a starting point for a guide to drawing, saving and reopening editable `.mb5` projects, exporting artwork, and understanding format limits. Explain that `.mb5` preserves the exact Big5 bytes of the 151 blank-but-placeable private-use slots. The editor and PNG show their cell colours without glyph ink. Once ANSI export is available, a downstream client may show a glyph if it uses the matching byte mapping and a font that draws it. Font import is out of scope.
 
 ## P5.9 — PNG-first drawing capabilities
 
