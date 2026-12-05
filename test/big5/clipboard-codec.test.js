@@ -64,7 +64,7 @@ test("external text preserves empty rows, substitutes unsupported scalars, and r
     assert.deepEqual(substituted.diagnostics,[{code:"UNSUPPORTED_TEXT_SCALAR",row:0,column:1,tokenIndex:1,original:"\u0301",substitute:"?"},{code:"UNSUPPORTED_TEXT_SCALAR",row:0,column:2,tokenIndex:2,original:"\ud800",substitute:"?"}]);
     for(const text of ["a\tb","a\rb","a\u0001b"])
         assert.throws(()=>decodeClipboard({text,html:""},profile,{fg:2,bg:3}),{code:"INVALID_TEXT_INPUT"});
-    assert.throws(()=>decodeClipboard({text:"x".repeat(81),html:""},profile,{fg:2,bg:3}),{code:"CLIPBOARD_TOO_LARGE"});
+    assert.throws(()=>decodeClipboard({text:"x".repeat(201),html:""},profile,{fg:2,bg:3}),{code:"CLIPBOARD_TOO_LARGE"});
     assert.equal(decodeClipboard({text:"",html:""},profile,{fg:2,bg:3}),null);
 });
 
@@ -73,8 +73,8 @@ test("R1 external bounds and colours reject before unbounded conversion", async 
     const counted={...profile,encodeExact(s){calls++;return profile.encodeExact(s);}};
     const decode=(text,colors={fg:2,bg:3})=>decodeClipboard({text,html:""},counted,colors);
     await t.test("row count before conversion",()=>{assert.throws(()=>decode("\n".repeat(150000)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
-    await t.test("scalar lower bound before conversion",()=>{assert.throws(()=>decode("A".repeat(81)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
-    await t.test("cell overflow bounded conversion",()=>{assert.throws(()=>decode("十".repeat(80)+"\nB"),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,41);});
+    await t.test("scalar lower bound before conversion",()=>{assert.throws(()=>decode("A".repeat(201)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
+    await t.test("cell overflow bounded conversion",()=>{assert.throws(()=>decode("十".repeat(200)+"\nB"),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,101);});
     calls=0;let reads=0;
     const colors={bg:0};Object.defineProperty(colors,"fg",{enumerable:true,get(){reads++;return 7;}});
     await t.test("colours before conversion",()=>{assert.throws(()=>decode("A".repeat(80),colors),{code:"INVALID_CLIPBOARD"});assert.equal(calls,0);assert.equal(reads,0);});calls=0;
@@ -92,8 +92,9 @@ test("R2 unchecked deep fields and oversize arrays fail before traversal or look
     Object.defineProperty(block.cells,"99999",{enumerable:true,get(){throw Error("must not visit");}});
     await t.test("array length before entries",()=>{assert.throws(()=>encodeClipboard(block,counted),{code:"INVALID_CLIPBOARD"});assert.equal(lookups,0);});
     let visits=0;
+    block.columns=200; block.rows=121;
     block.cells=Array(24001).fill(new Proxy({}, {getPrototypeOf(target){visits++;return Reflect.getPrototypeOf(target);}}));
-    assert.throws(()=>encodeClipboard(block,counted),{code:"INVALID_CLIPBOARD"});assert.equal(visits,0);
+    assert.throws(()=>encodeClipboard(block,counted),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(visits,0);
 });
 
 test("R3 only exact HTML attributes recognize internal metadata", () => {
@@ -121,6 +122,19 @@ for (const name of ["xmp", "iframe", "noembed", "noframes", "plaintext"]) {
         }
     });
 }
+
+test("wide and tall clipboard blocks round-trip within a 24,000-cell budget", () => {
+    const {profile} = editingFixture();
+    const colors = {fg: 7, bg: 0};
+    for (const [columns, rows] of [[200, 120], [30, 800]]) {
+        const text = Array(rows).fill("A".repeat(columns)).join("\n");
+        const {block} = decodeClipboard({text, html: ""}, profile, colors);
+        assert.deepEqual([block.columns, block.rows, block.cells.length], [columns, rows, 24_000]);
+        assert.deepEqual(decodeClipboard(encodeClipboard(block, profile), profile, colors).block, block);
+    }
+    const text = ["A".repeat(200), ...Array(120).fill("")].join("\n");
+    assert.throws(() => decodeClipboard({text, html: ""}, profile, colors), {code: "CLIPBOARD_TOO_LARGE"});
+});
 
 test("strict tagged bounds, aliases, profile and malformed JSON use precise codes",()=>{
     const {profile}=editingFixture();
@@ -237,7 +251,7 @@ test("v2 parser malformed shape/reference matrix fails structurally without prof
         ["null owner half",b=>b.cells[1]=null],["null continuation half",b=>b.cells[2]=null],
         ["orphan owner",b=>b.cells[2].owner=2],["short cells",b=>b.cells.pop()],
         ["long cells",b=>b.cells.push(null)],["row crossing",b=>{b.cells[4]={owner:4,bytes:[0xa4,0x51],fg:7,bg:0};b.cells[5]={owner:4,bytes:null,fg:7,bg:0};}],
-        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=301]
+        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=801]
     ];
     for(const [name,mutate] of cases) await t.test(name,()=>{
         const changed=legacyBlock(block);mutate(changed);lookups=0;

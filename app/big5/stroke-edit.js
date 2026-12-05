@@ -2,8 +2,8 @@
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
-const {unitAt, validateState} = require("./model");
-const {validateEditorSnapshot} = require("./edit-cursor");
+const {unitAt, captureState, sealState} = require("./model");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {isProxy} = require("node:util").types;
 const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
 
@@ -38,7 +38,8 @@ function planFreehandBatch(before, plan, profile) {
     const value = dataRecord(plan, ["brush", "targets"]), brush = captureBrush(value.brush), targets = captureTargets(value.targets);
     const entry = profile.lookup(brush.bytes);
     if (!entry) fail("INVALID_COMMAND", "Unsupported brush character");
-    const state = structuredClone(before.state), width = entry.width, skipped = [];
+    const base = captureState(before.state, profile), width = entry.width, skipped = [];
+    const state = {...base, cells: [...base.cells]};
     for (const {x, y} of targets) {
         if (x < -1 || x >= state.columns || y < 0 || y >= state.rows) fail("INVALID_COMMAND", "Target outside drawing grid");
         if (x < 0 || x + width > state.columns) { skipped.push({x, y}); continue; }
@@ -54,12 +55,12 @@ function planFreehandBatch(before, plan, profile) {
         state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};
         if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, ...brush.attrs[1]};
     }
-    validateState(state, profile);
+    sealState(state, profile, base);
     const cursorUnit = unitAt(state, before.cursor.x, before.cursor.y), selectionUnit = unitAt(state, before.selection.x, before.selection.y);
     const snapshot = freeze({state, cursor: {...before.cursor, x: cursorUnit.x},
         selection: {...before.selection, x: selectionUnit.x,
             half: selectionUnit.x === before.selection.x && selectionUnit.width === 2 ? before.selection.half : 0}, rectangle: null});
     validateEditorSnapshot(snapshot, profile);
-    return freeze({snapshot, transaction: isDeepStrictEqual(before.state, state) ? null : {before: structuredClone(before), after: snapshot}, diagnostics: [], skipped});
+    return freeze({snapshot, transaction: isDeepStrictEqual(base, state) ? null : {before: copyEditorContext(before, base), after: snapshot}, diagnostics: [], skipped});
 }
 module.exports = {planFreehandBatch};

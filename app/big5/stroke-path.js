@@ -1,6 +1,7 @@
 "use strict";
 
 const {expandBrushFootprint} = require("./brush-footprint");
+const {GRID_LIMITS} = require("./model");
 const MAX_BATCH = 128;
 
 function integer(value) { return Number.isSafeInteger(value); }
@@ -23,7 +24,7 @@ function line(x0, y0, x1, y1) {
 }
 
 function createStrokePath({columns, rows, width, origin, brushSize = 1} = {}) {
-    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+    if (!integer(columns) || columns < 1 || columns > GRID_LIMITS.columns || !integer(rows) || rows < 1 || rows > GRID_LIMITS.rows ||
         ![1, 2].includes(width) || !integer(brushSize) || brushSize < 1 || brushSize > 9 ||
         !origin || !integer(origin.x) || !integer(origin.y) ||
         origin.x < 0 || origin.x >= columns || origin.y < 0 || origin.y >= rows) {
@@ -99,7 +100,7 @@ function createLineTargets({endpoint, ...configuration} = {}) {
 }
 
 function createRectangleTargets({columns, rows, width, origin, endpoint, fill} = {}) {
-    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+    if (!integer(columns) || columns < 1 || columns > GRID_LIMITS.columns || !integer(rows) || rows < 1 || rows > GRID_LIMITS.rows ||
         ![1, 2].includes(width) || !["outline", "filled"].includes(fill) ||
         [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
         throw new TypeError("invalid rectangle path configuration");
@@ -117,7 +118,7 @@ function createRectangleTargets({columns, rows, width, origin, endpoint, fill} =
 }
 
 function createEllipseTargets({columns, rows, width, origin, endpoint, fill} = {}) {
-    if (!integer(columns) || columns < 1 || columns > 80 || !integer(rows) || rows < 1 || rows > 300 ||
+    if (!integer(columns) || columns < 1 || columns > GRID_LIMITS.columns || !integer(rows) || rows < 1 || rows > GRID_LIMITS.rows ||
         ![1, 2].includes(width) || !["outline", "filled"].includes(fill) ||
         [origin, endpoint].some(p => !p || !integer(p.x) || !integer(p.y) || p.x < 0 || p.x >= columns || p.y < 0 || p.y >= rows)) {
         throw new TypeError("invalid ellipse path configuration");
@@ -128,7 +129,7 @@ function createEllipseTargets({columns, rows, width, origin, endpoint, fill} = {
     const ry = Math.abs(endpoint.y - origin.y);
     const left = -rx, top = origin.y - ry;
     const a = 2 * rx, b = 2 * ry;
-    // Valid in-grid endpoints bound this symmetric bitmap to 159 x 599.
+    // Valid in-grid endpoints bound each doubled axis to twice the grid size.
     // Rasterize the full oval before clipping, never recenter at canvas edges.
     const perimeter = new Uint8Array((a + 1) * (b + 1));
     const mark = (x, y) => { perimeter[y * (a + 1) + x] = 1; };

@@ -1,9 +1,8 @@
 "use strict";
 const {fail, freeze} = require("./util");
-const {validateState} = require("./model");
+const {validateState, captureState, sealState} = require("./model");
 
-function editRow(state, plan, profile) {
-    try { validateState(state, profile); } catch (error) { fail("INVALID_EDIT", error.message); }
+function buildRow(state, plan, profile) {
     if (!plan || typeof plan !== "object" || Array.isArray(plan) || Reflect.ownKeys(plan).some(k => !["type", "x", "y", "bytes", "fg", "bg", "blink"].includes(k))) fail("INVALID_EDIT", "Invalid row edit");
     if (["type", "x", "y", "fg", "bg"].some(k => !Object.hasOwn(plan, k)) || (plan.type !== "delete" && !Object.hasOwn(plan, "bytes"))) fail("INVALID_EDIT", "Incomplete row edit");
     const {type, x, y, fg, bg} = plan;
@@ -22,7 +21,7 @@ function editRow(state, plan, profile) {
             bytes[0] >= 0x81 && bytes[0] <= 0xfe && ((bytes[1] >= 0x40 && bytes[1] <= 0x7e) || (bytes[1] >= 0xa1 && bytes[1] <= 0xfe));
         if (!valid || !profile.lookup(bytes)) fail("INVALID_EDIT", "Invalid encoded unit");
     }
-    if (type !== "delete" && plan.bytes.length === 2 && x === state.columns - 1) return freeze({state: structuredClone(state), removed: []});
+    if (type !== "delete" && plan.bytes.length === 2 && x === state.columns - 1) return {fresh: null, removed: []};
     const width = type === "delete" ? state.cells[start + x].bytes.length : plan.bytes.length;
     const source = state.cells.slice(start, start + state.columns);
     const units = [];
@@ -64,14 +63,26 @@ function editRow(state, plan, profile) {
         for (let i = 0; i < state.columns; i++) if (!fresh[i]) space(i, {fg, bg});
         put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
     }
-    const next = structuredClone(state);
-    next.cells.splice(start, state.columns, ...fresh);
-    validateState(next, profile);
-    return freeze({state: next, removed});
+    for (let i = 0; i < fresh.length; i++) {
+        const a = fresh[i], b = source[i];
+        if (a.owner === b.owner && a.fg === b.fg && a.bg === b.bg && a.blink === b.blink &&
+            (a.bytes === null ? b.bytes === null : b.bytes?.length === a.bytes.length && a.bytes.every((byte, index) => byte === b.bytes[index]))) fresh[i] = b;
+    }
+    return {fresh, start, removed};
+}
+
+function editRow(state, plan, profile) {
+    try { validateState(state, profile); } catch (error) { fail("INVALID_EDIT", error.message); }
+    const base = captureState(state, profile);
+    const {fresh, start, removed} = buildRow(base, plan, profile);
+    if (!fresh) return freeze({state: base, removed});
+    const cells = [...base.cells];
+    cells.splice(start, base.columns, ...fresh);
+    return freeze({state: sealState({...base, cells}, profile, base), removed});
 }
 
 function put(unit, x, cells, start) {
     cells[x] = {owner: start + x, bytes: [...unit.bytes], ...unit.attrs[0]};
     if (unit.bytes.length === 2) cells[x + 1] = {owner: start + x, bytes: null, ...unit.attrs[1]};
 }
-module.exports = {editRow};
+module.exports = {editRow, buildRow};

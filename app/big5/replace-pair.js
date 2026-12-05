@@ -1,7 +1,7 @@
 "use strict";
 const {isDeepStrictEqual, types: {isProxy}} = require("node:util");
 const {fail, freeze} = require("./util");
-const {validateState} = require("./model");
+const {GRID_LIMITS, validateState} = require("./model");
 const {halfBlockRepertoire, halfBlockPairPixels} = require("./half-block-pair");
 const {captureReplacePlan} = require("./replace-command");
 
@@ -22,7 +22,7 @@ function array(value, min, max) {
 }
 function capture(input) {
     const value = record(input, ["sourceCells", "owner", "targets", "from", "to", "profile"]);
-    if (!Number.isSafeInteger(value.owner) || value.owner < 0 || value.owner >= 23999) fail("INVALID_COMMAND", "Invalid Replace pair owner");
+    if (!Number.isSafeInteger(value.owner) || value.owner < 0 || value.owner >= GRID_LIMITS.cells - 1) fail("INVALID_COMMAND", "Invalid Replace pair owner");
     value.targets = [...new Set(array(value.targets, 1, 2))];
     if (value.targets.some(i => i !== 0 && i !== 1)) fail("INVALID_COMMAND", "Invalid Replace physical offset");
     captureReplacePlan({from:value.from, to:value.to, targets:[{x:0, y:0}]});

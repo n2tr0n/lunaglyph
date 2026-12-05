@@ -1,8 +1,8 @@
 "use strict";
 const {isDeepStrictEqual, types:{isProxy}} = require("node:util");
 const {fail, freeze} = require("./util");
-const {validateState} = require("./model");
-const {validateEditorSnapshot} = require("./edit-cursor");
+const {captureState, sealState} = require("./model");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {captureColourSelection, colorizeAttrs} = require("./colour-selection");
 
 function dataRecord(value, keys) {
@@ -38,7 +38,7 @@ function planColorizeBatch(before, plan, profile) {
     validateEditorSnapshot(before, profile);
     const value = dataRecord(plan, ["brush", "targets"]);
     const brush = captureBrush(value.brush), targets = captureTargets(value.targets);
-    const state = structuredClone(before.state);
+    const base = captureState(before.state, profile), state = {...base, cells: [...base.cells]};
     for (const {x, y} of targets) {
         if (x < 0 || x >= state.columns || y < 0 || y >= state.rows) fail("INVALID_COMMAND", "Target outside drawing grid");
     }
@@ -47,18 +47,19 @@ function planColorizeBatch(before, plan, profile) {
         const owner = brush.right ? state.cells[index].owner : index;
         const width = brush.right ? state.cells[owner].bytes.length : 1;
         for (let half = 0; half < width; half++) {
-            const cell = state.cells[owner + half], colors = half ? brush.right : brush;
+            const cell = {...state.cells[owner + half]}, colors = half ? brush.right : brush;
             if (brush.paintFg) cell.fg = colors.fg;
             if (brush.paintBg) {
                 const attrs = colorizeAttrs({fg:colors.fg,bg:colors.bg}, cell.blink);
                 cell.bg = attrs.bg; cell.blink = attrs.blink;
             }
+            state.cells[owner + half] = cell;
         }
     }
-    validateState(state, profile);
-    const snapshot = freeze({...structuredClone(before), state});
+    sealState(state, profile, base);
+    const snapshot = freeze(copyEditorContext(before, state));
     validateEditorSnapshot(snapshot, profile);
-    const transaction = isDeepStrictEqual(before, snapshot) ? null : {before: structuredClone(before), after: snapshot};
+    const transaction = isDeepStrictEqual(base, state) ? null : {before: copyEditorContext(before, base), after: snapshot};
     return freeze({snapshot, transaction, diagnostics: [], skipped: []});
 }
 module.exports = {planColorizeBatch};

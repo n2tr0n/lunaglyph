@@ -40,18 +40,18 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
-    let halfBlockDirty = null;
+    let liveDirty = null;
     function dirtyStatus() {
         const candidate = effectiveSnapshot();
-        if (!halfBlockCoordinator.hasStroke()) {
-            halfBlockDirty = null;
-            return history.isDirty(candidate);
+        if (candidate === history.snapshot()) {
+            liveDirty = null;
+            return history.isDirty();
         }
-        // The coordinator publishes immutable snapshots. Reuse the answer for
+        // Drawing coordinators publish immutable snapshots. Reuse the answer for
         // this exact snapshot without admitting it as history-owned.
-        if (halfBlockDirty?.candidate !== candidate || halfBlockDirty.history !== history)
-            halfBlockDirty = {candidate, history, dirty: history.isDirty(candidate)};
-        return halfBlockDirty.dirty;
+        if (liveDirty?.candidate !== candidate || liveDirty.history !== history)
+            liveDirty = {candidate, history, dirty: history.isDirty(candidate)};
+        return liveDirty.dirty;
     }
     const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
@@ -167,7 +167,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const saved = await io.save({state, profile, destination, sourcePath});
             history.markSaved({...captured, state: saved.savedState});
             // A new stroke can start while the captured document is saving.
-            halfBlockDirty = null;
+            liveDirty = null;
             projectPath = saved.path;
             return {ok: true, changed: false, savedState: saved.savedState, path: saved.path};
         } finally { saving = false; publish(); }

@@ -2,8 +2,8 @@
 const {isDeepStrictEqual, types: {isProxy}} = require("node:util");
 const {fail, freeze} = require("./util");
 const {halfBlockRepertoire: repertoire, locateHalfBlockPair, halfBlockPairPixels: pairPixels, solveHalfBlockPair} = require("./half-block-pair");
-const {unitAt} = require("./model");
-const {validateEditorSnapshot} = require("./edit-cursor");
+const {unitAt, captureState, sealState} = require("./model");
+const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 
 // Neither repertoire masks nor intent Maps escape these private caches.
 const works = new WeakMap();
@@ -41,7 +41,7 @@ function createHalfBlockWork(before, color, profile) {
     validateEditorSnapshot(before, profile);
     if (before.rectangle) fail("RECTANGLE_ACTIVE", "Deselect before Half Block drawing");
     if (!Number.isInteger(color) || color < 0 || color > 15) fail("INVALID_COMMAND", "Invalid Half Block colour");
-    const source = freeze(structuredClone(before));
+    const source = freeze(copyEditorContext(before, captureState(before.state, profile)));
     return handle({source, snapshot: source, color, profile, pairs: new Map(), visited: new Map()});
 }
 function sourcePair(data, target) {
@@ -74,7 +74,10 @@ function planHalfBlockBatch(work, targets) {
         data.visited.set(key, result);
         if (intents !== undefined) data.pairs.set(result.owner, intents);
         if (result.changed) {
-            if (!changed) data.snapshot = structuredClone(data.snapshot);
+            if (!changed) {
+                const base = old.snapshot.state;
+                data.snapshot = copyEditorContext(old.snapshot, {...base, cells: [...base.cells]});
+            }
             changed = true;
             data.snapshot.state.cells.splice(result.owner, 2, ...structuredClone(result.cells));
         }
@@ -86,6 +89,7 @@ function planHalfBlockBatch(work, targets) {
         snapshot.cursor.x = cursor.x;
         snapshot.selection.half = selection.x === snapshot.selection.x && selection.width === 2 ? snapshot.selection.half : 0;
         snapshot.selection.x = selection.x;
+        sealState(snapshot.state, data.profile, old.snapshot.state);
         validateEditorSnapshot(snapshot, data.profile); freeze(snapshot);
     }
     return freeze({work: handle(data), snapshot: data.snapshot, changed: !isDeepStrictEqual(old.snapshot, data.snapshot), outcomes});

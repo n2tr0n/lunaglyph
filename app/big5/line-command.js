@@ -5,6 +5,7 @@ const {types: {isProxy}} = require("node:util");
 const {captureDrawingAttrs} = require("./drawing-attributes");
 const {captureColourSelection} = require("./colour-selection");
 const {captureHalfPoint} = require("./half-block-shape-path");
+const {gridContains} = require("./model");
 const lineCommands = Object.freeze(["beginLine", "updateLine", "commitLine", "cancelLine"]);
 const rectangleCommands = Object.freeze(["beginRectangle", "updateRectangle", "commitRectangle", "cancelRectangle"]);
 const ellipseCommands = Object.freeze(["beginEllipse", "updateEllipse", "commitEllipse", "cancelEllipse"]);
@@ -17,7 +18,7 @@ function record(value, keys) {
 }
 function point(value) {
     const p = record(value, ["x", "y"]);
-    if (!Number.isSafeInteger(p.x) || p.x < 0 || p.x > 79 || !Number.isSafeInteger(p.y) || p.y < 0 || p.y > 299) fail("INVALID_COMMAND", "Invalid line endpoint");
+    if (!gridContains(p.x, p.y)) fail("INVALID_COMMAND", "Invalid line endpoint");
     return p;
 }
 function captureLineCommand(command) {

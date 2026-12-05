@@ -421,7 +421,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         }
         input?.refreshHover();
     }
-    let displayedArtwork = null, phaseVisible = true;
+    const {createViewportBands, mountBandCanvas} = require("./viewport-bands");
+    let displayedArtwork = null, phaseVisible = true, updateArtworkBands;
     function showPhase(visible) {
         phaseVisible = visible;
         // A temporary last-flag removal has no hidden canvases, but must not
@@ -450,6 +451,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
     }
     function showArtwork(render) {
         displayedArtwork = render;
+        updateArtworkBands?.(0, 0);
+        updateArtworkBands = null;
         if (!render) {
             const state = session.snapshot().state;
             const width = state.columns * rendering.cellWidth, height = state.rows * rendering.cellHeight;
@@ -458,12 +461,29 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             updateBlinkClock(); showPhase(true);
             outline.hidden = true; return;
         }
-        const previews = render.canvases.map(c => { const p = document.createElement("canvas"); p.width = 260; p.height = Math.round(c.height * 260 / render.width); p.getContext("2d").drawImage(c, 0, 0, p.width, p.height); return p; });
-        view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [], blink_on_collection: [], preview_collection: previews});
+        if (render.paintBand) {
+            updateArtworkBands = createViewportBands(render, ({visible, hidden}, offset) => {
+                const mounted = [mountBandCanvas(visible, elements.ice_color_container, offset)];
+                if (hidden) mounted.push(mountBandCanvas(hidden, elements.blink_off_container, offset));
+                return mounted;
+            });
+        }
+        const previews = render.paintThumbnail ? [render.paintThumbnail()] : render.canvases.map(c => {
+            const p = document.createElement("canvas");
+            p.width = 260; p.height = Math.round(c.height * 260 / render.width);
+            p.getContext("2d").drawImage(c, 0, 0, p.width, p.height);
+            return p;
+        });
+        view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [],
+            blink_on_collection: [], preview_collection: previews, refreshViewport(top, bottom) {
+                updateArtworkBands?.(top, bottom);
+                previewView.refreshViewport(top, bottom);
+                halfBlockShapeView?.refreshViewport(top, bottom);
+            }});
         drawingGrid.setArtworkSize(render.width, render.height);
         updateBlinkClock(); showPhase(phaseVisible);
     }
-    const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork});
+    const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork, viewport: elements.viewport});
     let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
     let halfBlockShapeView = null, halfBlockShapeColumns = null, halfBlockShapeVisible = false;
     function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
@@ -496,7 +516,8 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
             clearHalfBlockPreview();
             if (!halfBlockShapeView || halfBlockShapeColumns !== status.state.columns) {
                 halfBlockShapeView?.dispose(); halfBlockShapeColumns = status.state.columns;
-                halfBlockShapeView = require('./half-block-shape-view').createHalfBlockShapeView({layer: $('editing_layer'), statusRoot: $('toolbar'), columns: status.state.columns});
+                halfBlockShapeView = require('./half-block-shape-view').createHalfBlockShapeView({layer: $('editing_layer'), statusRoot: $('toolbar'),
+                    columns: status.state.columns, viewport: elements.viewport});
             }
             const line = status.line;
             halfBlockShapeView.show({...line, isCurrent: () => alive() && session.snapshot().line?.render === line.render && session.snapshot().line?.version === line.version});

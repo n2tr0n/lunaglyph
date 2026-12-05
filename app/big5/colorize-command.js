@@ -1,4 +1,5 @@
 "use strict";
+const {gridContains} = require("./model");
 const {fail, freeze} = require("./util");
 const {isProxy} = require("node:util").types;
 const {captureColourSelection} = require("./colour-selection");
@@ -12,7 +13,7 @@ function record(value, keys) {
 }
 function point(value) {
     const p = record(value, ["x", "y"]);
-    if (!Number.isSafeInteger(p.x) || p.x < 0 || p.x > 79 || !Number.isSafeInteger(p.y) || p.y < 0 || p.y > 299) fail("INVALID_COMMAND", "Invalid Colorize point");
+    if (!gridContains(p.x, p.y)) fail("INVALID_COMMAND", "Invalid Colorize point");
     return p;
 }
 function captureColorizeCommand(command) {

@@ -1,5 +1,5 @@
 "use strict";
-const {validateState, unitAt} = require("./model");
+const {validateState, captureState, unitAt} = require("./model");
 const {fail, freeze} = require("./util");
 const {validateRectangleContext, normalizeRectangle} = require("./selection");
 
@@ -17,9 +17,9 @@ function validateRectangleInput(state, rectangle, profile) {
     try { validateRectangleContext(state, rectangle, profile); }
     catch { fail("INVALID_CONTEXT", "Invalid rectangle context"); }
 }
-function validateEditorSnapshot(snapshot, profile) {
+function validateEditorSnapshot(snapshot, profile, revalidateState = false) {
     ownKeys(snapshot, ["state", "cursor", "selection", "rectangle"], ["state", "cursor", "selection"]);
-    validateState(snapshot.state, profile);
+    validateState(snapshot.state, profile, revalidateState);
     ownKeys(snapshot.cursor, ["x", "y", "preferredX"]);
     ownKeys(snapshot.selection, ["x", "y", "half"]);
     const {columns, rows} = snapshot.state;
@@ -32,6 +32,11 @@ function validateEditorSnapshot(snapshot, profile) {
         validateRectangleInput(snapshot.state, snapshot.rectangle, profile);
     }
     return snapshot;
+}
+function copyEditorContext(snapshot, state = snapshot.state) {
+    const {cursor, selection, rectangle} = snapshot;
+    return {state, cursor: {...cursor}, selection: {...selection},
+        ...(Object.hasOwn(snapshot, "rectangle") ? {rectangle: structuredClone(rectangle)} : {})};
 }
 function createEditorSnapshot(state, point = {}, profile, rectangle = null) {
     if (arguments.length < 2) point = {};
@@ -46,8 +51,7 @@ function createEditorSnapshot(state, point = {}, profile, rectangle = null) {
         } catch { fail("INVALID_CONTEXT", "Invalid rectangle context"); }
     }
     let copy;
-    try { copy = structuredClone(state); } catch { fail("INVALID_STATE", "State cannot be safely cloned"); }
-    validateState(copy, profile);
+    try { copy = captureState(state, profile); } catch { fail("INVALID_STATE", "State cannot be safely cloned"); }
     const x = point.x ?? 0, y = point.y ?? 0;
     const unit = resolve(copy, x, y);
     const snapshot = {state: copy, cursor: {x: unit.x, y: unit.y, preferredX: x}, selection: {x: unit.x, y: unit.y, half: 0}, rectangle: rectangleCopy};
@@ -77,6 +81,6 @@ function moveCursor(snapshot, action, profile) {
         const targetY = y + (action.type === "up" ? -1 : 1);
         if (targetY >= 0 && targetY < rows) { y = targetY; x = resolve(state, Math.min(preferredX, columns - 1), y).x; }
     }
-    return freeze({state: structuredClone(state), cursor: {x, y, preferredX}, selection: {x, y, half: 0}, rectangle: snapshot.rectangle === undefined ? null : structuredClone(snapshot.rectangle)});
+    return freeze({state: captureState(state, profile), cursor: {x, y, preferredX}, selection: {x, y, half: 0}, rectangle: snapshot.rectangle === undefined ? null : structuredClone(snapshot.rectangle)});
 }
-module.exports = {createEditorSnapshot, validateEditorSnapshot, moveCursor};
+module.exports = {createEditorSnapshot, validateEditorSnapshot, copyEditorContext, moveCursor};

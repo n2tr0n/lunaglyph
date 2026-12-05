@@ -37,7 +37,7 @@ test("live cumulative intent publishes one exact full-context Undo and Redo", as
     await s.dispatch({type: "redo"}); assert.deepEqual(context(s), painted);
     assert.equal((await s.dispatch(end())).ok, true); assert.equal((await s.dispatch(extend())).ok, false);
 });
-test("repeated status reads do not hash the same live Half Block snapshot", async t => {
+test("live Half Block dirty status does not serialize artwork for hashing", async t => {
     const {s, begin, extend} = setup();
     // The first gray half is invisible; the second can represent exact gray.
     assert.equal((await s.dispatch(begin(8))).ok, true);
@@ -48,7 +48,7 @@ test("repeated status reads do not hash the same live Half Block snapshot", asyn
     assert.equal((await s.dispatch(extend())).ok, true);
     assert.equal(s.snapshot().state.cells[0].fg, 8);
     for (let i = 0; i < 5; i++) assert.equal(s.snapshot().dirty, true);
-    assert.equal(hashing.mock.callCount(), 1);
+    assert.equal(hashing.mock.callCount(), 0);
 });
 test("Half Block reuses published status and refreshes feedback even without an artwork change", async () => {
     const {s, begin, extend, end} = setup();

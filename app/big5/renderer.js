@@ -1,10 +1,12 @@
-const {validateState} = require("./model");
+const {captureState} = require("./model");
 const {geometricMask} = require("./geometry");
 const {fail} = require("./util");
+const {encodePng} = require("./png-encode");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
 const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, observedFaceIndex, isPrivateSlot} = require("./supplement-policy");
 
 const palette = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"];
+const EAGER_CELLS = 24_000, BAND_ROWS = 16;
 
 function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFactory = () => document.createElement("canvas")}) {
     const policy=observedGlyphFonts ? observedPolicy(observedGlyphFonts.policyId) : null;
@@ -87,6 +89,78 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
             image.data[pos + 3] = 255;
         }
     }
+    function rasterRows(state, data, rowStart, rowCount, colors) {
+        const width = state.columns * 10;
+        const tiles = new Map();
+        for (let y = rowStart; y < rowStart + rowCount; y++) {
+            for (let x = 0; x < state.columns; x++) {
+                const owner = y * state.columns + x, cell = state.cells[owner];
+                if (cell.owner !== owner) continue;
+                const trail = cell.bytes.length === 2 ? state.cells[owner + 1] : null;
+                const key = ((cell.bytes[0] * 256 + (cell.bytes[1] ?? 0)) * 128 + cell.fg * 8 + cell.bg) * 128 +
+                    (trail ? trail.fg * 8 + trail.bg : 0);
+                let lines = tiles.get(key);
+                if (!lines) {
+                    const entry = profile.lookup(cell.bytes), tileWidth = entry.width * 10;
+                    const tile = new Uint8ClampedArray(tileWidth * 20 * 4);
+                    paintGlyph({data: tile}, tileWidth, 0, 0, entry, trail ? [cell, trail] : [cell], state.rendering, colors, cell.bytes);
+                    lines = Array.from({length: 20}, (_, py) => tile.subarray(py * tileWidth * 4, (py + 1) * tileWidth * 4));
+                    if (tiles.size === 2048) tiles.clear();
+                    tiles.set(key, lines);
+                }
+                for (let py = 0; py < 20; py++) {
+                    const dest = (((y - rowStart) * 20 + py) * width + x * 10) * 4;
+                    data.data.set(lines[py], dest);
+                }
+            }
+        }
+    }
+    function paintBand(state, rowStart, rowCount, colors, hasBlink) {
+        const width = state.columns * 10;
+        const visible = canvas(width, rowCount * 20), ctx = visible.getContext("2d");
+        const image = ctx.createImageData(width, rowCount * 20);
+        rasterRows(state, image, rowStart, rowCount, colors);
+        ctx.putImageData(image, 0, 0);
+        if (!hasBlink) return {visible, hidden: null};
+        const hidden = canvas(width, rowCount * 20);
+        for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = 0; x < state.columns; x++) {
+            const cell = state.cells[y * state.columns + x];
+            if (!cell.blink) continue;
+            const bg = colors[cell.bg];
+            for (let py = 0; py < 20; py++) for (let px = 0; px < 10; px++) {
+                const offset = (((y - rowStart) * 20 + py) * width + x * 10 + px) * 4;
+                for (let channel = 0; channel < 3; channel++) image.data[offset + channel] = bg[channel];
+            }
+        }
+        hidden.getContext("2d").putImageData(image, 0, 0);
+        return {visible, hidden};
+    }
+    function thumbnail(state, scale, colors, glyphMasks) {
+        const width = Math.max(1, Math.round(state.columns * 10 / scale));
+        const height = Math.max(1, Math.round(state.rows * 20 / scale));
+        const preview = canvas(width, height), ctx = preview.getContext("2d");
+        const image = ctx.createImageData(width, height);
+        for (let y = 0; y < height; y++) {
+            const py = Math.min(state.rows * 20 - 1, Math.floor((y + 0.5) * scale));
+            const row = Math.floor(py / 20) * state.columns;
+            for (let x = 0; x < width; x++) {
+                const px = Math.min(state.columns * 10 - 1, Math.floor((x + 0.5) * scale));
+                const cell = state.cells[row + Math.floor(px / 10)];
+                const bytes = state.cells[cell.owner].bytes;
+                const mask = glyphMasks.get(bytes[0] * 256 + (bytes[1] ?? 0));
+                const alpha = mask[(py % 20) * bytes.length * 10 + px - (cell.owner % state.columns) * 10];
+                const fg = colors[cell.fg], bg = colors[cell.bg], offset = (y * width + x) * 4;
+                for (let channel = 0; channel < 3; channel++) {
+                    image.data[offset + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
+                }
+                image.data[offset + 3] = 255;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+        preview.style.width = `${state.columns * 10 / scale}px`;
+        preview.style.height = `${state.rows * 20 / scale}px`;
+        return preview;
+    }
     async function renderGlyph(request) {
         const originalAttrs = request?.attrs;
         if (!Array.isArray(originalAttrs) || ![1, 2].includes(originalAttrs.length) ||
@@ -112,8 +186,8 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
     }
     async function render(state) {
         const requested = ++revision;
-        state = structuredClone(state);
-        validateState(state, profile); validateRendering(state.rendering);
+        state = captureState(state, profile);
+        validateRendering(state.rendering);
         // Yield before painting so superseded requests cannot publish stale canvases.
         await Promise.resolve();
         if (requested !== revision) fail("STALE_RENDER", "A newer render superseded this revision");
@@ -121,48 +195,53 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         const colors = colorsFor(r);
         const hasBlink = state.cells.some(cell => cell.blink);
         const canvases = [], hiddenCanvases = hasBlink ? [] : null;
+        if (state.cells.length > EAGER_CELLS || (state.rows > 300 && height * 260 / width > 2600)) {
+            // Validate every used glyph before a session commits, including
+            // glyphs outside the viewport. Pixel buffers are built on demand.
+            const glyphMasks = new Map();
+            for (const cell of state.cells) {
+                if (cell.bytes === null) continue;
+                const bytes = cell.bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
+                if (!glyphMasks.has(key)) glyphMasks.set(key, maskFor(profile.lookup(bytes), r, bytes));
+            }
+            const previewScale = Math.max(width / 260, height / 2600);
+            return {revision: requested, canvases, hiddenCanvases, hasBlink, width, height, previewScale,
+                bandRows: BAND_ROWS,
+                paintBand: row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink),
+                paintThumbnail: () => thumbnail(state, previewScale, colors, glyphMasks)};
+        }
         for (let rowStart = 0; rowStart < state.rows; rowStart += 100) {
             const rowCount = Math.min(100, state.rows - rowStart);
-            const c = canvas(width, rowCount * 20), ctx = c.getContext("2d");
-            const image = ctx.createImageData(width, rowCount * 20);
-            for (let y = rowStart; y < rowStart + rowCount; y++) {
-                for (let x = 0; x < state.columns; x++) {
-                    const owner = y * state.columns + x, cell = state.cells[owner];
-                    if (cell.owner !== owner) continue;
-                    const entry = profile.lookup(cell.bytes);
-                paintGlyph(image, width, x, y - rowStart, entry, state.cells.slice(owner, owner + entry.width), r, colors, cell.bytes);
-                }
-            }
-            ctx.putImageData(image, 0, 0); canvases.push(c);
-            if (hasBlink) {
-                // Copy the completed visible pixels; masks are shared, never
-                // rasterized a second time or on a phase tick.
-                const hidden = canvas(width, rowCount * 20), hctx = hidden.getContext("2d");
-                for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = 0; x < state.columns; x++) {
-                    const cell = state.cells[y * state.columns + x];
-                    if (!cell.blink) continue;
-                    const bg = colors[cell.bg];
-                    for (let py = 0; py < 20; py++) for (let px = 0; px < 10; px++) {
-                        const offset = (((y - rowStart) * 20 + py) * width + x * 10 + px) * 4;
-                        for (let channel = 0; channel < 3; channel++) image.data[offset + channel] = bg[channel];
-                        image.data[offset + 3] = 255;
-                    }
-                }
-                hctx.putImageData(image, 0, 0); hiddenCanvases.push(hidden);
-            }
+            const {visible, hidden} = paintBand(state, rowStart, rowCount, colors, hasBlink);
+            canvases.push(visible);
+            if (hidden) hiddenCanvases.push(hidden);
         }
         return {revision: requested, canvases, hiddenCanvases, hasBlink, width, height};
     }
     async function exportPng(state) {
-        const result = await render(state);
-        const joined = canvas(result.width, result.height), ctx = joined.getContext("2d");
-        let y = 0;
-        for (const c of result.canvases) { ctx.drawImage(c, 0, y); y += c.height; }
-        const blob = await new Promise(resolve => joined.toBlob(resolve, "image/png"));
-        if (!blob) fail("PNG_FAILED", "Canvas PNG encoding failed");
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        if (result.revision !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
-        return bytes;
+        const requested = ++revision;
+        state = captureState(state, profile);
+        validateRendering(state.rendering);
+        const width = state.columns * 10, height = state.rows * 20, colors = colorsFor(state.rendering);
+        function* strips() {
+            for (let row = 0; row < state.rows; row += 8) {
+                if (requested !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
+                const count = Math.min(8, state.rows - row);
+                const data = new Uint8ClampedArray(width * count * 20 * 4);
+                rasterRows(state, {data}, row, count, colors);
+                yield data;
+            }
+        }
+        let bytes;
+        try {
+            bytes = await encodePng(width, height, strips());
+        } catch (error) {
+            if (requested !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
+            if (["MISSING_GLYPH", "RENDER_FAILED"].includes(error.code)) throw error;
+            fail("PNG_FAILED", `PNG encoding failed: ${error.message}`);
+        }
+        if (requested !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     }
     return Object.freeze({render, exportPng, glyphStatus, renderGlyph});
 }

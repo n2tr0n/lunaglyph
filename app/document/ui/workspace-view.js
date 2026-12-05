@@ -3,11 +3,22 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     const {viewport, preview, view_frame: frame, canvas_container: container} = elements;
     let render, dragging = false;
     const listeners = [];
+    let resizeFrame = null;
+    const viewportObserver = globalThis.ResizeObserver ? new ResizeObserver(() => {
+        // Frame and canvas DOM writes can affect scrollbar layout. Keep those
+        // writes out of the observer's current layout notification cycle.
+        if (resizeFrame !== null) return;
+        resizeFrame = requestAnimationFrame(() => {
+            resizeFrame = null;
+            updateFrame();
+        });
+    }) : null;
     function listen(target, event, handler) { target.addEventListener(event, handler, true); listeners.push(() => target.removeEventListener(event, handler, true)); }
     function updateFrame() {
         if (!render) return;
-        const rect = viewport.getBoundingClientRect(), scale = render.width / 260;
-        const width = Math.min(Math.ceil(rect.width / scale), 260), height = Math.min(Math.ceil(rect.height / scale), render.height / scale);
+        const rect = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
+        render.refreshViewport?.(viewport.scrollTop, viewport.scrollTop + viewport.clientHeight);
+        const width = Math.min(Math.ceil(rect.width / scale), render.width / scale), height = Math.min(Math.ceil(rect.height / scale), render.height / scale);
         const top = Math.ceil(viewport.scrollTop / scale), left = Math.ceil(viewport.scrollLeft / scale);
         Object.assign(frame.style, {width: `${width}px`, height: `${height}px`, top: `${top}px`, left: `${20 + left}px`});
         if (top < preview.scrollTop) preview.scrollTop = top;
@@ -16,7 +27,7 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     }
     function navigate(event) {
         if (!render) return;
-        const rect = preview.getBoundingClientRect(), view = viewport.getBoundingClientRect(), scale = render.width / 260;
+        const rect = preview.getBoundingClientRect(), view = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
         const x = event.clientX - rect.left - 20 + preview.scrollLeft, y = event.clientY - rect.top + preview.scrollTop;
         viewport.scrollLeft = Math.floor((x - view.width / scale / 2) * scale);
         viewport.scrollTop = Math.floor((y - view.height / scale / 2) * scale);
@@ -29,6 +40,8 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     listen(preview, "mouseup", end); listen(preview, "mouseout", end);
     function setArtwork(next) {
         frame.classList.add("hidden");
+        if (next.paintBand && !render?.paintBand) viewportObserver?.observe(viewport);
+        if (!next.paintBand && render?.paintBand) viewportObserver?.unobserve(viewport);
         for (const key of ["ice_color_collection", "blink_off_collection", "blink_on_collection", "preview_collection"]) {
             const target = key === "preview_collection" ? preview : elements[key.replace("_collection", "_container")];
             if (!target) continue;
@@ -39,6 +52,10 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
         Object.assign(container.style, {width: `${render.width}px`, height: `${render.height}px`});
         frame.classList.remove("hidden"); updateFrame();
     }
-    return {setArtwork, updateFrame, dispose() { listeners.forEach(remove => remove()); }};
+    return {setArtwork, updateFrame, dispose() {
+        viewportObserver?.disconnect();
+        if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+        listeners.forEach(remove => remove());
+    }};
 }
 module.exports = {createWorkspaceView};

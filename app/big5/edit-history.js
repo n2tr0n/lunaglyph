@@ -2,7 +2,7 @@
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {validateEditorSnapshot} = require("./edit-cursor");
-const {stateIdentity} = require("./state-identity");
+const {captureState} = require("./model");
 
 function copy(value) {
     try { return structuredClone(value); }
@@ -29,7 +29,7 @@ function validateDiagnostics(diagnostics, snapshot) {
 function sameDocument(a, b) { return isDeepStrictEqual(a.state, b.state); }
 function copySnapshot(snapshot, profile) {
     validateEditorSnapshot(snapshot, profile);
-    const cloned = copy(snapshot);
+    const cloned = {...copy({...snapshot, state: null}), state: captureState(snapshot.state, profile)};
     if (!Object.hasOwn(cloned, "rectangle")) cloned.rectangle = null;
     validateEditorSnapshot(cloned, profile);
     return cloned;
@@ -39,7 +39,6 @@ function createEditHistory(initial, profile) {
     // Only detached, validated snapshots frozen here belong to this instance.
     // Caller-provided objects (even frozen ones) must always be revalidated.
     const owned = new WeakSet();
-    const identities = new WeakMap();
     let dirtyCache = new WeakMap();
     function own(snapshot) {
         freeze(snapshot);
@@ -53,27 +52,23 @@ function createEditHistory(initial, profile) {
         memo?.set(snapshot, next);
         return next;
     }
-    // Only called for document states belonging to this instance's frozen snapshots.
-    function identity(state) {
-        if (!identities.has(state)) identities.set(state, stateIdentity(state));
-        return identities.get(state);
-    }
     function contextOnly(next) {
         return own(next.state === current.state ? next : {...next, state: current.state});
     }
     let current = own(copySnapshot(initial, profile));
-    let saved = identity(current.state);
+    let saved = current.state;
     const undos = [], redos = [];
     return Object.freeze({
         snapshot: () => current,
         peekUndo: () => undos.length ? undos[undos.length - 1].before : current,
         peekRedo: () => redos.length ? redos[redos.length - 1].after : current,
         isDirty(candidate = current) {
-            if (owned.has(candidate) && dirtyCache.has(candidate)) return dirtyCache.get(candidate);
             const isOwned = owned.has(candidate);
-            if (!isOwned) validateEditorSnapshot(candidate, profile);
-            const dirty = (isOwned ? identity(candidate.state) : stateIdentity(candidate.state)) !== saved;
-            if (isOwned) dirtyCache.set(candidate, dirty);
+            if (!isOwned) validateEditorSnapshot(candidate, profile, true);
+            const {state} = candidate;
+            if (isOwned && dirtyCache.has(state)) return dirtyCache.get(state);
+            const dirty = !isDeepStrictEqual(state, saved);
+            if (isOwned) dirtyCache.set(state, dirty);
             return dirty;
         },
         canUndo: () => undos.length > 0,
@@ -123,8 +118,7 @@ function createEditHistory(initial, profile) {
         },
         markSaved(snapshot) {
             const next = admit(snapshot);
-            const checkpoint = owned.has(next) ? identity(next.state) : stateIdentity(next.state);
-            saved = checkpoint;
+            saved = next.state;
             // A completed save may refer to an older snapshot, not current.
             // Replace only after success; every cached answer used the old checkpoint.
             dirtyCache = new WeakMap();

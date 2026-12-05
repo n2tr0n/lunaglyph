@@ -42,11 +42,17 @@ to reuse local assets.
   not repository creation, publication, or visibility change.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.
-- [ ] **Installer font bundling — deferred to P6:** package the five exact
-  fonts used by the normal-launch profile with their notices. Verify that
-  packaged apps on Linux, Windows, and macOS load the bundled files by hash
-  on a clean install, with no system font installation or private checkout
-  resources. Windows source-checkout use is not an installer test.
+- [ ] **Installer font and runtime validation:** desktop builds are configured
+  to include the five exact fonts used by the normal-launch profile, with their
+  notices, and use the checkout's locked Electron version. Verify that packaged
+  apps on Linux, Windows, and macOS load the bundled files by hash on a clean
+  install, with no system font installation or private checkout resources.
+  Windows source-checkout use is not an installer test.
+  Linux x64 Xvfb checks passed for the unpacked build and extracted AppImage
+  with none of the pinned fonts installed: a checkout-created split-colour
+  project opened with the same state and PNG output, then saved and reopened
+  after an edit. The test host required a test-only `--no-sandbox` flag for the
+  packaged binaries; normal sandboxed launch remains to be verified.
 - [ ] **Clean release repository:** near the end of P6, after the final project
   name is confirmed and applied in P5, review and remove unneeded files from the
   release repository, then clone the cleaned repository and verify it builds and

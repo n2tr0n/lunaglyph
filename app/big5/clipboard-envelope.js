@@ -3,6 +3,7 @@ const {fail, parseJson} = require("./util");
 const {copyBlock} = require("./block");
 const FORMAT = "moeb5ius-clipboard", VERSION = 3;
 const MAX_JSON = 2 * 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024, MAX_HTML = 4 * 1024 * 1024;
+const MAX_TRANSFER_CELLS = 24_000;
 function dataRecord(value, fields) {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_CLIPBOARD", "Malformed clipboard record");
     const own = Reflect.ownKeys(value);
@@ -116,10 +117,10 @@ function parseEnvelope(html, profile = null) {
     const fields = ["columns", "rows", "profileId", "profileHash", "cells"];
     if (payload.version !== 1) fields.push("reference");
     payload.block = dataRecord(payload.block, fields);
-    payload.block = copyBlock(payload.block, profile, "INVALID_CLIPBOARD", payload.version === VERSION ? null : payload.version);
+    payload.block = copyBlock(payload.block, profile, "INVALID_CLIPBOARD", payload.version === VERSION ? null : payload.version, MAX_TRANSFER_CELLS);
     // Keep semantic version 1 for native readback comparison, but expose the new
     // canonical block to consumers. Only validated legacy dense data reaches here.
     if (payload.version === 1) payload.block.reference = {x: 0, y: 0};
     return payload;
 }
-module.exports = {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, dataRecord, captureRepresentations, parseEnvelope};
+module.exports = {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope};

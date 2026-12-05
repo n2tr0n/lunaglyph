@@ -46,6 +46,29 @@ app.whenReady().then(async () => {
     // blank document alive so logical close/reopen and Help can all complete.
     process.env.MOEB5_LOCAL_CONFIG = originalDefault;
     const keeper = await main.new_document_window(); await idle(keeper);
+    if (!process.argv.includes("--resize-only")) {
+        const large = require("./large-canvas-tests");
+        const denseFile = path.join(scratch, "dense-200x800.mb5"), savedFile = path.join(scratch, "large-edited.mb5");
+        const seed = await main.open_file(raw("B5-0021")); assert.ok(seed); await idle(seed);
+        const sourceHash = await large.prepare(seed, denseFile);
+        assert.equal(await seed.webContents.executeJavaScript(`${controller}.ready.then(async ui=>(await ui.command({type:"undo"})).ok)`), true);
+        await close(seed);
+        const dense = await main.open_file(denseFile); assert.ok(dense); await idle(dense);
+        const after = await large.run(dense, savedFile);
+        await close(dense);
+        const reopened = await main.open_file(savedFile); assert.ok(reopened); await idle(reopened);
+        await large.verifyReopened(reopened, after, sourceHash);
+        await large.verifyMaximumHalfBlockShape(reopened);
+        await close(reopened);
+        console.log("PASS: 200×800 dense Blink, viewport and floating preview, oversized Cut, Undo/Redo, full PNG, editable reopen and Half Block shapes");
+        if (process.argv.includes("--large-canvas-only")) {
+            await close(keeper);
+            clearTimeout(timeout);
+            completed = true;
+            app.exit(0);
+            return;
+        }
+    }
     const resizeWin = await main.open_file(raw("B5-0021")); assert.ok(resizeWin); await idle(resizeWin);
     const resizeFile = path.join(scratch, "resized-503.mb5");
     const resizeState = await require("./canvas-resize-tests").run(resizeWin, {idle, file: resizeFile});

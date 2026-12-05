@@ -1,16 +1,17 @@
 "use strict";
 const {isProxy} = require("node:util").types;
 const {fail, freeze} = require("./util");
-function captureHalfPoint(value, columns = 80, rows = 300) {
+const {GRID_LIMITS, gridContains} = require("./model");
+function captureHalfPoint(value, columns = GRID_LIMITS.columns, rows = GRID_LIMITS.rows) {
     if (!value || isProxy(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Expected half-grid data point");
     const d = Object.getOwnPropertyDescriptors(value);
     if (Reflect.ownKeys(d).length !== 2 || ["x", "hy"].some(k => !d[k]?.enumerable || !Object.hasOwn(d[k], "value"))) fail("INVALID_COMMAND", "Invalid half-grid point fields");
     const x = d.x.value, hy = d.hy.value;
-    if (!Number.isSafeInteger(x) || !Number.isSafeInteger(hy) || x < 0 || x >= columns || hy < 0 || hy >= rows * 2) fail("INVALID_COMMAND", "Point outside half-grid");
+    if (!gridContains(x, hy, columns, rows * 2)) fail("INVALID_COMMAND", "Point outside half-grid");
     return freeze({x, hy});
 }
 function createHalfBlockShapeTargets({columns, rows, family, origin, endpoint, fill = "outline"} = {}) {
-    if (!Number.isSafeInteger(columns) || columns < 1 || columns > 80 || !Number.isSafeInteger(rows) || rows < 1 || rows > 300 ||
+    if (!Number.isSafeInteger(columns) || columns < 1 || columns > GRID_LIMITS.columns || !Number.isSafeInteger(rows) || rows < 1 || rows > GRID_LIMITS.rows ||
         !["Line", "Rectangle", "Ellipse"].includes(family) || !["outline", "filled"].includes(fill)) fail("INVALID_COMMAND", "Invalid Half Block shape geometry");
     origin = captureHalfPoint(origin, columns, rows); endpoint = captureHalfPoint(endpoint, columns, rows);
     const targets = [], mark = (x, hy) => { if (x >= 0 && x < columns && hy >= 0 && hy < rows * 2) targets.push(freeze({x, hy})); };

@@ -1,7 +1,8 @@
 "use strict";
 const {expandBrushFootprint}=require("./brush-footprint");
+const {GRID_LIMITS} = require("./model");
 function createHalfBlockPath({columns, rows, origin, brushSize = 1} = {}) {
-    if (!Number.isSafeInteger(columns) || columns < 1 || columns > 80 || !Number.isSafeInteger(rows) || rows < 1 || rows > 300 ||
+    if (!Number.isSafeInteger(columns) || columns < 1 || columns > GRID_LIMITS.columns || !Number.isSafeInteger(rows) || rows < 1 || rows > GRID_LIMITS.rows ||
         !Number.isSafeInteger(brushSize) || brushSize < 1 || brushSize > 9) throw new TypeError("Invalid Half Block grid");
     const inside = p => p && Number.isSafeInteger(p.x) && Number.isSafeInteger(p.hy) && p.x >= 0 && p.x < columns && p.hy >= 0 && p.hy < rows * 2;
     if (!inside(origin)) throw new TypeError("Invalid Half Block origin");

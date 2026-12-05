@@ -1,4 +1,4 @@
-# Fonts for running from a source checkout
+# LunaGlyph's pinned fonts
 
 A source checkout includes these five pinned font files. See
 [font notices](NOTICES.md) for authorship, sources, and license terms.
@@ -17,6 +17,8 @@ or `npm start` from the checkout root with `MOEB5_LOCAL_CONFIG` unset. In a new
 document, look for **Type → UMing HK glyphs** and **Type → Private-use slots**.
 An existing `.mb5` keeps its saved profile.
 
-The fonts ship with the source checkout, not with installers or portable app
-packages yet. Packaging and clean-install validation are tracked in
+Desktop builds include the same five binaries at the default configuration's
+paths, with the notices and license texts readable in the packaged resources.
+Editable `.mb5` files record the required font identities without embedding the
+binaries. Clean-install validation and public-package compliance are tracked in
 [P6 platform and distribution readiness](../../docs/platform-readiness.md).

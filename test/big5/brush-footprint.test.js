@@ -34,7 +34,7 @@ test("clip all edges without recentering and retain two-cell no-fit slots", () =
 test("footprints are immutable and reject invalid geometry or size without coercion", () => {
     const result = expand({size:3});
     assert.ok(Object.isFrozen(result) && result.every(Object.isFrozen));
-    for (const options of [{columns:0},{columns:81},{rows:0},{rows:601},{unitWidth:3},
+    for (const options of [{columns:0},{columns:201},{rows:0},{rows:1601},{unitWidth:3},
         {size:0},{size:10},{size:1.5},{size:"3"},{size:NaN},{x:-1},{x:80},{y:-1},{y:23},{x:0.5}]) {
         assert.throws(() => expand(options), TypeError, JSON.stringify(options));
     }

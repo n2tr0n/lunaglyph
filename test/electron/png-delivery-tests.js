@@ -18,13 +18,15 @@ async function captureArtwork() {
 // production dialog/export handler, not just the session's PNG-byte command.
 async function rendererCase({mode, destination}) {
     const fs = require("node:fs/promises");
+    const zlib = require("node:zlib");
+    const {Transform} = require("node:stream");
     const UPNG = require("upng-js");
     const ui = await require("../../app/big5/controller").ready;
     const before = ui.session.snapshot();
     const notices = () => [...document.getElementById('big5-notification-list').children].map(node => ({id: node.dataset.notificationId, text: node.textContent}));
     const earlier = notices();
     const writeFile = fs.writeFile, open = fs.open, unlink = fs.unlink;
-    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    const deflate = Object.getOwnPropertyDescriptor(zlib, "createDeflate");
     const fault = Object.assign(Error("Injected partial PNG write"), {code: "PNG_WRITE_FAULT"});
     try {
         if (mode === "partial") {
@@ -40,7 +42,8 @@ async function rendererCase({mode, destination}) {
                     sync: () => handle.sync(), close: () => handle.close()};
             };
         }
-        if (mode === "encoding") HTMLCanvasElement.prototype.toBlob = function(callback) { callback(null); };
+        if (mode === "encoding") Object.defineProperty(zlib, "createDeflate", {...deflate, value: () =>
+            new Transform({transform(bytes, encoding, done) { done(Error("Injected PNG compression failure")); }})});
         if (mode === "cleanup") fs.unlink = async file => {
             if (path.dirname(file) === path.dirname(destination) && path.basename(file).endsWith(".tmp")) {
                 throw Object.assign(Error("Injected temporary cleanup failure"), {code: "PNG_CLEANUP_FAULT"});
@@ -50,7 +53,7 @@ async function rendererCase({mode, destination}) {
         await ui.handleCommand({type: "exportPng"});
     } finally {
         fs.writeFile = writeFile; fs.open = open; fs.unlink = unlink;
-        HTMLCanvasElement.prototype.toBlob = toBlob;
+        Object.defineProperty(zlib, "createDeflate", deflate);
     }
     assert.deepEqual(ui.session.snapshot(), before, "PNG delivery must preserve artwork, history, paths, dirty state and selection");
     const afterNotices = notices();

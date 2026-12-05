@@ -64,7 +64,7 @@ test('shape Blink exact command capture rejects hostile fields without getters o
     for (const bad of [withoutBlink,badGetter,badProxy,{...begin(),blink:1},{...begin(),blink:null},
         ...['bytes','attrs','fg','bg','paintFg','paintBg','right','extra'].map(k => ({...begin(),[k]:0})),
         {...begin(),fill:'bad'},{...begin(),lineId:0},{...begin(),documentEpoch:-1},{...begin(),profileHash:'bad'},
-        {...begin(),origin:{x:80,y:0}},{...begin(),origin:{x:1,y:0,extra:true}},
+        {...begin(),origin:{x:200,y:0}},{...begin(),origin:{x:1,y:0,extra:true}},
         {...update({x:1,y:0}),blink:true},{...end(),blink:true}]) assert.throws(() => captureCandidateCommand(bad),e => e.code === 'INVALID_COMMAND');
     assert.equal(reads,0);
 });

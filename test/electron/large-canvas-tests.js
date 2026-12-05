@@ -1,0 +1,189 @@
+"use strict";
+const assert = require("node:assert/strict");
+const UPNG = require("upng-js");
+
+const controller = JSON.stringify(require.resolve("../../app/big5/controller"));
+const projectIO = JSON.stringify(require.resolve("../../app/big5/project-io"));
+const inEditor = (win, script) => win.webContents.executeJavaScript(`require(${controller}).ready.then(async ui => { ${script} })`);
+const command = (win, value) => inEditor(win, `const {ok, error, changed} = await ui.command(${JSON.stringify(value)});
+    return {ok, error, changed};`);
+async function dispatch(win, value) {
+    const result = await command(win, value);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    return result.changed;
+}
+function tail(win) { return inEditor(win, "return ui.session.snapshot().state.cells.slice(-2);"); }
+
+async function prepare(win, denseFile) {
+    // Seed through the production resize command. Save an independent dense
+    // fixture using exactly the same profile, resources, and source metadata.
+    await dispatch(win, {type: "resizeCanvas", columns: 200, rows: 800});
+    return inEditor(win, `
+        const {state} = ui.session.snapshot();
+        const {profile} = ui.session.activeResources();
+        if (state.columns !== 200 || state.rows !== 800) throw Error("Resize did not reach the maximum");
+        const cells = Array.from({length: 160_000}, (_, index) => ({
+            owner: index - index % 2, bytes: index % 2 ? null : [162, 105],
+            fg: index % 2 ? 10 : 9, bg: index % 2 ? 2 : 4, blink: index % 2 === 0
+        }));
+        await require(${projectIO}).createProjectIO().save({state: {...state, cells}, profile, destination: ${JSON.stringify(denseFile)}});
+        return state.source.sha256;`);
+}
+
+async function run(win, savedFile) {
+    const before = await tail(win);
+    assert.deepEqual(before, [
+        {owner: 159_998, bytes: [162, 105], fg: 9, bg: 4, blink: true},
+        {owner: 159_998, bytes: null, fg: 10, bg: 2, blink: false}
+    ]);
+    const bandsAfterResize = await inEditor(win, `
+        const viewport = document.getElementById("viewport"), oldHeight = viewport.style.height;
+        const count = () => document.getElementById("ice_color_container").childElementCount;
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        viewport.style.height = "310px";
+        viewport.scrollTop = 320;
+        await frame();
+        const before = count();
+        viewport.style.height = "350px";
+        await frame();
+        const after = count();
+        viewport.style.height = oldHeight;
+        return [before, after];`);
+    assert.deepEqual(bandsAfterResize, [1, 2], "changing the viewport height refreshes artwork without scrolling");
+    const phases = await inEditor(win, `
+        const viewport = document.getElementById("viewport");
+        viewport.scrollTop = viewport.scrollHeight;
+        viewport.scrollLeft = viewport.scrollWidth;
+        viewport.dispatchEvent(new Event("scroll"));
+        const sample = id => {
+            const layer = document.getElementById(id);
+            const canvas = layer.lastElementChild;
+            const ctx = canvas.getContext("2d");
+            return Array.from(ctx.getImageData(1980, canvas.height - 1, 1, 1).data);
+        };
+        return [sample("ice_color_container"), sample("blink_off_container")];`);
+    assert.deepEqual(phases, [[255, 0, 0, 255], [0, 0, 128, 255]]);
+
+    // Internal floating blocks can exceed the native transfer budget. Check
+    // both that only viewport bands mount and that the far edge is painted.
+    await dispatch(win, {type: "selectRectangle", anchor: {x: 0, y: 675}, focus: {x: 199, y: 799}});
+    await dispatch(win, {type: "beginCopyBlock"});
+    const floating = await inEditor(win, `
+        const layer = document.getElementById("big5-floating-preview");
+        const visible = [...layer.querySelectorAll('canvas[data-blink-phase="visible"]')];
+        const last = visible.at(-1);
+        return [visible.length, Array.from(last.getContext("2d").getImageData(1980, last.height - 1, 1, 1).data)];
+    `);
+    assert.ok(floating[0] > 0 && floating[0] < 8, "floating block only mounts viewport strips");
+    assert.deepEqual(floating[1], [255, 0, 0, 255]);
+    await dispatch(win, {type: "cancelPreview"});
+
+    await dispatch(win, {type: "selectAll"});
+    assert.equal((await command(win, {type: "cutSelection"})).error.code, "CLIPBOARD_TOO_LARGE");
+    assert.deepEqual(await tail(win), before);
+    await dispatch(win, {type: "deselect"});
+
+    const samples = [];
+    for (const fg of [11, 12, 13, 14]) {
+        const start = performance.now();
+        assert.equal(await dispatch(win, {type: "colors", x: 198, y: 799, target: "right", fg, bg: 1}), true);
+        samples.push(Math.round(performance.now() - start));
+    }
+    const after = await tail(win);
+    assert.deepEqual(after, [before[0], {...before[1], fg: 14, bg: 1}]);
+    for (let i = 0; i < samples.length; i++) await dispatch(win, {type: "undo"});
+    assert.deepEqual(await tail(win), before);
+    for (let i = 0; i < samples.length; i++) await dispatch(win, {type: "redo"});
+    assert.deepEqual(await tail(win), after);
+
+    await dispatch(win, {type: "saveAs", destination: savedFile});
+    const start = performance.now();
+    const bytes = await inEditor(win, `const result = await ui.command({type: "exportPng"});
+        if (!result.ok) throw Error(JSON.stringify(result.error));
+        return result.bytes;`);
+    const pngMs = Math.round(performance.now() - start);
+    const png = UPNG.decode(Uint8Array.from(bytes).buffer);
+    assert.deepEqual([png.width, png.height], [2000, 16_000]);
+    const pixels = new Uint8Array(UPNG.toRGBA8(png)[0]);
+    const pixel = (x, y) => [...pixels.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)];
+    assert.deepEqual(pixel(0, 159), [255, 0, 0, 255]);
+    assert.deepEqual(pixel(10, 160), [0, 255, 0, 255]);
+    assert.deepEqual(pixel(1980, 15_999), [255, 0, 0, 255]);
+    assert.deepEqual(pixel(1999, 15_999), [0, 255, 255, 255]);
+    const rssMiB = await inEditor(win, "return Math.round(process.memoryUsage().rss / 1048576);");
+    console.log(`200×800 dense Blink: four renders ${samples.join("/")} ms; PNG ${pngMs} ms, ${bytes.length} bytes; renderer RSS after export ${rssMiB} MiB`);
+    return after;
+}
+
+async function verifyReopened(win, after, sourceHash) {
+    assert.deepEqual(await tail(win), after);
+    assert.deepEqual(await inEditor(win, `const {state, blockedReasons, canUndo} = ui.session.snapshot();
+        return [state.columns, state.rows, state.source.sha256, blockedReasons, canUndo];`), [200, 800, sourceHash, [], false]);
+    await dispatch(win, {type: "colors", x: 198, y: 799, target: "left", fg: 12, bg: 4});
+    assert.deepEqual(await tail(win), [{...after[0], fg: 12}, after[1]]);
+    await dispatch(win, {type: "undo"});
+    assert.deepEqual(await tail(win), after);
+}
+
+async function verifyMaximumHalfBlockShape(win) {
+    const d = await require("./half-block-driver").createDriver(win);
+    const sessionModule = JSON.stringify(require.resolve("../../app/big5/session"));
+    const viewModule = JSON.stringify(require.resolve("../../app/big5/half-block-shape-view"));
+    win.focus();
+    await d.click("#big5-tool-rectangle");
+    await d.click("#big5-rectangle-half-block");
+    await d.js(`const viewport = document.getElementById("viewport");
+        viewport.scrollTo(2000, 16000);
+        if (document.getElementById("big5-tool-rectangle").dataset.style !== "filled") {
+            document.getElementById("big5-tool-rectangle").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
+        } true;`);
+    await d.colors(3, 0);
+    const before = await tail(win);
+    await d.stroke([198, 1598], [199, 1599]);
+    assert.notDeepEqual(await tail(win), before);
+    await dispatch(win, {type: "undo"});
+    assert.deepEqual(await tail(win), before);
+    win.webContents.debugger.detach();
+
+    // A native drag cancels if the artwork geometry scrolls under it. Test
+    // full-canvas admission/release through the actual candidate coordinator
+    // and overlay, separately from the trusted lower-right pointer gesture.
+    await inEditor(win, `
+        const assert = require("node:assert/strict");
+        const layer = document.createElement("div"), statusRoot = document.createElement("div");
+        const viewport = document.getElementById("viewport");
+        const view = require(${viewModule}).createHalfBlockShapeView({layer, statusRoot, columns: 200, viewport});
+        const original = ui.session.snapshot().state, cells = [...original.cells];
+        for (const index of [159998, 159999]) cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false};
+        const state = {...original, cells};
+        const session = require(${sessionModule}).createSession({defaultBundle: ui.session.activeResources(),
+            io: {async open() { return {state, blockedReasons: []}; }},
+            notify(status) {
+                if (status.line?.mode === "half-block") view.show({...status.line, isCurrent: () => true});
+                else view.clear();
+            }});
+        async function send(command) {
+            const response = await session.dispatch(command);
+            assert.equal(response.ok, true, JSON.stringify(response.error));
+        }
+        try {
+            await send({type: "open", kind: "project", path: "/shape-probe.mb5"});
+            const settled = session.snapshot();
+            const token = {lineId: 1, documentEpoch: settled.documentEpoch, profileHash: settled.state.profileHash};
+            await send({type: "beginRectangle", ...token, mode: "half-block", fill: "filled", origin: {x: 0, hy: 0}, color: 3});
+            await send({type: "updateRectangle", ...token, endpoint: {x: 199, hy: 1599}});
+            assert.equal(session.snapshot().line.outcomes.length, 320_000);
+            assert.equal(session.snapshot().state, settled.state, "held shape is still a preview");
+            const marks = layer.firstElementChild;
+            assert.equal(marks.hidden, false, "protected bottom-row marks are visible");
+            assert.ok(marks.height <= viewport.clientHeight + 20, "marks are bounded to the viewport");
+            await send({type: "commitRectangle", ...token});
+            assert.notDeepEqual(session.snapshot().state.cells[159996], settled.state.cells[159996]);
+            assert.deepEqual(session.snapshot().state.cells.slice(-2), settled.state.cells.slice(-2));
+            await send({type: "undo"});
+            assert.equal(session.snapshot().state, settled.state);
+        } finally { view.dispose(); }
+        return true;`);
+}
+
+module.exports = {prepare, run, verifyReopened, verifyMaximumHalfBlockShape};

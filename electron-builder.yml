@@ -5,9 +5,26 @@ appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
 copyright: Copyright © 2022 Andy Herbert
 files:
-  # Checkout-local proof-of-concept fonts are not cleared for distribution.
-  - "!assets/fonts{,/**/*}"
   - "!.local-corpus{,/**/*}"
+  - "!.superpowers{,/**/*}"
+  - "!.opencode{,/**/*}"
+  - "!.rtk{,/**/*}"
+  - "!assets/fonts{,/**/*}"
+  # Keep the normal-launch paths; only the five pinned font binaries go in.
+  - from: assets/fonts
+    to: assets/fonts
+    filter:
+      - uming.ttc
+      - NotoSerifCJKtc-Regular.otf
+      - DejaVuSans.ttf
+      - DejaVuSansMono.ttf
+      - LXGWWenKaiMonoTC-Light.ttf
+      - NOTICES.md
+      - "licenses/**/*"
+asarUnpack:
+  - assets/fonts/NOTICES.md
+  - "assets/fonts/licenses/**/*"
+  - "third-party/ruby/{BSDL,COPYING,LEGAL,README.md}"
 extraResources:
   - from: build/ans
     to: ans
@@ -47,4 +64,3 @@ linux:
   - target: snap
   description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing, editable projects, and PNG export.
   category: Graphics
-electronVersion: 18.2.0
