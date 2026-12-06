@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import test from "node:test";
-import { readFixture, readUpstream } from "./replay-inputs.mjs";
-import { accountForInstances, replayFixture } from "./replay-core.mjs";
+import { readSample, readUpstream, sha256 } from "./replay-inputs.mjs";
+import { accountForInstances } from "./replay-core.mjs";
 
-test("rejects a different fixture before replay", () => {
+test("resolves a selected original without rewriting bytes and rejects changed or redirected inputs", () => {
     const root = mkdtempSync(join(tmpdir(), "ptt-input-test-"));
     try {
-        const file = join(root, "wrong.ans");
-        writeFileSync(file, Buffer.alloc(4644));
-        assert.throws(() => readFixture(file), /fixture SHA-256/);
+        const dir = join(root, "intake", "ANS");
+        mkdirSync(dir, { recursive: true });
+        const file = join(dir, "1.ans");
+        const input = Buffer.from("A\r\n".repeat(10) + "Z");
+        const hash = sha256(input);
+        const record = { sample_id: "B5-0021", file_role: "raw", relative_path: "ANS/1.ans",
+            byte_size: input.length, sha256_before: hash, sha256_after: hash };
+        const manifest = overrides => writeFileSync(join(root, "intake-manifest.json"),
+            JSON.stringify({ files: [{ ...record, ...overrides }] }));
+        manifest();
+        assert.throws(() => readSample(root, record.sample_id), { code: "ENOENT" });
+        writeFileSync(file, input);
+        assert.deepEqual(readSample(root, record.sample_id), { bytes: input, checkpoints: [
+            { name: "ordinary", offset: 28 }, { name: "eof", offset: 31 }
+        ] });
+        writeFileSync(file, Buffer.alloc(input.length));
+        assert.throws(() => readSample(root, record.sample_id), /Source hash or byte length mismatch/);
+        manifest({ relative_path: "ANS/2.ans" });
+        symlinkSync(file, join(dir, "2.ans"));
+        assert.throws(() => readSample(root, record.sample_id), /symlink/);
+        manifest({ relative_path: "ANS/../1.ans" });
+        assert.throws(() => readSample(root, record.sample_id), /Invalid intake record/);
     } finally {
         rmSync(root, { recursive: true });
     }
@@ -43,42 +61,4 @@ test("keeps expected cases when the client emits a different identity or emits n
     assert.deepEqual(instances[1].differences, ["missing"]);
     assert.equal(instances[1].observed, null);
     assert.deepEqual(unexpected, []);
-});
-
-const corpus = process.env.PTT_REPLAY_CORPUS;
-const upstream = process.env.PTT_REPLAY_UPSTREAM;
-
-test("replays all original ordinary and split samples at their source locations", {
-    skip: !corpus && !upstream && "requires the local corpus and pinned upstream checkout"
-}, async () => {
-    assert.ok(corpus && upstream, "Set both PTT_REPLAY_CORPUS and PTT_REPLAY_UPSTREAM");
-    readUpstream(upstream);
-    const load = file => import(pathToFileURL(join(upstream, "src", file)).href);
-    const [{AnsiParser}, {TermBuf}, {initUAO, b2uTable}] = await Promise.all([
-        load("js/ansi_parser.js"), load("js/term_buf.js"), load("conv/uao.js")
-    ]);
-    initUAO();
-    const bytes = readFixture(join(corpus, "glyph-investigation 2026-11-22", "uming-hk-129-review.ans"));
-    const allowlist = JSON.parse(readFileSync(new URL("./uming-hk-trial-v1.json", import.meta.url)));
-    const { cells, instances, diagnostics } = replayFixture(bytes, { AnsiParser, TermBuf, b2uTable }, allowlist);
-    assert.equal(cells.length, 24);
-    assert.ok(cells.every(row => row.length === 80));
-    assert.equal(instances.length, 258);
-    const pairs = Map.groupBy(instances, entry => entry.expected.pair);
-    assert.equal(pairs.size, 129);
-    for (const entries of pairs.values()) {
-        assert.deepEqual(entries.map(entry => entry.expected.variant), ["ordinary", "split"]);
-    }
-    const [ordinary, split] = instances;
-    assert.deepEqual(ordinary.observed.offsets, [9, 10]);
-    assert.deepEqual(split.observed.offsets, [20, 29]);
-    assert.deepEqual([ordinary.observed.row, ordinary.observed.column], [0, 5]);
-    assert.deepEqual([split.observed.row, split.observed.column], [0, 8]);
-    assert.deepEqual(cells[0].slice(5, 7).map(cell => [cell.fg, cell.bg]), [[7, 0], [7, 0]]);
-    assert.deepEqual(cells[0].slice(8, 10).map(cell => [cell.fg, cell.bg]), [[1, 0], [2, 4]]);
-    assert.deepEqual(cells[0].slice(8, 10).map(cell => [cell.isDBCSLead, cell.isDBCSTrail]),
-        [[true, false], [false, true]]);
-    assert.equal(diagnostics.feedEquivalent, true);
-    assert.equal(diagnostics.end.pendingLead, null);
-    assert.equal(diagnostics.end.escapeState, AnsiParser.STATE_TEXT);
 });

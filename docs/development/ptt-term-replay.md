@@ -1,10 +1,10 @@
 # Offline ptt-term replay on Linux
 
 This opt-in harness captures the terminal cells and Canvas output of the pinned
-`ptt-term` parser, Big5-UAO mapping, and Canvas renderer. The first input is
-the existing `uming-hk-129-review.ans`: 129 pairs in both ordinary and
-split-colour form. Keep the `.ANS` file, upstream source and fonts, and
-generated evidence outside tracked files.
+`ptt-term` parser, Big5-UAO mapping, and Canvas renderer. It replays selected
+originals and targeted controls, and can sweep the mapped repertoire separately.
+Keep original `.ANS` files, upstream source and fonts, and generated evidence
+outside tracked files.
 
 ## Prepare the pinned inputs
 
@@ -37,30 +37,41 @@ the basis for this harness; their files and reports stay local.
 ## Run and check
 
 From the worktree containing the harness, set `REPO` to the original checkout
-with the existing fixture and dependencies, and use the `UPSTREAM` and `OUT`
+with the local intake and dependencies, and use the `UPSTREAM` and `OUT`
 paths above or existing equivalents. Each run requires a new output directory.
 
 ```bash
 REPO=/home/me/repo/moeB5ius
 CORPUS="$REPO/.local-corpus"
-FIXTURE="$CORPUS/glyph-investigation 2026-11-22/uming-hk-129-review.ans"
 ELECTRON="$REPO/node_modules/.bin/electron"
 
 capture() {
     timeout --kill-after=5s 120s bash scripts/headless-run.sh \
         "$ELECTRON" test/ptt-term/replay-harness.cjs \
-        --upstream "$UPSTREAM" --fixture "$FIXTURE" --out "$OUT/$1"
+        --upstream "$UPSTREAM" "$@"
 }
-capture run-1 &&
-    capture run-2 &&
-    cmp "$OUT/run-1/cells.json" "$OUT/run-2/cells.json" &&
-    cmp "$OUT/run-1/report.json" "$OUT/run-2/report.json"
+
+for run in 1 2; do
+    capture --controls --out "$OUT/controls-$run" || exit
+    for sample in B5-0021 B5-0012 B5-0022 B5-0027; do
+        capture --sample "$sample" --corpus "$CORPUS" --out "$OUT/$sample-$run" || exit
+    done
+done
+for item in controls B5-0021 B5-0012 B5-0022 B5-0027; do
+    diff -qr "$OUT/$item-1" "$OUT/$item-2" || exit
+done
 ```
 
-The report comparison checks the decoded RGBA SHA-256 for both PNGs, the
-recorded environment, and the byte/cell observations. Run the focused tests
-under Xvfb to exercise invalid inputs, source and cell positions, split
-attributes, controls, repeatability, and output collisions:
+The selected samples are resolved through the local `intake-manifest.json`
+and checked against its original size and hash. Input is not decoded or
+rewritten before replay. The first checkpoint is at the end of a selected
+physical source row, before its line ending. The terminal is always 80×24,
+so later data can scroll an earlier row out of view. At every checkpoint,
+including EOF, the grid and parser state must match a fresh replay of the
+same byte prefix fed without checkpoint breaks.
+
+Run the focused tests under Xvfb to exercise input checks, cell placement,
+controls, split attributes, both blink phases, repeatability, and output collisions:
 
 ```bash
 PTT_REPLAY_CORPUS="$CORPUS" PTT_REPLAY_UPSTREAM="$UPSTREAM" \
@@ -69,42 +80,61 @@ PTT_REPLAY_ELECTRON="$ELECTRON" \
     node --test test/ptt-term/*.test.mjs
 ```
 
-Without local inputs, the configured fixture and Electron checks are skipped.
-Once their environment variables are set, missing prerequisites cause errors.
+The Electron tests skip when `PTT_REPLAY_ELECTRON` is unset. When set, missing
+prerequisites for a configured check cause errors.
 
 ## Read the evidence
 
-- `cells.json`: final 80×24 grid, including attributes and DBCS flags.
-- `screen.png`: the same grid rendered by the pinned Canvas renderer.
-- `controls.png`: blank, literal `?`, and `中` controls, ordinary on the first
-  row and split-colour on the second row.
-- `report.json`: zero-based source byte offsets and grid coordinates; expected
-  versus observed identities, positions and attributes; two-cell ink
-  measurements; controls; asset, runtime, and font-environment identities.
+- `<checkpoint>.cells.json`: 80×24 grid, including attributes and DBCS flags.
+- `<checkpoint>.visible.png`: the same grid rendered by the pinned Canvas
+  renderer. When the grid contains blink attributes, `<checkpoint>.hidden.png`
+  renders it again with the client's hidden phase selected. This checks
+  rendering in both phases; it does not measure the browser timer cadence.
+- `report.json`: checkpoint byte offsets (bytes fed), zero-based cell and cursor
+  coordinates, changed blink cells, cell ink counts, decoded RGBA hashes,
+  and client, asset, mapping, runtime, and font-environment identities.
 
-Ink counts compare each half against a Canvas render with the same cell
-attributes and the glyph replaced by a space. The split background therefore
-does not count as glyph ink. Pixel equality with the literal `?` control is
-reported separately; it cannot identify every possible fallback glyph.
+Ink counts compare each cell against a Canvas render with text replaced by
+spaces but cell attributes preserved. A background fill does not count as
+ink. Ink can extend from a neighboring glyph in dense artwork, so these
+counts are useful for locating visual evidence and cannot certify every
+glyph's shape or rule out placeholders. Use the isolated sweep for its
+explicit placeholder comparisons.
 
-### First capture
+### Scoped originals and controls — 2026-12-06
 
-With Linux/Xvfb, Electron 28.0.0 and Chromium 120.0.6099.56, the two runs
-produced identical reports and cell grids. All 258 cases matched the expected
-byte pair, decoded identity, placement and cell colours. All rendered without
-glyph ink; none matched the literal `?` control. The `中` and `?` controls drew
-ink and the split backgrounds remained visible. This is a finding about the
-recorded client and fonts. Full ANSI features and corpus replay, a desktop
-client cross-check, and live posting are separate P5.11 follow-ups.
+Two fresh captures of each input produced byte-identical cell JSON, reports
+and PNGs: 12 distinct checkpoints and 15 PNGs per pass. The controls checked
+mixed ASCII/Big5 placement, a two-cell fit at columns 79–80, wrap from column
+80, bottom-row scroll, CR/LF, cursor positioning and erase, SGR palette and
+reset, brightness, and separate foreground, background and blink attributes
+on the two halves. Only the two blinking control cells changed between
+phases; the background colours and nonblinking ink stayed fixed.
 
-Screen RGBA SHA-256:
-`e0dbad3892ccbeb78f5a30231ad745d599f17db60be905ae8b4b4c5e6cd03580`.
+| Sample | Selected physical row | Pinned client observation |
+| --- | ---: | --- |
+| B5-0021 | 10 | Ordinary baseline: 342 Big5 lead cells at EOF; none had split attributes. The PNG shows aligned text and grayscale drawing strokes. |
+| B5-0012 | 10 | Dense split colours: 546 Big5 lead/trail pairs had different attributes at EOF. The repeating diagonal and curved joins are visible in the PNG. |
+| B5-0022 | 10 | 10 cells changed between phases at this checkpoint, 24 at EOF; all had the blink flag. Stars fade from view while the background and nonblinking text stay in place. |
+| B5-0027 | 15 | The 90-byte-slot source row continued on terminal row 16. The cursor was at offset 10 within that row (zero-based), and the PNG shows the wrapped end. |
+
+Configuration: Linux x64/Xvfb, Electron 28.0.0, Chromium 120.0.6099.56,
+software rendering, PTT mode, Big5-UAO, default palette, smooth ANSI art
+enabled, minimum contrast 0, 13×26 pixel cells, 26px font and DPR 1. The
+configured font stack was `MingLiu,SymMingLiu,'Noto Sans Mono CJK TC','PingFang TC',monospace`.
+The pinned SymMingLiu web font loaded; the report records its verified asset
+hash and the fontconfig candidate files, indices and hashes. The actual
+Canvas fallback face for individual glyphs was not identified.
+
+These are observations of the pinned client. The converter PNG baseline is a
+separate reference. Edited exports depend on ANSI serialization; full-corpus
+acceptance, a named desktop client cross-check, and live PTT posting remain
+separate.
 
 ## Sweep the mapped Big5-UAO repertoire
 
-Use the same pinned setup as above. `--sweep` and `--fixture` are mutually
-exclusive. The sweep generates its own raw `.ans` sheets; the existing
-artwork and the HK fixture remain separate inputs.
+Use the same pinned setup as above. `--sweep`, `--controls` and `--sample`
+are mutually exclusive. The sweep generates its own raw `.ans` sheets.
 
 ```bash
 sweep() {
@@ -142,7 +172,6 @@ Two runs produced byte-identical artifacts. The pinned Linux configuration
 - **0** decode discrepancies; **0** exact nonblank placeholder-reference
   matches.
 
-The ordinary/split UMing HK fixture remains a separate regression test. The
-full sweep measures ordinary glyph visibility in one environment. Full ANSI
-features, authentic artwork/export comparisons, desktop clients, and live
-posting are separate checks.
+The sweep measures ordinary glyph visibility in one environment. It is
+separate from the controls, selected original artwork, export comparisons,
+desktop clients, and live posting.

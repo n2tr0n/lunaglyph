@@ -10,7 +10,7 @@ const { configureSoftwareRuntime, runtimeFingerprint } = require("../../app/big5
 
 const scheme = "ptt-replay";
 const host = "local";
-const usage = "Usage: replay-harness.cjs --upstream DIR (--fixture FILE | --sweep) --out NEW_DIR";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR | --sweep) --out NEW_DIR";
 const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
     ".css": "text/css", ".woff2": "font/woff2" };
 
@@ -107,16 +107,44 @@ async function writeSweep(win, write, identity, sha256) {
 
 const json = value => JSON.stringify(value, null, 2) + "\n";
 
+async function writeStreams(win, write, identity, streams, sha256) {
+    const inputs = streams.map(({ bytes, checkpoints }) => ({ bytes: [...bytes], checkpoints }));
+    const { environment, captures } = await win.webContents.executeJavaScript(
+        `window.captureStreams(${JSON.stringify(inputs)})`
+    );
+    const feedEquivalent = captures.every(capture => capture.feedEquivalent);
+    assert.ok(feedEquivalent, "Checkpoint feed did not reach EOF or differed from a fresh byte-prefix replay");
+    const checkpoints = captures.flatMap(capture => capture.frames.map(frame => {
+        const { name, cells, visible, hidden, ...details } = frame;
+        write(`${name}.cells.json`, json(cells));
+        const writeImage = (phase, image) => {
+            const { png, evidence } = decodeCapture(image, sha256);
+            assert.deepEqual([evidence.width, evidence.height], [1040, 624]);
+            write(`${name}.${phase}.png`, png);
+            return evidence;
+        };
+        return { name, ...details, visible: writeImage("visible", visible),
+            ...(hidden ? { hidden: writeImage("hidden", hidden) } : {}) };
+    }));
+    const inputsSha256 = streams.map(({ bytes }) => sha256(bytes));
+    write("report.json", json({ ...identity, inputSha256: identity.sample ? inputsSha256[0] : inputsSha256,
+        environment: captureEnvironment(environment, sha256), feedEquivalent, checkpoints }));
+    console.log(`Captured ${checkpoints.length} checkpoints`);
+}
+
 async function run() {
     const { values } = parseArgs({ args: process.argv.slice(2), options: {
-        upstream: { type: "string" }, fixture: { type: "string" }, sweep: { type: "boolean" },
-        out: { type: "string" }
+        upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" },
+        sample: { type: "string" }, corpus: { type: "string" }, out: { type: "string" }
     } });
-    const { upstream, fixture, sweep, out } = values;
-    if (!upstream || !out || Boolean(fixture) === Boolean(sweep)) throw new Error(usage);
-    const { readFixture, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
-    const bytes = fixture ? readFixture(fixture) : null;
+    const { upstream, controls, sweep, sample, corpus, out } = values;
+    const hasSample = sample !== undefined;
+    if (!upstream || !out || [controls, sweep, hasSample].filter(Boolean).length !== 1 ||
+        (hasSample ? !sample || !corpus : corpus !== undefined)) throw new Error(usage);
+    const { readSample, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
     const assets = readUpstream(upstream);
+    const streams = controls ? (await import("./replay-controls.mjs")).controlInputs() :
+        sample ? [readSample(corpus, sample)] : null;
     try {
         mkdirSync(out);
     } catch (error) {
@@ -129,39 +157,16 @@ async function run() {
     const win = new BrowserWindow({ show: false, webPreferences: {
         sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false
     } });
-    let capture;
     try {
         await win.loadURL(`${scheme}://${host}/replay-page.html`);
         if (sweep) {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
-            return;
+        } else {
+            await writeStreams(win, write, { revision, upstreamHashes, sample }, streams, sha256);
         }
-        const allowlist = require("./uming-hk-trial-v1.json");
-        capture = await win.webContents.executeJavaScript(
-            `window.captureReplay(${JSON.stringify([...bytes])}, ${JSON.stringify(allowlist)})`
-        );
     } finally {
         win.destroy();
     }
-    const { cells, diagnostics, instances, controls, environment } = capture;
-    const screen = decodeCapture(capture.screen, sha256);
-    const controlsImage = decodeCapture(capture.controlsImage, sha256);
-    assert.deepEqual([screen.evidence.width, screen.evidence.height, environment.dpr], [1040, 624, 1]);
-    assert.ok(controls.han.inkByHalf.some(Boolean) && controls.question.inkByHalf.some(Boolean),
-        "Visible Canvas controls did not draw");
-    assert.ok(controls.splitHan.inkByHalf.every(Boolean), "Split DBCS control did not draw ink in both halves");
-    assert.ok(diagnostics.feedEquivalent, "Whole-file and byte-traced feeds produced different terminal states");
-
-    const report = {
-        revision, fixtureSha256: sha256(bytes), upstreamHashes, diagnostics, instances, controls,
-        screen: screen.evidence, controlsImage: controlsImage.evidence,
-        environment: captureEnvironment(environment, sha256)
-    };
-    write("cells.json", json(cells));
-    write("screen.png", screen.png);
-    write("controls.png", controlsImage.png);
-    write("report.json", json(report));
-    console.log(`Captured ${instances.length} expected instances to ${out}`);
 }
 
 run().then(() => app.exit(0), error => {

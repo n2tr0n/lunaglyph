@@ -1,50 +1,9 @@
 export const cols = 80;
 export const rows = 24;
 
-// Match the fixed review-sheet layout for expected offsets only. The original
-// bytes go separately to the upstream parser, including all control bytes.
-function fixtureCases(bytes, allowlist) {
-    const pattern = /\x1b\[0m([0-9A-F]{4}) ([\s\S]{2}) \x1b\[31;40m([\s\S])\x1b\[32;44m([\s\S])\x1b\[0m/dy;
-    const source = String.fromCharCode(...bytes);
-    const identities = new Map(allowlist.map(([lead, trail, ch]) => [lead * 256 + trail, ch]));
-    const expected = [];
-    let offset = 0;
-    let row = 0;
-    let column = 0;
-    while (offset < source.length) {
-        pattern.lastIndex = offset;
-        const match = pattern.exec(source);
-        if (!match) throw new Error(`Unexpected review-sheet layout at byte ${offset}`);
-        const [, label, ordinary, left, right] = match;
-        const pair = ordinary.charCodeAt(0) * 256 + ordinary.charCodeAt(1);
-        const ch = identities.get(pair);
-        if (!ch || pair !== Number.parseInt(label, 16) || ordinary !== left + right) {
-            throw new Error(`Unexpected review-sheet pair ${label} at byte ${offset}`);
-        }
-        identities.delete(pair);
-        const ordinaryOffset = match.indices[2][0];
-        expected.push(
-            { pair: label, variant: "ordinary", ch, row, column: column + 5,
-                offsets: [ordinaryOffset, ordinaryOffset + 1], colors: [[7, 0], [7, 0]] },
-            { pair: label, variant: "split", ch, row, column: column + 8,
-                offsets: [match.indices[3][0], match.indices[4][0]], colors: [[1, 0], [2, 4]] }
-        );
-        offset = pattern.lastIndex;
-        const separator = source.slice(offset, offset + 2);
-        if (separator === "\r\n") {
-            row++;
-            column = 0;
-        } else if (separator === "  ") {
-            column += 12;
-        } else {
-            throw new Error(`Unexpected review-sheet separator at byte ${offset}`);
-        }
-        offset += 2;
-    }
-    if (expected.length !== 258 || identities.size !== 0 || row !== 22) {
-        throw new Error("Incomplete UMing HK review sheet");
-    }
-    return expected;
+function createSession({ AnsiParser, TermBuf }) {
+    const terminal = new TermBuf(cols, rows, "ptt");
+    return { terminal, parser: new AnsiParser(terminal, { stream: { isUtf8: false } }) };
 }
 
 function snapshot({ terminal, parser }) {
@@ -78,19 +37,27 @@ export function accountForInstances(expected, observed, cells) {
     return { instances, unexpected: [...byOffset.values()].flat() };
 }
 
-export function replayFixture(bytes, upstream, allowlist) {
-    return replayCases(bytes, upstream, fixtureCases(bytes, allowlist));
+export function replayCheckpoints(bytes, upstream, checkpoints, capture) {
+    const replay = createSession(upstream);
+    let offset = 0;
+    const frames = checkpoints.map(checkpoint => {
+        replay.parser.feed(bytes.subarray(offset, checkpoint.offset));
+        offset = checkpoint.offset;
+        const current = snapshot(replay);
+        const fresh = createSession(upstream);
+        fresh.parser.feed(bytes.subarray(0, offset));
+        const prefixEquivalent = JSON.stringify(current) === JSON.stringify(snapshot(fresh));
+        return { ...checkpoint, prefixEquivalent, ...capture(current, replay.terminal.lines) };
+    });
+    return { frames, feedEquivalent: offset === bytes.length && frames.every(frame => frame.prefixEquivalent) };
 }
 
-export function replayCases(bytes, { AnsiParser, TermBuf, b2uTable }, expected) {
-    const session = () => {
-        const terminal = new TermBuf(cols, rows, "ptt");
-        return { terminal, parser: new AnsiParser(terminal, { stream: { isUtf8: false } }) };
-    };
-    const whole = session();
+export function replayCases(bytes, upstream, expected) {
+    const { AnsiParser, b2uTable } = upstream;
+    const whole = createSession(upstream);
     whole.parser.feed(bytes);
     const result = snapshot(whole);
-    const traced = session();
+    const traced = createSession(upstream);
     const { terminal, parser } = traced;
     const original = terminal.putDBCS;
     const observed = [];

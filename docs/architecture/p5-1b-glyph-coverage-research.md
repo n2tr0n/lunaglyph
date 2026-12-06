@@ -647,6 +647,11 @@ approval to switch the default.
 
 ### UMing HK expanded opt-in
 
+Historical trial. The category, rendering policy and dedicated replay case
+were later retired; the launch command below documents the trial setup.
+See [P5.11](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) for
+current status.
+
 The expanded trial retains the 396 defined additions and adds 129 exact
 private-use pairs from the pinned UMing HK face (same TTC, face #1).
 All 129 fit on Linux. The Type chooser offers **UMing HK glyphs** only
@@ -664,6 +669,10 @@ the HK review glyphs looked great on desktop. This accepts their appearance
 in the trial, not PTT rendering or a new desktop save/reopen check.
 
 ### Expanded normal Linux development launch
+
+This describes the earlier expanded profile. See
+[the current character-bank counts](../development/character-banks.md)
+after retirement.
 
 The user separately approved promoting the expanded policy to plain launch,
 New, and raw ANSI import. It provides 19,726 available entries and leaves

@@ -3,7 +3,7 @@ import { TermBuf, termColors } from "./src/js/term_buf.js";
 import { initUAO, b2uTable } from "./src/conv/uao.js";
 import { DEFAULT_PREFS } from "./src/js/pref.js";
 import { CanvasRenderer } from "./src/components/Canvas/CanvasRenderer.js";
-import { cols, rows, replayCases, replayFixture } from "./replay-core.mjs";
+import { cols, rows, replayCases, replayCheckpoints } from "./replay-core.mjs";
 import { inkByHalf, verifyBlankTile } from "./replay-pixels.mjs";
 import { classifySweepTile, makeSweepPage, sweepInventory, sweepPageSize } from "./replay-sweep.mjs";
 
@@ -24,30 +24,6 @@ function readTile(canvas, row, column) {
     return canvas.getContext("2d").getImageData(column * chw, row * chh, 2 * chw, chh).data;
 }
 
-function controls() {
-    const terminal = new TermBuf(6, 2, "ptt");
-    const parser = new AnsiParser(terminal, { stream: { isUtf8: false } });
-    // Three two-cell tiles per row: blank, literal ?, and visible DBCS control.
-    const textBytes = text => Array.from(text, char => char.charCodeAt(0));
-    parser.feed(Uint8Array.from([
-        ...textBytes("  ? "), 0xa4, 0xa4, ...textBytes("\r\n"),
-        ...textBytes("\x1b[31;40m \x1b[32;44m \x1b[31;40m?\x1b[32;44m \x1b[31;40m"),
-        0xa4, ...textBytes("\x1b[32;44m"), 0xa4
-    ]));
-    const canvas = draw(terminal.lines, 6, 2);
-    const tiles = [0, 1].map(row => [0, 2, 4].map(column => readTile(canvas, row, column)));
-    const blue = [0, 0, 128, 255];
-    const evidence = {
-        blank: verifyBlankTile(tiles[0][0], chw, [black, black]),
-        splitBlank: verifyBlankTile(tiles[1][0], chw, [black, blue]),
-        question: { inkByHalf: inkByHalf(tiles[0][1], tiles[0][0], chw) },
-        han: { inkByHalf: inkByHalf(tiles[0][2], tiles[0][0], chw) },
-        splitQuestion: { inkByHalf: inkByHalf(tiles[1][1], tiles[1][0], chw) },
-        splitHan: { inkByHalf: inkByHalf(tiles[1][2], tiles[1][0], chw) }
-    };
-    return { canvas, evidence, questions: tiles.map(tilesInRow => tilesInRow[1]) };
-}
-
 async function prepareCanvas() {
     if (devicePixelRatio !== 1) throw new Error(`Expected DPR 1, got ${devicePixelRatio}`);
     const loaded = await document.fonts.load("26px SymMingLiu");
@@ -61,37 +37,67 @@ async function prepareCanvas() {
     };
 }
 
-window.captureReplay = async (input, allowlist) => {
-    initUAO();
-    const { terminal, cells, instances, diagnostics } = replayFixture(Uint8Array.from(input), upstream, allowlist);
-    const environment = await prepareCanvas();
-    const screen = draw(terminal.lines, cols, rows);
-    const reference = terminal.lines.map(line => line.slice());
-    const located = instances.filter(({ observed, differences }) => observed && !differences.includes("cell-pair"));
-    for (const { observed: { row, column } } of located) {
-        const cell = terminal.lines[row][column];
-        reference[row][column] = Object.assign(Object.create(Object.getPrototypeOf(cell)), cell, { ch: " " });
-    }
-    const blankScreen = draw(reference, cols, rows);
-    const control = controls();
-    for (const entry of instances) {
-        if (!entry.observed || entry.differences.includes("cell-pair")) {
-            entry.pixelUnavailableReason = entry.observed ? "no intact two-cell glyph" : "no matching replay event";
-            continue;
+function readPixels(canvas) {
+    const rgba = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    return new Uint32Array(rgba.buffer);
+}
+
+function captureFrame({ cells, end }, lines) {
+    const visible = draw(lines, cols, rows);
+    const withBlink = cells.some(line => line.some(cell => cell.blink));
+    let hidden;
+    if (withBlink) {
+        document.body.classList.add("blink--active");
+        try {
+            hidden = draw(lines, cols, rows);
+        } finally {
+            document.body.classList.remove("blink--active");
         }
-        const { row, column } = entry.observed;
-        const tile = readTile(screen, row, column);
-        const blank = readTile(blankScreen, row, column);
-        const ink = inkByHalf(tile, blank, chw);
-        const questionDiff = inkByHalf(tile, control.questions[entry.expected.variant === "split" ? 1 : 0], chw);
-        entry.pixels = { inkByHalf: ink, appearance: ink.some(Boolean) ? "visible" : "blank",
-            matchesLiteralQuestionTile: !questionDiff.some(Boolean) };
     }
-    return {
-        cells, instances, diagnostics, controls: control.evidence,
-        screen: screen.toDataURL(), controlsImage: control.canvas.toDataURL(),
-        environment
-    };
+    const blanks = lines.map(line => line.map(cell =>
+        Object.assign(Object.create(Object.getPrototypeOf(cell)), cell, { ch: " " })));
+    const visiblePixels = readPixels(visible);
+    const hiddenPixels = hidden ? readPixels(hidden) : visiblePixels;
+    const background = readPixels(draw(blanks, cols, rows));
+    const probes = [];
+    const changedCells = [];
+    for (const [row, line] of cells.entries()) {
+        for (const [column, cell] of line.entries()) {
+            let ink = 0;
+            let hiddenInk = 0;
+            let changed = 0;
+            let backgroundMismatches = 0;
+            for (let y = row * chh; y < (row + 1) * chh; y++) {
+                const start = y * visible.width + column * chw;
+                for (let i = start; i < start + chw; i++) {
+                    const foreground = visiblePixels[i] !== background[i];
+                    ink += Number(foreground);
+                    hiddenInk += Number(hiddenPixels[i] !== background[i]);
+                    if (visiblePixels[i] !== hiddenPixels[i]) {
+                        changed++;
+                        if (!foreground) backgroundMismatches++;
+                    }
+                }
+            }
+            if (cell.isDBCSTrail || (cell.ch !== " " && cell.ch !== "")) {
+                const trail = line[column + 1];
+                const split = Boolean(cell.isDBCSLead && trail?.isDBCSTrail &&
+                    (cell.fg !== trail.fg || cell.bg !== trail.bg || cell.bright !== trail.bright ||
+                        cell.blink !== trail.blink || cell.invert !== trail.invert));
+                probes.push({ row, column, ink, split });
+            }
+            if (changed) changedCells.push({ row, column, changed, visibleInk: ink, hiddenInk, backgroundMismatches });
+        }
+    }
+    return { cells, end, probes, changedCells, visible: visible.toDataURL(), hidden: hidden?.toDataURL() };
+}
+
+window.captureStreams = async streams => {
+    initUAO();
+    const environment = await prepareCanvas();
+    const captures = streams.map(({ bytes, checkpoints }) =>
+        replayCheckpoints(Uint8Array.from(bytes), upstream, checkpoints, captureFrame));
+    return { environment, captures };
 };
 
 let characterSweep;

@@ -1,10 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createProfile} = require("../../app/big5/profile");
-const {profile, profileData} = require("./helpers");
+const {profile, profileData, assertRetiredPrivateKeys} = require("./helpers");
 const banks = require("../../app/big5/character-banks");
-const retired = new Set(require("../ptt-term/uming-hk-trial-v1.json")
-    .map(([lead, trail]) => Buffer.of(lead, trail).toString("hex")));
+const {isRetiredPrivatePair} = require("../../app/big5/supplement-policy");
 function catalog(p = profile(), glyphStatus = () => ({available: true, reason: null})) {
     assert.equal(typeof banks.createCharacterCatalog, "function", "byte-first catalog must be implemented");
     return banks.createCharacterCatalog({profile: p, glyphStatus});
@@ -40,6 +39,9 @@ test("All stays complete while Drawing excludes missing glyphs and retains disti
 test("retired glyph bytes remain mapped but unavailable and are not offered in chooser categories", () => {
     const {createPttDigitProfile}=require("../../app/big5/profile-config");
     const profile=createPttDigitProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const retired = new Set(profile.entries().filter(isRetiredPrivatePair)
+        .map(entry => Buffer.from(entry.bytes).toString("hex")));
+    assertRetiredPrivateKeys([...retired]);
     const c = banks.createCharacterCatalog({profile, glyphStatus: bytes => {
         const key = Buffer.from(bytes).toString("hex"), available = !retired.has(key);
         return {available, reason: available ? null : "MISSING_GLYPH"};
@@ -69,6 +71,8 @@ test("named chooser categories cover both full profiles by exact key except blan
             assert.equal(new Set(list.map(e => e.key)).size, list.length);
             for (const entry of list) { assert.equal(!!entry.privateSlot, false); seen.add(entry.key); }
         }
+        const retired = new Set(profile.entries().filter(isRetiredPrivatePair)
+            .map(entry => Buffer.from(entry.bytes).toString("hex")));
         assert.deepEqual(seen, new Set(c.all.filter(e => !e.privateSlot && !retired.has(e.key)).map(e => e.key)));
         assert.equal(c.chooserGroups.han.find(e => e.key === "a440").available, false);
         const drawing = c.chooserGroups.drawing.map(e => e.key);

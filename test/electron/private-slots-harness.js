@@ -35,15 +35,15 @@ async function run(root) {
     assert.equal(rendering.faceIndex,0,"Normal Big5 still loads the base face in the shared collection");
     assert.equal(Object.hasOwn(rendering.supplement,"umingHK"),false);
     const keys=catalog.privateSlots.map(x=>x.key);
-    const retired=require(`${root}/test/ptt-term/uming-hk-trial-v1.json`).map(([lead,trail])=>[lead,trail]);
-    const retiredKeys=retired.map(bytes=>Buffer.from(bytes).toString("hex"));
+    const retired=catalog.all.filter(entry=>!entry.available);
+    const retiredKeys=retired.map(entry=>entry.key);
+    require(`${root}/test/big5/helpers`).assertRetiredPrivateKeys(retiredKeys);
     assert.equal(keys[0],"8264");
     assert.deepEqual(oldCatalog.all.filter(e=>!e.available).map(e=>e.key),[...keys,...retiredKeys].sort());
-    assert.deepEqual(catalog.all.filter(e=>!e.available).map(e=>e.key),retiredKeys);
     const attrs=[{fg:15,bg:1},{fg:14,bg:4}];
     const pixels=canvas=>canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
     const expected=Uint8ClampedArray.from({length:1600},(_,i)=>[[128,0,0,255],[0,0,128,255]][(i/4|0)%20<10?0:1][i%4]);
-    for (const bytes of [...catalog.privateSlots.map(slot=>slot.bytes),...retired]) {
+    for (const {bytes} of [...catalog.privateSlots,...retired]) {
         const preview=await renderer.renderGlyph({bytes,attrs,rendering});
         assert.equal(preview.width,20);assert.equal(preview.height,20);
         assert.deepEqual(pixels(preview.canvas),expected,Buffer.from(bytes).toString("hex"));
