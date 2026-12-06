@@ -8,9 +8,9 @@ explicitly decides it is ready. No milestone automatically authorizes publicatio
 
 Screen licensing and editable-project portability constraints early in P5, before
 committing to font or storage features; complete readiness evidence in P6. Prioritize
-the backlog with the user. Substantial new features such as local agent API/MCP,
-hybrid character mode, or ANSI serialization need separate design and are not
-automatic prerequisites for each UI or workflow fix. Checks affected by later P7/P8
+the backlog with the user. Substantial new features such as ANSI serialization
+need separate design and are not automatic prerequisites for each UI or workflow
+fix. Checks affected by later P7/P8
 changes must be revalidated.
 
 For later font/rendering or exact-file rights and attribution work, follow the
@@ -141,14 +141,14 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 ## P5.9 — PNG-first drawing capabilities
 
-Design and accept these as two independent slices.
+Closed at the user's direction. Both proposals were dropped.
 
-- [ ] **True 16-colour backgrounds:** Support real bright backgrounds in drawing, editable save/reopen, and PNG export. Current bright choices resolve to dark BG plus Blink; historical BBS colour interpretation is separate.
-- [ ] **PNG-only hybrid character mode:** Explore mixing CP437 ANSI-art characters, especially shade blocks, with Big5 artwork. Artwork export for this mode is PNG-only.
+- [x] **True 16-colour backgrounds — dropped by the user:** True bright backgrounds are outside the PTT compatibility target. [The pinned PTT terminal](https://github.com/ptt/ptt-term/blob/c782dff8a88449a6402e63a21b28c2db2b0e00d2/src/js/term_buf.js#L49-L90) supports eight background colours and treats Blink separately.
+- [x] **PNG-only hybrid character mode — dropped by the user:** Close the proposal to mix CP437 ANSI-art characters, including shade blocks, with Big5 artwork.
 
-## P5.10 — Local agent API/MCP
+## P5.10 — Local agent MCP
 
-- [ ] **Local agent API/MCP:** Let agents perform editor operations through the same editing, history, save, and export rules as the UI. P7 collaboration remains separate.
+- [x] **Moved to v2 by the user:** Track implementation in the [v2 feature backlog](v2-features.md#p510--local-agent-mcp). This is no longer a P5 closeout requirement.
 
 ## P5.11 — Big5 ANSI and PTT/BBS acceptance
 
