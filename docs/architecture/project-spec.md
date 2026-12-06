@@ -269,7 +269,7 @@ font evidence, licensing, or a rendering choice.
 | F5.3 Establish working geometry and appearance | Joint | Reproducible cell dimensions, glyph placement, palette, rasterization, and split-colour converter comparisons; independent client captures later. |
 | F5.4 Compare rendering strategies | Agent | Evidence-based comparison of controlled canvas rendering, glyph atlases, and caching approaches. |
 | F5.5 Define rendering comparison procedure | Agent | Reference fixtures, image capture conditions, measurable comparison criteria, and justified tolerances. |
-| F5.6 Resolve missing-character rendering coverage | Joint | Audit the currently documented 741 unavailable encoded identities, distinguish mapping gaps from missing font glyphs, and agree a licensed coverage strategy. Implement and test approved supplementary glyph/font coverage without substituting character identities or changing original bytes; verify fixed-cell geometry, split colours, editable save/reopen and PNG output. Record any remaining exclusions explicitly. Select the approach during P5 font/rights refinement; validate distribution and all three platforms in P6. |
+| F5.6 Resolve missing-character rendering coverage | Joint | The user accepted the [source-checkout glyph coverage baseline](../final-polish.md#completed-roadmap-follow-ups) and the [P5.8 residual coverage limit](../final-polish.md#p58--canvas-and-project-foundations): keep 151 private-use slots intentionally blank but placeable, preserving exact bytes. Further glyph work and font import are deferred. Document the limit in the user guide and compare downstream rendering in P5.11. Distribution and cross-platform font validation remain P6 work. |
 
 **Gate:** a reproducible working visual configuration and legally viable font strategy
 enable meaningful comparisons. A tolerance must not hide placement, attribute,
@@ -340,14 +340,16 @@ before P6; it does not block acceptance of the earlier PNG-first slices. IME rem
 optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
 
-### Remaining P5 milestones
+### Remaining P5 work
 
-- [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations): raise canvas limits, screen `.mb5` portability constraints, and decide the scope of residual glyph coverage.
-- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving with the UMing HK safeguard, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Strict Big5-2003/Big5-HKSCS interchange is an optional format design outside the PTT gate. Any later PTT optimization must preserve validated behavior.
+- [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.mb5` save/reopen, export, and format limits, including the 151 blank-but-placeable private-use slots.
+- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving with the UMing HK safeguard, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
 
-[P5.9 — PNG-first drawing capabilities](../final-polish.md#p59--png-first-drawing-capabilities) is closed. The user dropped true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing.
+### Resolved P5 scope
 
-[P5.10 — Local agent MCP](../v2-features.md#p510--local-agent-mcp) moved to the v2 backlog.
+- [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations) is complete within its P5 scope: the user accepted the 200 × 800 canvas limit on Linux desktop, `.mb5` portability constraints were screened, and the residual glyph coverage limit was accepted. Installer checks and cross-computer and upgrade portability validation remain in [P6](../platform-readiness.md).
+- [**P5.9 — PNG-first drawing capabilities**](../final-polish.md#p59--png-first-drawing-capabilities) is closed. The user dropped true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing.
+- [**P5.10 — Local agent MCP**](../v2-features.md#p510--local-agent-mcp) moved to the v2 backlog.
 
 ### P5.1 delivery tracks
 
@@ -502,7 +504,7 @@ idea; it is now a P5 refinement backlog item under the revised sequence.
 
 ### P6 readiness identity and acknowledgements follow-up
 
-User-required release-preparation work recorded 2026-10-08:
+Release-preparation work is tracked in the [P6 readiness checklist](../platform-readiness.md#readiness-checklist):
 
 - [ ] Create a new LunaGlyph acknowledgements presentation/artwork for the release,
   preserving required upstream credits, copyright/licence notices and third-party
@@ -510,13 +512,15 @@ User-required release-preparation work recorded 2026-10-08:
 - [ ] Update the public project URL and release-facing links/metadata to the final
   release GitHub repository, once the user supplies its address. This current
   repository will become the private maintenance GitHub repository, not the public
-  release destination. Audit the Source Code menu, README, package/build metadata
-  and acknowledgements for links that need updating; keep genuine upstream credit
-  links distinct from the LunaGlyph project link.
+  release destination. Repoint Help → Source Code and audit other Help links,
+  README, package/build metadata and acknowledgements for links that need
+  updating; keep genuine upstream credit links distinct from the LunaGlyph project link.
+- [ ] Credit Paul Lopez as the author of LunaGlyph. Audit project-facing
+  copyright notices for LunaGlyph's own work and preserve required Andy/Moebius
+  and third-party notices for inherited work.
 
-The final public repository URL is not yet specified. These are required P6
-readiness follow-ups, not authorization to create/publish repositories, change visibility,
-redirect links now, or remove existing attribution during P1.
+The final public repository URL is not yet specified. These P6 readiness
+follow-ups do not authorize repository creation, publication, or visibility changes.
 
 ### P6 exact-file licensing and redistribution review (screen constraints early in P5)
 
@@ -542,6 +546,11 @@ any derived mapping asset separately. This is not public release approval.
   unavailable or differ. P3's accepted Linux workflow does not settle whether
   resources should be bundled, how migrations should work, or whether exact hashes
   remain the policy; those choices need a separate reviewed design and tests.
+- [ ] Target `.mb5` retirement toward the end of v1, after P5.11 validates genuine
+  PTT ANSI and the ANSI workflow can replace it for editing. Use the
+  [P6 readiness checklist](../platform-readiness.md#readiness-checklist) to track
+  the transition for existing projects, ANSI representation limits, and P8's
+  `.mb5` workflow. Portability remains a requirement while `.mb5` is supported.
 
 ### P3 scoped Linux closeout
 

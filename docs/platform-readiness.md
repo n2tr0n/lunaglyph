@@ -32,14 +32,28 @@ to reuse local assets.
   and test which runtimes can reopen projects without changing their saved Big5
   bytes, mapping, or rendering settings. Keep explicit recovery for unsupported
   runtimes or unavailable or mismatched resources; do not simply bypass the check.
+  Keep this requirement while `.mb5` is supported; reconcile it with the late-v1
+  retirement decision below.
   See the [portability follow-up](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5).
-- [ ] Prepare a new acknowledgements presentation/artwork preserving required
+- [ ] **Acknowledgements and artwork:** Prepare a new acknowledgements presentation
+  and artwork for LunaGlyph, preserving required
   upstream credits, copyright/licence notices, and third-party font/artwork
   attribution; verify rights for new or reused assets.
-- [ ] Obtain the final public repository URL from the user and prepare release-facing
-  link metadata (including Source Code menu, README, package/build metadata, and
-  acknowledgements). Keep genuine upstream credit links distinct. Preparation is
-  not repository creation, publication, or visibility change.
+- [ ] **Public repository and Help links:** Once the final public URL is known
+  (TBD), repoint Help → Source Code and audit the other Help links, README,
+  package/build metadata, and acknowledgements for stale project links. Keep
+  genuine upstream credit links distinct. This does not authorize repository
+  creation, publication, or visibility changes.
+- [ ] **LunaGlyph authorship and copyright sweep:** Credit Paul Lopez as the
+  author of LunaGlyph and correct project-facing notices that misattribute
+  LunaGlyph's own work. Preserve Andy/Moebius copyright and required licence
+  notices for inherited work, along with other third-party attribution.
+- [ ] **Retire `.mb5` toward the end of v1:** Target retirement once genuine PTT
+  ANSI is validated in P5.11 and can serve the intended editable workflow.
+  Before removing support, decide how existing projects will reopen or migrate,
+  how to handle state ANSI cannot represent (including projects blocked from
+  ANSI saving by the UMing HK safeguard), and how this affects P8's `.mb5`
+  workflow. Keep `.mb5` available until that transition is agreed and verified.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.
 - [ ] **Installer font and runtime validation:** desktop builds are configured
