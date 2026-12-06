@@ -373,6 +373,15 @@ Focused automated diagnostic check (real production startup and trusted CDP inpu
   Windows/macOS release validation; optional IME needs native validation if implemented.
 
 - Use authentic raw Big5 files; synthetic tests supplement rather than replace them.
+- For future PTT/BBS rendering and ANSI compatibility tests, reuse the completed
+  offline [`ptt-term` replay pipeline](docs/development/ptt-term-replay.md) for
+  chosen authentic samples and targeted fixtures within the supported scope.
+  Use its mapped-repertoire sweep or focused fixture when relevant mapping,
+  font, or renderer resources change. Extend the same pipeline to replay
+  original and exported artwork when those inputs are supported; do not imply
+  that arbitrary `.ANS` files are already accepted. Record the pinned
+  environment and cell/PNG evidence. Keep full ANSI/corpus coverage, desktop
+  client checks, and live validation distinct.
 - Compare placement, colours, glyph geometry, and dual-colour effects with documented
   converter-aligned configurations now; compare independent clients when pursuing
   BBS fidelity. Tolerances must not conceal placement or attribute errors.

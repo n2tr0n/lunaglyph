@@ -1,0 +1,170 @@
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { extname, join } = require("node:path");
+const { parseArgs } = require("node:util");
+const { app, BrowserWindow, protocol, session } = require("electron");
+const upng = require("upng-js");
+const { configureSoftwareRuntime, runtimeFingerprint } = require("../../app/big5/runtime");
+
+const scheme = "ptt-replay";
+const host = "local";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--fixture FILE | --sweep) --out NEW_DIR";
+const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
+    ".css": "text/css", ".woff2": "font/woff2" };
+
+configureSoftwareRuntime(app);
+app.commandLine.appendSwitch("disable-background-networking");
+app.commandLine.appendSwitch("force-device-scale-factor", "1");
+protocol.registerSchemesAsPrivileged([{
+    scheme, privileges: { standard: true, secure: true, corsEnabled: true }
+}]);
+const profile = mkdtempSync(join(tmpdir(), "ptt-replay-profile-"));
+app.setPath("userData", profile);
+app.on("quit", () => rmSync(profile, { recursive: true, force: true }));
+
+function installLocalPage(assets) {
+    for (const file of ["replay-page.html", "replay-page.mjs", "replay-core.mjs", "replay-pixels.mjs", "replay-sweep.mjs"]) {
+        assets.set(file, readFileSync(join(__dirname, file)));
+    }
+    session.defaultSession.webRequest.onBeforeRequest(
+        { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] },
+        (_details, callback) => callback({ cancel: true })
+    );
+    protocol.handle(scheme, request => {
+        const url = new URL(request.url);
+        const file = url.pathname.slice(1);
+        const body = assets.get(file);
+        const type = contentTypes[extname(file)];
+        if (url.host !== host || request.method !== "GET" || !body || !type) return new Response(null, { status: 404 });
+        return new Response(body, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+    });
+}
+
+function fontCandidates(stack, sha256) {
+    const format = "%{file}\t%{index}\t%{family}\n";
+    const matches = execFileSync("fc-match", ["--sort", "--format", format, stack.replaceAll("'", "")], { encoding: "utf8" });
+    const hashes = new Map();
+    return matches.trim().split("\n").filter(Boolean).map(line => {
+        const [file, index, family] = line.split("\t");
+        if (!hashes.has(file)) hashes.set(file, sha256(readFileSync(file)));
+        return { file, index: Number(index), family, sha256: hashes.get(file) };
+    });
+}
+
+function decodeCapture(dataUrl, sha256) {
+    const prefix = "data:image/png;base64,";
+    assert.ok(dataUrl.startsWith(prefix), "Expected Canvas PNG");
+    const png = Buffer.from(dataUrl.slice(prefix.length), "base64");
+    const image = upng.decode(png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength));
+    const rgba = Buffer.from(upng.toRGBA8(image)[0]);
+    return { png, evidence: { width: image.width, height: image.height, rgbaSha256: sha256(rgba) } };
+}
+
+function captureEnvironment(environment, sha256) {
+    return {
+        ...environment, runtime: runtimeFingerprint(process.versions, process.platform),
+        architecture: process.arch, fontconfigCandidates: fontCandidates(environment.fontFace, sha256),
+        canvasFontAttribution: "unknown"
+    };
+}
+
+async function writeSweep(win, write, identity, sha256) {
+    const execute = script => win.webContents.executeJavaScript(script);
+    const start = await execute("window.beginCharacterSweep()");
+    const { inventory, controls } = start;
+    assert.ok(controls.han.some(Boolean), "Visible DBCS sweep control did not draw");
+    const controlsImage = decodeCapture(start.controlsImage, sha256);
+    write("controls.png", controlsImage.png);
+    const environment = captureEnvironment(start.environment, sha256);
+    const pages = [];
+    const seen = new Set();
+    const counts = { visible: 0, blank: 0, "suspected-placeholder": 0, "decode-discrepancy": 0 };
+    for (let index = 0; index < inventory.pageCount; index++) {
+        const capture = await execute(`window.captureSweepPage(${index})`);
+        const { cells, instances, diagnostics } = capture;
+        const raw = Buffer.from(capture.bytes);
+        const screen = decodeCapture(capture.screen, sha256);
+        assert.deepEqual([screen.evidence.width, screen.evidence.height], [1040, 624]);
+        assert.ok(diagnostics.feedEquivalent, `Sweep page ${index + 1} changed with feed chunk size`);
+        for (const { expected, outcome } of instances) {
+            assert.ok(!seen.has(expected.pair), `Duplicate sweep pair ${expected.pair}`);
+            seen.add(expected.pair);
+            counts[outcome]++;
+        }
+        const name = `page-${String(index + 1).padStart(3, "0")}`;
+        write(`${name}.ans`, raw);
+        write(`${name}.cells.json`, json(cells));
+        write(`${name}.png`, screen.png);
+        pages.push({ name, inputSha256: sha256(raw), screen: screen.evidence, diagnostics, instances });
+    }
+    assert.equal(seen.size, inventory.mappedPairs, "Sweep did not account for every mapped pair");
+    write("report.json", json({ ...identity, inventory, counts, environment, controls,
+        controlsImage: controlsImage.evidence, pages }));
+    console.log(`Captured ${seen.size} mapped pairs across ${pages.length} pages`);
+}
+
+const json = value => JSON.stringify(value, null, 2) + "\n";
+
+async function run() {
+    const { values } = parseArgs({ args: process.argv.slice(2), options: {
+        upstream: { type: "string" }, fixture: { type: "string" }, sweep: { type: "boolean" },
+        out: { type: "string" }
+    } });
+    const { upstream, fixture, sweep, out } = values;
+    if (!upstream || !out || Boolean(fixture) === Boolean(sweep)) throw new Error(usage);
+    const { readFixture, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
+    const bytes = fixture ? readFixture(fixture) : null;
+    const assets = readUpstream(upstream);
+    try {
+        mkdirSync(out);
+    } catch (error) {
+        if (error.code === "EEXIST") throw new Error(`Output directory already exists: ${out}`);
+        throw error;
+    }
+    const write = (file, content) => writeFileSync(join(out, file), content, { flag: "wx" });
+    await app.whenReady();
+    installLocalPage(assets);
+    const win = new BrowserWindow({ show: false, webPreferences: {
+        sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false
+    } });
+    let capture;
+    try {
+        await win.loadURL(`${scheme}://${host}/replay-page.html`);
+        if (sweep) {
+            await writeSweep(win, write, { revision, upstreamHashes }, sha256);
+            return;
+        }
+        const allowlist = require("../../app/big5/data/uming-hk-trial-v1.json");
+        capture = await win.webContents.executeJavaScript(
+            `window.captureReplay(${JSON.stringify([...bytes])}, ${JSON.stringify(allowlist)})`
+        );
+    } finally {
+        win.destroy();
+    }
+    const { cells, diagnostics, instances, controls, environment } = capture;
+    const screen = decodeCapture(capture.screen, sha256);
+    const controlsImage = decodeCapture(capture.controlsImage, sha256);
+    assert.deepEqual([screen.evidence.width, screen.evidence.height, environment.dpr], [1040, 624, 1]);
+    assert.ok(controls.han.inkByHalf.some(Boolean) && controls.question.inkByHalf.some(Boolean),
+        "Visible Canvas controls did not draw");
+    assert.ok(controls.splitHan.inkByHalf.every(Boolean), "Split DBCS control did not draw ink in both halves");
+    assert.ok(diagnostics.feedEquivalent, "Whole-file and byte-traced feeds produced different terminal states");
+
+    const report = {
+        revision, fixtureSha256: sha256(bytes), upstreamHashes, diagnostics, instances, controls,
+        screen: screen.evidence, controlsImage: controlsImage.evidence,
+        environment: captureEnvironment(environment, sha256)
+    };
+    write("cells.json", json(cells));
+    write("screen.png", screen.png);
+    write("controls.png", controlsImage.png);
+    write("report.json", json(report));
+    console.log(`Captured ${instances.length} expected instances to ${out}`);
+}
+
+run().then(() => app.exit(0), error => {
+    console.error(error);
+    app.exit(1);
+});
