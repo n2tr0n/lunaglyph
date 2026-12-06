@@ -343,10 +343,11 @@ design/plan review before implementation; this sequence does not approve their A
 ### Remaining P5 work
 
 - [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.mb5` save/reopen, export, and format limits, including the 151 blank-but-placeable private-use slots.
-- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. The user has decided to retire the 129 UMing HK glyphs; see the [retirement status](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance). Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
+- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
 
 ### Resolved P5 scope
 
+- [**P5.11 — UMing HK glyph retirement**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is resolved. The 129 glyphs, their picker category and their rendering policies were removed. The shared UMing collection remains for its base face; raw ANSI import retains the bytes and independent cell backgrounds of the retired pairs. This closes the HK-specific item only.
 - [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations) is complete within its P5 scope: the user accepted the 200 × 800 canvas limit on Linux desktop, `.mb5` portability constraints were screened, and the residual glyph coverage limit was accepted. Installer checks and cross-computer and upgrade portability validation remain in [P6](../platform-readiness.md).
 - [**P5.9 — PNG-first drawing capabilities**](../final-polish.md#p59--png-first-drawing-capabilities) is closed. The user dropped true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing.
 - [**P5.10 — Local agent MCP**](../v2-features.md#p510--local-agent-mcp) moved to the v2 backlog.
