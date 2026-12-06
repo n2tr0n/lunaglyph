@@ -15,7 +15,8 @@ even when they look alike.
 language guesses. An entry can belong to more than one useful category;
 Other contains entries not covered elsewhere. **All types** still shows the
 complete ordinary repertoire. Blank **Private-use slots** keep their
-dedicated filter, separate from the available **UMing HK glyphs**.
+dedicated filter. All 129 UMing HK glyphs are retired; they
+are unavailable and are not reclassified as blank private-use slots.
 Browsing alone does not change the strip. Personal Favorites and custom
 slot order do not change. Bank arrows wrap and page numbers are one-based.
 
@@ -69,9 +70,15 @@ own approved design.
 The welcome screen appears on plain `npm start`. **New** from the welcome
 screen or editor, and raw ANSI imports, use the expanded profile from
 [`private-slots-default-config.json`](../../app/big5/data/private-slots-default-config.json).
-It combines the 65-glyph profile, 396 defined additions, and 129 UMing HK
-glyphs. **Type → UMing HK glyphs** lists those 129 entries. **Type → Private-use
-slots** lists 151 separate, deliberately blank, placeable pairs. The dim
+It combines the 65-glyph profile and 396 defined additions. Retiring
+the 129 UMing HK glyphs reduces the visible count from 19,726 to
+19,597 without changing profile enumeration or raw ANSI byte handling.
+**Type → Private-use slots** lists 151 separate, deliberately blank, placeable
+pairs; retired HK glyphs are not included or newly placeable. Standard
+configured `.ANS` opening validates rendering before commit. In the normal
+profile, the 129 retired pairs render blank as import-only, two-cell content:
+their raw bytes and independent cell backgrounds are preserved without loading
+the HK face or placing them in the picker. The dim
 question-mark diamond is a picker cue only. Each slot retains its exact two
 Big5 bytes and cell backgrounds; the artwork and PNG have no foreground glyph.
 A compatible font elsewhere may display a glyph. The earlier
@@ -95,18 +102,20 @@ configurations are not registered automatically. A `.mb5` project still
 requires its exact saved mapping and rendering resources; if they are not
 available, the project stays blocked rather than using the current setup.
 Use **File → Resolve Project Resources…** to select a matching configuration
-if you have one. [P6](../platform-readiness.md) tracks packaging and
+if you have one. Projects saved under either retired HK policy are no longer
+supported. [P6](../platform-readiness.md) tracks packaging and
 cross-platform project portability separately.
 
 ## Navigation storage
 
-Main owns a bounded `big5_character_banks` preference record, version 3, keyed by
+Main owns a bounded `big5_character_banks` preference record, version 4, keyed by
 exact profile fingerprint. It stores the selected bank and page for each
 built-in bank, not custom assignments. An old Blocks, Lines, or Triangles
 selection opens Drawing glyphs page 1. An old Symbols selection opens
 Decorative symbols page 1; old Punctuation and All positions reset to page 1.
-Drawing glyphs and ASCII positions carry forward unchanged. An unavailable
-saved special bank opens All types.
+Drawing glyphs and ASCII positions carry forward. A saved HK bank opens
+All types. When the same mapping has fewer renderable entries, saved page
+positions are clamped to the available pages.
 Migration is written only on a successful navigation save. Up to 32 profiles can be remembered; overflow,
 malformed records and failed disk writes produce visible warnings without eviction
 or artwork changes. Configuration/navigation writes share the same serialized

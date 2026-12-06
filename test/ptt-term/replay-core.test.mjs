@@ -59,7 +59,7 @@ test("replays all original ordinary and split samples at their source locations"
     ]);
     initUAO();
     const bytes = readFixture(join(corpus, "glyph-investigation 2026-11-22", "uming-hk-129-review.ans"));
-    const allowlist = JSON.parse(readFileSync(new URL("../../app/big5/data/uming-hk-trial-v1.json", import.meta.url)));
+    const allowlist = JSON.parse(readFileSync(new URL("./uming-hk-trial-v1.json", import.meta.url)));
     const { cells, instances, diagnostics } = replayFixture(bytes, { AnsiParser, TermBuf, b2uTable }, allowlist);
     assert.equal(cells.length, 24);
     assert.ok(cells.every(row => row.length === 80));

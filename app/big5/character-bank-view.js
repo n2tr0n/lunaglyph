@@ -206,7 +206,6 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         groupSelect.value = personalSource || "all";
         typeSelect.replaceChildren();
         for (const item of [{id: "all", label: "All types"}, ...CHOOSER_GROUPS,
-            ...(catalog.umingHK?.length ? [{id: "uming-hk", label: "UMing HK glyphs"}] : []),
             ...(catalog.privateSlots?.length ? [{id: "private-slots", label: "Private-use slots"}] : [])]) {
             const option = el("option", item.label, typeSelect); option.value = item.id;
         }
@@ -308,7 +307,6 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     groupSelect.onchange = () => setGroup(groupSelect.value);
     typeSelect.onchange = () => {
         if (isBlocked() || !chooserOpen || personalSource || !(typeSelect.value === "all" || Object.hasOwn(catalog.chooserGroups, typeSelect.value) ||
-            (typeSelect.value === "uming-hk" && catalog.umingHK?.length) ||
             (typeSelect.value === "private-slots" && catalog.privateSlots?.length))) return;
         scriptFilter = typeSelect.value;
         gridPages[scriptFilter] = 0; render();

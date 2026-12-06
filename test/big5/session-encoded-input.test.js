@@ -19,6 +19,21 @@ function setup() {
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 const point = (s, x) => s.dispatch({type: "moveCursor", action: {type: "point", x, y: 0}});
 
+test("retired private-use bytes cannot be authored through encoded typing or direct placement", async () => {
+    const {createProfile} = require("../../app/big5/profile");
+    const data = require("./helpers").profileData();
+    data.pairs["90fa"] = "\ue4e3";
+    const p = createProfile(data);
+    const s = createSession({profile: p, rendering: rendering(), renderer: {async render() { return {canvases: []}; }}});
+    const before = context(s);
+    for (const command of [
+        {type: "typeEncoded", bytes: [0x90, 0xfa], profileHash: p.fingerprint, documentEpoch: s.snapshot().documentEpoch},
+        {type: "place", x: 0, y: 0, bytes: [0x90, 0xfa]}
+    ]) {
+        assert.equal((await s.dispatch(command)).error?.code, "MISSING_GLYPH");
+        assert.deepEqual(context(s), before);
+    }
+});
 for (const mode of ["overwrite", "insert"]) test(`encoded aliases retain exact bytes, typing colours and one complete Undo in ${mode}`, async () => {
     const {s, encoded} = setup();
     await s.dispatch({type: "place", x: 0, y: 0, bytes: [164, 64], attrs: [{fg: 3, bg: 2, blink: false}, {fg: 4, bg: 1, blink: false}]});

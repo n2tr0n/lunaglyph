@@ -78,7 +78,8 @@ test("PTT digit candidate changes only ten identities and requires its exact map
     const trialId="observed-ptt-digits-defined-trial-v1";
     await assert.rejects(read({...variant,observedGlyphPolicy:trialId}),{code:"RESOURCE_MISMATCH"});
     const hkId="observed-ptt-digits-defined-hk-trial-v1";
-    await assert.rejects(read({...variant,observedGlyphPolicy:hkId}),{code:"RESOURCE_MISMATCH"});
+    await assert.rejects(read({...variant,observedGlyphPolicy:hkId}),{code:"INVALID_RESOURCE"});
+    await assert.rejects(read({...variant,observedGlyphPolicy:"observed-ptt-digits-defined-hk-private-slots-v1"}),{code:"INVALID_RESOURCE"});
     await assert.rejects(read({...variant,observedGlyphPolicy:hkId,observedGlyphFonts:{...variant.observedGlyphFonts,umingHKPath:"h"}}),{code:"INVALID_RESOURCE"});
     await assert.rejects(read({...variant,observedGlyphPolicy:"unknown"}),{code:"INVALID_RESOURCE"});
     await assert.rejects(read({...variant,mappingVariant:undefined,observedGlyphPolicy:trialId}),{code:"INVALID_RESOURCE"});

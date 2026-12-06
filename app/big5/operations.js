@@ -1,5 +1,6 @@
 const {unitAt, validateState, captureState, sealState} = require("./model");
 const {fail, freeze} = require("./util");
+const {isRetiredPrivatePair} = require("./supplement-policy");
 
 function applyOperation(state, op, profile) {
     validateState(state, profile);
@@ -25,6 +26,7 @@ function applyOperation(state, op, profile) {
     } else {
         const entry = profile.lookup(op.bytes);
         if (!entry) fail("UNSUPPORTED_CHARACTER", "Character is outside selected profile");
+        if (isRetiredPrivatePair(entry)) fail("MISSING_GLYPH", "Retired character is import-only");
         if (op.type === "replace") {
             if (entry.width !== unit.width) fail("WIDTH_MISMATCH", "Replacement must have the same cell width");
             after.cells[owner] = {...after.cells[owner], bytes: [...entry.bytes]};

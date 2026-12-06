@@ -1,7 +1,7 @@
 const {validateState} = require("./model");
 const {fail, freeze, hash, parseJson} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, sameSupplement} = require("./supplement-policy");
-const {OBSERVED_RENDERING_ID, observedPolicy, compatibleMapping, usesPttDigitMapping, candidateBaseMatches, observedFaceIndex} = require("./supplement-policy");
+const {OBSERVED_RENDERING_ID, observedPolicy, compatibleMapping, usesPttDigitMapping, candidateBaseMatches} = require("./supplement-policy");
 const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
 const PROJECT_VERSION = 2;
 const SUPPLEMENT_PROJECT_VERSION = 3;
@@ -45,7 +45,7 @@ function validateProjectState(state, profile, version = PROJECT_VERSION) {
         objectKeys(s, ["policyId","baselinePx",...Object.keys(policy.hashes)]);
         for (const [role,fontHash] of Object.entries(policy.hashes)) {
             objectKeys(s[role],["fontHash","faceIndex"]);
-            if (s[role].fontHash !== fontHash || s[role].faceIndex !== observedFaceIndex(role)) fail("INVALID_PROJECT", "Invalid observed glyph face");
+            if (s[role].fontHash !== fontHash || s[role].faceIndex !== 0) fail("INVALID_PROJECT", "Invalid observed glyph face");
         }
     }
     if (!identifier(r.id) || !identifier(r.geometryVersion) || !digest(r.fontHash) || !Number.isInteger(r.faceIndex) || r.faceIndex < 0 || r.faceIndex > 255 ||

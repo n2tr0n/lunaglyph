@@ -11,6 +11,21 @@ const state = () => importAnsi(Buffer.from([0xa2, 0xcc, 27, 91, 51, 49, 109, 65]
 const resources = () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 const serialized = value => Buffer.from(JSON.stringify(value));
 
+test("bundled keyboard shortcut artwork uses the current editable rendering policy", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const config = require("../../app/big5/data/private-slots-default-config.json");
+    const candidate = require("../../app/big5/profile-config").createPttDigitProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const assets = path.resolve(__dirname, "../../assets");
+    for (const file of ["lunaglyph-shortcuts.mb5", ...["drawing","editing","workspace","dialogs"].map(page=>`shortcuts/${page}.mb5`)]) {
+        const bytes = fs.readFileSync(path.join(assets,file));
+        const {state,blockedReasons} = decodeProject(bytes, state=>({profile:candidate,
+            rendering:state.rendering, font:{fontHash:config.fontHash,faceIndex:config.faceIndex},
+            runtimeFingerprint:state.rendering.runtimeFingerprint}));
+        assert.deepEqual(blockedReasons,[],file);
+        assert.equal(state.rendering.supplement.policyId,config.observedGlyphPolicy,file);
+    }
+});
 test("observed glyph projects bind both roles without changing the older save contracts", () => {
     const serif={fontHash:"234301038e76e7c35c43113785024700c4e4fe7bdce1d1fbbc42fca7e6683798",faceIndex:0};
     const deJavu={fontHash:"b4c632e3cdf9acc7f28758fb5a323c8524d7fc6660d46904d9b6cbe2809c419c",faceIndex:0};
@@ -78,22 +93,21 @@ test("PTT digit v4 policy cannot be saved with an earlier mapping or resolved by
     assert.deepEqual(decodeProject(encoded,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
     const hk={...trial,supplement:{...trial.supplement,policyId:"observed-ptt-digits-defined-hk-trial-v1",
         umingHK:{fontHash:rendering.fontHash,faceIndex:1}}};
-    const hkState=importAnsi(Buffer.of(0x92,0x65),candidate,hk);
-    const hkBytes=encodeProject(hkState,candidate);
-    const slots={...hk,supplement:{...hk.supplement,policyId:"observed-ptt-digits-defined-hk-private-slots-v1"}};
+    for (const policyId of [hk.supplement.policyId,"observed-ptt-digits-defined-hk-private-slots-v1"]) {
+        const hkRendering={...hk,supplement:{...hk.supplement,policyId}};
+        const hkState=importAnsi(Buffer.of(0x92,0x65),candidate,hkRendering);
+        const hkBytes=serialized({format:"moeB5ius-experiment",version:4,state:hkState});
+        assert.throws(()=>encodeProject(hkState,candidate),{code:"INVALID_PROJECT"});
+        assert.throws(()=>decodeProject(hkBytes,bind(hkRendering)),{code:"INVALID_PROJECT"});
+    }
+    const slots={...trial,supplement:{...trial.supplement,policyId:"observed-ptt-digits-defined-private-slots-v1"}};
     const slotState=importAnsi(Buffer.of(0x82,0x64),candidate,slots);
     const slotBytes=encodeProject(slotState,candidate);
     assert.deepEqual(decodeProject(slotBytes,bind(slots)),{state:slotState,blockedReasons:[]});
-    assert.deepEqual(decodeProject(slotBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
-    assert.deepEqual(decodeProject(hkBytes,bind(slots)).blockedReasons,["FONT_MISMATCH"]);
-    assert.deepEqual(decodeProject(hkBytes,bind(hk)),{state:hkState,blockedReasons:[]});
-    assert.deepEqual(decodeProject(hkBytes,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
-    assert.deepEqual(decodeProject(trialBytes,bind(hk)).blockedReasons,["FONT_MISMATCH"]);
-    for (const fault of [undefined,{fontHash:rendering.fontHash,faceIndex:0},{fontHash:"a".repeat(64),faceIndex:1}]) {
-        const malformed={...hk,supplement:{...hk.supplement}};
-        if (fault) malformed.supplement.umingHK=fault; else delete malformed.supplement.umingHK;
-        assert.throws(()=>encodeProject({...hkState,rendering:malformed},candidate),{code:"INVALID_PROJECT"});
-    }
+    assert.deepEqual(decodeProject(slotBytes,bind(trial)).blockedReasons,["FONT_MISMATCH"]);
+    assert.deepEqual(decodeProject(trialBytes,bind(slots)).blockedReasons,["FONT_MISMATCH"]);
+    const extraFace={...slots,supplement:{...slots.supplement,umingHK:hk.supplement.umingHK}};
+    assert.throws(()=>encodeProject({...slotState,rendering:extraFace},candidate),{code:"INVALID_PROJECT"});
     for (const wrong of [{fontHash:"a".repeat(64)},{faceIndex:1}]) {
         assert.throws(()=>encodeProject({...trialState,rendering:{...trial,...wrong}},candidate),{code:"INVALID_PROJECT"});
     }

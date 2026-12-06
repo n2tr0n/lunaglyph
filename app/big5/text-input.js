@@ -1,5 +1,6 @@
 "use strict";
 const {fail, freeze} = require("./util");
+const {isRetiredPrivatePair} = require("./supplement-policy");
 function prepareTextInput(text, profile) {
     if (typeof text !== "string") fail("INVALID_TEXT_INPUT", "Text input must be a string");
     const scalars = Array.from(text);
@@ -11,7 +12,8 @@ function prepareTextInput(text, profile) {
     if (diagnostics.length) return freeze({ok: false, originalText: text, diagnostics});
     const tokens = scalars.map((original, index) => {
         const bytes = profile.encodeExact(original);
-        return bytes ? {bytes: [...bytes]} : {bytes: [0x3f], original, index};
+        return bytes && !isRetiredPrivatePair(profile.lookup(bytes)) ?
+            {bytes: [...bytes]} : {bytes: [0x3f], original, index};
     });
     return freeze({ok: true, originalText: text, tokens});
 }

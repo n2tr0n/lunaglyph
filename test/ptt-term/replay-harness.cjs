@@ -136,7 +136,7 @@ async function run() {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
             return;
         }
-        const allowlist = require("../../app/big5/data/uming-hk-trial-v1.json");
+        const allowlist = require("./uming-hk-trial-v1.json");
         capture = await win.webContents.executeJavaScript(
             `window.captureReplay(${JSON.stringify([...bytes])}, ${JSON.stringify(allowlist)})`
         );

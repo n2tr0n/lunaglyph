@@ -10,15 +10,30 @@ const PTT_DIGITS_PROFILE_ID = "converter-ruby-uao-ptt-digits-v1";
 const PTT_DIGITS_PROFILE_HASH = "0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8";
 const PTT_DIGITS_POLICY_ID = "observed-ptt-digits-65-v1";
 const DEFINED_GLYPH_TRIAL_POLICY_ID = "observed-ptt-digits-defined-trial-v1";
-const UMING_HK_TRIAL_POLICY_ID = "observed-ptt-digits-defined-hk-trial-v1";
-const PRIVATE_SLOTS_POLICY_ID = "observed-ptt-digits-defined-hk-private-slots-v1";
-const isExplicitObservedPolicy = id => id === DEFINED_GLYPH_TRIAL_POLICY_ID || id === UMING_HK_TRIAL_POLICY_ID || id === PRIVATE_SLOTS_POLICY_ID;
-const hasUmingHK = id => id === UMING_HK_TRIAL_POLICY_ID || id === PRIVATE_SLOTS_POLICY_ID;
+const PRIVATE_SLOTS_POLICY_ID = "observed-ptt-digits-defined-private-slots-v1";
+const isExplicitObservedPolicy = id => id === DEFINED_GLYPH_TRIAL_POLICY_ID || id === PRIVATE_SLOTS_POLICY_ID;
 const privateSlots = new Map(require("./data/private-use-slots-v1.json").map(([a,b,point])=>[a*256+b,point]));
 const isPrivateSlot = (id, entry) => id === PRIVATE_SLOTS_POLICY_ID && entry.width === 2 &&
     privateSlots.get(entry.bytes[0]*256+entry.bytes[1]) === entry.unicode.codePointAt(0);
+// Render existing source cells as blank without admitting these retired pairs to the picker.
+const retiredPrivatePairs = new Set([
+    0x90fa, 0x91cf, 0x91d8, 0x91d9, 0x91e1, 0x91e3, 0x91e7, 0x91ef, 0x91fd, 0x91fe,
+    0x9265, 0x92a5, 0x94d2, 0x95d0, 0x95d4, 0x9646, 0x9647, 0x9648, 0x96f0, 0x96f7,
+    0x96fa, 0x96fb, 0x97fd, 0x97fe, 0x98fe, 0x9bdf, 0x9be3, 0x9ccf, 0x9cd7, 0x9cdd,
+    0x9ce6, 0x9ce7, 0x9d5f, 0x9d63, 0x9d6a, 0x9d6d, 0x9d6e, 0x9d6f, 0x9d78, 0x9d7c,
+    0x9da2, 0x9da4, 0x9da5, 0x9daa, 0x9dab, 0x9dac, 0x9dad, 0x9daf, 0x9dbe, 0x9dc1,
+    0x9dc2, 0x9dc5, 0x9dc6, 0x9dcc, 0x9dd4, 0x9f53, 0xa047, 0xc87a, 0xc87c, 0xc8a4,
+    0xc8a5, 0xc8a6, 0xc8a7, 0xc8a8, 0xc8a9, 0xc8aa, 0xc8ab, 0xc8ac, 0xc8ad, 0xc8ae,
+    0xc8af, 0xc8b0, 0xfa40, 0xfa42, 0xfa43, 0xfa45, 0xfa48, 0xfa49, 0xfa4a, 0xfa4c,
+    0xfa4e, 0xfa52, 0xfa53, 0xfa54, 0xfa55, 0xfa56, 0xfa58, 0xfa5a, 0xfa5b, 0xfa5c,
+    0xfa5d, 0xfa5e, 0xfa60, 0xfa62, 0xfa63, 0xfb49, 0xfb4b, 0xfb51, 0xfb61, 0xfb68,
+    0xfb77, 0xfba4, 0xfbac, 0xfbb1, 0xfbb9, 0xfbc0, 0xfbe6, 0xfc4a, 0xfc50, 0xfc70,
+    0xfca3, 0xfcb8, 0xfcc8, 0xfcd6, 0xfce0, 0xfcec, 0xfcee, 0xfd40, 0xfd4b, 0xfd69,
+    0xfdc2, 0xfe46, 0xfe4e, 0xfe55, 0xfe65, 0xfe6b, 0xfe70, 0xfe72, 0xfea5
+]);
+const isRetiredPrivatePair = entry => entry.width === 2 && /^[\ue000-\uf8ff]$/u.test(entry.unicode) &&
+    retiredPrivatePairs.has(entry.bytes[0]*256+entry.bytes[1]);
 const usesPttDigitMapping = id => id === PTT_DIGITS_POLICY_ID || isExplicitObservedPolicy(id);
-const observedFaceIndex = role => role === "umingHK" ? 1 : 0;
 const PTT_DIGITS_BASE_FONT_HASH = "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2";
 const candidateBaseMatches = (fontHash,faceIndex) => fontHash===PTT_DIGITS_BASE_FONT_HASH && faceIndex===0;
 const PTT_DIGIT_PAIRS = Object.freeze(Array.from({length:10},(_,i)=>
@@ -51,9 +66,6 @@ const EXPANDED_PAIRS = Object.freeze([...OBSERVED_PAIRS,...[
 const CANDIDATE_PAIRS = Object.freeze([...EXPANDED_PAIRS,...PTT_DIGIT_PAIRS]);
 const DEFINED_TRIAL_PAIRS = Object.freeze([...CANDIDATE_PAIRS,
     ...require("./data/defined-glyph-trial-v1.json").map(row => Object.freeze([...row]))]);
-const HK_TRIAL_PAIRS = Object.freeze([...DEFINED_TRIAL_PAIRS,
-    ...require("./data/uming-hk-trial-v1.json").map(row => Object.freeze([...row]))]);
-const HK_TRIAL_HASHES = Object.freeze({...EXPANDED_FONT_HASHES,umingHK:PTT_DIGITS_BASE_FONT_HASH});
 
 function compatibleMapping(policyId,id,fingerprint) {
     const candidate=usesPttDigitMapping(policyId);
@@ -65,8 +77,8 @@ function observedPolicy(policyId) {
     if (policyId===OBSERVED_POLICY_ID) return {policyId,hashes:OBSERVED_FONT_HASHES,pairs:OBSERVED_PAIRS};
     if (policyId===EXPANDED_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:EXPANDED_PAIRS};
     if (policyId===PTT_DIGITS_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:CANDIDATE_PAIRS};
-    if (policyId===DEFINED_GLYPH_TRIAL_POLICY_ID) return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:DEFINED_TRIAL_PAIRS};
-    if (hasUmingHK(policyId)) return {policyId,hashes:HK_TRIAL_HASHES,pairs:HK_TRIAL_PAIRS};
+    if (policyId===DEFINED_GLYPH_TRIAL_POLICY_ID || policyId===PRIVATE_SLOTS_POLICY_ID)
+        return {policyId,hashes:EXPANDED_FONT_HASHES,pairs:DEFINED_TRIAL_PAIRS};
     return null;
 }
 
@@ -107,5 +119,5 @@ module.exports = {SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, SUPPLEMENT_RENDE
     OBSERVED_RENDERING_ID, OBSERVED_POLICY_ID, OBSERVED_FONT_HASHES, OBSERVED_PAIRS, observedGlyphFor, observedDescriptor,
     EXPANDED_POLICY_ID, observedPolicy, compatibleMapping, PTT_DIGITS_VARIANT, PTT_DIGITS_POLICY_ID,
     PTT_DIGITS_PROFILE_ID, PTT_DIGITS_PROFILE_HASH, PTT_DIGIT_PAIRS, candidateBaseMatches,
-    DEFINED_GLYPH_TRIAL_POLICY_ID, UMING_HK_TRIAL_POLICY_ID, PRIVATE_SLOTS_POLICY_ID, isExplicitObservedPolicy,
-    observedFaceIndex, usesPttDigitMapping, hasUmingHK, isPrivateSlot};
+    DEFINED_GLYPH_TRIAL_POLICY_ID, PRIVATE_SLOTS_POLICY_ID, isExplicitObservedPolicy,
+    usesPttDigitMapping, isPrivateSlot, isRetiredPrivatePair};

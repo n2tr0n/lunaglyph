@@ -5,6 +5,7 @@ const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {buildRow} = require("./row-edit");
 const {captureState, sealState} = require("./model");
 const {characterAttrs} = require("./colour-selection");
+const {isRetiredPrivatePair} = require("./supplement-policy");
 
 function object(value, allowed, code = "INVALID_EDIT") {
     if (!value || typeof value !== "object" || Array.isArray(value) || Reflect.ownKeys(value).some(k => typeof k !== "string" || !allowed.includes(k))) fail(code, "Malformed text edit");
@@ -29,7 +30,9 @@ function validateToken(token, profile) {
     for (const b of token.bytes) if (!Number.isInteger(b) || b < 0 || b > 255) fail("INVALID_EDIT", "Invalid encoded unit");
     const bytes = [...token.bytes];
     const valid = bytes.length === 1 ? bytes[0] >= 32 && bytes[0] <= 126 : bytes[0] >= 0x81 && bytes[0] <= 0xfe && ((bytes[1] >= 0x40 && bytes[1] <= 0x7e) || (bytes[1] >= 0xa1 && bytes[1] <= 0xfe));
-    if (!valid || !profile.lookup(bytes)) fail("INVALID_EDIT", "Unsupported encoded unit");
+    const entry = valid && profile.lookup(bytes);
+    if (!entry) fail("INVALID_EDIT", "Unsupported encoded unit");
+    if (isRetiredPrivatePair(entry)) fail("MISSING_GLYPH", "Retired character is import-only");
     const annotated = Object.hasOwn(token, "original") || Object.hasOwn(token, "index");
     if (annotated && (!Object.hasOwn(token, "original") || !Object.hasOwn(token, "index") || bytes.length !== 1 || bytes[0] !== 63 || typeof token.original !== "string" || !token.original.length || !Number.isInteger(token.index) || token.index < 0)) fail("INVALID_EDIT", "Invalid substitution annotation");
     return {bytes, ...(annotated ? {original: token.original, index: token.index} : {})};

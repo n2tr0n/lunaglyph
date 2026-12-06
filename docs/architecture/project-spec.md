@@ -343,7 +343,7 @@ design/plan review before implementation; this sequence does not approve their A
 ### Remaining P5 work
 
 - [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.mb5` save/reopen, export, and format limits, including the 151 blank-but-placeable private-use slots.
-- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving with the UMing HK safeguard, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
+- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. The user has decided to retire the 129 UMing HK glyphs; see the [retirement status](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance). Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
 
 ### Resolved P5 scope
 

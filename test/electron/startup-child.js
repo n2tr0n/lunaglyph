@@ -549,7 +549,7 @@ async function checkExpandedPolicy(win) {
     const info = await win.webContents.executeJavaScript(`require('../big5/controller').ready.then(ui=>{
         const {profile,renderer,rendering}=ui.session.activeResources();
         const catalog=require('../big5/character-banks').createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering});
-        return {policy:rendering.supplement?.policyId,visibleGlyphs:catalog.all.filter(e=>e.available&&!e.privateSlot).length,hk:catalog.umingHK.length,slots:catalog.privateSlots.length};
+        return {policy:rendering.supplement?.policyId,visibleGlyphs:catalog.all.filter(e=>e.available&&!e.privateSlot).length,hk:catalog.umingHK?.length ?? 0,slots:catalog.privateSlots.length};
     })`);
-    assert.deepEqual(info,{policy:'observed-ptt-digits-defined-hk-private-slots-v1',visibleGlyphs:19726,hk:129,slots:151});
+    assert.deepEqual(info,{policy:'observed-ptt-digits-defined-private-slots-v1',visibleGlyphs:19597,hk:0,slots:151});
 }
