@@ -61,7 +61,7 @@ for existing behavior and verification.
   terminal; verify the saved footer is never interpreted as artwork by
   LunaGlyph. The pinned raw terminal parser treats a directly fed `SAUCE00`
   footer as text; no live posting behavior is implied.
-- [ ] **Record evidence.** Run focused Big5 tests, configured PTT replay and
+- [x] **Record evidence.** Run focused Big5 tests, configured PTT replay and
   the relevant headless Electron matrix, then `git diff --check`. Update
   `docs/development/ptt-term-replay.md` and the P5.11 backlog with the results
   and retain only local copies of corpus-based artifacts.
