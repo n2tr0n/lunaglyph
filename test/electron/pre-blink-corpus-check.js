@@ -8,7 +8,7 @@ const {importAnsi} = require("../../app/big5/import");
 const {parseJson,readBounded,hash} = require("../../app/big5/util");
 
 // Preserve every frozen pre-Blink pixel oracle without rewriting the historical
-// manifest or blessing newly generated B5-0022 pixels as an approved snapshot.
+// manifest or blessing newly supported artwork pixels as approved snapshots.
 async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/intake-manifest.json"), intakeRoot=path.resolve(".local-corpus/intake"), ...bundle}) {
     const approved = parseJson(await readBounded(acceptancePath,1024*1024),1024*1024);
     assert.equal(approved.version,1);assert.equal(approved.id,"p1a-canvas-clipped-v1");
@@ -36,6 +36,18 @@ async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/
             const state=importAnsi(bytes,bundle.profile,bundle.rendering);
             assert.ok(state.cells.some(cell=>cell.blink));assert.deepEqual(Buffer.from(state.source.bytesBase64,"base64"),bytes);
             row.visualStatus="new-blink-supported-not-frozen";
+        } else if (row.id === "B5-0027") {
+            assert.equal(prior.status, "blocked");
+            assert.deepEqual([prior.diagnostics[0].code, prior.diagnostics[0].offset], ["ROW_OVERFLOW", 2549]);
+            assert.equal(row.status, "supported");
+            assert.deepEqual(row.diagnostics, []);
+            const record = manifest.files.find(file => file.sample_id === row.id);
+            const bytes = await readBounded(path.join(root, record.relative_path), 2 * 1024 * 1024);
+            assert.equal(hash(bytes), row.rawHash);
+            const state = importAnsi(bytes, bundle.profile, bundle.rendering);
+            assert.deepEqual([state.columns, state.rows], [90, 23]);
+            assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), bytes);
+            row.visualStatus = "new-wide-supported-not-frozen";
         } else {
             assert.equal(row.status,prior.status);
             if(row.status === "blocked") {
@@ -50,8 +62,9 @@ async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/
         }
     }
     assert.equal(report.fixtures.filter(row=>row.visualStatus==="reviewed-exact-match").length,28);
-    assert.equal(report.fixtures.filter(row=>row.status==="blocked").length,2);
+    assert.equal(report.fixtures.filter(row=>row.status==="blocked").length,1);
     assert.equal(report.fixtures.filter(row=>row.visualStatus==="new-blink-supported-not-frozen").length,1);
+    assert.equal(report.fixtures.filter(row=>row.visualStatus==="new-wide-supported-not-frozen").length,1);
     return report;
 }
 module.exports={verify};

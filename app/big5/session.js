@@ -9,7 +9,7 @@ const {captureEncodedInput} = require("./encoded-input");
 const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
 const {resizeState} = require("./resize-edit");
-const {importAnsi} = require("./import");
+const {importAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {captureColourSelection} = require("./colour-selection");
@@ -22,12 +22,14 @@ const {captureFillInput, planFill} = require("./fill-edit");
 const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
 const {createHalfBlockCoordinator} = require("./session-half-block");
 
-function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
+function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, ansiDefaults, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
     let resources = Object.freeze({profile, rendering, renderer}), revision = 0;
-    let history = createEditHistory(createEditorSnapshot(createBlank({columns: 80, rows: 23, profile, rendering}), {}, profile), profile);
+    let history = createEditHistory(createEditorSnapshot(createBlank({
+        columns: ANSI_DEFAULT_COLUMNS, rows: ANSI_DEFAULT_ROWS, profile, rendering
+    }), {}, profile), profile);
     let sourcePath = null, projectPath = null;
     let typingColors = freeze({fg: 7, bg: 0}), editMode = "overwrite", documentEpoch = 0;
     let inputFeedback = freeze([]), feedbackId = 0;
@@ -36,7 +38,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let fillGeneration = 0, pendingFill = null;
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
-    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate", "resolveResources",
+    const allowed = new Set(["open", "revert", "save", "saveAs", "saveAnsi", "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate", "resolveResources",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
@@ -128,7 +130,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const opened = kind === "project" ? await io.open(selected, resolveBundle ? {resolveResources: async state => {
             bundle = await resolveBundle(state);
             return codecResources(bundle);
-        }} : undefined) : {state: importAnsi(await readBounded(selected, 2 * 1024 * 1024), bundle.profile, bundle.rendering), blockedReasons: []};
+        }} : undefined) : {state: importAnsi(await readBounded(selected, MAX_ANSI_BYTES), bundle.profile, bundle.rendering), blockedReasons: []};
         if (!opened.blockedReasons.length) {
             if (resolveBundle || defaultBundle) validateResources(opened.state, bundle);
             else validateState(opened.state, bundle?.profile);
@@ -180,7 +182,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const saved = await saveActive({...command, destination: undefined});
         return {proceed: !saved.canceled && !history.isDirty(), saved: !saved.canceled};
     }
-    async function lifecycleCommand(command) {
+    async function lifecycleCommand(command, admittedEpoch) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         switch (command.type) {
             case "resolveResources": {
@@ -206,6 +208,16 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 blockedReasons = freeze([]); publish(); return {ok: true, changed: false, render: painted};
             }
             case "save": case "saveAs": return saveActive(command);
+            case "saveAnsi": {
+                requireUsable();
+                if (admittedEpoch !== documentEpoch) fail("INVALID_LIFECYCLE", "The document changed before Big5 ANSI save.");
+                if (command.destination == null) return {ok: true, changed: false, canceled: true};
+                if (!ansiDefaults) fail("ANSI_RESOURCES", "Big5 ANSI save requires LunaGlyph’s packaged default configuration.");
+                const state = history.snapshot().state;
+                const saved = await io.saveAnsi({state, defaults: ansiDefaults,
+                    destination: command.destination});
+                return {ok: true, changed: false, ...saved, columns: state.columns};
+            }
             case "open": case "revert": {
                 const file = command.type === "revert" ? projectPath : command.path;
                 if (!file) fail("NO_PROJECT", "No saved project to revert");
@@ -343,6 +355,15 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "saveAnsi") {
+                const destination = Object.getOwnPropertyDescriptor(command, "destination");
+                if (Reflect.ownKeys(command).length !== 2 || !destination?.enumerable ||
+                    !Object.hasOwn(destination, "value") ||
+                    (destination.value !== null && typeof destination.value !== "string")) {
+                    fail("INVALID_COMMAND", "Big5 ANSI save requires a destination path.");
+                }
+                command = {type: type.value, destination: destination.value};
+            }
             if (type.value === "resizeCanvas") {
                 const fields = Object.getOwnPropertyDescriptors(command);
                 if (Reflect.ownKeys(fields).length !== 3 || ["columns", "rows"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid resize fields");
@@ -406,11 +427,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
         }
-        const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
+        const destructive = ["open", "revert", "close", "exportPng", "saveAnsi", "resolveResources"].includes(command.type);
         if (destructive || ["save", "saveAs"].includes(command.type)) {
             const priorEdits = edits;
+            const admittedEpoch = documentEpoch;
             if (destructive) destructivePending++;
-            const pending = lifecycle.then(async () => { await priorEdits; return lifecycleCommand(command); });
+            const pending = lifecycle.then(async () => { await priorEdits; return lifecycleCommand(command, admittedEpoch); });
             lifecycle = pending.catch(() => undefined);
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }

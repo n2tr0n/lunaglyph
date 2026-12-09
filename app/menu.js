@@ -61,6 +61,7 @@ class MenuEvent extends events.EventEmitter {
         const fileAvailable = !doc.pickerOpen && doc.nativeActionPending !== "referenceImage";
         const viewAvailable = idle && fileAvailable && !doc.formFocused && !doc.closeRequested && !doc.nativeActionPending;
         const values = {save: editable && fileAvailable, save_as: editable && fileAvailable, revert_to_last_save: idle && fileAvailable && !!doc.file,
+            save_ansi: editable && fileAvailable && !doc.nativeActionPending && !doc.closeRequested,
             export_png: editable && fileAvailable, resolve_big5: idle && fileAvailable && !!doc.blocked,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
             copy_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
@@ -118,6 +119,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Resolve Project Resources…", id: "resolve_big5", enabled: false, click: command("resolveResources")},
                 {label: "Save", id: "save", accelerator: "CmdorCtrl+S", enabled: false, click: command("save")},
                 {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", enabled: false, click: command("saveAs")},
+                {label: "Save As Big5 ANSI…", id: "save_ansi", enabled: false, click: enabledCommand("saveAnsi", "save_ansi")},
                 {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
                 {label: "Export PNG…", id: "export_png", accelerator: "CmdorCtrl+Shift+E", enabled: false, click: command("exportPng")},
                 {label: "Close", accelerator: "CmdorCtrl+W", click() {win.close();}},

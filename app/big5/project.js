@@ -1,4 +1,5 @@
 const {validateState} = require("./model");
+const {MAX_ANSI_BYTES} = require("./import");
 const {fail, freeze, hash, parseJson} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, sameSupplement} = require("./supplement-policy");
 const {OBSERVED_RENDERING_ID, observedPolicy, compatibleMapping, usesPttDigitMapping, candidateBaseMatches} = require("./supplement-policy");
@@ -56,11 +57,11 @@ function validateProjectState(state, profile, version = PROJECT_VERSION) {
     if (state.source !== null) {
         const source = state.source;
         objectKeys(source, ["bytesBase64", "sha256", "importProfileId", "diagnostics"]);
-        if (typeof source.bytesBase64 !== "string" || source.bytesBase64.length > Math.ceil(2 * 1024 * 1024 / 3) * 4 ||
+        if (typeof source.bytesBase64 !== "string" || source.bytesBase64.length > Math.ceil(MAX_ANSI_BYTES / 3) * 4 ||
             !/^[A-Za-z0-9+/]*={0,2}$/.test(source.bytesBase64) || !digest(source.sha256) || source.importProfileId !== state.profileId ||
             !Array.isArray(source.diagnostics) || source.diagnostics.length > 100 || Array.from(source.diagnostics).some(d => typeof d !== "string" || d.length > 1024)) fail("INVALID_PROJECT", "Invalid original-source metadata");
         const bytes = Buffer.from(source.bytesBase64, "base64");
-        if (bytes.length > 2 * 1024 * 1024 || bytes.toString("base64") !== source.bytesBase64 || hash(bytes) !== source.sha256) fail("INVALID_PROJECT", "Original-source integrity mismatch");
+        if (bytes.length > MAX_ANSI_BYTES || bytes.toString("base64") !== source.bytesBase64 || hash(bytes) !== source.sha256) fail("INVALID_PROJECT", "Original-source integrity mismatch");
     }
 }
 

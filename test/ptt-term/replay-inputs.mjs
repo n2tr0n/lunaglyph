@@ -9,6 +9,7 @@ export const upstreamHashes = JSON.parse(readFileSync(new URL("./upstream-sha256
 const selections = new Map([
     ["B5-0021", { row: 10, name: "ordinary" }],
     ["B5-0012", { row: 10, name: "split" }],
+    ["B5-0018", { row: 10, name: "early" }],
     ["B5-0022", { row: 10, name: "blink" }],
     ["B5-0027", { row: 15, name: "long-row" }]
 ]);
@@ -37,7 +38,7 @@ export function readSample(corpus, sample) {
         if (endOfRow < 0) throw new Error(`Missing physical row ${selection.row} in ${sample}`);
     }
     if (bytes[endOfRow - 1] === 0x0d) endOfRow--;
-    return { bytes, checkpoints: [{ name: selection.name, offset: endOfRow },
+    return { file, bytes, checkpoints: [{ name: selection.name, offset: endOfRow },
         { name: "eof", offset: bytes.length }] };
 }
 

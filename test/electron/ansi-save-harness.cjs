@@ -1,0 +1,144 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const {app, dialog} = require("electron");
+const {configureSoftwareRuntime} = require("../../app/big5/runtime");
+
+const [corpus, destination] = process.argv.slice(2);
+const root = path.resolve(__dirname, "../..");
+const controller = JSON.stringify(path.join(root, "app/big5/controller"));
+const inEditor = (win, action) => win.webContents.executeJavaScript(
+    `require(${controller}).ready.then(${action})`);
+const deliver = (win, commands) => inEditor(win, `async ui => {
+    const {ipcRenderer} = require("electron");
+    for (const command of ${JSON.stringify(commands)}) ipcRenderer.emit("big5_command", {}, command);
+    await ui.idle();
+}`);
+const output = path.resolve(destination);
+configureSoftwareRuntime(app);
+app.setAppPath(root);
+
+async function run() {
+    const scratch = await fs.mkdtemp("/tmp/opencode/lunaglyph-ansi-profile-");
+    app.setPath("userData", scratch);
+    delete process.env.MOEB5_LOCAL_CONFIG;
+    const originalDialog = dialog.showSaveDialog;
+    try {
+        const {readSample, sha256} = await import("../ptt-term/replay-inputs.mjs");
+        const original = readSample(corpus, "B5-0022");
+        await app.whenReady();
+        const main = require("../../app/moebius");
+        const win = await main.open_file(original.file);
+        assert.ok(win, "LunaGlyph did not open the original");
+        const edited = await inEditor(win, `async ui => {
+            await ui.idle();
+            const check = require("node:assert/strict");
+            const before = ui.session.snapshot().state;
+            check.deepEqual(before.cells[147].bytes, [0xc4, 0xb1]);
+            check.equal(before.cells[85].blink, true);
+            for (const edit of [
+                {type: "replace", x: 67, y: 1, bytes: [0xa4, 0xa4]},
+                {type: "colors", x: 4, y: 1, target: "right", fg: 10, bg: 1}
+            ]) {
+                const result = await ui.command(edit);
+                check.ok(result.ok && result.changed, JSON.stringify(result.error));
+            }
+            return ui.session.snapshot().state;
+        }`);
+        const wanted = original.bytes;
+        assert.equal(edited.source.sha256, sha256(wanted));
+
+        let dialogs = 0;
+        // Supply only the native file choice; use the production command and I/O.
+        dialog.showSaveDialog = async (_win, options) => {
+            assert.equal(options.title, "Save As Big5 ANSI");
+            assert.deepEqual(options.filters[0].extensions, ["ans"]);
+            return ++dialogs === 1 ? {canceled: true} : {canceled: false, filePath: output};
+        };
+        const save = [{type: "saveAnsi"}];
+        await deliver(win, save);
+        await assert.rejects(fs.stat(output), {code: "ENOENT"});
+        await deliver(win, save);
+        assert.equal(dialogs, 2);
+        assert.deepEqual(await fs.readFile(original.file), wanted);
+        const notices = window => inEditor(window, `() => document.querySelector("#big5-notification-list").textContent`);
+        assert.doesNotMatch(await notices(win), /may wrap/);
+
+        const reopened = await main.open_file(output);
+        assert.ok(reopened, "LunaGlyph did not reopen the saved ANSI");
+        const state = await inEditor(reopened, "async ui => { await ui.idle(); return ui.session.snapshot().state; }");
+        assert.deepEqual([state.columns, state.rows], [edited.columns, edited.rows]);
+        assert.deepEqual(state.cells, edited.cells);
+
+        const alternate = readSample(corpus, "B5-0021");
+        await deliver(reopened, [{type: "open", path: alternate.file, kind: "ansi"}, ...save]);
+        assert.equal(await inEditor(reopened, "ui => ui.session.snapshot().sourcePath"), alternate.file);
+        assert.equal(dialogs, 2, "ANSI save received during Open must not act on the replacement");
+
+        for (const {name, columns, rows, source} of [
+            {name: "wide", columns: 120, rows: 23, source: original},
+            {name: "small", columns: 40, rows: 10, source: original},
+            {name: "tall", columns: 80, rows: 266, source: readSample(corpus, "B5-0018")}
+        ]) {
+            const artwork = await main.open_file(source.file);
+            assert.ok(artwork, name);
+            const expected = await inEditor(artwork, `async ui => {
+                await ui.idle();
+                const assert = require("node:assert/strict");
+                if (${columns} !== 80) {
+                    const resize = await ui.command({type:"resizeCanvas", columns:${columns}, rows:${rows}});
+                    assert.ok(resize.ok && resize.changed, JSON.stringify(resize.error));
+                }
+                const change = await ui.command({type:"replace", x:0, y:0, bytes:[${name === "wide" ? 67 : 65}]});
+                assert.ok(change.ok && change.changed, JSON.stringify(change.error));
+                return ui.session.snapshot().state;
+            }`);
+            assert.deepEqual([expected.columns, expected.rows], [columns, rows]);
+            const copy = path.join(path.dirname(output), `${name}.ans`);
+            dialog.showSaveDialog = async () => ({canceled: false, filePath: copy});
+            const previousNotices = await notices(artwork);
+            await deliver(artwork, save);
+            const message = await notices(artwork);
+            if (columns > 80) assert.match(message, /120 columns.*may wrap/);
+            else assert.equal(message, previousNotices);
+            const saved = await fs.readFile(copy);
+            assert.equal(saved.subarray(-128, -121).toString() === "SAUCE00", name === "small");
+            assert.deepEqual(await fs.readFile(source.file), source.bytes);
+            const copyWindow = await main.open_file(copy);
+            assert.ok(copyWindow);
+            const copyState = await inEditor(copyWindow, `async ui => {
+                await ui.idle();
+                const state = ui.session.snapshot().state;
+                const result = await ui.command({type:"replace", x:0, y:0, bytes:[66]});
+                require("node:assert/strict").ok(result.ok && result.changed, JSON.stringify(result.error));
+                return state;
+            }`);
+            assert.deepEqual([copyState.columns, copyState.rows], [columns, rows]);
+            assert.deepEqual(copyState.cells, expected.cells);
+        }
+
+        const config = JSON.parse(await fs.readFile(path.join(root, "app/big5/data/default-config.json")));
+        config.profilePath = path.join(root, "app/big5/data", config.profilePath);
+        config.fontPath = path.join(root, "assets/fonts/uming.ttc");
+        config.resourceConfigPaths = [];
+        const legacyConfig = path.join(scratch, "legacy.json");
+        await fs.writeFile(legacyConfig, JSON.stringify(config), {flag: "wx"});
+        process.env.MOEB5_LOCAL_CONFIG = legacyConfig;
+        const legacyWin = await main.new_document_window();
+        assert.ok(legacyWin);
+        assert.equal(await inEditor(legacyWin, "ui => ui.session.activeResources().profile.lookup([0x98, 0x41]).unicode"), "➊");
+        const legacyOutput = path.join(scratch, "legacy.ans");
+        const refused = await inEditor(legacyWin, `ui => ui.session.dispatch({
+            type: "saveAnsi", destination: ${JSON.stringify(legacyOutput)}
+        })`);
+        assert.equal(refused.error?.code, "ANSI_RESOURCES");
+        await assert.rejects(fs.stat(legacyOutput), {code: "ENOENT"});
+        console.log("PASS: native Save As Big5 ANSI cancellation and new-file save; reopened exact edited cells");
+        console.log("PASS: wide, small and tall ANSI reopened exactly and accepted another edit");
+    } finally {
+        dialog.showSaveDialog = originalDialog;
+        await fs.rm(scratch, {recursive: true, force: true});
+    }
+}
+
+run().then(() => app.exit(0), error => { console.error(error); app.exit(1); });

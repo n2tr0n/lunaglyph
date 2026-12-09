@@ -7,10 +7,13 @@ const { parseArgs } = require("node:util");
 const { app, BrowserWindow, protocol, session } = require("electron");
 const upng = require("upng-js");
 const { configureSoftwareRuntime, runtimeFingerprint } = require("../../app/big5/runtime");
+const { readBounded } = require("../../app/big5/util");
+const { MAX_ANSI_BYTES } = require("../../app/big5/import");
+const { readAnsiDimensions } = require("../../app/big5/ansi-sauce");
 
 const scheme = "ptt-replay";
 const host = "local";
-const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR | --sweep) --out NEW_DIR";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep) --out NEW_DIR";
 const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
     ".css": "text/css", ".woff2": "font/woff2" };
 
@@ -127,7 +130,7 @@ async function writeStreams(win, write, identity, streams, sha256) {
             ...(hidden ? { hidden: writeImage("hidden", hidden) } : {}) };
     }));
     const inputsSha256 = streams.map(({ bytes }) => sha256(bytes));
-    write("report.json", json({ ...identity, inputSha256: identity.sample ? inputsSha256[0] : inputsSha256,
+    write("report.json", json({ ...identity, inputSha256: streams.length === 1 ? inputsSha256[0] : inputsSha256,
         environment: captureEnvironment(environment, sha256), feedEquivalent, checkpoints }));
     console.log(`Captured ${checkpoints.length} checkpoints`);
 }
@@ -135,16 +138,42 @@ async function writeStreams(win, write, identity, streams, sha256) {
 async function run() {
     const { values } = parseArgs({ args: process.argv.slice(2), options: {
         upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" },
-        sample: { type: "string" }, corpus: { type: "string" }, out: { type: "string" }
+        sample: { type: "string" }, corpus: { type: "string" }, edited: { type: "string" },
+        file: { type: "string" }, out: { type: "string" }
     } });
-    const { upstream, controls, sweep, sample, corpus, out } = values;
+    const { upstream, controls, sweep, sample, corpus, edited, file, out } = values;
     const hasSample = sample !== undefined;
-    if (!upstream || !out || [controls, sweep, hasSample].filter(Boolean).length !== 1 ||
-        (hasSample ? !sample || !corpus : corpus !== undefined)) throw new Error(usage);
+    if (!upstream || !out || [controls, sweep, hasSample, file !== undefined].filter(Boolean).length !== 1 ||
+        (hasSample ? !sample || !corpus : corpus !== undefined) ||
+        (file !== undefined && extname(file).toLowerCase() !== ".ans") ||
+        (edited !== undefined && (sample !== "B5-0022" || extname(edited).toLowerCase() !== ".ans"))) throw new Error(usage);
     const { readSample, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
     const assets = readUpstream(upstream);
-    const streams = controls ? (await import("./replay-controls.mjs")).controlInputs() :
+    let streams = controls ? (await import("./replay-controls.mjs")).controlInputs() :
         sample ? [readSample(corpus, sample)] : null;
+    const identity = { revision, upstreamHashes, sample };
+    if (file !== undefined) {
+        const source = await readBounded(file, MAX_ANSI_BYTES);
+        const { artwork: bytes } = readAnsiDimensions(source);
+        const firstBreak = bytes.indexOf(10);
+        const firstRowEnd = firstBreak > 0 && bytes[firstBreak - 1] === 13 ? firstBreak - 1 : firstBreak;
+        const checkpoints = [{ name: "eof", offset: bytes.length }];
+        if (firstRowEnd > 0) checkpoints.unshift({ name: "first-row", offset: firstRowEnd });
+        streams = [{ bytes, checkpoints }];
+        identity.fileSha256 = sha256(source);
+        identity.footerBytes = source.length - bytes.length;
+    }
+    if (edited !== undefined) {
+        const original = streams[0].bytes;
+        const editedSource = await readBounded(edited, MAX_ANSI_BYTES);
+        const { artwork: output } = readAnsiDimensions(editedSource);
+        identity.editedFileSha256 = sha256(editedSource);
+        identity.editedFooterBytes = editedSource.length - output.length;
+        streams = [
+            {bytes: original, checkpoints: [{name: "original", offset: original.length}]},
+            {bytes: output, checkpoints: [{name: "edited", offset: output.length}]}
+        ];
+    }
     try {
         mkdirSync(out);
     } catch (error) {
@@ -162,7 +191,7 @@ async function run() {
         if (sweep) {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
         } else {
-            await writeStreams(win, write, { revision, upstreamHashes, sample }, streams, sha256);
+            await writeStreams(win, write, identity, streams, sha256);
         }
     } finally {
         win.destroy();

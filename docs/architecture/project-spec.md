@@ -49,15 +49,17 @@ Faithful BBS ANSI export and real PTT/PCMan compatibility remain later goals.
 Reference-client access is not a prerequisite for the next experiment or this
 PNG-first workflow. A milestone may claim converter-baseline agreement only;
 independent client evidence is required before claiming faithful BBS compatibility.
-Editable storage is required now; its format is a design decision, not assumed
-to be the existing ANSI serializer or a particular native project format.
+Editable storage is required throughout the transition. The original
+single-byte ANSI serializer does not define the Big5 save contract.
 
-The user's eventual saving goal is genuine Big5 `.ans`, with `.mb5` serving as
-provisional editable storage for the experiment. Byte-aware ANSI serialization
-needs its own reviewed preservation/error contract, including what happens to
-rendering metadata and state ANSI cannot represent losslessly. Renaming project
-JSON to `.ans` is not that implementation. Useful working-profile ANSI output and
-independently proven BBS fidelity remain distinct acceptance gates.
+The user confirmed genuine Big5 `.ans` as the eventual only editable artwork
+format. `.mb5` is provisional during the transition. Authored artwork must be
+representable in the supported Big5 ANSI target. Treat missing writer/importer
+behavior as implementation work; bring artwork capabilities the target genuinely
+cannot represent back for removal instead of silently approximating them.
+The [first save slice](../development/ptt-term-replay.md#verify-an-edited-ansi-round-trip)
+proves a scoped round trip. The `.mb5` cutover and broader BBS acceptance are
+separate decisions.
 
 Artists should not need to understand lead/trail bytes, continuation cells, or
 ANSI serialization to use the ordinary editing workflow.
@@ -575,9 +577,9 @@ the existing recovery path; there is no silent substitution or automatic upgrade
 This contract is accepted for the current Linux setup only. Portability across
 computers and application/runtime upgrades is P6 readiness work required before
 any permitted distribution; see
-the P6 follow-up above. `.ans` remains read-only import. Editable ANSI serialization,
-independent BBS fidelity and the supplied corpus round-trip are tracked in P5.11;
-P3's selected-fixture acceptance does not satisfy that gate.
+the P6 follow-up above. At P3 closeout, `.ans` was read-only import. P5.11 later
+added a scoped `.ans` copy save; broader editable ANSI serialization,
+independent BBS fidelity and the supplied corpus round-trip remain tracked there.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:

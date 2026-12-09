@@ -51,9 +51,9 @@ test("tail_warnings_preserve_physical_rows_and_limits", () => {
             assert.equal(state.cells.length, 80 * 24);
             assert.deepEqual(unitAt(state, 79, 0), {x: 78, y: 0, width: 2, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 0, blink: false}, {fg: 1, bg: 4, blink: false}]});
             assert.deepEqual(state.cells, parse(prefix).cells);
-            const maximum = Buffer.from(delimiter.repeat(299));
-            assert.equal(parse(Buffer.concat([maximum, Buffer.from(tail)])).rows, 300);
-            assert.throws(() => parse(Buffer.concat([maximum, Buffer.from(delimiter), Buffer.from(tail)])), {code: "ROW_LIMIT", offset: delimiter.length * 300 - 1});
+             const maximum = Buffer.from(delimiter.repeat(799));
+             assert.equal(parse(Buffer.concat([maximum, Buffer.from(tail)])).rows, 800);
+             assert.throws(() => parse(Buffer.concat([maximum, Buffer.from(delimiter), Buffer.from(tail)])), {code: "ROW_LIMIT", offset: delimiter.length * 800 - 1});
         }
     }
 });
@@ -92,10 +92,60 @@ test("unsupported bytes and controls fail with source offsets instead of substit
         [[13], "UNSUPPORTED_CONTROL", 0], [[9], "UNSUPPORTED_CONTROL", 0],
         [Buffer.from("\x1b[2H"), "UNSUPPORTED_CONTROL", 0],
         [sgr("6"), "UNSUPPORTED_SGR", 0], [sgr("22"), "UNSUPPORTED_SGR", 0], [sgr("90"), "UNSUPPORTED_SGR", 0],
-        [Buffer.from("A".repeat(81)), "ROW_OVERFLOW", 80],
-        [Buffer.concat([Buffer.from("A".repeat(79)), Buffer.from([0xa2, 0x69])]), "ROW_OVERFLOW", 79],
-        [Buffer.alloc(2 * 1024 * 1024 + 1, 32), "RESOURCE_LIMIT", 2 * 1024 * 1024],
-        [Buffer.from("\n".repeat(300)), "ROW_LIMIT", 299]
+        [Buffer.from("A".repeat(201)), "ROW_OVERFLOW", 200],
+        [Buffer.concat([Buffer.from("A".repeat(199)), Buffer.from([0xa2, 0x69])]), "ROW_OVERFLOW", 199],
+        [Buffer.alloc(3 * 1024 * 1024 + 1, 32), "RESOURCE_LIMIT", 3 * 1024 * 1024],
+        [Buffer.from("\n".repeat(800)), "ROW_LIMIT", 799]
     ];
     for (const [bytes, code, offset] of cases) assert.throws(() => parse(bytes), {code, offset});
+});
+
+test("SAUCE dimensions are bounded and the artwork boundary cannot hide invalid cells", () => {
+    function sample(data, {width = 40, height = 10, length = data.length, eof = 26} = {}) {
+        const record = Buffer.alloc(128);
+        record.write("SAUCE00");
+        record.writeUInt32LE(length, 90);
+        record[94] = 1;
+        record[95] = 1;
+        record.writeUInt16LE(width, 96);
+        record.writeUInt16LE(height, 98);
+        return Buffer.concat([Buffer.from(data), Buffer.of(eof), record]);
+    }
+    const raw = sample("AB");
+    const state = parse(raw);
+    assert.deepEqual([state.columns, state.rows], [40, 10]);
+    assert.equal(state.cells[1].bytes[0], 66);
+    assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), raw);
+    const unspecified = parse(sample("AB", {width: 0, height: 0, length: 0}));
+    assert.deepEqual([unspecified.columns, unspecified.rows], [80, 23]);
+    assert.throws(() => parse(sample("AB", {width: 1})), {code: "ROW_OVERFLOW", offset: 1});
+    assert.throws(() => parse(sample("A\r\nB", {height: 1})), {code: "ROW_LIMIT"});
+    for (const fields of [{width: 201}, {height: 801}, {length: 1}, {eof: 32}]) {
+        assert.throws(() => parse(sample("AB", fields)), {code: "INVALID_ANSI_SAUCE"});
+    }
+    assert.throws(() => parse(sample([0xa4])), {code: "INCOMPLETE_PAIR", offset: 0});
+});
+
+test("a literal SAUCE00 in the artwork is not a metadata record", () => {
+    const raw = Buffer.from("SAUCE00" + "X".repeat(121));
+    const state = parse(raw);
+    assert.equal(state.columns, 128);
+    assert.equal(state.cells.slice(0, 8).map(cell => String.fromCharCode(cell.bytes[0])).join(""), "SAUCE00X");
+});
+
+test("SAUCE comment boundaries preserve all original bytes and reject a bad marker or count", () => {
+    const raw = Buffer.alloc(2 + 1 + 5 + 64 + 128, 32);
+    raw.write("AB\x1aCOMNT");
+    const record = raw.subarray(-128);
+    record.fill(0);
+    record.write("SAUCE00");
+    record.writeUInt32LE(2, 90);
+    record[94] = record[95] = record[104] = 1;
+    const state = parse(raw);
+    assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), raw);
+    const badMarker = Buffer.from(raw);
+    badMarker[3] = 88;
+    assert.throws(() => parse(badMarker), {code: "INVALID_ANSI_SAUCE"});
+    record[104] = 2;
+    assert.throws(() => parse(raw), {code: "INVALID_ANSI_SAUCE"});
 });

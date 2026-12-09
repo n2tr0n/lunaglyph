@@ -1,19 +1,27 @@
-const {createBlank, validateState} = require("./model");
+const {createBlank, validateState, GRID_LIMITS} = require("./model");
 const {fail, freeze, hash} = require("./util");
+const {readAnsiDimensions} = require("./ansi-sauce");
+
+const MAX_ANSI_BYTES = 3 * 1024 * 1024;
+const ANSI_DEFAULT_COLUMNS = 80;
+const ANSI_DEFAULT_ROWS = 23;
 
 // A physical-row visual profile, not a general terminal emulator.
 function importAnsi(input, profile, rendering) {
     if (!(input instanceof Uint8Array)) fail("INVALID_INPUT", "Import requires raw bytes");
-    if (input.length > 2 * 1024 * 1024) fail("RESOURCE_LIMIT", "Raw import exceeds 2 MiB", 2 * 1024 * 1024);
-    const bytes = Buffer.from(input);
+    if (input.length > MAX_ANSI_BYTES) fail("RESOURCE_LIMIT", "Raw ANSI import exceeds 3 MiB", MAX_ANSI_BYTES);
+    const original = Buffer.from(input);
+    const {artwork: bytes, columns, rows} = readAnsiDimensions(original);
     const units = [];
     const diagnostics = [];
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
+    let widest = ANSI_DEFAULT_COLUMNS;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
     function put(pair, colors, offset) {
-        if (x + pair.length > 80) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
+        if (x + pair.length > (columns ?? GRID_LIMITS.columns)) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
         units.push({x, y, bytes: pair, attrs: colors});
         x += pair.length;
+        widest = Math.max(widest, x);
     }
     for (let offset = 0; offset < bytes.length; offset++) {
         const byte = bytes[offset];
@@ -49,7 +57,7 @@ function importAnsi(input, profile, rendering) {
                 offset++;
             }
             y++;
-            if (y >= 300) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
+            if (y >= (rows ?? GRID_LIMITS.rows)) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
             x = 0;
         } else if (pending) {
             const pair = [pending.byte, byte];
@@ -67,14 +75,16 @@ function importAnsi(input, profile, rendering) {
         }
     }
     if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
-    const state = structuredClone(createBlank({columns: 80, rows: Math.max(23, y + 1), profile, rendering}));
+    const state = structuredClone(createBlank({
+        columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1), profile, rendering
+    }));
     for (const unit of units) {
-        const owner = unit.y * 80 + unit.x;
+        const owner = unit.y * state.columns + unit.x;
         unit.attrs.forEach((color, half) => { state.cells[owner + half] = {owner, bytes: half ? null : unit.bytes, ...color}; });
     }
-    state.source = {bytesBase64: bytes.toString("base64"), sha256: hash(bytes), importProfileId: profile.id, diagnostics};
+    state.source = {bytesBase64: original.toString("base64"), sha256: hash(original), importProfileId: profile.id, diagnostics};
     validateState(state, profile);
     return freeze(state);
 }
 
-module.exports = {importAnsi};
+module.exports = {importAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};

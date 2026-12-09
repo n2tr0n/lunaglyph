@@ -21,7 +21,7 @@ test("resolves a selected original without rewriting bytes and rejects changed o
         manifest();
         assert.throws(() => readSample(root, record.sample_id), { code: "ENOENT" });
         writeFileSync(file, input);
-        assert.deepEqual(readSample(root, record.sample_id), { bytes: input, checkpoints: [
+        assert.deepEqual(readSample(root, record.sample_id), { file, bytes: input, checkpoints: [
             { name: "ordinary", offset: 28 }, { name: "eof", offset: 31 }
         ] });
         writeFileSync(file, Buffer.alloc(input.length));

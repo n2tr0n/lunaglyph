@@ -56,6 +56,7 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "saveAnsi" && (!ui || Object.keys(cmd).length !== 1)) return;
     if (cmd.type === "setDrawingGrid") {
         if (!ui || !Object.hasOwn(cmd, "presetId") || !Object.hasOwn(cmd, "requestId") || Object.keys(cmd).length !== 3 ||
             !Number.isSafeInteger(cmd.requestId) || cmd.requestId < 1) return;
@@ -98,9 +99,10 @@ function receive(cmd) {
     // Before activation the sole possible target is the initial epoch-zero
     // document. Preserve setup's ordered prior edits without letting them run
     // on an already activated replacement when boot eventually drains.
-    const receipt = documentActions.has(cmd.type) ? (ui ? ui.nativeContext(cmd.type) :
+    const needsDocument = documentActions.has(cmd.type) || cmd.type === "saveAnsi";
+    const receipt = needsDocument ? (ui ? ui.nativeContext(cmd.type) :
         {documentEpoch: 0, authorized: !formFocused(document.activeElement)}) : null;
-    if (documentActions.has(cmd.type) && (!receipt?.authorized || pendingDocumentChanges)) return;
+    if (needsDocument && (!receipt?.authorized || pendingDocumentChanges)) return;
     const changesDocument = documentChanges.has(cmd.type);
     if (changesDocument) { pendingDocumentChanges++; ui?.refreshToolControls(); }
     ui?.finishFreehand({retireReleased: changesDocument}); // Stop held input at native receipt, not delayed delivery.
@@ -219,6 +221,8 @@ async function boot() {
 }
 async function createUI({registry, defaultBundle, elements, view, controls, outline}) {
     const {profile, rendering, renderer} = defaultBundle;
+    const ansiDefaults = defaultBundle.configPath === path.join(__dirname, "data/private-slots-default-config.json") ?
+        defaultBundle : null;
     const drawingGrid = createDrawingGridView({element: $("big5-drawing-grid"),
         cellWidth: rendering.cellWidth, cellHeight: rendering.cellHeight});
     let activeGrid = null;
@@ -504,7 +508,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
                 (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
-    const session = createSession({defaultBundle, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
+    const session = createSession({defaultBundle, ansiDefaults, resolveBundle: registry.resolve, io, clipboard: createClipboardAdapter(require("electron").clipboard),
         halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
         if (!alive()) return;
@@ -697,7 +701,7 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         const epoch = session.snapshot().documentEpoch;
         if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
         await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
-        if (panel?.attributePickerOpen() && ["open", "save", "saveAs", "revert", "exportPng", "resolveResources"].includes(cmd.type)) return;
+        if (panel?.attributePickerOpen() && ["open", "save", "saveAs", "saveAnsi", "revert", "exportPng", "resolveResources"].includes(cmd.type)) return;
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (floatingActions.includes(cmd.type) && epoch !== session.snapshot().documentEpoch) return;
         if (cmd.type === "showResizeCanvas") {
@@ -724,6 +728,27 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
         }
         if (cmd.type === "saveAs" && !Object.hasOwn(cmd, "destination")) {
             const destination = await chooseDestination(); if (!destination) return; cmd = {...cmd, destination};
+        }
+        if (cmd.type === "saveAnsi") {
+            if (epoch !== session.snapshot().documentEpoch || pendingDocumentChanges) return;
+            const snapshot = session.snapshot();
+            if (snapshot.blockedReasons.length || snapshot.saving) return;
+            if (!ansiDefaults) { panel.error("Big5 ANSI save requires LunaGlyph’s packaged default configuration."); return; }
+            const file = snapshot.sourcePath || snapshot.projectPath;
+            const defaultPath = file ? `${path.parse(file).name}-copy.ans` : "Artwork.ans";
+            const destination = await nativeDialog(() => remote.dialog.showSaveDialog(win, {
+                title: "Save As Big5 ANSI", defaultPath, filters: [{name: "Big5 ANSI", extensions: ["ans"]}]
+            }));
+            if (!alive() || destination.canceled || epoch !== session.snapshot().documentEpoch || pendingDocumentChanges) return;
+            const result = await command({type: "saveAnsi", destination: destination.filePath});
+            if (result.ok && alive()) {
+                if (result.columns > 80) notifier.push({
+                    message: `ANSI saved at ${result.columns} columns. It may wrap on an 80-column BBS.`,
+                    severity: "warning"
+                });
+                if (result.cleanupError) panel.error(`ANSI saved, but temporary file cleanup failed: ${result.cleanupError.message}`, {severity: 'warning'});
+            }
+            return;
         }
         if (cmd.type === "exportPng") {
             const destination = await nativeDialog(() => remote.dialog.showSaveDialog(win, {defaultPath: "Artwork.png", filters: [{name: "PNG", extensions: ["png"]}]}));
@@ -837,9 +862,12 @@ async function createUI({registry, defaultBundle, elements, view, controls, outl
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
-            nativeContext: type => {
-                const status = session.snapshot(), floating = floatingActions.includes(type);
-                return {documentEpoch: status.documentEpoch, previewId: floating ? status.preview?.id : undefined,
+             nativeContext: type => {
+                 const status = session.snapshot(), floating = floatingActions.includes(type);
+                 if (type === "saveAnsi") return {documentEpoch: status.documentEpoch,
+                     authorized: !status.closed && !status.saving && !status.blockedReasons.length &&
+                         !nativeDialogPending && !panel?.attributePickerOpen()};
+                 return {documentEpoch: status.documentEpoch, previewId: floating ? status.preview?.id : undefined,
                     authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() && (!floating || !!status.preview) &&
                     (!selectionStarts.has(type) || selectionStartAllowed()) && (type !== "showResizeCanvas" || resizeAllowed())};
             },

@@ -2,6 +2,8 @@ const defaultFs = require("node:fs/promises");
 const path = require("node:path");
 const {randomBytes} = require("node:crypto");
 const {encodeProject, decodeProject} = require("./project");
+const {encodeAnsi} = require("./ansi-write");
+const {writeNewFile} = require("./new-file-io");
 const {fail, freeze, readBounded} = require("./util");
 
 function projectPath(file) {
@@ -56,6 +58,21 @@ function createProjectIO({fs = defaultFs, resolveResources = async () => null} =
         const resources = await resolve(initial.state);
         return decodeProject(bytes, () => resources);
     }
-    return Object.freeze({save, open});
+    async function saveAnsi({state, defaults, destination}) {
+        if (typeof destination !== "string" || path.extname(destination).toLowerCase() !== ".ans") {
+            fail("INVALID_EXTENSION", "Big5 ANSI destination must use the .ans extension.");
+        }
+        const bytes = encodeAnsi(state, defaults);
+        try {
+            return await writeNewFile({bytes, destination}, fs);
+        } catch (error) {
+            if (error.code === "EEXIST") {
+                throw Object.assign(new Error("Choose a new .ans filename; existing files are never replaced.", {cause: error}),
+                    {code: error.code, cleanupError: error.cleanupError});
+            }
+            throw error;
+        }
+    }
+    return Object.freeze({save, saveAnsi, open});
 }
 module.exports = {createProjectIO};

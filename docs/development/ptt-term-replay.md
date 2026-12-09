@@ -127,9 +127,73 @@ hash and the fontconfig candidate files, indices and hashes. The actual
 Canvas fallback face for individual glyphs was not identified.
 
 These are observations of the pinned client. The converter PNG baseline is a
-separate reference. Edited exports depend on ANSI serialization; full-corpus
-acceptance, a named desktop client cross-check, and live PTT posting remain
-separate.
+separate reference. Full-corpus acceptance, a named desktop client cross-check,
+and live PTT posting remain separate.
+
+## Verify an edited ANSI round trip
+
+**File → Save As Big5 ANSI…** writes an editable copy to a new `.ans` path.
+The writer supports LunaGlyph's current canvas limits: 200 columns, 800 rows,
+and 160,000 cells, using the packaged default configuration and its resources.
+It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
+including both halves of a split character. It retains trailing blank cells and
+rows. SGR plus CRLF describes the current artwork; the original control stream
+is not copied. The write cannot replace an existing file and does not change
+the current `.mb5` save checkpoint. Publication fails if the destination
+filesystem does not allow creating a hard link in the destination folder.
+
+The configured replay tests open B5-0022 in the normal app, replace one Big5
+character, recolour one half of a blinking star, cancel the first save dialog
+and save through the second one. The original bytes stay exact. The copy opens
+with exactly the edited grid in LunaGlyph. In pinned `ptt-term`, every cell
+matches the original except the edited character and one half's colours. In
+both blink PNGs the changes stay at the edit locations; the changed Han glyph
+has a two-pixel overhang above its cell in this Canvas setup.
+
+The user reported that the feature worked as expected in a manual check.
+This accepts the scoped save feature; broader ANSI compatibility remains open.
+
+To retain the edited `.ans` and the original/edited cell and PNG captures in
+the local evidence directory instead of the test's temporary directory:
+
+```bash
+timeout --kill-after=5s 120s bash scripts/headless-run.sh "$ELECTRON" \
+    test/electron/ansi-save-harness.cjs "$CORPUS" "$OUT/edited.ans"
+capture --sample B5-0022 --corpus "$CORPUS" --edited "$OUT/edited.ans" \
+    --out "$OUT/round-trip"
+```
+
+Dimensions outside the editor limits, non-default resources and source import
+diagnostics are rejected before writing. The ANSI input limit is 3 MiB,
+including when the source is retained in an editable project. The
+2,401,602-byte maximum-size colour test exceeds the former 2 MiB limit.
+
+Metadata-free files open at a minimum of 80×23 and expand to fit their
+physical rows within the editor limits. LunaGlyph adds a [SAUCE dimensions
+record](https://www.acid.org/info/sauce/sauce.htm) when the canvas is narrower
+than 80 columns or shorter than 23 rows, so it can reopen at exactly that size.
+The saved source hash covers the whole input, including a footer if present;
+Save As writes the current artwork and does not copy external metadata such
+as author or comments. Widths over 80 save intact with a warning that they
+may wrap in an 80-column BBS.
+
+Configured tests also reopen and continue editing a 40×10 copy, a 120×23
+copy, and an authentic 80×266 artwork. B5-0027 now opens at 90×23 in
+LunaGlyph; the historical blocked result remains in the intake baseline.
+Pinned `ptt-term` wraps the 120-cell
+first row and scrolls the tall artwork. To replay a saved ANSI file at its
+first row and at EOF, use `capture --file "$OUT/edited.ans" --out
+"$OUT/saved-replay"`. Both `--file` and edited-copy replay validate and
+remove any SAUCE footer before feeding the saved artwork to `ptt-term`:
+the raw terminal parser would otherwise interpret the footer as artwork.
+
+ANSI does not embed LunaGlyph's font, renderer settings, or project history.
+All 19,782 two-byte entries in the packaged default mapping resolve to the
+same characters in the pinned mapping table; matching identities do not
+guarantee matching font shapes.
+Compare cell behavior and appearance within the same client and settings;
+cross-client font appearance, additional controls, the full corpus, and live
+posting still need separate checks.
 
 ## Sweep the mapped Big5-UAO repertoire
 

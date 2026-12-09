@@ -165,6 +165,99 @@ test("captures selected originals before scroll and at EOF using verified source
     }
 });
 
+test("saves edited Big5 ANSI in LunaGlyph and replays the exact cell and pixel changes", {
+    skip: !process.env.PTT_REPLAY_ELECTRON && "requires an isolated Xvfb Electron run"
+}, () => {
+    const { PTT_REPLAY_ELECTRON: electron, PTT_REPLAY_UPSTREAM: upstream, PTT_REPLAY_CORPUS: corpus } = process.env;
+    assert.ok(upstream && corpus, "Set PTT_REPLAY_UPSTREAM and PTT_REPLAY_CORPUS");
+    const root = mkdtempSync(join(tmpdir(), "ptt-ansi-save-"));
+    const product = fileURLToPath(new URL("../electron/ansi-save-harness.cjs", import.meta.url));
+    const replay = fileURLToPath(new URL("./replay-harness.cjs", import.meta.url));
+    const edited = join(root, "edited.ans");
+    const out = join(root, "replay");
+    try {
+        const save = spawnSync(electron, [product, corpus, edited], { encoding: "utf8" });
+        assert.equal(save.status, 0, save.stderr);
+        assert.match(save.stdout, /reopened exact edited cells/);
+        const capture = spawnSync(electron, [replay, "--upstream", upstream, "--sample", "B5-0022",
+            "--corpus", corpus, "--edited", edited, "--out", out], { encoding: "utf8" });
+        assert.equal(capture.status, 0, capture.stderr);
+        const read = file => readFileSync(join(out, file));
+        const original = JSON.parse(read("original.cells.json"));
+        const changed = JSON.parse(read("edited.cells.json"));
+        assert.equal(original[1][67].ch, "覺");
+        assert.equal(original[1][4].ch, "★");
+        assert.equal(original[1][5].blink, true);
+        original[1][67].ch = "中";
+        Object.assign(original[1][5], {fg: 2, bg: 1});
+        assert.deepEqual(changed, original);
+        for (const phase of ["visible", "hidden"]) {
+            const pixels = name => {
+                const png = read(`${name}.${phase}.png`);
+                const image = upng.decode(png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength));
+                return new Uint8Array(upng.toRGBA8(image)[0]);
+            };
+            const originalPixels = pixels("original");
+            const editedPixels = pixels("edited");
+            const changedTiles = new Set();
+            let outside = null;
+            for (let pixel = 0; pixel < originalPixels.length / 4; pixel++) {
+                const i = pixel * 4;
+                if (originalPixels[i] !== editedPixels[i] || originalPixels[i + 1] !== editedPixels[i + 1] ||
+                    originalPixels[i + 2] !== editedPixels[i + 2] || originalPixels[i + 3] !== editedPixels[i + 3]) {
+                    const x = pixel % 1040;
+                    const y = Math.floor(pixel / 1040);
+                    changedTiles.add(`${Math.floor(x / 13)},${Math.floor(y / 26)}`);
+                    const recolouredHalf = x >= 65 && x < 78 && y >= 26 && y < 52;
+                    // The pinned Canvas Han font draws up to two pixels above this tile.
+                    const hanGlyph = x >= 871 && x < 897 && y >= 24 && y < 52;
+                    if (!recolouredHalf && !hanGlyph) outside ??= [x, y];
+                }
+            }
+            assert.ok(changedTiles.has("5,1") && changedTiles.has("67,1"), `${phase} displays both edits`);
+            assert.equal(outside, null, `${phase} changed outside the measured edit bounds: ${outside}`);
+        }
+        for (const [name, label] of [["wide", "wrap"], ["small", "footer"], ["tall", "scroll"]]) {
+            const file = join(root, `${name}.ans`);
+            const folder = join(root, name);
+            const capture = spawnSync(electron, [replay, "--upstream", upstream, "--file", file, "--out", folder],
+                { encoding: "utf8" });
+            assert.equal(capture.status, 0, capture.stderr);
+            const report = JSON.parse(readFileSync(join(folder, "report.json")));
+            const frame = checkpoint => JSON.parse(readFileSync(join(folder, `${checkpoint}.cells.json`)));
+            const eof = report.checkpoints.at(-1);
+            assert.ok(report.feedEquivalent && eof.visible.rgbaSha256);
+            if (label === "footer") {
+                assert.equal(readFileSync(file).length - eof.offset, 129);
+                assert.equal(frame("eof")[0][0].ch, "A");
+                assert.ok(!frame("eof").some(row => row.map(cell => cell.ch).join("").includes("SAUCE00")));
+            } else {
+                assert.equal(eof.offset, readFileSync(file).length);
+                const first = report.checkpoints[0];
+                if (label === "wrap") {
+                    assert.equal(first.end.row, 1);
+                    assert.equal(first.end.column, 40);
+                } else {
+                    assert.equal(first.end.row, 0);
+                    assert.equal(eof.end.row, 23);
+                    assert.equal(frame(first.name)[0][0].ch, "A");
+                    assert.notDeepEqual(frame(first.name), frame("eof"));
+                }
+            }
+        }
+        const compare = join(root, "compare-small");
+        const small = join(root, "small.ans");
+        const comparison = spawnSync(electron, [replay, "--upstream", upstream, "--sample", "B5-0022",
+            "--corpus", corpus, "--edited", small, "--out", compare], { encoding: "utf8" });
+        assert.equal(comparison.status, 0, comparison.stderr);
+        const comparisonReport = JSON.parse(readFileSync(join(compare, "report.json")));
+        assert.equal(readFileSync(small).length - comparisonReport.checkpoints[1].offset, 129);
+        assert.deepEqual(readFileSync(join(compare, "edited.cells.json")), readFileSync(join(root, "small", "eof.cells.json")));
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("sweeps the complete pinned table and writes one raw pair per report row", {
     skip: !process.env.PTT_REPLAY_ELECTRON && "requires an isolated Xvfb Electron run"
 }, () => {
