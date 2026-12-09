@@ -45,7 +45,7 @@ function createStatusView({document}) {
         graphic.dataset.kind = value.kind; graphic.setAttribute('aria-label', value.label); graphic.title = value.label;
         graphic.style.width = `${(value.displayCells || 2) * 9}px`;
         detail.textContent = value.detail || '';
-        save.textContent = status.saving ? 'Saving…' : status.projectPath && !status.dirty ? 'Saved' : 'Unsaved';
+        save.textContent = status.saving ? 'Saving…' : status.savePath && !status.dirty ? 'Saved' : 'Unsaved';
     }, dispose() {
         selection.remove(); save.remove();
         rightInfo.appendChild(insertMode);

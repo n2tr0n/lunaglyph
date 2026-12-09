@@ -61,18 +61,19 @@ async function run({win, scratch}) {
         assert.equal(win.isDestroyed(), false, "Canceled close retains the actual window");
         dialog.showMessageBox = async () => ({response: 0});
         dialog.showSaveDialog = async () => ({canceled: true});
-        // Current project exists, so close-save needs no dialog; use a second new
-        // experimental window to verify Save As cancellation and write failure.
-        const other = await require("../../app/moebius").new_document_window({backend: "big5", configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+        // Use a second window with the packaged ANSI resources to exercise
+        // cancellation, write failure, and retry on the first Save from Close.
+        const other = await require("../../app/moebius").new_document_window({backend: "big5", configPath: path.resolve("app/big5/data/private-slots-default-config.json")});
         await other.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'place',x:0,y:0,bytes:[65]})).then(r=>r.ok)`);
         other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
-        dialog.showSaveDialog = async () => ({canceled: false, filePath: path.join(scratch, "missing", "fail.mb5")});
+        dialog.showSaveDialog = async () => ({canceled: false, filePath: path.join(scratch, "missing", "fail.ans")});
         other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
         const failure = await other.webContents.executeJavaScript("document.getElementById('big5-error').textContent"); assert.match(failure, /ENOENT/);
-        const destination = path.join(scratch, "closed.mb5");
+        const destination = path.join(scratch, "closed.ans");
         dialog.showSaveDialog = async () => ({canceled: false, filePath: destination});
         const closed = new Promise(resolve => other.once("closed", resolve)); other.close(); await closed;
-        const saved = JSON.parse(await require("node:fs/promises").readFile(destination, "utf8")); assert.deepEqual(saved.state.cells[0].bytes, [65]);
+        const saved = await require("node:fs/promises").readFile(destination);
+        assert.deepEqual(saved.subarray(0, 5), Buffer.from("\x1b[0mA"));
     } finally { dialog.showMessageBox = originalMessage; dialog.showSaveDialog = originalSave; }
     foreign.destroy();
     return "PASS: sole supported Open filters, foreign-sender validation, saved/dirty title, failed same-window open, native undo once";

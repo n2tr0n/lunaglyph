@@ -132,15 +132,22 @@ and live PTT posting remain separate.
 
 ## Verify an edited ANSI round trip
 
-**File → Save As Big5 ANSI…** writes an editable copy to a new `.ans` path.
+**File → Save** uses `.ans` for new artwork and updates the active `.ans`
+after you open it. **Save As…** writes to a new `.ans` path and makes it active.
+Use **Save a Big5 ANSI Copy…** to write an independent copy without changing
+the active file or saved checkpoint. Existing `.mb5` projects still save in
+place; **Save As Editable Project…** keeps the project format available.
+
 The writer supports LunaGlyph's current canvas limits: 200 columns, 800 rows,
 and 160,000 cells, using the packaged default configuration and its resources.
 It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
 including both halves of a split character. It retains trailing blank cells and
 rows. SGR plus CRLF describes the current artwork; the original control stream
-is not copied. The write cannot replace an existing file and does not change
-the current `.mb5` save checkpoint. Publication fails if the destination
-filesystem does not allow creating a hard link in the destination folder.
+is not copied. New `.ans` destinations cannot replace existing files and
+require the filesystem to support hard links. In-place Save stages the full
+replacement beside the active file. If the target changed on disk or contains
+external SAUCE metadata the writer cannot preserve, use Save As to keep both
+versions. A failed write leaves the active path and unsaved edits intact.
 
 The configured replay tests open B5-0022 in the normal app, replace one Big5
 character, recolour one half of a blinking star, cancel the first save dialog
@@ -151,7 +158,16 @@ both blink PNGs the changes stay at the edit locations; the changed Han glyph
 has a two-pixel overhang above its cell in this Canvas setup.
 
 The user reported that the feature worked as expected in a manual check.
-This accepts the scoped save feature; broader ANSI compatibility remains open.
+This accepts the earlier copy-only workflow. The ANSI-first Save harness also
+edits a temporary copy of B5-0022, saves in place, closes and reopens the file,
+compares the full grid, and edits and saves again. The harness checks that a
+change made outside LunaGlyph prevents overwrite and that restoring the last
+good file permits retry. File and session tests inject write, flush, close,
+and rename failures, including Save on Close, to check file and history
+retention. They also cover changes during the final file check, redirected
+destination folders, and recovery to a new `.mb5` if the original ANSI is
+missing. This is Linux automated editor evidence. Final PTT/BBS acceptance
+remains open.
 
 To retain the edited `.ans` and the original/edited cell and PNG captures in
 the local evidence directory instead of the test's temporary directory:

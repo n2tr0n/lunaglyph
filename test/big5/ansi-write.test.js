@@ -7,6 +7,7 @@ const {importAnsi} = require("../../app/big5/import");
 const {profile, rendering} = require("./helpers");
 const {createProjectIO} = require("../../app/big5/project-io");
 const {createSession} = require("../../app/big5/session");
+const {hash} = require("../../app/big5/util");
 
 const defaults = {profile: profile(), rendering: rendering()};
 const blank = (columns = 80, rows = 24) =>
@@ -132,6 +133,94 @@ test("atomic ANSI save publishes no file on write failure and never replaces an 
     assert.deepEqual(race.map(result => result.status).sort(), ["fulfilled", "rejected"]);
     assert.equal(race.find(result => result.status === "rejected").reason.code, "EEXIST");
     assert.deepEqual(await fs.readFile(output), encode(request.state));
+});
+
+test("ANSI replacement saves edited cells and returns the new backing digest", async t => {
+    const destination = path.join(await directory(t), "small.ans");
+    const state = blank(2, 1);
+    const original = encode(state);
+    await fs.writeFile(destination, original);
+    state.cells[0].bytes = [66];
+    const saved = await createProjectIO().saveAnsi({state, defaults, destination, expectedSha256: hash(original)});
+    const bytes = await fs.readFile(destination);
+    assert.equal(saved.sha256, hash(bytes));
+    assert.notDeepEqual(bytes, original);
+    assert.deepEqual(importAnsi(bytes, defaults.profile, defaults.rendering).cells, state.cells);
+});
+
+for (const stage of ["writeFile", "sync", "close", "rename", "changed during sync", "changed during recheck"]) {
+    test(`ANSI replacement retains the good file on ${stage}`, async t => {
+        const dir = await directory(t);
+        const destination = path.join(dir, "art.ans");
+        const original = Buffer.from("A");
+        const external = Buffer.from("C");
+        const state = blank();
+        state.cells[0].bytes = [66];
+        await fs.writeFile(destination, original);
+        const failure = Object.assign(Error(`injected ${stage} failure`), {code: "EIO"});
+        let reads = 0;
+        const io = createProjectIO({fs: {...fs, async open(file, flags, mode) {
+            const handle = await fs.open(file, flags, mode);
+            if (flags !== "wx") {
+                if (stage !== "changed during recheck" || ++reads !== 2) return handle;
+                return {
+                    stat: () => handle.stat(),
+                    read: (...args) => handle.read(...args),
+                    async close() {
+                        await handle.close();
+                        // Same inode, but a different size, after the bytes have been read.
+                        await fs.writeFile(destination, "CC");
+                    }
+                };
+            }
+            return {
+                writeFile: bytes => { if (stage === "writeFile") throw failure; return handle.writeFile(bytes); },
+                async sync() {
+                    if (stage === "sync") throw failure;
+                    await handle.sync();
+                    if (stage === "changed during sync") await fs.writeFile(destination, external);
+                },
+                async close() { await handle.close(); if (stage === "close") throw failure; }
+            };
+        }, async rename(...args) {
+            if (stage === "rename") throw failure;
+            return fs.rename(...args);
+        }}});
+        const request = {state, defaults, destination, expectedSha256: hash(original)};
+        const changed = stage.startsWith("changed");
+        await assert.rejects(io.saveAnsi(request), {code: changed ? "ANSI_DESTINATION_CHANGED" : "EIO"});
+        assert.deepEqual(await fs.readFile(destination), stage === "changed during recheck" ? Buffer.from("CC") : changed ? external : original);
+        assert.deepEqual(await fs.readdir(dir), ["art.ans"]);
+        if (changed) await fs.writeFile(destination, original);
+        await createProjectIO().saveAnsi(request);
+        assert.deepEqual(importAnsi(await fs.readFile(destination), defaults.profile, defaults.rendering).cells, state.cells);
+    });
+}
+
+test("ANSI replacement refuses missing, stale, symlink and external SAUCE destinations", async t => {
+    const dir = await directory(t);
+    const destination = path.join(dir, "art.ans");
+    const target = path.join(dir, "target.ans");
+    const state = blank(2, 1);
+    const original = encode(state);
+    const request = {state, defaults, destination, expectedSha256: hash(original)};
+    const io = createProjectIO();
+    await assert.rejects(io.saveAnsi(request), {code: "ANSI_DESTINATION_CHANGED"});
+    await fs.writeFile(destination, "stale");
+    await assert.rejects(io.saveAnsi(request), {code: "ANSI_DESTINATION_CHANGED"});
+    assert.equal(await fs.readFile(destination, "utf8"), "stale");
+    await fs.unlink(destination);
+    await fs.writeFile(target, original);
+    await fs.symlink(target, destination);
+    await assert.rejects(io.saveAnsi(request), {code: "SYMLINK_DESTINATION"});
+    assert.ok((await fs.lstat(destination)).isSymbolicLink());
+    assert.deepEqual(await fs.readFile(target), original);
+    await fs.unlink(destination);
+    const titled = Buffer.from(original);
+    titled.write("Keep this title", titled.length - 128 + 7);
+    await fs.writeFile(destination, titled);
+    await assert.rejects(io.saveAnsi({...request, expectedSha256: hash(titled)}), {code: "ANSI_EXTERNAL_METADATA"});
+    assert.deepEqual(await fs.readFile(destination), titled);
 });
 
 test("session saves a new ANSI copy, leaves the project checkpoint alone, and reopens the copy", async t => {

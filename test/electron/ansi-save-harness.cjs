@@ -71,9 +71,12 @@ async function run() {
         assert.deepEqual(state.cells, edited.cells);
 
         const alternate = readSample(corpus, "B5-0021");
-        await deliver(reopened, [{type: "open", path: alternate.file, kind: "ansi"}, ...save]);
+        const stale = path.join(scratch, "stale.ans");
+        await deliver(reopened, [{type: "open", path: alternate.file, kind: "ansi"},
+            {type: "save", destination: stale}, {type: "saveAs"}, ...save]);
         assert.equal(await inEditor(reopened, "ui => ui.session.snapshot().sourcePath"), alternate.file);
         assert.equal(dialogs, 2, "ANSI save received during Open must not act on the replacement");
+        await assert.rejects(fs.stat(stale), {code: "ENOENT"});
 
         for (const {name, columns, rows, source} of [
             {name: "wide", columns: 120, rows: 23, source: original},
@@ -117,6 +120,80 @@ async function run() {
             assert.deepEqual(copyState.cells, expected.cells);
         }
 
+        const saveNormal = [{type: "save"}];
+        const blank = await main.new_document_window();
+        const first = path.join(scratch, "first.ans");
+        const saveStatus = window => inEditor(window, `() => document.querySelector("#big5-save-status").textContent`);
+        let firstDialogs = 0;
+        dialog.showSaveDialog = async (_win, options) => {
+            assert.deepEqual(options.filters[0].extensions, ["ans"]);
+            return ++firstDialogs === 1 ? {canceled: true} : {canceled: false, filePath: first};
+        };
+        await deliver(blank, saveNormal);
+        await assert.rejects(fs.stat(first), {code: "ENOENT"});
+        assert.equal(await saveStatus(blank), "Unsaved");
+        await deliver(blank, saveNormal);
+        assert.equal(firstDialogs, 2);
+        assert.equal(await saveStatus(blank), "Saved");
+        assert.match(blank.getTitle(), /^first\.ans/);
+        assert.ok((await fs.stat(first)).isFile());
+
+        const working = path.join(scratch, "working.ans");
+        await fs.writeFile(working, wanted, {flag: "wx"});
+        const active = await main.open_file(working);
+        const snapshot = window => inEditor(window, "async ui => { await ui.idle(); return ui.session.snapshot(); }");
+        const applyEdit = (window, command) => inEditor(window, `async ui => {
+            await ui.idle();
+            const result = await ui.command(${JSON.stringify(command)});
+            require("node:assert/strict").ok(result.ok && result.changed, JSON.stringify({command: ${JSON.stringify(command)}, result}));
+        }`);
+        await applyEdit(active, {type: "replace", x: 67, y: 1, bytes: [0xa4, 0xa4]});
+        await applyEdit(active, {type: "colors", x: 4, y: 1, target: "right", fg: 10, bg: 1});
+        dialog.showSaveDialog = async () => { firstDialogs++; throw Error("Unexpected chooser for in-place Save"); };
+        await deliver(active, saveNormal);
+        assert.equal(firstDialogs, 2);
+        assert.equal(await saveStatus(active), "Saved");
+        assert.match(active.getTitle(), /^working\.ans/);
+        const good = await fs.readFile(working);
+        assert.notDeepEqual(good, wanted);
+        const closed = new Promise(resolve => active.once("closed", resolve));
+        active.close();
+        await closed;
+        const continued = await main.open_file(working);
+        const savedArtwork = (await snapshot(continued)).state;
+        assert.deepEqual([savedArtwork.columns, savedArtwork.rows], [edited.columns, edited.rows]);
+        assert.deepEqual(savedArtwork.cells, edited.cells);
+        await applyEdit(continued, {type: "replace", x: 67, y: 1, bytes: [0xc4, 0xb1]});
+        const pending = await snapshot(continued);
+        // An external change exercises failure feedback through the real Save route.
+        await fs.writeFile(working, wanted);
+        await deliver(continued, saveNormal);
+        assert.deepEqual(await fs.readFile(working), wanted);
+        assert.deepEqual(await snapshot(continued), pending);
+        assert.match(await notices(continued), /ANSI_DESTINATION_CHANGED/);
+        await fs.writeFile(working, good);
+        await deliver(continued, saveNormal);
+        assert.equal(await saveStatus(continued), "Saved");
+        assert.notDeepEqual(await fs.readFile(working), good);
+        assert.equal(firstDialogs, 2);
+        assert.deepEqual(await fs.readFile(original.file), wanted);
+
+        const next = path.join(scratch, "next.ans");
+        dialog.showSaveDialog = async () => ({canceled: false, filePath: next});
+        await deliver(continued, [{type: "saveAs"}]);
+        assert.equal((await snapshot(continued)).savePath, next);
+        const previous = await main.open_file(working);
+        assert.notEqual(previous.id, continued.id);
+        assert.deepEqual((await snapshot(previous)).state.cells, pending.state.cells);
+        const project = path.join(scratch, "explicit.mb5");
+        dialog.showSaveDialog = async (_win, options) => {
+            assert.deepEqual(options.filters[0].extensions, ["mb5"]);
+            return {canceled: false, filePath: project};
+        };
+        await deliver(continued, [{type: "saveAsProject"}]);
+        assert.equal((await snapshot(continued)).savePath, project);
+        assert.deepEqual(JSON.parse(await fs.readFile(project)).state.cells, pending.state.cells);
+
         const config = JSON.parse(await fs.readFile(path.join(root, "app/big5/data/default-config.json")));
         config.profilePath = path.join(root, "app/big5/data", config.profilePath);
         config.fontPath = path.join(root, "assets/fonts/uming.ttc");
@@ -135,6 +212,7 @@ async function run() {
         await assert.rejects(fs.stat(legacyOutput), {code: "ENOENT"});
         console.log("PASS: native Save As Big5 ANSI cancellation and new-file save; reopened exact edited cells");
         console.log("PASS: wide, small and tall ANSI reopened exactly and accepted another edit");
+        console.log("PASS: normal Save, close/reopen/edit, disk-conflict retention and retry, Save As adoption and explicit .mb5");
     } finally {
         dialog.showSaveDialog = originalDialog;
         await fs.rm(scratch, {recursive: true, force: true});

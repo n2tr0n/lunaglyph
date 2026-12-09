@@ -2,7 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-async function writeNewFile({bytes, destination}, filesystem = fs) {
+async function writeNewFile({bytes, destination, includeCanonicalPath = false}, filesystem = fs) {
     const snapshot = Buffer.from(bytes);
     const selected = path.resolve(destination);
     const directory = await filesystem.realpath(path.dirname(selected));
@@ -36,9 +36,10 @@ async function writeNewFile({bytes, destination}, filesystem = fs) {
         }
         throw error;
     }
+    const saved = {path: selected, ...(includeCanonicalPath && {canonicalPath: canonical})};
     try { await filesystem.unlink(temporary); }
-    catch (cleanupError) { return {path: selected, cleanupError}; }
-    return {path: selected};
+    catch (cleanupError) { return {...saved, cleanupError}; }
+    return saved;
 }
 
 module.exports = {writeNewFile};

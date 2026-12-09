@@ -2,8 +2,8 @@
 
 LunaGlyph is a desktop editor for drawing Taiwanese Big5 ANSI art. Draw with a Big5
 character bank, apply different colours to each half of a character, and open
-existing Big5 `.ans` artwork. Save your work as an editable `.mb5` project or
-export a PNG.
+existing Big5 `.ans` artwork. Save your work as editable Big5 ANSI (`.ans`) or
+export a PNG. The editable `.mb5` project format is also available.
 
 © 2026 Paul Lopez
 

@@ -42,4 +42,9 @@ function readAnsiDimensions(bytes) {
     return {artwork: bytes.subarray(0, end), columns: columns || undefined, rows: rows || undefined};
 }
 
-module.exports = {readAnsiDimensions, withAnsiDimensions};
+function hasExternalAnsiMetadata(bytes) {
+    const {artwork, columns, rows} = readAnsiDimensions(bytes);
+    return artwork !== bytes && (!columns || !rows || !bytes.equals(withAnsiDimensions(artwork, columns, rows)));
+}
+
+module.exports = {readAnsiDimensions, withAnsiDimensions, hasExternalAnsiMetadata};

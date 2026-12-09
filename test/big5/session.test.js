@@ -65,14 +65,11 @@ test("save_before_open_uses_active_old_profile", async t => {
     assert.equal(saved.profileHash, old.profile.fingerprint); assert.deepEqual(saved.rendering, old.rendering); assert.deepEqual(saved.cells[0].bytes, [65]);
     assert.equal(s.activeResources().profile, fresh.profile);
 });
-for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "ansi-save-as-overlap"]) {
+for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "first-save-overlap"]) {
     test(`post_confirmation_save_refreshes_project_candidate_${mode}`, async t => {
         const {s, dir, files, old, fresh} = await multi(t);
         let candidatePath = files.old;
-        if (mode === "ansi-save-as-overlap") {
-            const raw = path.join(dir, "source.ans"); await fs.writeFile(raw, "B");
-            assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
-        } else assert.equal((await s.dispatch({type: "open", kind: "project", path: files.old})).ok, true);
+        if (mode !== "first-save-overlap") assert.equal((await s.dispatch({type: "open", kind: "project", path: files.old})).ok, true);
         if (mode === "parent-alias") {
             const alias = path.join(dir, "alias"); await fs.symlink(dir, alias);
             candidatePath = path.join(alias, "old.mb5");
@@ -80,7 +77,7 @@ for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "a
         if (mode === "symlink-open") {
             candidatePath = path.join(dir, "link.mb5"); await fs.symlink(files.old, candidatePath);
         }
-        assert.equal((await s.dispatch({type: mode === "ansi-save-as-overlap" ? "replace" : "place", x: 0, y: 0, bytes: [65]})).ok, true);
+        assert.equal((await s.dispatch({type: "place", x: 0, y: 0, bytes: [65]})).ok, true);
         const edited = s.snapshot().state;
         const result = await s.dispatch({type: mode === "revert" ? "revert" : "open", kind: "project", path: candidatePath,
             confirm: async () => "save", chooseDestination: async () => files.old});
@@ -88,7 +85,7 @@ for (const mode of ["revert", "current-open", "parent-alias", "symlink-open", "a
         assert.deepEqual(s.snapshot().state, edited, 'Never activate the pre-save file as a clean checkpoint');
         assert.deepEqual(JSON.parse(await fs.readFile(files.old, "utf8")).state, edited);
         assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false);
-        assert.equal(s.activeResources().profile, mode === "ansi-save-as-overlap" ? fresh.profile : old.profile);
+        assert.equal(s.activeResources().profile, mode === "first-save-overlap" ? fresh.profile : old.profile);
         assert.equal(s.snapshot().projectPath, candidatePath);
     });
 }
@@ -114,13 +111,12 @@ for (const failure of ["read", "render"]) {
 }
 test("post_save_refresh_failure_retains_new_Save_As_path_and_default_resources", async t => {
     const {s, dir, files, options, fresh} = await multi(t);
-    const raw = path.join(dir, "source.ans"), savedPath = path.join(dir, "legitimate.mb5"); await fs.writeFile(raw, "B");
-    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: raw})).ok, true);
+    const savedPath = path.join(dir, "legitimate.mb5");
     assert.equal((await s.dispatch({type: "replace", x: 0, y: 0, bytes: [65]})).ok, true);
     const before = s.snapshot(), resources = s.activeResources();
     const result = await s.dispatch({type: "open", kind: "project", path: files.old, chooseDestination: async () => savedPath,
         confirm: async () => { options.failRender = "old"; return "save"; }});
-    assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), {...before, dirty: false, projectPath: savedPath});
+    assert.equal(result.ok, false); assert.deepEqual(s.snapshot(), {...before, dirty: false, projectPath: savedPath, savePath: savedPath});
     assert.equal(s.activeResources(), resources); assert.equal(resources.profile, fresh.profile);
     assert.deepEqual(JSON.parse(await fs.readFile(savedPath, "utf8")).state, before.state);
 });
