@@ -1,20 +1,108 @@
 export const cols = 80;
 export const rows = 24;
+const maxDepartedRows = 2048;
+export class ScrollEvidenceLimit extends Error {}
 
 function createSession({ AnsiParser, TermBuf }) {
     const terminal = new TermBuf(cols, rows, "ptt");
     return { terminal, parser: new AnsiParser(terminal, { stream: { isUtf8: false } }) };
 }
 
-function snapshot({ terminal, parser }) {
-    const cells = terminal.lines.map(line => line.map(cell => ({
+const copyLine = line => line.map(cell => ({
         ch: cell.ch, isDBCSLead: cell.isDBCSLead, isDBCSTrail: cell.isDBCSTrail,
         fg: cell.fg, bg: cell.bg, bright: cell.bright, blink: cell.blink,
         invert: cell.invert, underLine: cell.underLine
-    })));
+}));
+
+function snapshot({ terminal, parser }) {
+    const cells = terminal.lines.map(copyLine);
     const end = { row: terminal.cur_y, column: terminal.cur_x, pendingLead: parser.pendingLead,
         escapeState: parser.state, escapeBuffer: parser.esc };
     return { cells, end };
+}
+
+export function replayCorpusStream(bytes, upstream) {
+    const session = createSession(upstream);
+    const { terminal, parser } = session;
+    const departed = [];
+    const blank = JSON.stringify(copyLine(terminal.lines[0]));
+    const scroll = terminal.scroll;
+    terminal.scroll = function (up, n) {
+        // Snapshot the lines the pinned buffer is about to clear and reuse.
+        let start = Number.isFinite(this.scrollStart) ? Math.floor(this.scrollStart) : 0;
+        let end = Number.isFinite(this.scrollEnd) ? Math.floor(this.scrollEnd) : this.rows - 1;
+        if (end <= start) {
+            start = 0;
+            if (end < 1) end = this.rows - 1;
+        }
+        start = Math.max(0, Math.min(this.rows - 1, start));
+        end = Math.max(0, Math.min(this.rows - 1, end));
+        const count = Math.min(end - start + 1, Number.isFinite(n) && n > 0 ? Math.floor(n) : 1);
+        if (departed.length + count > maxDepartedRows) {
+            throw new ScrollEvidenceLimit(`Replay scroll capture exceeds ${maxDepartedRows} rows`);
+        }
+        const first = up ? end - count + 1 : start;
+        for (let y = first; y < first + count; y++) departed.push(copyLine(this.lines[y]));
+        return scroll.call(this, up, n);
+    };
+    try {
+        parser.feed(bytes);
+    } finally {
+        terminal.scroll = scroll;
+    }
+    return { ...snapshot(session), departed, blank, lines: terminal.lines };
+}
+
+const equivalent = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+export function compareCorpusReplay(before, after) {
+    const patterns = new Set();
+    const first = {};
+    const beforeRows = [...before.departed, ...before.cells].map(line => JSON.stringify(line));
+    const afterRows = [...after.departed, ...after.cells].map(line => JSON.stringify(line));
+    const trim = (lines, blank) => {
+        while (lines.length && lines.at(-1) === blank) lines.pop();
+        return lines;
+    };
+    const padding = before.blank && before.blank === after.blank &&
+        equivalent(trim(beforeRows, before.blank), trim(afterRows, after.blank));
+    function record(pattern, evidence) {
+        if (!patterns.has(pattern)) first[pattern] = evidence;
+        patterns.add(pattern);
+    }
+    for (const [label, left, right] of [
+        ["scrolled", before.departed, after.departed], ["eof", before.cells, after.cells]
+    ]) {
+        if (equivalent(left, right)) continue;
+        if (padding) {
+            record("ptt:blank-row-padding", { originalScrolled: before.departed.length, savedScrolled: after.departed.length });
+            continue;
+        }
+        if (left.length !== right.length) record(`ptt:${label}:row-count`, { original: left.length, saved: right.length });
+        for (let row = 0; row < Math.min(left.length, right.length); row++) {
+            for (let column = 0; column < left[row].length; column++) {
+                const original = left[row][column], saved = right[row][column];
+                if (equivalent(original, saved)) continue;
+                const evidence = { row, column, original, saved };
+                if (original.ch !== saved.ch) record(`ptt:${label}:identity`, evidence);
+                if (original.isDBCSLead !== saved.isDBCSLead || original.isDBCSTrail !== saved.isDBCSTrail) {
+                    record(`ptt:${label}:dbcs`, evidence);
+                }
+                for (const field of ["fg", "bg", "bright", "blink", "invert", "underLine"]) {
+                    if (original[field] !== saved[field]) record(`ptt:${label}:${field}`, evidence);
+                }
+            }
+        }
+    }
+    if (before.end.row !== after.end.row || before.end.column !== after.end.column) {
+        record("ptt:cursor", { original: [before.end.row, before.end.column], saved: [after.end.row, after.end.column] });
+    }
+    for (const field of ["pendingLead", "escapeState", "escapeBuffer"]) {
+        if (before.end[field] !== after.end[field]) {
+            record(`ptt:${field}`, { original: before.end[field], saved: after.end[field] });
+        }
+    }
+    return { patterns: [...patterns].sort(), first };
 }
 
 export function accountForInstances(expected, observed, cells) {

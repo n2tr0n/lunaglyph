@@ -3,7 +3,8 @@ import { TermBuf, termColors } from "./src/js/term_buf.js";
 import { initUAO, b2uTable } from "./src/conv/uao.js";
 import { DEFAULT_PREFS } from "./src/js/pref.js";
 import { CanvasRenderer } from "./src/components/Canvas/CanvasRenderer.js";
-import { cols, rows, replayCases, replayCheckpoints } from "./replay-core.mjs";
+import { cols, rows, replayCases, replayCheckpoints, replayCorpusStream, compareCorpusReplay,
+    ScrollEvidenceLimit } from "./replay-core.mjs";
 import { inkByHalf, verifyBlankTile } from "./replay-pixels.mjs";
 import { classifySweepTile, makeSweepPage, sweepInventory, sweepPageSize } from "./replay-sweep.mjs";
 
@@ -99,6 +100,43 @@ window.captureStreams = async streams => {
         replayCheckpoints(Uint8Array.from(bytes), upstream, checkpoints, captureFrame));
     return { environment, captures };
 };
+
+let corpusPair;
+window.prepareCorpusReplay = () => {
+    initUAO();
+    return prepareCanvas();
+};
+
+window.compareCorpusFiles = async (original, saved) => {
+    function replay(encoded) {
+        try {
+            return replayCorpusStream(Uint8Array.from(atob(encoded), char => char.charCodeAt(0)), upstream);
+        } catch (error) {
+            if (!(error instanceof ScrollEvidenceLimit)) throw error;
+            return { error: "SCROLL_EVIDENCE_LIMIT" };
+        }
+    }
+    const before = replay(original);
+    const after = saved === null ? null : replay(saved);
+    corpusPair = { before, after };
+    const summary = async capture => {
+        if (capture.error) return capture;
+        const bytes = new TextEncoder().encode(JSON.stringify([capture.departed, capture.cells, capture.end]));
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        return { scrolledRows: capture.departed.length, end: capture.end,
+            sha256: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") };
+    };
+    return {
+        original: await summary(before), saved: after && await summary(after),
+        comparison: after && !before.error && !after.error && compareCorpusReplay(before, after)
+    };
+};
+
+window.captureCorpusPair = () => Object.fromEntries(Object.entries(corpusPair)
+    .filter(([, capture]) => capture && !capture.error).map(([label, capture]) => {
+        const { departed, lines } = capture;
+        return [label, { ...captureFrame(capture, lines), departed }];
+    }));
 
 let characterSweep;
 

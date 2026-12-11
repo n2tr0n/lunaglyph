@@ -13,7 +13,7 @@ const { readAnsiDimensions } = require("../../app/big5/ansi-sauce");
 
 const scheme = "ptt-replay";
 const host = "local";
-const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep) --out NEW_DIR";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep | --collection DIR [--pilot | --only NAME]) --out NEW_DIR";
 const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
     ".css": "text/css", ".woff2": "font/woff2" };
 
@@ -139,16 +139,19 @@ async function run() {
     const { values } = parseArgs({ args: process.argv.slice(2), options: {
         upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" },
         sample: { type: "string" }, corpus: { type: "string" }, edited: { type: "string" },
-        file: { type: "string" }, out: { type: "string" }
+        file: { type: "string" }, out: { type: "string" }, collection: { type: "string" },
+        pilot: { type: "boolean" }, only: { type: "string" }
     } });
-    const { upstream, controls, sweep, sample, corpus, edited, file, out } = values;
+    const { upstream, controls, sweep, sample, corpus, edited, file, out, collection, pilot, only } = values;
     const hasSample = sample !== undefined;
-    if (!upstream || !out || [controls, sweep, hasSample, file !== undefined].filter(Boolean).length !== 1 ||
+    if (!upstream || !out || [controls, sweep, hasSample, file !== undefined, collection !== undefined].filter(Boolean).length !== 1 ||
+        ((pilot || only !== undefined) && !collection) || (pilot && only !== undefined) ||
         (hasSample ? !sample || !corpus : corpus !== undefined) ||
         (file !== undefined && extname(file).toLowerCase() !== ".ans") ||
         (edited !== undefined && (sample !== "B5-0022" || extname(edited).toLowerCase() !== ".ans"))) throw new Error(usage);
     const { readSample, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
     const assets = readUpstream(upstream);
+    const output = collection ? (await import("./replay-corpus.mjs")).collectionOutputPath(collection, out) : out;
     let streams = controls ? (await import("./replay-controls.mjs")).controlInputs() :
         sample ? [readSample(corpus, sample)] : null;
     const identity = { revision, upstreamHashes, sample };
@@ -175,12 +178,12 @@ async function run() {
         ];
     }
     try {
-        mkdirSync(out);
+        mkdirSync(output);
     } catch (error) {
         if (error.code === "EEXIST") throw new Error(`Output directory already exists: ${out}`);
         throw error;
     }
-    const write = (file, content) => writeFileSync(join(out, file), content, { flag: "wx" });
+    const write = (file, content) => writeFileSync(join(output, file), content, { flag: "wx" });
     await app.whenReady();
     installLocalPage(assets);
     const win = new BrowserWindow({ show: false, webPreferences: {
@@ -188,7 +191,11 @@ async function run() {
     } });
     try {
         await win.loadURL(`${scheme}://${host}/replay-page.html`);
-        if (sweep) {
+        if (collection) {
+            const { runCollection } = await import("./replay-corpus-run.mjs");
+            await runCollection({ collection, pilot, only, out: output, write, ptt: win.webContents, BrowserWindow,
+                identity: { revision, upstreamHashes }, environment: captureEnvironment, decodeCapture });
+        } else if (sweep) {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
         } else {
             await writeStreams(win, write, identity, streams, sha256);

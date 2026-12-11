@@ -15,13 +15,17 @@ directory can be linked from the original checkout; replay does not load the
 LunaGlyph profile or override the client's fonts. The `fc-match` inventory
 describes candidate files and face indices, not the actual Canvas choice.
 
-If the full pinned source is not available locally, restore it once in a
-new local directory. This is the only step that needs network access:
+Keep the full pinned source in the original checkout's ignored `.local-corpus`
+directory so worktree removal and temporary-directory cleanup do not remove
+it. The older `ptt-term-probe/upstream` directory is a parser-only subset.
+If the full copy is not available, restore it once. This is the only step
+that needs network access:
 
 ```bash
+REPO=/home/me/repo/moeB5ius
 PIN=c782dff8a88449a6402e63a21b28c2db2b0e00d2
-OUT=$(mktemp -d /tmp/opencode/ptt-term-replay.XXXXXX)
-UPSTREAM="$OUT/upstream"
+UPSTREAM="$REPO/.local-corpus/ptt-term-$PIN"
+mkdir "$UPSTREAM"
 git init "$UPSTREAM"
 git -C "$UPSTREAM" fetch --depth=1 https://github.com/ptt/ptt-term.git "$PIN"
 git -C "$UPSTREAM" switch --detach "$PIN"
@@ -37,13 +41,14 @@ the basis for this harness; their files and reports stay local.
 ## Run and check
 
 From the worktree containing the harness, set `REPO` to the original checkout
-with the local intake and dependencies, and use the `UPSTREAM` and `OUT`
-paths above or existing equivalents. Each run requires a new output directory.
+with the local intake and dependencies, and set `UPSTREAM` to the verified
+source directory above. Each capture requires a new output directory.
 
 ```bash
 REPO=/home/me/repo/moeB5ius
 CORPUS="$REPO/.local-corpus"
 ELECTRON="$REPO/node_modules/.bin/electron"
+OUT=$(mktemp -d /tmp/opencode/ptt-term-replay.XXXXXX)
 
 capture() {
     timeout --kill-after=5s 120s bash scripts/headless-run.sh \
@@ -208,8 +213,106 @@ All 19,782 two-byte entries in the packaged default mapping resolve to the
 same characters in the pinned mapping table; matching identities do not
 guarantee matching font shapes.
 Compare cell behavior and appearance within the same client and settings;
-cross-client font appearance, additional controls, the full corpus, and live
-posting still need separate checks.
+cross-client font appearance, additional controls, and live posting still
+need separate checks.
+
+## Validate the supplied collection
+
+Use the verified `UPSTREAM`, `CORPUS`, and `ELECTRON` paths above. The runner
+expects the screened collection of 5,172 `.ans` paths, checks the known
+duplicate and three binary exclusions, and rehashes all paths after the run.
+Select and run the same 50-file stratified pilot twice before the full batch:
+
+```bash
+OUT=$(mktemp -d "$CORPUS/p511-roundtrip.XXXXXX")
+run_collection() {
+    limit=$1
+    shift
+    timeout --kill-after=5s "$limit" bash scripts/headless-run.sh \
+        "$ELECTRON" test/ptt-term/replay-harness.cjs --upstream "$UPSTREAM" \
+        --collection "$CORPUS/full-set-ptt-ansi-7k" "$@"
+}
+run_collection 120s --pilot --out "$OUT/pilot-1" &&
+    run_collection 120s --pilot --out "$OUT/pilot-2" &&
+    diff -qr "$OUT/pilot-1" "$OUT/pilot-2"
+```
+
+Check that the pilot replays 50 originals, replays all completed saves,
+and has zero `failed` results. `refused` means the editor rejected a known
+unsupported input; `failed` means an unexpected error or an editor round-trip
+mismatch. Then run the full batch with `run_collection 1200s --out "$OUT/full"`.
+Use `--only NAME --out "$OUT/example"` to reproduce a ledger entry, including its
+Canvas evidence.
+
+The batch uses the production importer, file writer and importer again under
+the packaged default profile. The edited-ANSI test above separately verifies
+the normal window and command flow. The pinned terminal compares each cell's
+identity, DBCS flags and attributes at EOF and before scroll removes rows.
+Valid SAUCE footers are read for editor import and kept in the original;
+the terminal receives the artwork bytes without the footer. If the editor
+rejects a footer, the runner replays the raw input and marks that result as
+raw, not an artwork-only comparison. The runner bounds pre-scroll capture
+at 2,048 rows per stream; hitting that limit is a failed replay, not an
+exact match. Changed footers, blank-row padding and cursor differences are
+recorded separately.
+An exact result has no reported discrepancy. Exit zero means the runner
+finished accounting for the requested inputs and the original hashes match;
+check `report.json` for `strictMatch`, stage counts and discrepancy patterns.
+Missing `report.json` means the run did not finish.
+
+The run keeps `inventory.json`, `selection.json`, `files.jsonl`, the saved
+copies, and Canvas/cell captures for all pilot files and the first example
+of each pattern. These contain private corpus material. Keep the entire
+output directory local and ignored.
+
+### Full collection evidence
+
+The two 50-file pilot runs produced byte-identical artifacts. The final batch
+replayed all **5,168** distinct text originals and all **4,937** saved copies
+under Linux/Xvfb, Electron 28.0.0 and Chromium 120.0.6099.56 with software
+rendering. All 4,937 copies reopened with exact editor dimensions, cell
+ownership, stored character bytes, foreground, background and blink. The
+editor refused 231 inputs; there were no runner failures. An independent
+check reconciled the inventory, ledger, saved files, discrepancy counts and
+captured examples, and rehashed all **5,172** original paths. `34.ans` duplicates
+`33.ans`; the excluded binaries were `1181.ans`, `3490.ans` and `3491.ans`.
+
+Strict `ptt-term` parity **did not pass**: 3,039 exact matches and 1,898
+differences among the saved copies. The following groups are disjoint;
+the per-field observations in `report.json` can overlap. Reproduce any example
+with the `--only NAME` command above.
+
+| Terminal difference | Files | Example and observation |
+| --- | ---: | --- |
+| Cursor only | 1,544 | `100.ans`: the saved row is padded from 78 to 80 cells, leaving the EOF cursor two columns farther right. Cells match. |
+| Trailing blank-row padding | 1 | `4567.ans`: the combined scrolled and visible cells agree after removing trailing default blank rows; the raw viewport/cursor differs. |
+| Cell difference, at most 80 columns | 202 | `1010.ans`: 44 LF-only separators become CRLF; the pinned terminal scrolls 65 rows before save and 21 after. In a separate diagnostic, changing only lone LF to CRLF in the original bytes removed every cell difference across these 202 files. Of those, 52 then matched exactly and 150 differed only in cursor position. |
+| Cell difference, over 80 columns with no lone LF | 146 | `1172.ans`: padding physical rows to 94 columns changes the scrolled count from 2 to 22. Padding the original in a separate diagnostic produced the saved replay. |
+| Cell difference, over 80 columns with lone LF | 5 | `1606.ans`: both the 80-column width boundary and line-ending conversion apply. The table identifies the conditions present; it does not allocate the difference to one cause. |
+
+The 231 refusals are separate from the parity comparison:
+
+| Editor refusal | Files | Example |
+| --- | ---: | --- |
+| Save blocked by a retained incomplete escape tail | 197 | `1000.ans` |
+| Standalone CR | 11 | `1019.ans` |
+| Physical row overflow | 9 | `1137.ans` |
+| NUL byte | 6 | `1182.ans` |
+| Incomplete Big5 pair | 4 | `1214.ans` |
+| Physical row count over the editor limit | 2 | `4730.ans` |
+| Incomplete escape during import | 1 | `693.ans` |
+| Malformed Big5 pair | 1 | `5822.ans` |
+
+Local evidence: `.local-corpus/p511-roundtrip-final.ztBNzk/full/` in the original
+checkout. `report.json` SHA-256:
+`37b8facc2ca4ab0d0587c81d3fe6172a9a6802c64f668679154f0fdfea8a9997`.
+`files.jsonl` SHA-256:
+`dde3409910143a861dc496394ae64df395ca85826b9cfdf6b19c9dc8b88123a6`.
+`triage.json` records the disjoint groups and the LF-only diagnostic. The
+configured replay suite passed all 16 checks, including the normal-window
+edited-file workflow and the pinned pre-scroll test. This batch is offline
+evidence; named desktop-client comparison and final PTT/BBS acceptance
+remain open.
 
 ## Sweep the mapped Big5-UAO repertoire
 
