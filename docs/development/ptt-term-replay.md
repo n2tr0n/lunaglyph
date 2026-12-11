@@ -588,6 +588,23 @@ Evidence: `.local-corpus/p511-orphan-recovery-final.pv3dun/full/`;
 `80dbbee7cad984c3df0d8402411fcc2df205add042ccbba9e4b6bbc6c3fe7658`.
 Core: 1,501 passed, four skipped, none failed. Configured PTT: 16 passed.
 
+### Editable copies of the three remaining previews
+
+The user chose editable copies that reproduce the previews, including
+the wrapped original preview for `3853.ans`. The `3853.ans` and
+`5769.ans` copies insert physical row breaks in the last row at the
+pinned client's 125- and 100-column wrap positions, respectively. No
+artwork bytes were removed from either file. The `5822.ans` copy uses
+the approved space substitution and CRLF line endings.
+
+The three copied ANSI files reproduced the pinned preview PNGs
+byte-for-byte at the same viewport settings. Linux/Xvfb LunaGlyph
+opened both ANSI and `.mb5` at 125×29, 100×76, and 80×102,
+respectively, with matching cell grids. Each `.mb5` retains the
+original bytes. Originals still match their baseline hashes; the
+copies do not change which originals the importer refuses. Files and
+hash report: `.local-corpus/p511-editable-preview-copies.JRIOnH/`.
+
 ## Sweep the mapped Big5-UAO repertoire
 
 Use the same pinned setup as above. `--sweep`, `--controls` and `--sample`
