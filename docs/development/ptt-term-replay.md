@@ -146,10 +146,13 @@ place; **Save As Editable Project…** keeps the project format available.
 The writer supports LunaGlyph's current canvas limits: 200 columns, 800 rows,
 and 160,000 cells, using the packaged default configuration and its resources.
 It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
-including both halves of a split character. It retains trailing blank cells and
-rows. SGR plus CRLF describes the current artwork; the original control stream
-is not copied. New `.ans` destinations cannot replace existing files and
-require the filesystem to support hard links. In-place Save stages the full
+including both halves of a split character. It retains the full canvas. When
+saving an imported wide canvas at its original dimensions, the writer keeps
+each source row's width and extends it to include any current drawing, omitting
+only default spaces beyond both. SGR plus CRLF describes the current artwork;
+the original control stream is not copied. New `.ans` destinations cannot
+replace existing files and require the filesystem to support hard links.
+In-place Save stages the full
 replacement beside the active file. If the target changed on disk or contains
 external SAUCE metadata the writer cannot preserve, use Save As to keep both
 versions. A failed write leaves the active path and unsaved edits intact.
@@ -192,7 +195,8 @@ including when the source is retained in an editable project. The
 Metadata-free files open at a minimum of 80×23 and expand to fit their
 physical rows within the editor limits. LunaGlyph adds a [SAUCE dimensions
 record](https://www.acid.org/info/sauce/sauce.htm) when the canvas is narrower
-than 80 columns or shorter than 23 rows, so it can reopen at exactly that size.
+than 80 columns or shorter than 23 rows, or a saved wide canvas would
+otherwise reopen narrower than its declared width.
 The saved source hash covers the whole input, including a footer if present;
 Save As writes the current artwork and does not copy external metadata such
 as author or comments. Widths over 80 save intact with a warning that they
@@ -290,6 +294,65 @@ with the `--only NAME` command above.
 | Cell difference, over 80 columns with no lone LF | 146 | `1172.ans`: padding physical rows to 94 columns changes the scrolled count from 2 to 22. Padding the original in a separate diagnostic produced the saved replay. |
 | Cell difference, over 80 columns with lone LF | 5 | `1606.ans`: both the 80-column width boundary and line-ending conversion apply. The table identifies the conditions present; it does not allocate the difference to one cause. |
 
+In side-by-side review of `1010.ans`, the user judged LunaGlyph's saved
+rendering correct and the original's pinned-terminal rendering wrong for
+this artwork. It remains a strict replay difference; the judgment does not
+apply to the other LF-only files without review.
+
+The user set aside `1172.ans` as possibly invalid artwork. Its original
+contains suspicious text (`XXIIXXII` and `XXMCXXII`) beyond column 80.
+Removing just those strings in memory left three overlong rows; removing
+all content beyond column 80 stopped wrapping and scrolling. Keep this file
+in the corpus totals and keep the measured save-padding difference. Do not
+use it to decide what faithful playback of valid wide artwork should look like.
+
+On revisit, the user accepted the full-width appearance of `1172.ans`.
+With the row-width fix, the original and saved copy produce identical
+94×23 LunaGlyph PNGs and exact pinned 80-column replay. Both letter
+strings are outside the portrait and past column 80. The diagnostic
+toggle masks only those strings at the same width; the review did not
+establish whether they were intentional or approve removing them.
+Local evidence: `.local-corpus/p511-1172-review.bZ0TuZ/`.
+
+The user distinguishes wide artwork from 80-column PTT suitability:
+artwork wider than 80 columns may be valid in a viewer that supports its
+width. Keep these files in the corpus and preserve the full editor canvas.
+Treat the pinned 80-column replay as evidence of what happens in PTT,
+not as a verdict on whether the wide artwork is valid. Report changes
+caused by LunaGlyph's save padding separately from the original's wrap.
+
+A follow-up counted automatic wraps separately from explicit LF in the
+pinned parser for all 159 successful saves wider than 80 columns. At 80
+columns, 151 saved copies added wraps and scrolled more; 8 had unchanged
+wrap and scroll counts. For the 146 affected CRLF-only files, adding
+spaces to the original rows in memory, without changing their line endings,
+reproduced the saved wrap count in every case. For example, `1180.ans`
+(81 columns) went from 5 wraps to 23, both after real save and with padding
+alone. Neither stream wrapped at 81 columns. At each artwork's full width,
+154 of 159 original/saved pairs had no automatic wraps in either stream;
+that diagnostic measures wrap counts, not full-render parity.
+
+After the row-width fix, all 159 wide canvases reopened with exact editor
+grids. None gained wraps in the pinned 80-column parser. Of the 154 originals
+with no lone LF, 153 replayed exactly and `4377.ans` differed only in cursor
+position (its 21 physical rows still save with the editor's minimum of 23).
+The five wide lone-LF files still changed playback under the existing CRLF
+save policy; they no longer gained wraps. The normal file-I/O pilot
+`1180.ans` reopened as 81×23 and matched the original PTT replay and pixels
+exactly. A separate edit beyond its last short row's original extent reopened
+with the new `X`; only that cell and the cursor changed in PTT. Local evidence:
+`.local-corpus/p511-wide-padding.SHEeRK/`.
+
+The user accepted the appearance of `100.ans`. Its original and saved
+PNG captures are byte-identical; the cursor stops two columns later after
+save. This example passes visual review and retains its cursor-only result
+in the strict replay report.
+
+The user also accepted the appearance of the `1000.ans` diagnostic with
+only its 23 LF line breaks changed to CRLF. Pinned replay then scrolled zero
+rows instead of 23. The diagnostic left the unfinished final command
+intact; LunaGlyph's save refusal and the original file are unchanged.
+
 The 231 refusals are separate from the parity comparison:
 
 | Editor refusal | Files | Example |
@@ -303,6 +366,16 @@ The 231 refusals are separate from the parity comparison:
 | Incomplete escape during import | 1 | `693.ans` |
 | Malformed Big5 pair | 1 | `5822.ans` |
 
+All 11 standalone-CR refusals contain the extra CR only in `CR CR LF`
+line endings. LunaGlyph now accepts that specific sequence as one line
+break and keeps the exact source bytes. Other standalone CR sequences
+remain unsupported. The follow-up production import/save/reopen checks
+passed for all 11 originals, with exact reopened editor grids, unchanged
+source hashes, and identical pinned PTT pixels and scroll counts. All 11
+saved copies differed only in the final cursor position. The full
+collection numbers above describe the baseline before this fix. Local
+follow-up evidence: `.local-corpus/p511-crcrlf-check.BIjuYp/`.
+
 Local evidence: `.local-corpus/p511-roundtrip-final.ztBNzk/full/` in the original
 checkout. `report.json` SHA-256:
 `37b8facc2ca4ab0d0587c81d3fe6172a9a6802c64f668679154f0fdfea8a9997`.
@@ -313,6 +386,64 @@ configured replay suite passed all 16 checks, including the normal-window
 edited-file workflow and the pinned pre-scroll test. This batch is offline
 evidence; named desktop-client comparison and final PTT/BBS acceptance
 remain open.
+
+### Full rerun after the carriage-return and wide-row fixes
+
+The rerun replayed all 5,168 distinct text originals and 4,948 saved copies:
+**3,186 exact in PTT**, **1,555 cursor-only**, **207 other playback
+differences**, and **220 editor refusals**. All 4,948 copies reopened with
+exact editor grids; the runner had no failures. The 207 playback differences
+were the 202 files at most 80 columns wide and the five wide files with
+lone LF. All 4,778 previously successful non-wide outputs were byte-for-byte
+identical to baseline. The inventory and original replay evidence were
+unchanged. The full rerun is in `.local-corpus/p511-wide-padding.SHEeRK/full/`;
+`report.json` SHA-256:
+`2350e320a492261808f89142b89e266ede63a160f72586f24c5f00514277f5b7`.
+The Big5 suite passed 1,494 tests with four skips; all 16 configured replay
+tests passed. Strict pinned-terminal parity and desktop-client acceptance
+remain open.
+
+For the remaining 197 unfinished-command save refusals, a pinned replay
+diagnostic removed only the final bytes in memory: 33 files ended in ESC,
+and 164 ended in ESC `[`. Every comparison matched cells, scrolled rows
+and cursor position; only the unfinished parser state differed.
+`1116.ans` is the lone-ESC example: its two visible PNG captures are
+byte-identical. The original line endings were kept in both captures.
+Local evidence: `.local-corpus/p511-tail-diagnostic.qpaQN0/`;
+`report.json` SHA-256:
+`f3f95b59cfe10c834fcafc5d8f15d02dbd12fd8287d5f6376a64315bd7caef21`.
+This is an EOF diagnostic, not a decision to drop the bytes or a test
+of playback when more bytes follow the incomplete command.
+
+The odd wrap in `1116.ans` is separate: all 22 line breaks are lone LF,
+and the source rows are 65–75 cells wide. In pinned playback the second
+and third source rows start at zero-based columns 70 and 61. Converting
+only LF to CRLF in a diagnostic copy dropped scrolling from 19 rows to
+zero. The unfinished ESC and the parser's final state stayed the same.
+The user accepted the appearance of the CRLF-only version of `1116.ans`.
+
+All six NUL import refusals had exactly one NUL, at EOF, with no embedded
+NULs. Removing that byte in each diagnostic copy allowed import and
+left the pinned cells, scroll and cursor unchanged. The `1182.ans`
+original and diagnostic PNGs are byte-identical, and the user accepted
+its appearance. Local evidence:
+`.local-corpus/p511-nul-diagnostic.5w9X6h/`, `report.json` SHA-256
+`5e4f7e9fec8f4d2b94b0d33677ded738c2f7a29d58776d706bbc5519920acd40`.
+LunaGlyph now accepts one NUL at physical EOF, retaining the exact source
+bytes and rejecting embedded or repeated NULs. All six production
+save/reopens restored the exact editor grid; the saved copies omit that
+non-rendering byte and match PTT pixels and scrolling, with only
+cursor-position differences. Original hashes are unchanged. Local
+verification: `.local-corpus/p511-nul-verified.Yurjo3/`. The Big5 suite
+passed 1,498 tests with four skips.
+
+The nine width-limit refusals have measured physical row maxima from
+208–283 columns (seven files), or 842 and 1,178 columns (two outliers).
+In `5442.ans`, 90 of 93 rows exceed 200 columns. Replaying the unchanged
+original at 234×93 with the pinned parser and renderer produced a full
+cityscape with zero rows scrolled off; standard 80×24 replay scrolled
+254 rows. LunaGlyph rejects the original at its 200-column import limit.
+Local evidence: `.local-corpus/p511-width-diagnostic.jd5y9C/`.
 
 ## Sweep the mapped Big5-UAO repertoire
 

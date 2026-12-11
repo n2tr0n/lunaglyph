@@ -7,24 +7,26 @@ const ANSI_DEFAULT_COLUMNS = 80;
 const ANSI_DEFAULT_ROWS = 23;
 
 // A physical-row visual profile, not a general terminal emulator.
-function importAnsi(input, profile, rendering) {
+function scanAnsi(input, profile, onUnit) {
     if (!(input instanceof Uint8Array)) fail("INVALID_INPUT", "Import requires raw bytes");
     if (input.length > MAX_ANSI_BYTES) fail("RESOURCE_LIMIT", "Raw ANSI import exceeds 3 MiB", MAX_ANSI_BYTES);
     const original = Buffer.from(input);
     const {artwork: bytes, columns, rows} = readAnsiDimensions(original);
-    const units = [];
+    const allowNulTail = bytes === original;
+    const rowWidths = [];
     const diagnostics = [];
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
     let widest = ANSI_DEFAULT_COLUMNS;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
     function put(pair, colors, offset) {
         if (x + pair.length > (columns ?? GRID_LIMITS.columns)) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
-        units.push({x, y, bytes: pair, attrs: colors});
+        onUnit?.({x, y, bytes: pair, attrs: colors});
         x += pair.length;
         widest = Math.max(widest, x);
     }
     for (let offset = 0; offset < bytes.length; offset++) {
         const byte = bytes[offset];
+        if (allowNulTail && byte === 0 && offset === bytes.length - 1 && pending === null) break;
         if (byte === 27) {
             const start = offset;
             if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) {
@@ -53,9 +55,11 @@ function importAnsi(input, profile, rendering) {
         } else if (byte === 10 || byte === 13) {
             if (pending) fail("INCOMPLETE_PAIR", "Line delimiter interrupted a pair", pending.offset);
             if (byte === 13) {
-                if (bytes[offset + 1] !== 10) fail("UNSUPPORTED_CONTROL", "Standalone CR is unsupported", offset);
-                offset++;
+                if (bytes[offset + 1] === 10) offset++;
+                else if (bytes[offset + 1] === 13 && bytes[offset + 2] === 10) offset += 2;
+                else fail("UNSUPPORTED_CONTROL", "Unsupported CR sequence", offset);
             }
+            rowWidths.push(x);
             y++;
             if (y >= (rows ?? GRID_LIMITS.rows)) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
             x = 0;
@@ -75,8 +79,16 @@ function importAnsi(input, profile, rendering) {
         }
     }
     if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
+    rowWidths.push(x);
+    return {original, columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1),
+        diagnostics, rowWidths};
+}
+
+function importAnsi(input, profile, rendering) {
+    const units = [];
+    const {original, columns, rows, diagnostics} = scanAnsi(input, profile, unit => units.push(unit));
     const state = structuredClone(createBlank({
-        columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1), profile, rendering
+        columns, rows, profile, rendering
     }));
     for (const unit of units) {
         const owner = unit.y * state.columns + unit.x;
@@ -87,4 +99,4 @@ function importAnsi(input, profile, rendering) {
     return freeze(state);
 }
 
-module.exports = {importAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};
+module.exports = {importAnsi, scanAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};

@@ -85,6 +85,24 @@ test("physical rows own advance, including exact-width rows and trailing empty r
     assert.equal(unitAt(end, 0, 1).bytes[0], 66);
 });
 
+test("CR CR LF is one row transition and retains source bytes, attributes, and hash", () => {
+    const bytes = Buffer.concat([sgr("31;44"), Buffer.from("A\r\r\n"), sgr("32;45"), Buffer.from("B")]);
+    const state = parse(bytes);
+    assert.deepEqual(unitAt(state, 0, 0), {x: 0, y: 0, width: 1, bytes: [65], attrs: [{fg: 1, bg: 4, blink: false}]});
+    assert.deepEqual(unitAt(state, 0, 1), {x: 0, y: 1, width: 1, bytes: [66], attrs: [{fg: 2, bg: 5, blink: false}]});
+    assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), bytes);
+    assert.equal(state.source.sha256, crypto.createHash("sha256").update(bytes).digest("hex"));
+});
+
+test("standalone CR and repeated CR delimiters other than CR CR LF reject", () => {
+    for (const bytes of [
+        Buffer.from("\r"), Buffer.from("A\rB"), Buffer.from("\r\r"),
+        Buffer.from("\r\r\r\n"), Buffer.from("A\r\r\r\nB")
+    ]) {
+        assert.throws(() => parse(bytes), {code: "UNSUPPORTED_CONTROL"});
+    }
+});
+
 test("unsupported bytes and controls fail with source offsets instead of substitution", () => {
     const cases = [
         [[0xa4], "INCOMPLETE_PAIR", 0], [[0xa4, 0x3f], "MALFORMED_PAIR", 1],
@@ -148,4 +166,36 @@ test("SAUCE comment boundaries preserve all original bytes and reject a bad mark
     assert.throws(() => parse(badMarker), {code: "INVALID_ANSI_SAUCE"});
     record[104] = 2;
     assert.throws(() => parse(raw), {code: "INVALID_ANSI_SAUCE"});
+});
+
+test("one physical-EOF NUL is ignored for the grid but retained in source", () => {
+    for (const prefix of [Buffer.from("A"), Buffer.from([0xa4, 0x40]), sgr("31")]) {
+        const raw = Buffer.concat([prefix, Buffer.of(0)]);
+        const state = parse(raw), withoutNul = parse(prefix);
+        assert.deepEqual(state.cells, withoutNul.cells);
+        assert.deepEqual([state.columns, state.rows], [withoutNul.columns, withoutNul.rows]);
+        assert.equal(state.source.bytesBase64, raw.toString("base64"));
+        assert.equal(state.source.sha256, crypto.createHash("sha256").update(raw).digest("hex"));
+    }
+});
+
+test("NUL cannot complete a pending Big5 pair or ANSI control", () => {
+    assert.throws(() => parse([0xa4, 0]), {code: "MALFORMED_PAIR", offset: 1});
+    assert.throws(() => parse([27, 91, 51, 0]));
+});
+
+test("embedded and repeated trailing NUL bytes reject", () => {
+    for (const bytes of [[0, 65, 0], [65, 0, 0]]) {
+        assert.throws(() => parse(bytes), {code: "UNSUPPORTED_CONTROL"});
+    }
+});
+
+test("NUL before a SAUCE footer is not accepted as a physical-EOF terminator", () => {
+    const record = Buffer.alloc(128);
+    record.write("SAUCE00");
+    record[94] = record[95] = 1;
+    record.writeUInt16LE(40, 96);
+    record.writeUInt16LE(10, 98);
+    const bytes = Buffer.concat([Buffer.from("A\0"), Buffer.of(26), record]);
+    assert.throws(() => parse(bytes), {code: "UNSUPPORTED_CONTROL", offset: 1});
 });

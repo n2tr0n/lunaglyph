@@ -1,7 +1,7 @@
 const {isDeepStrictEqual} = require("node:util");
 const {validateState} = require("./model");
-const {fail} = require("./util");
-const {ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
+const {fail, hash} = require("./util");
+const {scanAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
 const {withAnsiDimensions} = require("./ansi-sauce");
 
 // Use reset plus supported setters. In the pinned client, SGR 25 does
@@ -15,6 +15,31 @@ function attributes(cell) {
     return `\x1b[${params.join(";")}m`;
 }
 
+function originalRowWidths(state, profile) {
+    const source = state.source;
+    if (state.columns <= ANSI_DEFAULT_COLUMNS || source?.importProfileId !== profile.id ||
+        typeof source.bytesBase64 !== "string" || source.bytesBase64.length > Math.ceil(MAX_ANSI_BYTES / 3) * 4) {
+        return null;
+    }
+    const bytes = Buffer.from(source.bytesBase64, "base64");
+    if (hash(bytes) !== source.sha256) return null;
+    let original;
+    try {
+        original = scanAnsi(bytes, profile);
+    } catch (error) {
+        // A project may retain source from an older importer. If the current
+        // scanner rejects it, keep full-width save instead of guessing lengths.
+        if (!Number.isInteger(error.offset)) throw error;
+        return null;
+    }
+    return !original.diagnostics.length && original.columns === state.columns && original.rows === state.rows ?
+        original.rowWidths : null;
+}
+
+function isDefaultSpace(cell) {
+    return cell.bytes?.[0] === 32 && cell.fg === 7 && cell.bg === 0 && !cell.blink;
+}
+
 function encodeAnsi(state, {profile, rendering}) {
     if (state.profileId !== profile.id || state.profileHash !== profile.fingerprint ||
         !isDeepStrictEqual(state.rendering, rendering)) {
@@ -25,8 +50,9 @@ function encodeAnsi(state, {profile, rendering}) {
     }
     validateState(state, profile);
 
+    const rowWidths = originalRowWidths(state, profile);
     const parts = [];
-    let previous;
+    let previous, widestWritten = 0;
     function writeByte(byte, cell) {
         if (!previous || cell.fg !== previous.fg || cell.bg !== previous.bg || cell.blink !== previous.blink) {
             parts.push(attributes(cell));
@@ -36,8 +62,14 @@ function encodeAnsi(state, {profile, rendering}) {
     }
     for (let row = 0; row < state.rows; row++) {
         if (row) parts.push("\r\n");
-        const end = (row + 1) * state.columns;
-        for (let index = row * state.columns; index < end; index++) {
+        const start = row * state.columns;
+        let end = start + state.columns;
+        if (rowWidths) {
+            const minimum = start + (rowWidths[row] ?? 0);
+            while (end > minimum && isDefaultSpace(state.cells[end - 1])) end--;
+        }
+        widestWritten = Math.max(widestWritten, end - start);
+        for (let index = start; index < end; index++) {
             const cell = state.cells[index];
             writeByte(cell.bytes[0], cell);
             if (cell.bytes.length === 2) writeByte(cell.bytes[1], state.cells[++index]);
@@ -45,7 +77,7 @@ function encodeAnsi(state, {profile, rendering}) {
     }
     parts.push("\x1b[0m");
     const artwork = Buffer.from(parts.join(""), "latin1");
-    return state.columns < ANSI_DEFAULT_COLUMNS || state.rows < ANSI_DEFAULT_ROWS ?
+    return state.columns < ANSI_DEFAULT_COLUMNS || state.rows < ANSI_DEFAULT_ROWS || widestWritten < state.columns ?
         withAnsiDimensions(artwork, state.columns, state.rows) : artwork;
 }
 

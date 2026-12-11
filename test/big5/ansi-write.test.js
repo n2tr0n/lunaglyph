@@ -8,6 +8,7 @@ const {profile, rendering} = require("./helpers");
 const {createProjectIO} = require("../../app/big5/project-io");
 const {createSession} = require("../../app/big5/session");
 const {hash} = require("../../app/big5/util");
+const {readAnsiDimensions, withAnsiDimensions} = require("../../app/big5/ansi-sauce");
 
 const defaults = {profile: profile(), rendering: rendering()};
 const blank = (columns = 80, rows = 24) =>
@@ -75,6 +76,44 @@ test("exact canvas size survives ANSI save, with metadata only below the import 
         assert.deepEqual(reopened.cells, state.cells);
         assert.deepEqual(Buffer.from(reopened.source.bytesBase64, "base64"), bytes);
     }
+});
+
+function ansiRows(bytes) {
+    return readAnsiDimensions(bytes).artwork.toString("latin1").replace(/\x1b\[[0-9;]*m/g, "").split("\r\n");
+}
+
+test("an imported wide canvas keeps source spaces and only extends a short row to the current artwork", () => {
+    const original = Buffer.from(`A${" ".repeat(80)}\r\r\nB  \r\n\r\nC`);
+    const state = structuredClone(importAnsi(original, defaults.profile, defaults.rendering));
+    assert.deepEqual(ansiRows(encode(state)).slice(0, 5), [`A${" ".repeat(80)}`, "B  ", "", "C", ""]);
+
+    const coloredSpace = 81 + 9;
+    state.cells[coloredSpace].bg = 1;
+    const lead = 2 * 81 + 79;
+    state.cells[lead].bytes = [0xa2, 0xcc];
+    state.cells[lead + 1] = {owner: lead, bytes: null, fg: 4, bg: 2, blink: true};
+    const bytes = encode(state);
+    const rows = ansiRows(bytes);
+    assert.deepEqual(rows.slice(0, 5), [
+        `A${" ".repeat(80)}`, `B${" ".repeat(9)}`, `${" ".repeat(79)}\xa2\xcc`, "C", ""
+    ]);
+    const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
+    assert.deepEqual([reopened.columns, reopened.rows], [81, 23]);
+    assert.deepEqual(reopened.cells, state.cells);
+    assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), original);
+});
+
+test("short rows preserve a declared wide width, while resized imports retain full-width save", () => {
+    const original = withAnsiDimensions(Buffer.from("A\r\nB"), 86, 23);
+    const state = importAnsi(original, defaults.profile, defaults.rendering);
+    const bytes = encode(state);
+    assert.deepEqual(ansiRows(bytes).slice(0, 3), ["A", "B", ""]);
+    assert.equal(readAnsiDimensions(bytes).columns, 86);
+    assert.deepEqual(importAnsi(bytes, defaults.profile, defaults.rendering).cells, state.cells);
+
+    const changed = blank(86, 24);
+    changed.source = state.source;
+    assert.equal(ansiRows(encode(changed))[0].length, 86);
 });
 
 test("rejects source or rendering state the writer cannot preserve", () => {
