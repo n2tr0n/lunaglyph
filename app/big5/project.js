@@ -3,8 +3,8 @@ const {MAX_ANSI_BYTES} = require("./import");
 const {fail, freeze, hash, parseJson} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, sameSupplement} = require("./supplement-policy");
 const {OBSERVED_RENDERING_ID, observedPolicy, compatibleMapping, usesPttDigitMapping, candidateBaseMatches} = require("./supplement-policy");
-// The largest grid, 4 MiB base64 source, and escaped diagnostics need under 21 MiB.
-const MAX_PROJECT_MIB = 21;
+// The largest grid, 5 MiB source encoded as base64, and escaped diagnostics need under 26 MiB.
+const MAX_PROJECT_MIB = 26;
 const MAX_PROJECT_BYTES = MAX_PROJECT_MIB * 1024 * 1024;
 const PROJECT_VERSION = 2;
 const SUPPLEMENT_PROJECT_VERSION = 3;

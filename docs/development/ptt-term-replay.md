@@ -143,8 +143,8 @@ Use **Save a Big5 ANSI Copy…** to write an independent copy without changing
 the active file or saved checkpoint. Existing `.mb5` projects still save in
 place; **Save As Editable Project…** keeps the project format available.
 
-The writer supports LunaGlyph's current canvas limits: 300 columns, 800 rows,
-and 240,000 cells, using the packaged default configuration and its resources.
+The writer supports LunaGlyph's current canvas limits: 300 columns, 1,000 rows,
+and 300,000 cells, using the packaged default configuration and its resources.
 It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
 including both halves of a split character. It retains the full canvas. When
 saving an imported wide canvas at its original dimensions, the writer keeps
@@ -188,10 +188,11 @@ capture --sample B5-0022 --corpus "$CORPUS" --edited "$OUT/edited.ans" \
 ```
 
 Dimensions outside the editor limits, non-default resources and source import
-diagnostics are rejected before writing. The ANSI input limit is 4 MiB,
+diagnostics other than the verified incomplete escape ending are rejected
+before writing. The ANSI input limit is 5 MiB,
 including when the source is retained in an editable project. The
-3,601,602-byte maximum-size colour test exceeds the former 3 MiB limit.
-Editable project reads and writes share a 21 MiB limit so a maximum grid
+4,502,002-byte maximum-size colour test exceeds the former 4 MiB limit.
+Editable project reads and writes share a 26 MiB limit so a maximum grid
 can retain its ANSI source and diagnostics.
 
 Metadata-free files open at a minimum of 80×23 and expand to fit their
@@ -417,6 +418,22 @@ Local evidence: `.local-corpus/p511-tail-diagnostic.qpaQN0/`;
 This is an EOF diagnostic, not a decision to drop the bytes or a test
 of playback when more bytes follow the incomplete command.
 
+LunaGlyph now saves both recognized incomplete endings. It validates the
+retained source and its diagnostic, writes the normal final reset, then
+copies the exact ESC or ESC `[` bytes to the end of the artwork, before
+any generated SAUCE footer. This preserves the observed EOF behavior;
+it does not make an incomplete command safe to concatenate with later
+terminal input. Unrecognized or unverified diagnostics still block save.
+
+All 197 affected originals passed the edited ANSI save, exact reopen,
+and in-place resave check. The second saves were byte-for-byte identical
+to the first, including exactly one preserved ending; every original hash
+was unchanged. For `1000.ans` and `1116.ans`, the edited exports differed
+from the user-accepted CRLF diagnostic in only the intended displayed
+cell and retained the same unfinished parser state. Local verification:
+`.local-corpus/p511-tail-roundtrip-final.mCW54A/`, `report.json` SHA-256
+`0f61374f9de1d246dc5763d1671809b57fe08c6f90d00944dad36b56eb50834a`.
+
 The odd wrap in `1116.ans` is separate: all 22 line breaks are lone LF,
 and the source rows are 65–75 cells wide. In pinned playback the second
 and third source rows start at zero-based columns 70 and 61. Converting
@@ -475,6 +492,39 @@ These are not empty trailing padding that can safely be dropped, but
 they do not show that the entire pieces need 842- or 1,178-column
 canvases. Diagnostic PNGs are in
 `.local-corpus/p511-width-diagnostic.jd5y9C/`.
+
+The user marked `3853.ans` as probably corrupt after reviewing two
+diagnostic layouts for the last row. Moving the six candidate breaks
+into gaps kept the lower-right fragments together, but did not establish
+the intended source layout. Preserve the original and keep its width
+refusal in the corpus totals. The candidate layouts are in
+`.local-corpus/p511-3853-review.1P0xZ2/`.
+
+The two height refusals are separate from the width outliers. `4730.ans`
+has 859 physical rows; 51 rows beyond row 800 contain non-space
+characters. `5419.ans` has 960 rows, with non-space characters in 127
+rows beyond row 800. Both already use CRLF. A pinned diagnostic at
+80×859 replays `4730.ans` without scrolling and shows continuous art
+across the row-800 boundary. Evidence:
+`.local-corpus/p511-height-diagnostic.nM4dyL/`.
+
+For `1214.ans`, the final `C7` lead byte has no trail byte. Removing
+only that byte in memory allowed an 80×23 import and changed only the
+pinned parser's pending lead, not its artwork, scroll or cursor.
+Changing only LF to CRLF stopped scrolling and produced the view the
+user accepted; that version retains `C7` and still fails import.
+The original remains unchanged. Evidence:
+`.local-corpus/p511-incomplete-pair.XTWCQO/`.
+
+With the approved 1,000-row limit, both originals opened at 80×859 and
+80×960. The Linux/Xvfb check edited a cell below row 800 in each file,
+saved and reopened exact grids in `.ans` and `.mb5`, and exported full
+800×17,180 and 800×19,200 PNGs. The originals were unchanged. Unedited
+saves had the same PTT cells and scroll counts as the originals; only
+their final cursor positions differed. Evidence:
+`.local-corpus/p511-1000-authentic.4SNZ1t/`. See the
+[implementation plan](../superpowers/plans/2026-12-11-canvas-height-1000.md)
+for the bounded file limits and maximum-canvas verification.
 
 ## Sweep the mapped Big5-UAO repertoire
 

@@ -116,16 +116,66 @@ test("short rows preserve a declared wide width, while resized imports retain fu
     assert.equal(ansiRows(encode(changed))[0].length, 86);
 });
 
-test("rejects source or rendering state the writer cannot preserve", () => {
-    const diagnostic = importAnsi(Buffer.from("A\x1b["), defaults.profile, defaults.rendering);
-    assert.throws(() => encode(diagnostic), {code: "ANSI_SOURCE_DIAGNOSTICS"});
+test("writes retained ESC and ESC-bracket once after the edited artwork, including with a SAUCE footer", () => {
+    for (const suffix of ["\x1b", "\x1b["]) {
+        for (const withFooter of [false, true]) {
+            const artwork = Buffer.from(`A\nB${suffix}`, "latin1");
+            const source = withFooter ? withAnsiDimensions(artwork, 40, 10) : artwork;
+            const state = structuredClone(importAnsi(source, defaults.profile, defaults.rendering));
+            state.cells[0].bytes = [67];
+            const bytes = encode(state);
+            const savedArtwork = readAnsiDimensions(bytes).artwork;
+            assert.ok(savedArtwork.toString("latin1").endsWith(`\x1b[0m${suffix}`));
+            assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), source);
+            const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
+            assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [state.columns, state.rows, state.cells]);
+            assert.deepEqual(reopened.source.diagnostics, [
+                `INCOMPLETE_ESCAPE_TAIL at byte offset ${savedArtwork.length - suffix.length}: retained incomplete final escape; not rendered`
+            ]);
+            assert.deepEqual(encode(reopened), bytes);
+        }
+    }
+});
+
+test("rejects missing, altered, or unverified source diagnostics and incompatible rendering", () => {
+    const source = importAnsi(Buffer.from("A\x1b["), defaults.profile, defaults.rendering).source;
+    for (const metadata of [
+        {...source, sha256: "0".repeat(64)},
+        {...source, diagnostics: ["Other retained bytes"]},
+        {...source, diagnostics: [...source.diagnostics, "Other retained bytes"]},
+        {...source, bytesBase64: Buffer.from("A").toString("base64"), sha256: hash(Buffer.from("A"))}
+    ]) {
+        assert.throws(() => encode({...blank(), source: metadata}), {code: "ANSI_SOURCE_DIAGNOSTICS"});
+    }
+    for (const [columns, sourceBytes] of [
+        [80, Buffer.from("A\x1b[")],
+        [81, withAnsiDimensions(Buffer.from("A\x1b["), 81, 23)]
+    ]) {
+        const imported = importAnsi(sourceBytes, defaults.profile, defaults.rendering);
+        assert.equal(imported.columns, columns);
+        assert.throws(() => encode({...imported, source: {...imported.source, diagnostics: []}}),
+            {code: "ANSI_SOURCE_DIAGNOSTICS"});
+    }
     const alternate = blank();
     alternate.rendering.palette[1] = "ff1000";
     assert.throws(() => encode(alternate), {code: "ANSI_RESOURCES"});
 });
 
+test("a wide import with an unfinished ending keeps short physical rows on save", () => {
+    const first = "A".repeat(81);
+    const source = Buffer.from(`${first}\r\r\nB  \x1b[`);
+    const state = importAnsi(source, defaults.profile, defaults.rendering);
+    const bytes = encode(state);
+    assert.deepEqual(ansiRows(bytes).slice(0, 3), [first, "B  ", ""]);
+    assert.equal(bytes.toString("latin1").split("\r\n").length, 23);
+    assert.equal(bytes.subarray(-6).toString("latin1"), "\x1b[0m\x1b[");
+    const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
+    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [81, 23, state.cells]);
+    assert.deepEqual(encode(reopened), bytes);
+});
+
 test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and retains its source through .mb5", async t => {
-    const state = blank(300, 800);
+    const state = blank(300, 1000);
     for (const [i, cell] of state.cells.entries()) {
         Object.assign(cell, {fg: 9 + i % 2, bg: 7, blink: true});
     }
@@ -135,7 +185,7 @@ test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and reta
     const io = createProjectIO();
     await io.saveAnsi({state, defaults, destination: ansi});
     const bytes = await fs.readFile(ansi);
-    assert.equal(bytes.length, 3_601_602);
+    assert.equal(bytes.length, 4_502_002);
 
     const session = createSession({...defaults, ansiDefaults: defaults, io, renderer: {async render() { return {}; }}});
     const open = {type: "open", path: ansi, kind: "ansi"};
@@ -152,7 +202,7 @@ test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and reta
     result = await session.dispatch(open);
     assert.equal(result.ok, true, JSON.stringify(result.error));
     const reopened = session.snapshot().state;
-    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [300, 800, edited.cells]);
+    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [300, 1000, edited.cells]);
     await io.save({state: reopened, profile: defaults.profile, destination: project});
     assert.deepEqual((await io.open(project)).state.source, reopened.source);
 });

@@ -7,7 +7,7 @@ test('Half Block shape commands strictly capture colour and half coordinates wit
         const begin={type:`begin${family}`,...token,mode:'half-block',origin:{x:79,hy:599},color:14,...(family==='Line'?{}:{fill:'filled'})};
         assert.deepEqual(capture(begin),begin);const copied=capture(begin);begin.origin.x=0;assert.equal(copied.origin.x,79);
         assert.deepEqual(capture({type:`update${family}`,...token,endpoint:{x:2,hy:4}}).endpoint,{x:2,hy:4});
-        for(const patch of [{color:16},{origin:{x:0,y:0}},{origin:{x:0,hy:1600}},{fg:1},{attrs:[]}])assert.throws(()=>capture({...copied,...patch}));
+        for(const patch of [{color:16},{origin:{x:0,y:0}},{origin:{x:0,hy:2000}},{fg:1},{attrs:[]}])assert.throws(()=>capture({...copied,...patch}));
         assert.throws(()=>capture({...copied,mode:'character',bytes:[65]}));
     }
 });

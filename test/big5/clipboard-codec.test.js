@@ -251,7 +251,7 @@ test("v2 parser malformed shape/reference matrix fails structurally without prof
         ["null owner half",b=>b.cells[1]=null],["null continuation half",b=>b.cells[2]=null],
         ["orphan owner",b=>b.cells[2].owner=2],["short cells",b=>b.cells.pop()],
         ["long cells",b=>b.cells.push(null)],["row crossing",b=>{b.cells[4]={owner:4,bytes:[0xa4,0x51],fg:7,bg:0};b.cells[5]={owner:4,bytes:null,fg:7,bg:0};}],
-        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=801]
+        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=1001]
     ];
     for(const [name,mutate] of cases) await t.test(name,()=>{
         const changed=legacyBlock(block);mutate(changed);lookups=0;

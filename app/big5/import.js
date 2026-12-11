@@ -2,8 +2,8 @@ const {createBlank, validateState, GRID_LIMITS} = require("./model");
 const {fail, freeze, hash} = require("./util");
 const {readAnsiDimensions} = require("./ansi-sauce");
 
-// A 300×800 canvas with per-cell SGR can serialize to more than 3 MiB.
-const MAX_ANSI_MIB = 4;
+// A 300×1,000 canvas with per-cell SGR can serialize to more than 4 MiB.
+const MAX_ANSI_MIB = 5;
 const MAX_ANSI_BYTES = MAX_ANSI_MIB * 1024 * 1024;
 const ANSI_DEFAULT_COLUMNS = 80;
 const ANSI_DEFAULT_ROWS = 23;
@@ -17,6 +17,7 @@ function scanAnsi(input, profile, onUnit) {
     const allowNulTail = bytes === original;
     const rowWidths = [];
     const diagnostics = [];
+    let escapeTail = "";
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
     let widest = ANSI_DEFAULT_COLUMNS;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
@@ -33,6 +34,7 @@ function scanAnsi(input, profile, onUnit) {
             const start = offset;
             if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) {
                 if (pending !== null) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+                escapeTail = bytes.toString("latin1", start);
                 diagnostics.push(`INCOMPLETE_ESCAPE_TAIL at byte offset ${start}: retained incomplete final escape; not rendered`);
                 break;
             }
@@ -83,7 +85,7 @@ function scanAnsi(input, profile, onUnit) {
     if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
     rowWidths.push(x);
     return {original, columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1),
-        diagnostics, rowWidths};
+        diagnostics, rowWidths, escapeTail};
 }
 
 function importAnsi(input, profile, rendering) {

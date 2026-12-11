@@ -1,7 +1,7 @@
 const {fail, freeze} = require("./util");
 const {isProxy} = require("node:util").types;
 
-const GRID_LIMITS = Object.freeze({columns: 300, rows: 800, cells: 240_000});
+const GRID_LIMITS = Object.freeze({columns: 300, rows: 1000, cells: 300_000});
 const capturedStates = new WeakMap();
 
 function gridContains(x, y, columns = GRID_LIMITS.columns, rows = GRID_LIMITS.rows) {
