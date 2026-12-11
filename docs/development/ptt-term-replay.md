@@ -516,6 +516,53 @@ user accepted; that version retains `C7` and still fails import.
 The original remains unchanged. Evidence:
 `.local-corpus/p511-incomplete-pair.XTWCQO/`.
 
+`173.ans` has an orphan `A2` at byte offset 5,760 followed only by a
+complete colour reset. Removing the orphan in memory allowed an 80×41
+import without changing pinned artwork, scrolling or cursor. The user
+accepted the CRLF-only view, which reduced scrolling from 54 to 17 and
+still contains the orphan. Evidence: `.local-corpus/p511-173-diagnostic.75Tnyx/`.
+
+`407.ans` has the same incomplete `A2` followed by a colour reset at
+EOF. Removing only `A2` allowed an exact-sized 80×23 import and changed
+only the pinned pending-lead state. The user accepted the CRLF-only
+view, which retains the orphan and reduces scrolling from 19 to zero.
+Evidence: `.local-corpus/p511-407-diagnostic.e4f68K/`.
+
+In `2754.ans`, the `A2` lead at offset 3,114 is followed by a colour
+reset and a row break, with no Big5 trail byte. Pinned PTT displays a
+one-cell `¢` at row 16, column 79. Removing the orphan in a diagnostic
+copy permits an 80×48 import and changes exactly that cell to a blank,
+with no change to scrolling. The user judged the `¢` not part of the
+artwork. Evidence: `.local-corpus/p511-2754-diagnostic.t7lcqN/`.
+
+In `5822.ans`, `B6` at offset 11,648 is followed by complete SGR and an
+invalid trail (`20`) within row 60. Omitting `B6` enabled an 80×102
+import but shifted the rest of that line. The user accepted the
+diagnostic that replaced `B6` with one space, keeping the rest of the
+row's characters and attributes one cell farther right. Both previews
+used CRLF and the source is unchanged. This is a file-specific recovery
+judgment, not a general malformed-pair rule. Evidence:
+`.local-corpus/p511-5822-diagnostic.RaA1ty/`.
+
+The user accepted the corrected `693.ans` layout. At EOF, `A2` starts a
+Big5 character and is followed by the unfinished command `ESC [`.
+Removing only `A2` allowed an exact 80×23 ANSI save/reopen with `ESC [`
+preserved before the generated SAUCE footer. In pinned PTT, that removal
+changed only the pending lead. The separate LF-to-CRLF change reduced
+scrolling from 18 rows to zero and produced the accepted view. This was
+a diagnostic copy; the original still fails import. Evidence:
+`.local-corpus/p511-693-diagnostic.eALLen/`.
+
+LunaGlyph now opens these five originals by skipping an unfinished lead
+only at a recognized row break or at the end of the artwork. It reports
+the skipped character without adding a cell or guessing a replacement.
+Save opens the file chooser for a recovered original. A new ANSI copy
+omits the lead, while an editable `.mb5` copy retains the original bytes
+and the warning. Editing and reopening both formats passed for all five
+files; their original hashes still match the baseline. The native Linux
+headless check also verified cancellation and subsequent Save to the
+new copy. Evidence: `.local-corpus/p511-recovered-edits.jYxLQF/`.
+
 With the approved 1,000-row limit, both originals opened at 80×859 and
 80×960. The Linux/Xvfb check edited a cell below row 800 in each file,
 saved and reopened exact grids in `.ans` and `.mb5`, and exported full
@@ -525,6 +572,21 @@ their final cursor positions differed. Evidence:
 `.local-corpus/p511-1000-authentic.4SNZ1t/`. See the
 [implementation plan](../superpowers/plans/2026-12-11-canvas-height-1000.md)
 for the bounded file limits and maximum-canvas verification.
+
+### Full rerun after incomplete Big5 recovery
+
+All 5,168 distinct text originals replayed, and their source hashes
+matched the previous full run. LunaGlyph saved and reopened 5,165 with
+exact grids, without changing any previously successful saved output.
+The only refusals were `3853.ans` and `5769.ans` (`ROW_OVERFLOW`) and
+`5822.ans` (`MALFORMED_PAIR`). The runner reported zero unexpected
+failures. Pinned PTT playback was exact for 3,193 files, differed only in
+cursor position for 1,563, and had other differences for 409.
+
+Evidence: `.local-corpus/p511-orphan-recovery-final.pv3dun/full/`;
+`report.json` SHA-256:
+`80dbbee7cad984c3df0d8402411fcc2df205add042ccbba9e4b6bbc6c3fe7658`.
+Core: 1,501 passed, four skipped, none failed. Configured PTT: 16 passed.
 
 ## Sweep the mapped Big5-UAO repertoire
 

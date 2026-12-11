@@ -10,7 +10,7 @@ const {captureEncodedInput} = require("./encoded-input");
 const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
 const {resizeState} = require("./resize-edit");
-const {importAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
+const {importAnsi, hasRecoveredBig5, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
 const {decodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {captureColourSelection} = require("./colour-selection");
@@ -156,7 +156,9 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const nextProfile = candidate.resources?.profile;
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
-        ansiBacking = sourcePath ? {path: sourcePath, canonicalPath: ansiCanonicalPath, sha256: candidate.state.source.sha256} : null;
+        // A recovered source is provenance, not an in-place save target.
+        ansiBacking = sourcePath && !hasRecoveredBig5(candidate.state.source) ?
+            {path: sourcePath, canonicalPath: ansiCanonicalPath, sha256: candidate.state.source.sha256} : null;
         blockedReasons = candidate.blockedReasons;
         documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
         resources = candidate.resources;

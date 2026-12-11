@@ -194,6 +194,34 @@ async function run() {
         assert.equal((await snapshot(continued)).savePath, project);
         assert.deepEqual(JSON.parse(await fs.readFile(project)).state.cells, pending.state.cells);
 
+        const recoveredSource = path.join(scratch, "recovered-original.ans");
+        const recoveredCopy = path.join(scratch, "recovered-copy.ans");
+        const recoveredBytes = Buffer.from("A\xa4\x1b[m\r\nB", "latin1");
+        await fs.writeFile(recoveredSource, recoveredBytes, {flag: "wx"});
+        const recovered = await main.open_file(recoveredSource);
+        assert.ok(recovered);
+        await applyEdit(recovered, {type: "replace", x: 0, y: 0, bytes: [67]});
+        assert.equal((await snapshot(recovered)).savePath, null);
+        let recoveryDialogs = 0;
+        dialog.showSaveDialog = async (_win, options) => {
+            assert.deepEqual(options.filters[0].extensions, ["ans"]);
+            assert.equal(options.defaultPath, "recovered-original-copy.ans");
+            recoveryDialogs++;
+            return recoveryDialogs === 1 ? {canceled: true} : {canceled: false, filePath: recoveredCopy};
+        };
+        await deliver(recovered, saveNormal);
+        assert.equal((await snapshot(recovered)).dirty, true);
+        await assert.rejects(fs.stat(recoveredCopy), {code: "ENOENT"});
+        assert.equal((await notices(recovered)).match(/Skipped an incomplete Big5 character on row 1/g)?.length, 1);
+        await deliver(recovered, saveNormal);
+        assert.equal((await snapshot(recovered)).savePath, recoveredCopy);
+        await applyEdit(recovered, {type: "replace", x: 0, y: 0, bytes: [68]});
+        await deliver(recovered, saveNormal);
+        assert.equal(recoveryDialogs, 2, "Saving the recovered copy should not reopen the chooser");
+        assert.equal((await snapshot(recovered)).dirty, false);
+        assert.deepEqual(await fs.readFile(recoveredSource), recoveredBytes);
+        assert.match((await fs.readFile(recoveredCopy)).toString("latin1"), /D\r\nB/);
+
         const config = JSON.parse(await fs.readFile(path.join(root, "app/big5/data/default-config.json")));
         config.profilePath = path.join(root, "app/big5/data", config.profilePath);
         config.fontPath = path.join(root, "assets/fonts/uming.ttc");
@@ -213,6 +241,7 @@ async function run() {
         console.log("PASS: native Save As Big5 ANSI cancellation and new-file save; reopened exact edited cells");
         console.log("PASS: wide, small and tall ANSI reopened exactly and accepted another edit");
         console.log("PASS: normal Save, close/reopen/edit, disk-conflict retention and retry, Save As adoption and explicit .mb5");
+        console.log("PASS: recovered ANSI warns once; Save cancellation retains edits and subsequent Save updates the copy");
     } finally {
         dialog.showSaveDialog = originalDialog;
         await fs.rm(scratch, {recursive: true, force: true});

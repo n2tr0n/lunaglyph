@@ -15,6 +15,40 @@ const blank = (columns = 80, rows = 24) =>
     structuredClone(createBlank({columns, rows, ...defaults}));
 const encode = state => require("../../app/big5/ansi-write").encodeAnsi(state, defaults);
 
+test("Save on a recovered ANSI requires a new destination and later Save updates that copy", async t => {
+    const dir = await directory(t);
+    const original = path.join(dir, "original.ans"), copy = path.join(dir, "copy.ans");
+    const project = path.join(dir, "retained.mb5");
+    const raw = Buffer.from("A\xa4\r\nB\xa4\x1b[", "latin1");
+    await fs.writeFile(original, raw);
+    const io = createProjectIO();
+    const session = createSession({...defaults, ansiDefaults: defaults, io, renderer: {async render() { return {}; }}});
+    const opened = await session.dispatch({type: "open", kind: "ansi", path: original});
+    assert.equal(opened.ok, true, opened.error?.message);
+    assert.equal(session.snapshot().savePath, null);
+    assert.equal((await session.dispatch({type: "replace", x: 0, y: 0, bytes: [67]})).ok, true);
+    let prompts = 0;
+    const canceled = await session.dispatch({type: "save", chooseDestination: () => { prompts++; return null; }});
+    assert.equal(canceled.canceled, true);
+    assert.equal(prompts, 1);
+    assert.equal(session.snapshot().dirty, true);
+    assert.equal((await session.dispatch({type: "save", chooseDestination: () => original})).error.code, "EEXIST");
+    assert.deepEqual(await fs.readFile(original), raw);
+    const saved = await session.dispatch({type: "save", chooseDestination: () => copy});
+    assert.equal(saved.ok, true, saved.error?.message);
+    const copied = await fs.readFile(copy);
+    assert.ok(readAnsiDimensions(copied).artwork.toString("latin1").endsWith("\x1b[0m\x1b["));
+    assert.deepEqual(importAnsi(copied, defaults.profile, defaults.rendering).cells, session.snapshot().state.cells);
+    assert.equal((await session.dispatch({type: "replace", x: 0, y: 0, bytes: [68]})).ok, true);
+    const updated = await session.dispatch({type: "save"});
+    assert.equal(updated.ok, true, updated.error?.message);
+    assert.equal(updated.path, copy);
+    assert.equal((await session.dispatch({type: "saveAsProject", destination: project})).ok, true);
+    const reopened = await io.open(project);
+    assert.deepEqual(Buffer.from(reopened.state.source.bytesBase64, "base64"), raw);
+    assert.deepEqual(await fs.readFile(original), raw);
+});
+
 test("writes the stored aliases, per-half colours and blink through the right edge", () => {
     const state = blank();
     state.cells[0].bytes = [0xa2, 0xcc];
@@ -149,6 +183,7 @@ test("rejects missing, altered, or unverified source diagnostics and incompatibl
     }
     for (const [columns, sourceBytes] of [
         [80, Buffer.from("A\x1b[")],
+        [80, Buffer.from("A\xa4\nB", "latin1")],
         [81, withAnsiDimensions(Buffer.from("A\x1b["), 81, 23)]
     ]) {
         const imported = importAnsi(sourceBytes, defaults.profile, defaults.rendering);

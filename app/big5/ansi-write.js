@@ -2,7 +2,7 @@ const {isDeepStrictEqual} = require("node:util");
 const {validateState} = require("./model");
 const {fail, hash} = require("./util");
 const {scanAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
-const {readAnsiDimensions, withAnsiDimensions} = require("./ansi-sauce");
+const {withAnsiDimensions} = require("./ansi-sauce");
 
 // Use reset plus supported setters. In the pinned client, SGR 25 does
 // not turn blink off; reset does, even between the bytes of a Big5 pair.
@@ -15,20 +15,15 @@ function attributes(cell) {
     return `\x1b[${params.join(";")}m`;
 }
 
-function verifiedOriginal(source, profile, scanLayout) {
+function verifiedOriginal(source, profile) {
     if (source?.importProfileId !== profile.id ||
         typeof source.bytesBase64 !== "string" || source.bytesBase64.length > Math.ceil(MAX_ANSI_BYTES / 3) * 4) {
         return null;
     }
     const bytes = Buffer.from(source.bytesBase64, "base64");
     try {
-        if (!scanLayout) {
-            // Even a narrow project with no reported diagnostics can contain
-            // a tail. Check the artwork rather than any following footer.
-            const {artwork} = readAnsiDimensions(bytes);
-            const last = artwork.at(-1);
-            if (last !== 27 && !(last === 91 && artwork.at(-2) === 27)) return null;
-        }
+        // Rescan even a narrow project with no listed warnings: its retained
+        // artwork may have an unreported orphan before a row break.
         if (hash(bytes) !== source.sha256) return null;
         return scanAnsi(bytes, profile);
     } catch (error) {
@@ -49,14 +44,15 @@ function encodeAnsi(state, {profile, rendering}) {
         fail("ANSI_RESOURCES", "This Big5 ANSI save requires the current default mapping and rendering settings.");
     }
     const diagnostics = state.source?.diagnostics;
-    const original = verifiedOriginal(state.source, profile, diagnostics?.length || state.columns > ANSI_DEFAULT_COLUMNS);
-    if ((diagnostics?.length || original?.escapeTail) &&
-        (!original?.escapeTail || !isDeepStrictEqual(original.diagnostics, diagnostics))) {
+    const original = verifiedOriginal(state.source, profile);
+    if ((diagnostics?.length || original?.diagnostics.length) &&
+        (!original || !isDeepStrictEqual(original.diagnostics, diagnostics))) {
         fail("ANSI_SOURCE_DIAGNOSTICS", "The source contains retained data this Big5 ANSI save cannot reproduce.");
     }
     validateState(state, profile);
 
-    const rowWidths = original?.columns === state.columns && original.rows === state.rows ?
+    const preserveWidths = diagnostics?.length || state.columns > ANSI_DEFAULT_COLUMNS;
+    const rowWidths = preserveWidths && original?.columns === state.columns && original.rows === state.rows ?
         original.rowWidths : null;
     const parts = [];
     let previous, widestWritten = 0;

@@ -25,11 +25,21 @@ test("final_esc_and_esc_bracket_warn_without_rendering", () => {
     }
 });
 
-test("pending_pair_tail_rejects", () => {
-    for (const tail of [[27], [27, 91]]) {
-        assert.throws(() => parse([0xa4, ...tail]), {code: "INCOMPLETE_ESCAPE", offset: 1});
-        assert.throws(() => parse(Buffer.concat([Buffer.from([0xa4]), sgr("31"), Buffer.from(tail)])), {code: "INCOMPLETE_ESCAPE", offset: 6});
+test("recovers orphan leads at row breaks and artwork EOF without consuming a cell", () => {
+    for (const delimiter of ["\n", "\r\n", "\r\r\n"]) {
+        const raw = Buffer.from(`A\xa4\x1b[31m${delimiter}B\xa4\x1b[m\x1b[`, "latin1");
+        const state = parse(raw);
+        const expected = parse(Buffer.from(`A\x1b[31m${delimiter}B\x1b[m\x1b[`, "latin1"));
+        assert.deepEqual(state.cells, expected.cells);
+        assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), raw);
+        assert.match(state.source.diagnostics[0], /Skipped 2 incomplete Big5 characters.*row 1.*byte offset 1.*original bytes were kept/i);
+        assert.match(state.source.diagnostics[1], /^INCOMPLETE_ESCAPE_TAIL/);
     }
+    assert.deepEqual(parse([0xa4]).cells, parse([]).cells);
+    assert.deepEqual(parse([0xa4, 27]).cells, parse([27]).cells);
+    assert.throws(() => parse([0xa4, 13, 65]), {code: "UNSUPPORTED_CONTROL", offset: 1});
+    assert.throws(() => parse([0xa4, 27, 91, 51]), {code: "INCOMPLETE_ESCAPE", offset: 1});
+    assert.throws(() => parse([0xa4, 0]), {code: "MALFORMED_PAIR", offset: 1});
 });
 
 test("other_truncated_controls_reject", () => {
@@ -105,8 +115,8 @@ test("standalone CR and repeated CR delimiters other than CR CR LF reject", () =
 
 test("unsupported bytes and controls fail with source offsets instead of substitution", () => {
     const cases = [
-        [[0xa4], "INCOMPLETE_PAIR", 0], [[0xa4, 0x3f], "MALFORMED_PAIR", 1],
-        [[0x81, 0x40], "UNMAPPED_PAIR", 0], [[0xa4, 10], "INCOMPLETE_PAIR", 0],
+        [[0xa4, 0x3f], "MALFORMED_PAIR", 1],
+        [[0x81, 0x40], "UNMAPPED_PAIR", 0],
         [[13], "UNSUPPORTED_CONTROL", 0], [[9], "UNSUPPORTED_CONTROL", 0],
         [Buffer.from("\x1b[2H"), "UNSUPPORTED_CONTROL", 0],
         [sgr("6"), "UNSUPPORTED_SGR", 0], [sgr("22"), "UNSUPPORTED_SGR", 0], [sgr("90"), "UNSUPPORTED_SGR", 0],
@@ -141,7 +151,7 @@ test("SAUCE dimensions are bounded and the artwork boundary cannot hide invalid 
     for (const fields of [{width: 301}, {height: 1001}, {length: 1}, {eof: 32}]) {
         assert.throws(() => parse(sample("AB", fields)), {code: "INVALID_ANSI_SAUCE"});
     }
-    assert.throws(() => parse(sample([0xa4])), {code: "INCOMPLETE_PAIR", offset: 0});
+    assert.deepEqual(parse(sample([0xa4])).cells, parse(sample([])).cells);
 });
 
 test("a literal SAUCE00 in the artwork is not a metadata record", () => {

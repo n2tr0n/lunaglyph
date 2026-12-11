@@ -7,6 +7,11 @@ const MAX_ANSI_MIB = 5;
 const MAX_ANSI_BYTES = MAX_ANSI_MIB * 1024 * 1024;
 const ANSI_DEFAULT_COLUMNS = 80;
 const ANSI_DEFAULT_ROWS = 23;
+const RECOVERED_BIG5 = "INCOMPLETE_PAIR_RECOVERED:";
+
+function hasRecoveredBig5(source) {
+    return source?.diagnostics?.some(message => message.startsWith(RECOVERED_BIG5)) ?? false;
+}
 
 // A physical-row visual profile, not a general terminal emulator.
 function scanAnsi(input, profile, onUnit) {
@@ -17,10 +22,17 @@ function scanAnsi(input, profile, onUnit) {
     const allowNulTail = bytes === original;
     const rowWidths = [];
     const diagnostics = [];
+    let skipped = 0, firstSkipped;
     let escapeTail = "";
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
     let widest = ANSI_DEFAULT_COLUMNS;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
+    function skipOrphan() {
+        if (!pending) return;
+        firstSkipped ??= {row: y + 1, offset: pending.offset};
+        skipped++;
+        pending = null;
+    }
     function put(pair, colors, offset) {
         if (x + pair.length > (columns ?? GRID_LIMITS.columns)) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
         onUnit?.({x, y, bytes: pair, attrs: colors});
@@ -33,7 +45,7 @@ function scanAnsi(input, profile, onUnit) {
         if (byte === 27) {
             const start = offset;
             if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) {
-                if (pending !== null) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+                skipOrphan();
                 escapeTail = bytes.toString("latin1", start);
                 diagnostics.push(`INCOMPLETE_ESCAPE_TAIL at byte offset ${start}: retained incomplete final escape; not rendered`);
                 break;
@@ -57,12 +69,12 @@ function scanAnsi(input, profile, onUnit) {
                 else fail("UNSUPPORTED_SGR", "Unsupported SGR parameter", start);
             }
         } else if (byte === 10 || byte === 13) {
-            if (pending) fail("INCOMPLETE_PAIR", "Line delimiter interrupted a pair", pending.offset);
             if (byte === 13) {
                 if (bytes[offset + 1] === 10) offset++;
                 else if (bytes[offset + 1] === 13 && bytes[offset + 2] === 10) offset += 2;
                 else fail("UNSUPPORTED_CONTROL", "Unsupported CR sequence", offset);
             }
+            skipOrphan();
             rowWidths.push(x);
             y++;
             if (y >= (rows ?? GRID_LIMITS.rows)) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
@@ -82,7 +94,11 @@ function scanAnsi(input, profile, onUnit) {
             fail("UNSUPPORTED_CONTROL", "Unsupported byte or control", offset);
         }
     }
-    if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
+    skipOrphan();
+    if (skipped) {
+        const description = skipped === 1 ? "an incomplete Big5 character" : `${skipped} incomplete Big5 characters, first`;
+        diagnostics.unshift(`${RECOVERED_BIG5} Skipped ${description} on row ${firstSkipped.row} (byte offset ${firstSkipped.offset}). The original bytes were kept.`);
+    }
     rowWidths.push(x);
     return {original, columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1),
         diagnostics, rowWidths, escapeTail};
@@ -103,4 +119,4 @@ function importAnsi(input, profile, rendering) {
     return freeze(state);
 }
 
-module.exports = {importAnsi, scanAnsi, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};
+module.exports = {importAnsi, scanAnsi, hasRecoveredBig5, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};
