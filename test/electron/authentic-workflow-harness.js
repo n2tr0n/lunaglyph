@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
     const keeper = await main.new_document_window(); await idle(keeper);
     if (!process.argv.includes("--resize-only")) {
         const large = require("./large-canvas-tests");
-        const denseFile = path.join(scratch, "dense-200x800.mb5"), savedFile = path.join(scratch, "large-edited.mb5");
+        const denseFile = path.join(scratch, "dense-300x800.mb5"), savedFile = path.join(scratch, "large-edited.mb5");
         const seed = await main.open_file(raw("B5-0021")); assert.ok(seed); await idle(seed);
         const sourceHash = await large.prepare(seed, denseFile);
         assert.equal(await seed.webContents.executeJavaScript(`${controller}.ready.then(async ui=>(await ui.command({type:"undo"})).ok)`), true);
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
         await large.verifyReopened(reopened, after, sourceHash);
         await large.verifyMaximumHalfBlockShape(reopened);
         await close(reopened);
-        console.log("PASS: 200×800 dense Blink, viewport and floating preview, oversized Cut, Undo/Redo, full PNG, editable reopen and Half Block shapes");
+        console.log("PASS: 300×800 dense Blink, viewport and floating preview, oversized Cut, Undo/Redo, full PNG, editable reopen and Half Block shapes");
         if (process.argv.includes("--large-canvas-only")) {
             await close(keeper);
             clearTimeout(timeout);

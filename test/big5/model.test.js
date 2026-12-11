@@ -47,7 +47,7 @@ test("invalid occupancy, colours and mapping identities cannot enter the grid", 
         corrupt(state);
         assert.throws(() => validateState(state, p), e => ["INVALID_STATE", "RESOURCE_MISMATCH"].includes(e.code));
     }
-    for (const [columns, rows] of [[0, 1], [201, 1], [1, 801], [1.5, 1]]) {
+    for (const [columns, rows] of [[0, 1], [301, 1], [1, 801], [1.5, 1]]) {
         assert.throws(() => createBlank({columns, rows, profile: p, rendering: rendering()}), {code: "INVALID_STATE"});
     }
 });

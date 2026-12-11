@@ -124,19 +124,37 @@ test("rejects source or rendering state the writer cannot preserve", () => {
     assert.throws(() => encode(alternate), {code: "ANSI_RESOURCES"});
 });
 
-test("maximum colour-heavy ANSI reopens and retains its source through .mb5", async t => {
-    const state = blank(200, 800);
+test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and retains its source through .mb5", async t => {
+    const state = blank(300, 800);
     for (const [i, cell] of state.cells.entries()) {
         Object.assign(cell, {fg: 9 + i % 2, bg: 7, blink: true});
     }
-    const bytes = encode(state);
-    assert.equal(bytes.length, 2_401_602);
-    const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
-    assert.deepEqual(reopened.cells, state.cells);
-    const destination = path.join(await directory(t), "wide.mb5");
+    const dir = await directory(t);
+    const ansi = path.join(dir, "wide.ans");
+    const project = path.join(dir, "wide.mb5");
     const io = createProjectIO();
-    await io.save({state: reopened, profile: defaults.profile, destination});
-    assert.deepEqual((await io.open(destination)).state.source, reopened.source);
+    await io.saveAnsi({state, defaults, destination: ansi});
+    const bytes = await fs.readFile(ansi);
+    assert.equal(bytes.length, 3_601_602);
+
+    const session = createSession({...defaults, ansiDefaults: defaults, io, renderer: {async render() { return {}; }}});
+    const open = {type: "open", path: ansi, kind: "ansi"};
+    let result = await session.dispatch(open);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.deepEqual(session.snapshot().state.cells, state.cells);
+
+    result = await session.dispatch({type: "colors", x: 0, y: 0, target: "whole", fg: 11});
+    assert.equal(result.ok && result.changed, true, JSON.stringify(result.error));
+    const edited = session.snapshot().state;
+    result = await session.dispatch({type: "save"});
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.notDeepEqual(await fs.readFile(ansi), bytes);
+    result = await session.dispatch(open);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    const reopened = session.snapshot().state;
+    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [300, 800, edited.cells]);
+    await io.save({state: reopened, profile: defaults.profile, destination: project});
+    assert.deepEqual((await io.open(project)).state.source, reopened.source);
 });
 
 async function directory(t) {

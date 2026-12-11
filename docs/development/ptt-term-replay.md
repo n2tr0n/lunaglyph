@@ -143,8 +143,8 @@ Use **Save a Big5 ANSI Copy…** to write an independent copy without changing
 the active file or saved checkpoint. Existing `.mb5` projects still save in
 place; **Save As Editable Project…** keeps the project format available.
 
-The writer supports LunaGlyph's current canvas limits: 200 columns, 800 rows,
-and 160,000 cells, using the packaged default configuration and its resources.
+The writer supports LunaGlyph's current canvas limits: 300 columns, 800 rows,
+and 240,000 cells, using the packaged default configuration and its resources.
 It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
 including both halves of a split character. It retains the full canvas. When
 saving an imported wide canvas at its original dimensions, the writer keeps
@@ -188,9 +188,11 @@ capture --sample B5-0022 --corpus "$CORPUS" --edited "$OUT/edited.ans" \
 ```
 
 Dimensions outside the editor limits, non-default resources and source import
-diagnostics are rejected before writing. The ANSI input limit is 3 MiB,
+diagnostics are rejected before writing. The ANSI input limit is 4 MiB,
 including when the source is retained in an editable project. The
-2,401,602-byte maximum-size colour test exceeds the former 2 MiB limit.
+3,601,602-byte maximum-size colour test exceeds the former 3 MiB limit.
+Editable project reads and writes share a 21 MiB limit so a maximum grid
+can retain its ANSI source and diagnostics.
 
 Metadata-free files open at a minimum of 80×23 and expand to fit their
 physical rows within the editor limits. LunaGlyph adds a [SAUCE dimensions
@@ -444,6 +446,35 @@ original at 234×93 with the pinned parser and renderer produced a full
 cityscape with zero rows scrolled off; standard 80×24 replay scrolled
 254 rows. LunaGlyph rejects the original at its 200-column import limit.
 Local evidence: `.local-corpus/p511-width-diagnostic.jd5y9C/`.
+
+The user chose to keep the 800-row limit while widening to 300 columns,
+for 240,000 cells. All seven in-range originals (211–283 columns) opened,
+accepted an edit, saved and reopened with exact grids in ANSI and `.mb5`,
+and exported full-size PNGs under Linux/Xvfb. Original hashes remained
+unchanged; all seven unedited saves matched pinned 80-column replay exactly,
+including the original wrapping and scroll. The two extreme widths still
+reject rather than losing content. Local evidence:
+`.local-corpus/p511-300-authentic.tnCSJf/`.
+
+The dense 300×800 desktop workflow passed under Linux/Xvfb: far-edge
+scrolling and drawing, Undo/Redo, oversized Cut refusal, exact `.mb5`
+reopen, and a 3,000×16,000 PNG. The recorded run took 935 ms to export,
+with renderer RSS of 395 MiB after export. See the
+[implementation plan](../superpowers/plans/2026-12-11-wide-canvas-300x800.md)
+for the resource bounds and command. This is headless evidence, not
+desktop or cross-platform acceptance.
+
+The two extreme widths occur only on the final physical row. All other
+rows in `3853.ans` fit 125 columns. Its final row reaches column 842
+with nonblank fragments at roughly 120-column intervals. All other
+rows in `5769.ans` fit 100 columns. Its last row has visible content in
+columns 1–99, a blank span through column 1,151, then visible cells
+through column 1,178. Rendering at 125 and 100 columns respectively
+shows the main artwork and wraps the extra tail content below it.
+These are not empty trailing padding that can safely be dropped, but
+they do not show that the entire pieces need 842- or 1,178-column
+canvases. Diagnostic PNGs are in
+`.local-corpus/p511-width-diagnostic.jd5y9C/`.
 
 ## Sweep the mapped Big5-UAO repertoire
 

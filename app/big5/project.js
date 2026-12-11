@@ -3,7 +3,9 @@ const {MAX_ANSI_BYTES} = require("./import");
 const {fail, freeze, hash, parseJson} = require("./util");
 const {SUPPLEMENT_RENDERING_ID, SUPPLEMENT_POLICY_ID, SUPPLEMENT_BASELINE_PX, sameSupplement} = require("./supplement-policy");
 const {OBSERVED_RENDERING_ID, observedPolicy, compatibleMapping, usesPttDigitMapping, candidateBaseMatches} = require("./supplement-policy");
-const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
+// The largest grid, 4 MiB base64 source, and escaped diagnostics need under 21 MiB.
+const MAX_PROJECT_MIB = 21;
+const MAX_PROJECT_BYTES = MAX_PROJECT_MIB * 1024 * 1024;
 const PROJECT_VERSION = 2;
 const SUPPLEMENT_PROJECT_VERSION = 3;
 const OBSERVED_PROJECT_VERSION = 4;
@@ -70,7 +72,7 @@ function encodeProject(state, profile) {
     const version = projectVersionFor(state);
     validateProjectState(state, profile, version);
     const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version, state}), "utf8");
-    if (bytes.length > MAX_PROJECT_BYTES) fail("RESOURCE_LIMIT", "Project exceeds 16 MiB");
+    if (bytes.length > MAX_PROJECT_BYTES) fail("RESOURCE_LIMIT", `Project exceeds ${MAX_PROJECT_MIB} MiB`);
     return bytes;
 }
 
@@ -102,4 +104,4 @@ function decodeProject(bytes, profileResolver = () => null) {
     if (!supported || r.geometryVersion !== "converter-shapes-v1" || r.cellWidth !== 10 || r.cellHeight !== 20 || r.fontSize !== 20 || r.baselinePx !== 17 || r.palette.some((c, i) => c.toLowerCase() !== palette[i])) blockedReasons.push("RENDERING_UNSUPPORTED");
     return {state: freeze(state), blockedReasons: freeze(blockedReasons)};
 }
-module.exports = {encodeProject, decodeProject, PROJECT_VERSION, projectVersionFor};
+module.exports = {encodeProject, decodeProject, PROJECT_VERSION, MAX_PROJECT_BYTES, projectVersionFor};

@@ -197,7 +197,7 @@ test("invalid envelope, encoding, source, cell and rendering schema reject witho
         const value = structuredClone(original); corrupt(value);
         assert.throws(() => decodeProject(serialized(value), () => { throw Error("Resolver must not run"); }), e => ["INVALID_PROJECT", "INVALID_STATE", "UNSUPPORTED_VERSION"].includes(e.code));
     }
-    assert.throws(() => decodeProject(Buffer.alloc(16 * 1024 * 1024 + 1), resources), {code: "RESOURCE_LIMIT"});
+    assert.throws(() => decodeProject(Buffer.alloc(21 * 1024 * 1024 + 1), resources), {code: "RESOURCE_LIMIT"});
     assert.throws(() => decodeProject(Buffer.from('{"version":1,"version":2}'), resources), {code: "INVALID_JSON"});
     assert.throws(() => decodeProject(Buffer.from('{"__proto__":{}}'), resources), {code: "INVALID_JSON"});
     assert.throws(() => decodeProject(Buffer.from([0xff]), resources), {code: "INVALID_JSON"});

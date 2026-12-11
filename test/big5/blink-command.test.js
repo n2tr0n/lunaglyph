@@ -12,7 +12,7 @@ test("blink command malformed/accessor/proxy/sparse metadata fails without trave
         {...begin(),profileHash:"no"},{...begin(),strokeId:0},{...begin(),documentEpoch:-1}])assert.throws(()=>captureBlinkCommand(command),{code:"INVALID_COMMAND"});
     assert.equal(reads,0);
     const token={strokeId:1,documentEpoch:0,profileHash:"a".repeat(64)};
-    for(const targets of [[],new Array(1),Array(129).fill({x:0,y:0}),[{x:200,y:0}],[{x:0,y:800}]])
+    for(const targets of [[],new Array(1),Array(129).fill({x:0,y:0}),[{x:300,y:0}],[{x:0,y:800}]])
         assert.throws(()=>captureBlinkCommand({type:"extendBlink",...token,targets}),{code:"INVALID_COMMAND"});
     assert.deepEqual(captureBlinkCommand({type:"endBlink",...token}),{type:"endBlink",...token});
 });

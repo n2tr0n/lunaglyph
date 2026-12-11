@@ -39,15 +39,15 @@ test("resize can grow width while trimming height, using ordinary blanks", () =>
     ]);
 });
 
-test("resize supports 160,000 physical cells and treats equal size as a no-op", () => {
+test("resize supports 240,000 physical cells and treats equal size as a no-op", () => {
     const state = fixture();
     assert.equal(resizeState(state, 5, 3, p), state);
     const smallest = resizeState(state, 1, 1, p);
     assert.deepEqual(smallest.cells, [blank(0)]);
-    const largest = resizeState(smallest, 200, 800, p);
-    assert.equal(largest.cells.length, 160_000);
-    assert.deepEqual(largest.cells.at(-1), blank(159_999));
-    for (const [columns, rows] of [[0, 1], [201, 1], [1, 0], [1, 801], [1.5, 2], ["1", 2]]) {
+    const largest = resizeState(smallest, 300, 800, p);
+    assert.equal(largest.cells.length, 240_000);
+    assert.deepEqual(largest.cells.at(-1), blank(239_999));
+    for (const [columns, rows] of [[0, 1], [301, 1], [1, 0], [1, 801], [1.5, 2], ["1", 2]]) {
         assert.throws(() => resizeState(state, columns, rows, p), {code: "INVALID_STATE"});
     }
 });

@@ -2,7 +2,7 @@ const defaultFs = require("node:fs/promises");
 const {constants} = require("node:fs");
 const path = require("node:path");
 const {randomBytes} = require("node:crypto");
-const {encodeProject, decodeProject} = require("./project");
+const {encodeProject, decodeProject, MAX_PROJECT_BYTES} = require("./project");
 const {encodeAnsi} = require("./ansi-write");
 const {hasExternalAnsiMetadata} = require("./ansi-sauce");
 const {MAX_ANSI_BYTES} = require("./import");
@@ -71,7 +71,7 @@ function createProjectIO({fs = defaultFs, resolveResources = async () => null} =
     }
     async function open(file, {resolveResources: resolve = resolveResources} = {}) {
         const selected = projectPath(file);
-        const bytes = await readBounded(selected, 16 * 1024 * 1024, fs);
+        const bytes = await readBounded(selected, MAX_PROJECT_BYTES, fs);
         const initial = decodeProject(bytes);
         const resources = await resolve(initial.state);
         return decodeProject(bytes, () => resources);

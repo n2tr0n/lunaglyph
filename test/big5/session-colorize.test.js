@@ -117,7 +117,7 @@ for (const type of ["save", "saveAs", "exportPng", "undo", "redo", "open", "reve
     if (type === "exportPng") assert.deepEqual(exported.at(-1), want.state);
     if (["open", "revert", "close"].includes(type)) { assert.equal(result.canceled, true); assert.equal(s.snapshot().documentEpoch, 0); }
 });
-test("physical target admission covers a maximum 80x300 grid and direct activation rejects active strokes", async () => {
+test("physical target admission covers the full fixture grid and direct activation rejects active strokes", async () => {
     const {s, p, options, begin, extend, end} = setup();
     options.openState = createBlank({columns: 80, rows: 300, profile: p, rendering: rendering()});
     await s.dispatch({type: "open", path: "/large.mb5", kind: "project"}); const candidate = await s.prepareOpen("/large.mb5", "project");

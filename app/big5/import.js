@@ -2,14 +2,16 @@ const {createBlank, validateState, GRID_LIMITS} = require("./model");
 const {fail, freeze, hash} = require("./util");
 const {readAnsiDimensions} = require("./ansi-sauce");
 
-const MAX_ANSI_BYTES = 3 * 1024 * 1024;
+// A 300×800 canvas with per-cell SGR can serialize to more than 3 MiB.
+const MAX_ANSI_MIB = 4;
+const MAX_ANSI_BYTES = MAX_ANSI_MIB * 1024 * 1024;
 const ANSI_DEFAULT_COLUMNS = 80;
 const ANSI_DEFAULT_ROWS = 23;
 
 // A physical-row visual profile, not a general terminal emulator.
 function scanAnsi(input, profile, onUnit) {
     if (!(input instanceof Uint8Array)) fail("INVALID_INPUT", "Import requires raw bytes");
-    if (input.length > MAX_ANSI_BYTES) fail("RESOURCE_LIMIT", "Raw ANSI import exceeds 3 MiB", MAX_ANSI_BYTES);
+    if (input.length > MAX_ANSI_BYTES) fail("RESOURCE_LIMIT", `Raw ANSI import exceeds ${MAX_ANSI_MIB} MiB`, MAX_ANSI_BYTES);
     const original = Buffer.from(input);
     const {artwork: bytes, columns, rows} = readAnsiDimensions(original);
     const allowNulTail = bytes === original;
