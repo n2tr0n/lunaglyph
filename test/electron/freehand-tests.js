@@ -77,7 +77,7 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         await event("mouseMove", 40, y+2, true, false); gate.release(); await ui.idle();
         const trace = faults.takeCommands(); assert.equal(trace.filter(c=>c === "endFreehand").length,1,"Production native barrier finalizes exactly once");
         assert.deepEqual(context(ui.session.snapshot()), type === "undo" ? before : want,"Production native command retains the admitted bent path or undoes it whole");
-        if (type === "save") assert.deepEqual(JSON.parse(fs.readFileSync(file)).state,want.state);
+        if (type === "save") assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state,want.state);
         if (type === "open") assert.equal(ui.session.snapshot().documentEpoch,epoch,"Cancelled replacement keeps epoch and finished stroke");
         await event("mouseUp",40,y+2);
     }
@@ -155,7 +155,7 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
     await event("mouseMove", i % base.columns + 3, Math.floor(i / base.columns), true); await event("mouseUp", i % base.columns + 3, Math.floor(i / base.columns));
     assert.deepEqual(context(ui.session.snapshot()), want, "Independent full-state ordinary/split overwrite oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(JSON.parse(require("node:fs").readFileSync(file)).state, want.state);
+    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state, want.state);
     assert.deepEqual(want.state.source, base.source); assert.deepEqual(want.state.rendering, base.rendering);
     const png = await ok({type: "exportPng"}), UPNG = require("upng-js"), image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));
     assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])], pixels()); assert.equal(image.width, base.columns * 10); assert.equal(image.height, base.rows * 20);

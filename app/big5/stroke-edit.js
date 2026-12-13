@@ -2,7 +2,7 @@
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {captureEncodedInput} = require("./encoded-input");
-const {unitAt, captureState, sealState} = require("./model");
+const {unitAt, captureState, sealState, writtenSpace, sameCellContent} = require("./model");
 const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {isProxy} = require("node:util").types;
 const {captureDrawingAttrs, uniformDrawingAttrs} = require("./drawing-attributes");
@@ -44,6 +44,7 @@ function planFreehandBatch(before, plan, profile) {
         if (x < -1 || x >= state.columns || y < 0 || y >= state.rows) fail("INVALID_COMMAND", "Target outside drawing grid");
         if (x < 0 || x + width > state.columns) { skipped.push({x, y}); continue; }
         const start = y * state.columns + x;
+        const previous = state.cells[start];
         const owners = new Set(Array.from({length: width}, (_, i) => state.cells[start + i].owner));
         for (const owner of owners) {
             const oldWidth = state.cells[owner].bytes.length;
@@ -52,7 +53,9 @@ function planFreehandBatch(before, plan, profile) {
                 state.cells[i] = {owner: i, bytes: [32], fg, bg, blink: false};
             }
         }
-        state.cells[start] = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};
+        const next = {owner: start, bytes: [...brush.bytes], ...brush.attrs[0]};
+        state.cells[start] = {...next, ...writtenSpace(next.bytes,
+            y === state.rows - 1 || previous.explicitSpace === true || !sameCellContent(next, previous))};
         if (width === 2) state.cells[start + 1] = {owner: start, bytes: null, ...brush.attrs[1]};
     }
     sealState(state, profile, base);

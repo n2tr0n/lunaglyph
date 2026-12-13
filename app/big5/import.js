@@ -1,4 +1,4 @@
-const {createBlank, validateState, GRID_LIMITS} = require("./model");
+const {createBlank, validateState, writtenSpace, GRID_LIMITS} = require("./model");
 const {fail, freeze, hash} = require("./util");
 const {readAnsiDimensions} = require("./ansi-sauce");
 
@@ -112,7 +112,10 @@ function importAnsi(input, profile, rendering) {
     }));
     for (const unit of units) {
         const owner = unit.y * state.columns + unit.x;
-        unit.attrs.forEach((color, half) => { state.cells[owner + half] = {owner, bytes: half ? null : unit.bytes, ...color}; });
+        unit.attrs.forEach((color, half) => {
+            const bytes = half ? null : unit.bytes;
+            state.cells[owner + half] = {owner, bytes, ...color, ...writtenSpace(bytes)};
+        });
     }
     state.source = {bytesBase64: original.toString("base64"), sha256: hash(original), importProfileId: profile.id, diagnostics};
     validateState(state, profile);

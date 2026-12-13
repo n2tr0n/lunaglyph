@@ -10,6 +10,7 @@ async function run({scratch}) {
     await ok({type: "saveAs", destination: restore});
     const project = JSON.parse(await fs.readFile(restore, "utf8"));
     project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
+    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
     await fs.writeFile(scene, JSON.stringify(project), {flag: "wx"}); await ok({type: "open", path: scene, kind: "project"});
     const identity = {profileId: snap().state.profileId, profileHash: snap().state.profileHash};
     const left = {...identity, columns: 3, rows: 2, reference: {x: 1, y: 0}, cells: [
@@ -74,6 +75,7 @@ async function run({scratch}) {
     const chunkFile = path.join(scratch, "finalfix-preview-chunks.mb5");
     project.state.rows = 103;
     project.state.cells = Array.from({length: 80 * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
+    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
     await fs.writeFile(chunkFile, JSON.stringify(project), {flag: "wx"});
     await ok({type: "open", path: chunkFile, kind: "project", confirm: async () => "discard"});
     const chunkBlock = {...identity, columns: 2, rows: 103, reference: {x: 1, y: 0}, cells:

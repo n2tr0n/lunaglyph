@@ -178,7 +178,7 @@ app.whenReady().then(async () => {
     await js(`${d.controller}.then(ui=>{window.widthOpen=ui.command({type:"open",kind:"project",path:${JSON.stringify(file)},confirm:async()=>"discard"});return true})`);
     await pointer("mouseMoved",45,20); await js("window.brushGate.release()"); await js("window.widthOpen.then(r=>r.ok)"); await idle();
     await pointer("mouseReleased",45,20);
-    assert.deepEqual(await state(),JSON.parse(original).state,"document replacement cannot receive an old larger-brush tail");
+    assert.deepEqual(await state(),require("../../app/big5/project").decodeProject(Buffer.from(original)).state,"document replacement cannot receive an old larger-brush tail");
     await click("#big5-tool-draw"); assert.equal(await value(),3);
     blocked.state.rendering.fontHash="1".repeat(64);
     const missing=path.join(dir,"missing-font.mb5"); fs.writeFileSync(missing,JSON.stringify(blocked));

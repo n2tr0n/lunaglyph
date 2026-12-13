@@ -19,11 +19,15 @@ function objectKeys(value, expected) {
         Object.keys(value).length !== expected.length || expected.some(key => !Object.hasOwn(value, key))) fail("INVALID_PROJECT", "Unexpected or incomplete object fields");
 }
 
-function validateProjectState(state, profile, version = PROJECT_VERSION) {
-    objectKeys(state, ["columns", "rows", "cells", "profileId", "profileHash", "rendering", "source"]);
+function validateProjectState(state, profile, version = PROJECT_VERSION, inMemory = false) {
+    const legacy = inMemory && state && Object.hasOwn(state, "legacyAnsiPadding");
+    objectKeys(state, ["columns", "rows", "cells", "profileId", "profileHash", "rendering", "source",
+        ...(legacy ? ["legacyAnsiPadding"] : [])]);
+    if (legacy && state.legacyAnsiPadding !== true) fail("INVALID_PROJECT", "Invalid legacy padding setting");
     if (!identifier(state.profileId) || !digest(state.profileHash)) fail("INVALID_PROJECT", "Invalid mapping metadata");
     if (!Array.isArray(state.cells)) fail("INVALID_PROJECT", "Invalid cell grid");
-    for (const cell of state.cells) objectKeys(cell, ["owner", "bytes", "fg", "bg", ...(version !== 1 ? ["blink"] : [])]);
+    for (const cell of state.cells) objectKeys(cell, ["owner", "bytes", "fg", "bg", ...(version !== 1 ? ["blink"] : []),
+        ...(inMemory && cell && Object.hasOwn(cell, "explicitSpace") ? ["explicitSpace"] : [])]);
     // Validate the exact old shape before adding any canonical fields.
     if (version === 1) state = {...state, cells: state.cells.map(cell => ({...cell, blink: false}))};
     validateState(state, profile);
@@ -70,8 +74,24 @@ function validateProjectState(state, profile, version = PROJECT_VERSION) {
 function encodeProject(state, profile) {
     if (!profile || typeof profile.lookup !== "function") fail("INVALID_PROJECT", "Encoding requires the exact mapping profile");
     const version = projectVersionFor(state);
-    validateProjectState(state, profile, version);
-    const bytes = Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version, state}), "utf8");
+    validateProjectState(state, profile, version, true);
+    const spaces = Buffer.alloc(Math.ceil(state.cells.length / 8));
+    let marked = false;
+    const cells = state.cells.map((cell, index) => {
+        if (!cell.explicitSpace) return cell;
+        marked = true;
+        spaces[index >> 3] |= 1 << (index % 8);
+        const {explicitSpace, ...plain} = cell;
+        return plain;
+    });
+    // Store one bit per cell, so dense explicit spaces still fit the existing file limit.
+    const {legacyAnsiPadding, ...projectState} = state;
+    const envelope = {format: "moeB5ius-experiment", version, state: {...projectState, cells}};
+    // An empty field records a new project with no explicit spaces. Older files
+    // have no field and retain their original ANSI padding behavior.
+    if (marked || !legacyAnsiPadding) envelope.explicitSpaces = marked ? spaces.toString("base64") : "";
+    if (marked && legacyAnsiPadding) envelope.legacyAnsiPadding = true;
+    const bytes = Buffer.from(JSON.stringify(envelope), "utf8");
     if (bytes.length > MAX_PROJECT_BYTES) fail("RESOURCE_LIMIT", `Project exceeds ${MAX_PROJECT_MIB} MiB`);
     return bytes;
 }
@@ -79,11 +99,32 @@ function encodeProject(state, profile) {
 function decodeProject(bytes, profileResolver = () => null) {
     if (!(bytes instanceof Uint8Array)) fail("INVALID_PROJECT", "Project requires UTF-8 bytes");
     const envelope = parseJson(bytes, MAX_PROJECT_BYTES);
-    objectKeys(envelope, ["format", "version", "state"]);
+    const marked = envelope && Object.hasOwn(envelope, "explicitSpaces");
+    const legacy = envelope && Object.hasOwn(envelope, "legacyAnsiPadding");
+    objectKeys(envelope, ["format", "version", "state", ...(marked ? ["explicitSpaces"] : []), ...(legacy ? ["legacyAnsiPadding"] : [])]);
     if (![1, PROJECT_VERSION, SUPPLEMENT_PROJECT_VERSION, OBSERVED_PROJECT_VERSION].includes(envelope.version)) fail("UNSUPPORTED_VERSION", "Unsupported editable project version");
     if (envelope.format !== "moeB5ius-experiment") fail("INVALID_PROJECT", "Not a LunaGlyph editable project");
+    if ((marked && envelope.version === 1) || (legacy && (!marked || envelope.legacyAnsiPadding !== true))) {
+        fail("INVALID_PROJECT", "Invalid ANSI space metadata");
+    }
     let state = envelope.state;
     validateProjectState(state, undefined, envelope.version);
+    if (marked && envelope.explicitSpaces !== "") {
+        const length = Math.ceil(state.cells.length / 8);
+        const encoded = envelope.explicitSpaces;
+        if (typeof encoded !== "string" || encoded.length !== Math.ceil(length / 3) * 4) {
+            fail("INVALID_PROJECT", "Invalid explicit space bitmap");
+        }
+        const spaces = Buffer.from(encoded, "base64");
+        if (spaces.length !== length || spaces.toString("base64") !== encoded) fail("INVALID_PROJECT", "Invalid explicit space bitmap");
+        for (let index = 0; index < spaces.length * 8; index++) {
+            if (!(spaces[index >> 3] & (1 << (index % 8)))) continue;
+            const cell = state.cells[index];
+            if (cell?.bytes?.length !== 1 || cell.bytes[0] !== 32) fail("INVALID_PROJECT", "Invalid explicit space cell");
+            cell.explicitSpace = true;
+        }
+    }
+    if (!marked || legacy) state.legacyAnsiPadding = true;
     if (envelope.version === 1) state = {...state, cells: state.cells.map(cell => ({...cell, blink: false}))};
     // Resource availability never substitutes for structural/source validation.
     const resources = profileResolver(freeze(structuredClone(state))) || {};

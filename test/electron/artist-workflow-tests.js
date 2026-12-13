@@ -84,7 +84,10 @@ async function createDrawing({file, calibration}) {
     await transact("new overlapping Move tool output", async () => { await ok({type: "beginMoveBlock"}); await ok({type: "positionPreview", x: 31, y: 9}); await ok({type: "placePreview"}); });
     await history(ui, ok, transactions, base);
     await ok({type: "saveAs", destination: file});
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: want});
+    const project = JSON.parse(fs.readFileSync(file));
+    assert.equal(project.format, "moeB5ius-experiment"); assert.equal(project.version, 2);
+    assert.ok(Object.keys(project).every(key => ["format","version","state","explicitSpaces","legacyAnsiPadding"].includes(key)));
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want);
     return want;
 }
 async function history(ui, ok, transactions, base) {
@@ -99,7 +102,7 @@ async function reviseAuthentic({rawPath, file, id, calibration}) {
     const base = ui.session.snapshot().state, ordinary = id === "B5-0021";
     assert.equal(base.source.bytesBase64, fs.readFileSync(rawPath).toString("base64"));
     const x = ordinary ? 71 : 10, y = ordinary ? 1 : 0, retained = ordinary ? 230 : 89, omitted = ordinary ? 153 : 91;
-    const ascii = {blink: false, owner: y * 80 + x, bytes: [32], fg: ordinary ? 0 : 7, bg: ordinary ? 7 : 0};
+    const ascii = {blink: false, owner: y * 80 + x, bytes: [32], fg: ordinary ? 0 : 7, bg: ordinary ? 7 : 0, explicitSpace: true};
     const pairCell = {blink: false, owner: retained, bytes: ordinary ? [162, 120] : [162, 121], fg: ordinary ? 0 : 15, bg: ordinary ? 7 : 0};
     assert.deepEqual(base.cells[ascii.owner], ascii);
     assert.deepEqual(base.cells.slice(retained, retained + 2), [pairCell, {...pairCell, bytes: null}]);
@@ -163,7 +166,7 @@ async function reviseAuthentic({rawPath, file, id, calibration}) {
     assert.deepEqual(want.cells.slice(omitted, omitted + 2), [omitted, omitted + 1].map(owner => ({blink: false, owner, bytes: [32], fg: 7, bg: 0})));
     await history(ui, ok, transactions, base);
     assert.deepEqual(want.source, base.source); assert.deepEqual(want.rendering, base.rendering);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(JSON.parse(fs.readFileSync(file)).state, want);
+    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want);
     return want;
 }
 module.exports = {createDrawing, reviseAuthentic};

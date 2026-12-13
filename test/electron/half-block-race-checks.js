@@ -53,7 +53,8 @@ async function run(d,dir){
         const destination=path.join(dir,`save-${released}.mb5`);
         win.webContents.send('big5_command',{type:'save',destination});
         await d.frame();await release();await idle();await pointer('mouseReleased',6,3);await idle();
-        const saved=JSON.parse(fs.readFileSync(destination));assert.equal(saved.version,2);
+        const bytes=fs.readFileSync(destination);assert.equal(JSON.parse(bytes).version,2);
+        const saved=require("../../app/big5/project").decodeProject(bytes);
         assert.deepEqual(saved.state,await state());
         if(released){assert.equal(saved.state.cells[86].fg,14);await command({type:'undo'});assert.deepEqual(await state(),before);}
         else assert.deepEqual(saved.state,before,'held Save must not serialize pending begin');
@@ -87,7 +88,7 @@ async function lifecycle(d,dir,plain){
         else if(reason==='open')assert.equal((await state()).cells[88].bytes[0],32);
         else {
             assert.deepEqual(await state(),prefix,`${reason} keeps only published prefix`);
-            if(reason==='saveAs')assert.deepEqual(JSON.parse(fs.readFileSync(destination)).state,prefix);
+            if(reason==='saveAs')assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(destination)).state,prefix);
             if(reason==='png')assert.equal(result.png,true);
             if(reason==='close-cancel')assert.equal(result.canceled,true);
             if(reason==='selection')await command({type:'deselect'});

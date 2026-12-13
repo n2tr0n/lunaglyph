@@ -201,7 +201,7 @@ test("v3 emits literal shape, alignment text, exact aliases/half attributes and 
     const external=decodeClipboard({text,html:""},profile,{fg:9,bg:4});
     assert.deepEqual(external.block.reference,{x:0,y:0});
     assert.equal(external.block.cells.every(c=>c!==null),true);
-    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4, blink: false});
+    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4, blink: false, explicitSpace: true});
 });
 
 test("encoder canonicalizes dense blocks to explicit v3 zero reference", () => {

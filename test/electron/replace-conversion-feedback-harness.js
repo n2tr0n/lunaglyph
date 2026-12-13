@@ -43,7 +43,7 @@ app.whenReady().then(async()=>{
     assert.deepEqual(tile(afterPixels,6,11),tile(beforePixels,6,11),'A pixels unchanged');
     await command({type:'saveAs',destination:afterPath});
     const pngPath=path.join(dir,'after.png'),png=await js(`${d.controller}.then(async ui=>{const r=await ui.command({type:'exportPng'});if(!r.ok)throw Error(r.error.message);return [...r.bytes];})`);fs.writeFileSync(pngPath,Buffer.from(png));
-    assert.deepEqual(JSON.parse(fs.readFileSync(afterPath)).state,b);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(afterPath)).state,b);
     const artifact={profileHash:initial.profileHash,configPath,before:beforePath,after:afterPath,png:pngPath};
     fs.writeFileSync(path.join(root,`feedback-${initial.profileHash.slice(0,8)}.json`),JSON.stringify(artifact,null,2)+'\n');
     console.log('PASS three literal conversion examples, native pixels and exact UndoRedo/save/PNG',JSON.stringify(artifact));

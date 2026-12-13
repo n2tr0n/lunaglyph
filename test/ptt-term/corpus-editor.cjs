@@ -4,6 +4,7 @@ const { importAnsi, MAX_ANSI_BYTES } = require("../../app/big5/import");
 const { createProjectIO } = require("../../app/big5/project-io");
 const { loadResourceBundle } = require("../../app/big5/resource-bundle");
 const { hash, readBounded } = require("../../app/big5/util");
+const { firstAnsiGridDifference } = require("../ansi-grid.cjs");
 
 async function openCorpusEditor() {
     const defaults = await loadResourceBundle(join(__dirname, "../../app/big5/data/private-slots-default-config.json"));
@@ -29,7 +30,7 @@ async function openCorpusEditor() {
                 if (after.source.sha256 !== saved.sha256) return { stage, code: "SAVED_BYTES", saved: saved.sha256 };
                 const dimensions = [before.columns, before.rows];
                 const reopened = [after.columns, after.rows];
-                const different = before.cells.findIndex((cell, index) => !isDeepStrictEqual(cell, after.cells[index]));
+                const different = firstAnsiGridDifference(before.cells, after.cells, before.columns);
                 if (!isDeepStrictEqual(dimensions, reopened) || different !== -1) {
                     return { stage, code: "GRID_MISMATCH", saved: saved.sha256, dimensions, reopened,
                         first: different < 0 ? null : { index: different, original: before.cells[different], saved: after.cells[different] } };

@@ -70,7 +70,7 @@ app.whenReady().then(async () => {
         await d.command({type: "redo"}); assert.deepEqual(context(await d.status()), converted);
         await d.colors(2, bright); await d.stroke([px, py * 2]); want.cells[pair].fg = 2; assert.deepEqual(await d.state(), want, "bright source matches actual foreground only");
         for (const hidden of [false, true]) assert.equal(await pngMatches(d, hidden), true);
-        const file = path.join(dir, `${id}.mb5`); await d.command({type: "saveAs", destination: file}); assert.deepEqual(JSON.parse(fs.readFileSync(file)).state, want);
+        const file = path.join(dir, `${id}.mb5`); await d.command({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want);
         await close(d); d = await create(); await d.command({type: "open", kind: "project", path: file});
         assert.deepEqual(await d.state(), want); assert.equal((await d.status()).canUndo, false);
         await replace(); await d.colors(15, (from + 1) % 8); await scroll(y); const reopened = await d.status(); await d.stroke([x, y * 2]);

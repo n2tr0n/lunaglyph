@@ -9,6 +9,16 @@ const {createProjectIO} = require("../../app/big5/project-io");
 const {createSession} = require("../../app/big5/session");
 const {hash} = require("../../app/big5/util");
 const {readAnsiDimensions, withAnsiDimensions} = require("../../app/big5/ansi-sauce");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
+const {resizeState} = require("../../app/big5/resize-edit");
+const {applyOperation} = require("../../app/big5/operations");
+const {encodeProject, decodeProject} = require("../../app/big5/project");
+const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
+const {planBlockEdit} = require("../../app/big5/block-edit");
+const {decodeClipboard} = require("../../app/big5/clipboard-codec");
+const {editRow} = require("../../app/big5/row-edit");
+const {planFreehandBatch} = require("../../app/big5/stroke-edit");
+const {planTextEdit} = require("../../app/big5/text-edit");
 
 const defaults = {profile: profile(), rendering: rendering()};
 const blank = (columns = 80, rows = 24) =>
@@ -38,7 +48,7 @@ test("Save on a recovered ANSI requires a new destination and later Save updates
     assert.equal(saved.ok, true, saved.error?.message);
     const copied = await fs.readFile(copy);
     assert.ok(readAnsiDimensions(copied).artwork.toString("latin1").endsWith("\x1b[0m\x1b["));
-    assert.deepEqual(importAnsi(copied, defaults.profile, defaults.rendering).cells, session.snapshot().state.cells);
+    assertAnsiGrid(session.snapshot().state.cells, importAnsi(copied, defaults.profile, defaults.rendering).cells);
     assert.equal((await session.dispatch({type: "replace", x: 0, y: 0, bytes: [68]})).ok, true);
     const updated = await session.dispatch({type: "save"});
     assert.equal(updated.ok, true, updated.error?.message);
@@ -66,7 +76,7 @@ test("writes the stored aliases, per-half colours and blink through the right ed
     assert.equal(bytes.toString("latin1").split("\r\n").length, 24);
     const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
     assert.deepEqual([reopened.columns, reopened.rows], [80, 24]);
-    assert.deepEqual(reopened.cells, state.cells);
+    assertAnsiGrid(state.cells, reopened.cells);
 });
 
 test("a queued ANSI save captures the requested path before a prior save releases", async t => {
@@ -107,7 +117,7 @@ test("exact canvas size survives ANSI save, with metadata only below the import 
         if (columns < 80 || rows < 23) assert.equal(bytes.subarray(-46, -38).toString(), "        ");
         const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
         assert.deepEqual([reopened.columns, reopened.rows], [columns, rows]);
-        assert.deepEqual(reopened.cells, state.cells);
+        assertAnsiGrid(state.cells, reopened.cells);
         assert.deepEqual(Buffer.from(reopened.source.bytesBase64, "base64"), bytes);
     }
 });
@@ -115,6 +125,101 @@ test("exact canvas size survives ANSI save, with metadata only below the import 
 function ansiRows(bytes) {
     return readAnsiDimensions(bytes).artwork.toString("latin1").replace(/\x1b\[[0-9;]*m/g, "").split("\r\n");
 }
+
+test("ANSI saves omit only automatic padding on the final row", () => {
+    const original = Buffer.from(`${"A\r\n".repeat(22)}${"B".repeat(76)}  `);
+    const state = importAnsi(original, defaults.profile, defaults.rendering);
+    const bytes = encode(state);
+    const rows = ansiRows(bytes);
+    assert.equal(rows.length, 23);
+    assert.equal(rows[21], `A${" ".repeat(79)}`);
+    assert.equal(rows[22], `${"B".repeat(76)}  `);
+    const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
+    assert.deepEqual([reopened.columns, reopened.rows], [80, 23]);
+    assert.deepEqual(encode(reopened), bytes);
+});
+
+test("typing a default space at the end of a row can be saved, undone, and redone", async t => {
+    const dir = await directory(t);
+    const destination = path.join(dir, "art.ans");
+    const io = createProjectIO();
+    const session = createSession({...defaults, ansiDefaults: defaults, io,
+        renderer: {async render() { return {}; }}});
+    assert.equal((await session.dispatch({type: "replace", x: 0, y: 22, bytes: [65]})).ok, true);
+    assert.equal((await session.dispatch({type: "moveCursor", action: {type: "point", x: 1, y: 22}})).ok, true);
+    const typed = await session.dispatch({type: "commitText", text: " ", documentEpoch: session.snapshot().documentEpoch});
+    assert.equal(typed.ok && typed.changed, true, JSON.stringify(typed));
+    assert.equal((await session.dispatch({type: "save", chooseDestination: () => destination})).ok, true);
+    assert.equal(ansiRows(await fs.readFile(destination)).at(-1), "A ");
+    assert.equal((await session.dispatch({type: "undo"})).ok, true);
+    assert.equal((await session.dispatch({type: "save"})).ok, true);
+    assert.equal(ansiRows(await fs.readFile(destination)).at(-1), "A");
+    assert.equal((await session.dispatch({type: "redo"})).ok, true);
+    assert.equal((await session.dispatch({type: "save"})).ok, true);
+    assert.equal(ansiRows(await fs.readFile(destination)).at(-1), "A ");
+
+    const project = path.join(dir, "art.mb5");
+    assert.equal((await session.dispatch({type: "saveAsProject", destination: project})).ok, true);
+    const reopened = (await io.open(project)).state;
+    assert.deepEqual(reopened.cells, session.snapshot().state.cells);
+    assert.equal(ansiRows(encode(reopened)).at(-1), "A ");
+});
+
+test("the final ANSI row retains black-on-black artwork and complete split Big5 characters", () => {
+    const source = withAnsiDimensions(Buffer.from("A\x1b[30mX\x1b[0m\xa4\x1b[31m\x51", "latin1"), 80, 1);
+    const state = importAnsi(source, defaults.profile, defaults.rendering);
+    const saved = encode(state);
+    assert.deepEqual(ansiRows(saved), ["AX\xa4\x51"]);
+    const reopened = importAnsi(saved, defaults.profile, defaults.rendering);
+    assert.deepEqual([reopened.columns, reopened.rows], [80, 1]);
+    assert.deepEqual(reopened.cells, state.cells);
+});
+
+test("an explicit space created by an edit survives when its row becomes the last row", () => {
+    const state = blank(80, 24);
+    state.cells[0].bytes = [65];
+    state.cells[1].bytes = [88];
+    const {profile} = defaults;
+    const snapshot = createEditorSnapshot(state, {x: 1, y: 0}, profile);
+    const edits = [
+        applyOperation(state, {type: "replace", x: 1, y: 0, bytes: [32]}, profile).state,
+        editRow(state, {type: "overwrite", x: 1, y: 0, bytes: [32], fg: 7, bg: 0}, profile).state,
+        planFreehandBatch(snapshot, {brush: {bytes: [32], fg: 7, bg: 0}, targets: [{x: 1, y: 0}]}, profile).snapshot.state
+    ];
+    for (const edited of edits) {
+        assert.deepEqual(ansiRows(encode(resizeState(edited, 80, 1, profile))), ["A "]);
+    }
+});
+
+test("ANSI export from a legacy project keeps the original physical row width", () => {
+    const source = withAnsiDimensions(Buffer.from("A  "), 86, 1);
+    const state = importAnsi(source, defaults.profile, defaults.rendering);
+    const savedProject = JSON.parse(encodeProject(state, defaults.profile));
+    delete savedProject.explicitSpaces;
+    const legacy = decodeProject(Buffer.from(JSON.stringify(savedProject))).state;
+    assert.deepEqual(ansiRows(encode(legacy)), ["A  "]);
+    assert.deepEqual(ansiRows(encode(decodeProject(encodeProject(legacy, defaults.profile)).state)), ["A  "]);
+    const edited = applyOperation(legacy, {type: "place", x: 3, y: 0, bytes: [32]}, defaults.profile).state;
+    assert.deepEqual(ansiRows(encode(decodeProject(encodeProject(edited, defaults.profile)).state)), ["A   "]);
+});
+
+test("a paste keeps all its literal spaces when its edited row becomes the last row", () => {
+    const state = blank(80, 24);
+    const snapshot = createEditorSnapshot(state, {x: 0, y: 0}, defaults.profile);
+    const {profile} = defaults;
+    const colors = {fg: 7, bg: 0};
+    const clipboard = text => decodeClipboard({text, html: ""}, profile, colors).block;
+    const paste = block => planBlockEdit(snapshot, {type: "placeBlock", block, x: 0, y: 0}, profile);
+    const type = text => planTextEdit(snapshot, {
+        type: "paste", tokens: [...text].map(char => ({bytes: [char.charCodeAt(0)]})), ...colors
+    }, profile);
+    for (const edited of [paste(clipboard("A ")), type("A ")]) {
+        assert.ok(edited.transaction);
+        assert.deepEqual(ansiRows(encode(resizeState(edited.snapshot.state, 80, 1, profile))), ["A "]);
+    }
+    assert.equal(paste(clipboard(" ")).transaction, null);
+    assert.equal(type(" ").transaction, null);
+});
 
 test("an imported wide canvas keeps source spaces and only extends a short row to the current artwork", () => {
     const original = Buffer.from(`A${" ".repeat(80)}\r\r\nB  \r\n\r\nC`);
@@ -133,7 +238,7 @@ test("an imported wide canvas keeps source spaces and only extends a short row t
     ]);
     const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
     assert.deepEqual([reopened.columns, reopened.rows], [81, 23]);
-    assert.deepEqual(reopened.cells, state.cells);
+    assertAnsiGrid(state.cells, reopened.cells);
     assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), original);
 });
 
@@ -143,7 +248,7 @@ test("short rows preserve a declared wide width, while resized imports retain fu
     const bytes = encode(state);
     assert.deepEqual(ansiRows(bytes).slice(0, 3), ["A", "B", ""]);
     assert.equal(readAnsiDimensions(bytes).columns, 86);
-    assert.deepEqual(importAnsi(bytes, defaults.profile, defaults.rendering).cells, state.cells);
+    assertAnsiGrid(state.cells, importAnsi(bytes, defaults.profile, defaults.rendering).cells);
 
     const changed = blank(86, 24);
     changed.source = state.source;
@@ -162,7 +267,8 @@ test("writes retained ESC and ESC-bracket once after the edited artwork, includi
             assert.ok(savedArtwork.toString("latin1").endsWith(`\x1b[0m${suffix}`));
             assert.deepEqual(Buffer.from(state.source.bytesBase64, "base64"), source);
             const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
-            assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [state.columns, state.rows, state.cells]);
+            assert.deepEqual([reopened.columns, reopened.rows], [state.columns, state.rows]);
+            assertAnsiGrid(state.cells, reopened.cells);
             assert.deepEqual(reopened.source.diagnostics, [
                 `INCOMPLETE_ESCAPE_TAIL at byte offset ${savedArtwork.length - suffix.length}: retained incomplete final escape; not rendered`
             ]);
@@ -205,7 +311,8 @@ test("a wide import with an unfinished ending keeps short physical rows on save"
     assert.equal(bytes.toString("latin1").split("\r\n").length, 23);
     assert.equal(bytes.subarray(-6).toString("latin1"), "\x1b[0m\x1b[");
     const reopened = importAnsi(bytes, defaults.profile, defaults.rendering);
-    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [81, 23, state.cells]);
+    assert.deepEqual([reopened.columns, reopened.rows], [81, 23]);
+    assertAnsiGrid(state.cells, reopened.cells);
     assert.deepEqual(encode(reopened), bytes);
 });
 
@@ -226,7 +333,7 @@ test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and reta
     const open = {type: "open", path: ansi, kind: "ansi"};
     let result = await session.dispatch(open);
     assert.equal(result.ok, true, JSON.stringify(result.error));
-    assert.deepEqual(session.snapshot().state.cells, state.cells);
+    assertAnsiGrid(state.cells, session.snapshot().state.cells);
 
     result = await session.dispatch({type: "colors", x: 0, y: 0, target: "whole", fg: 11});
     assert.equal(result.ok && result.changed, true, JSON.stringify(result.error));
@@ -237,7 +344,8 @@ test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and reta
     result = await session.dispatch(open);
     assert.equal(result.ok, true, JSON.stringify(result.error));
     const reopened = session.snapshot().state;
-    assert.deepEqual([reopened.columns, reopened.rows, reopened.cells], [300, 1000, edited.cells]);
+    assert.deepEqual([reopened.columns, reopened.rows], [300, 1000]);
+    assertAnsiGrid(edited.cells, reopened.cells);
     await io.save({state: reopened, profile: defaults.profile, destination: project});
     assert.deepEqual((await io.open(project)).state.source, reopened.source);
 });
@@ -287,7 +395,7 @@ test("ANSI replacement saves edited cells and returns the new backing digest", a
     const bytes = await fs.readFile(destination);
     assert.equal(saved.sha256, hash(bytes));
     assert.notDeepEqual(bytes, original);
-    assert.deepEqual(importAnsi(bytes, defaults.profile, defaults.rendering).cells, state.cells);
+    assertAnsiGrid(state.cells, importAnsi(bytes, defaults.profile, defaults.rendering).cells);
 });
 
 for (const stage of ["writeFile", "sync", "close", "rename", "changed during sync", "changed during recheck"]) {
@@ -335,7 +443,7 @@ for (const stage of ["writeFile", "sync", "close", "rename", "changed during syn
         assert.deepEqual(await fs.readdir(dir), ["art.ans"]);
         if (changed) await fs.writeFile(destination, original);
         await createProjectIO().saveAnsi(request);
-        assert.deepEqual(importAnsi(await fs.readFile(destination), defaults.profile, defaults.rendering).cells, state.cells);
+        assertAnsiGrid(state.cells, importAnsi(await fs.readFile(destination), defaults.profile, defaults.rendering).cells);
     });
 }
 
@@ -388,5 +496,5 @@ test("session saves a new ANSI copy, leaves the project checkpoint alone, and re
     assert.deepEqual(await fs.readFile(source), bytes);
     const reopened = createSession(config);
     assert.equal((await reopened.dispatch(open(destination))).ok, true);
-    assert.deepEqual(reopened.snapshot().state.cells, before.state.cells);
+    assertAnsiGrid(before.state.cells, reopened.snapshot().state.cells);
 });

@@ -132,7 +132,7 @@ async function authentic({rawPath, file, expected, continued = false}) {
     await click(index % 80, Math.floor(index / 80)); assert.deepEqual(context(ui.session.snapshot()), want, "Independent full-state authentic stamp oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before);
     await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(JSON.parse(require("node:fs").readFileSync(file)).state, want.state);
+    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state, want.state);
     assert.deepEqual(want.state.source, base.source); assert.deepEqual(want.state.rendering, base.rendering);
     const png = await ok({type: "exportPng"}), UPNG = require("upng-js");
     const image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));

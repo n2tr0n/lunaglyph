@@ -6,6 +6,7 @@ const {createProjectIO} = require("../../app/big5/project-io");
 const {createSession} = require("../../app/big5/session");
 const {importAnsi} = require("../../app/big5/import");
 const {profile, rendering} = require("./helpers");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 
 const defaults = {profile: profile(), rendering: rendering()};
 const open = path => ({type: "open", kind: "ansi", path});
@@ -45,7 +46,7 @@ test("first Save and Save As adopt the new ANSI only after writing, and reopened
     assert.deepEqual((await read(first)).cells[0].bytes, [65]);
     const reopened = createSession(options);
     assert.ok((await reopened.dispatch(open(second))).ok);
-    assert.deepEqual(reopened.snapshot().state.cells, session.snapshot().state.cells);
+    assertAnsiGrid(session.snapshot().state.cells, reopened.snapshot().state.cells);
     assert.ok((await reopened.dispatch(edit(67))).changed);
     const saved = await reopened.dispatch({type: "save", chooseDestination: async () => assert.fail("unexpected chooser")});
     assert.equal(saved.path, second, JSON.stringify(saved.error));
@@ -82,7 +83,7 @@ test("failed ANSI Save on Close preserves bytes, unsaved state and Undo/Redo for
     await run({type: "redo"});
     fail = false;
     assert.equal((await run(close)).closed, true);
-    assert.deepEqual((await read(destination)).cells, pending.state.cells);
+    assertAnsiGrid(pending.state.cells, (await read(destination)).cells);
 });
 
 test("an edit made while an ANSI snapshot is writing remains dirty", async t => {

@@ -327,7 +327,7 @@ app.whenReady().then(async () => {
     try {
         for (const name of ["drawing", "editing", "workspace", "dialogs"]) {
             const file = path.resolve(`assets/shortcuts/${name}.mb5`);
-            const expected = JSON.parse(fs.readFileSync(file)).state;
+            const expected = require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state;
             // Read-only Help works across runtimes; ordinary project editing intentionally requires the saved one.
             if (expected.rendering.runtimeFingerprint !== runtime) continue;
             dialog.showOpenDialogSync = () => [file];

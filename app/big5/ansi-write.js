@@ -67,9 +67,13 @@ function encodeAnsi(state, {profile, rendering}) {
         if (row) parts.push("\r\n");
         const start = row * state.columns;
         let end = start + state.columns;
-        if (rowWidths) {
+        if (row === state.rows - 1 && state.legacyAnsiPadding !== true) {
+            // Keep artist-written spaces, non-default attributes, and whole Big5 units.
+            while (end > start && !state.cells[end - 1].explicitSpace && isDefaultSpace(state.cells[end - 1])) end--;
+        } else if (rowWidths) {
             const minimum = start + (rowWidths[row] ?? 0);
-            while (end > minimum && isDefaultSpace(state.cells[end - 1])) end--;
+            while (end > minimum && isDefaultSpace(state.cells[end - 1]) &&
+                !(row === state.rows - 1 && state.cells[end - 1].explicitSpace)) end--;
         }
         widestWritten = Math.max(widestWritten, end - start);
         for (let index = start; index < end; index++) {
@@ -82,7 +86,8 @@ function encodeAnsi(state, {profile, rendering}) {
     // at the end of the artwork, before any generated SAUCE footer.
     parts.push("\x1b[0m", original?.escapeTail ?? "");
     const artwork = Buffer.from(parts.join(""), "latin1");
-    return state.columns < ANSI_DEFAULT_COLUMNS || state.rows < ANSI_DEFAULT_ROWS || widestWritten < state.columns ?
+    return state.columns < ANSI_DEFAULT_COLUMNS || state.rows < ANSI_DEFAULT_ROWS ||
+        (state.columns > ANSI_DEFAULT_COLUMNS && widestWritten < state.columns) ?
         withAnsiDimensions(artwork, state.columns, state.rows) : artwork;
 }
 

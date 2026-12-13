@@ -60,12 +60,14 @@ function planTextEdit(snapshot, command, profile) {
     const base = captureState(snapshot.state, profile), {columns, rows} = base;
     const state = {...base, cells: base.cells};
     const diagnostics = [];
+    const typedSpaces = [];
     let x = snapshot.cursor.x, y = snapshot.cursor.y;
     const apply = (op, px, py, bytes) => {
         const {fresh, start} = buildRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
         if (!fresh) return;
         if (state.cells === base.cells) state.cells = [...base.cells];
         state.cells.splice(start, columns, ...fresh);
+        if (bytes?.[0] === 32 && !fresh[px].explicitSpace) typedSpaces.push(start + px);
     };
     if (command.type === "type" || command.type === "paste") {
         let ended = false;
@@ -102,6 +104,11 @@ function planTextEdit(snapshot, command, profile) {
     let finalX = Math.min(x, columns - 1);
     finalX = state.cells[y * columns + finalX].owner - y * columns;
     const changed = state.cells !== base.cells && !isDeepStrictEqual(base.cells, state.cells);
+    // A same-space overwrite on an earlier row is a no-op on its own. If the
+    // input did change the artwork, keep all the literal spaces in that input.
+    if (changed) {
+        for (const index of typedSpaces) state.cells[index] = {...state.cells[index], explicitSpace: true};
+    }
     const edited = changed ? sealState(state, profile, base) : base;
     let next = freeze({state: edited, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
     if (!changed) next = freeze({...next, rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});

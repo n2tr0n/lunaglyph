@@ -1,6 +1,6 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
-const {validateState, unitAt, captureState, sealState} = require("./model");
+const {validateState, unitAt, captureState, sealState, sameCellContent} = require("./model");
 const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {validateRectangle, validateFootprint, normalizeRectangle} = require("./selection");
 const {fail, freeze} = require("./util");
@@ -19,7 +19,7 @@ function keys(value, expected, code = "INVALID_BLOCK") {
     if (expected.some(key => !Object.hasOwn(value, key))) fail(code, "Missing block field");
 }
 function detached(value, code) { try { return structuredClone(value); } catch { fail(code, "Block data cannot be cloned"); } }
-function sameCells(a,b) { return a.every((c,i)=>c.owner===b[i].owner&&c.fg===b[i].fg&&c.bg===b[i].bg&&c.blink===b[i].blink&&(c.bytes===null?b[i].bytes===null:Array.isArray(b[i].bytes)&&c.bytes.length===b[i].bytes.length&&c.bytes.every((v,j)=>v===b[i].bytes[j]))); }
+function sameCells(a,b) { return a.every((c,i) => sameCellContent(c, b[i]) && c.explicitSpace === b[i].explicitSpace); }
 
 function contextFor(state, selection, profile) {
     // Classify by own field presence only. The shared authority must validate
@@ -49,7 +49,7 @@ function extractBlock(state, selection, profile) {
         const absolute=(f.y+y)*state.columns+f.x+x, source=state.cells[absolute];
         const ownerY=Math.floor(source.owner/state.columns), ownerX=source.owner%state.columns;
         const owner=(ownerY-f.y)*f.columns+ownerX-f.x;
-        cells.push({owner,bytes:source.bytes===null?null:[...source.bytes],fg:source.fg,bg:source.bg,blink:source.blink});
+        cells.push({...source, owner, bytes:source.bytes===null?null:[...source.bytes]});
     }
     const shaped=Object.hasOwn(selection,"footprint");
     const data={columns:f.columns,rows:f.rows,profileId:profile.id,profileHash:profile.fingerprint,cells};
@@ -123,10 +123,23 @@ function planBlockEdit(snapshot, command, profile) {
             state.cells[i]={owner:i,bytes:[32],fg:state.cells[i].fg,bg:state.cells[i].bg,blink:false};
         }
     }
+    const unchangedSpaces = [];
     for(const unit of fitting) {
         const bi=unit.by*block.columns+unit.bx, target=unit.y*state.columns+unit.x;
-        const cell=block.cells[bi];
-        for(let dx=0;dx<unit.width;dx++) { const src=block.cells[bi+dx],i=target+dx; state.cells[i]={owner:target,bytes:dx===0?[...cell.bytes]:null,fg:src.fg,bg:src.bg,blink:src.blink}; }
+        for(let dx=0;dx<unit.width;dx++) {
+            const src=block.cells[bi+dx];
+            const cell = {...src, owner:target, bytes:src.bytes===null?null:[...src.bytes]};
+            const previous = base.cells[target+dx];
+            if (type.value === "placeBlock" && unit.y < state.rows - 1 && sameCellContent(cell, previous)) {
+                state.cells[target+dx] = previous;
+                if (cell.explicitSpace && !previous.explicitSpace) unchangedSpaces.push(target+dx);
+            } else {
+                state.cells[target+dx] = cell;
+            }
+        }
+    }
+    if (unchangedSpaces.length && !sameCells(state.cells, base.cells)) {
+        for (const index of unchangedSpaces) state.cells[index] = {...state.cells[index], explicitSpace: true};
     }
     let placed=null, rect=null;
     if(fitting.length) {

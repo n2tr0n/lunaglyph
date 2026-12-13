@@ -76,7 +76,7 @@ async function run({artifacts}){
         console.log(`PASS: Fill acceptance ${c.id} bright yellow14, whole partial unchanged and safe background filled; exact Undo/Redo`);
     }
     const c=sheet.cases.find(c=>c.id==="A08");await ok({type:"setTypingColors",fg:10,bg:5});await click(c.bright.seed);const filled=context();assertCaseState(sheet.state,filled.state,c,"bright");
-    const saved=path.join(artifacts,"fill-acceptance-filled.mb5");assert.equal(fs.existsSync(saved),false);await ok({type:"saveAs",destination:saved});assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,filled.state);
+    const saved=path.join(artifacts,"fill-acceptance-filled.mb5");assert.equal(fs.existsSync(saved),false);await ok({type:"saveAs",destination:saved});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(saved)).state,filled.state);
     await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});assert.deepEqual(ui.session.snapshot().state,filled.state);
     const exported=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(exported.bytes.buffer.slice(exported.bytes.byteOffset,exported.bytes.byteOffset+exported.bytes.byteLength));
     assert.deepEqual(Buffer.from(UPNG.toRGBA8(image)[0]),pixels());fs.writeFileSync(path.join(artifacts,"fill-acceptance-filled.png"),exported.bytes,{flag:"wx"});

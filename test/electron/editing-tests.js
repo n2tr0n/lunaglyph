@@ -505,7 +505,7 @@ async function authentic({id, rawPath, file, expectedProfile}) {
     assert.equal(snap().inputFeedback.at(-1).diagnostics[0].code, "SUBSTITUTED_INPUT");
     assert.deepEqual(snap().state.source, initial.source); assert.deepEqual(warnings(), sourceWarnings);
     await ok({type: "saveAs", destination: file}); assert.equal(snap().dirty, false);
-    const saved = snap().state; assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, saved);
+    const saved = snap().state; assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, saved);
     assert.deepEqual(await fs.readFile(rawPath), raw);
     console.log(`PASS: ${id} literal native overwrite/insert/delete/backspace/Enter/split and six complete history contexts`);
     return {state: saved, transactions: transactions.length};
@@ -577,7 +577,7 @@ async function authenticTallSave({rawPath, file}) {
     assert.equal(before.rows, 266); assert.equal(before.columns, 80);
     const result = await ui.command({type: "saveAs", destination: file}); assert.equal(result.ok, true);
     assert.equal(ui.session.snapshot().dirty, false); assert.deepEqual(ui.session.snapshot().state, before);
-    assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, before);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, before);
     assert.deepEqual(await fs.readFile(rawPath), raw);
     return {state: before};
 }

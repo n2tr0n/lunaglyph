@@ -11,6 +11,17 @@ const state = () => importAnsi(Buffer.from([0xa2, 0xcc, 27, 91, 51, 49, 109, 65]
 const resources = () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 const serialized = value => Buffer.from(JSON.stringify(value));
 
+test("editable project space metadata cannot mark a character or a cell outside the canvas", () => {
+    const {withAnsiDimensions} = require("../../app/big5/ansi-sauce");
+    const original = importAnsi(withAnsiDimensions(Buffer.from("A "), 3, 1), p, r);
+    const bytes = encodeProject(original, p);
+    assert.deepEqual(decodeProject(bytes, resources).state, original);
+    for (const value of ["AQ==", "gA==", "Ag=A", "AgA="]) {
+        const altered = {...JSON.parse(bytes), explicitSpaces: value};
+        assert.throws(() => decodeProject(serialized(altered), resources), {code: "INVALID_PROJECT"});
+    }
+});
+
 test("bundled keyboard shortcut artwork uses the current editable rendering policy", () => {
     const fs = require("node:fs");
     const path = require("node:path");

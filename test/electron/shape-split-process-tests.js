@@ -63,7 +63,7 @@ app.whenReady().then(async()=>{
         const sampled=structuredClone(ownerBefore);sampled.cells[101]={blink: false, owner:101,bytes:[164,64],fg:9,bg:4};sampled.cells[102]={blink: false, owner:101,bytes:null,fg:14,bg:2};
         assert.deepEqual(await state(),sampled,'Eyedropper both halves feed shape Character drawing');
         const file=path.join(app.getPath('userData'),`${family}-split.mb5`);
-        await command({type:'saveAs',destination:file});assert.deepEqual(JSON.parse(fs.readFileSync(file)).state,sampled);
+        await command({type:'saveAs',destination:file});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state,sampled);
         const pngCheck=`${controller}.then(async ui=>{const r=await ui.command({type:'exportPng'});if(!r.ok)throw Error('PNG failed');const UPNG=require('upng-js'),b=r.bytes,image=UPNG.decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));const pixels=[...document.querySelectorAll('#ice_color_container canvas')].flatMap(c=>[...c.getContext('2d').getImageData(0,0,c.width,c.height).data]);return image.width===800&&image.height===460&&JSON.stringify([...new Uint8Array(UPNG.toRGBA8(image)[0])])===JSON.stringify(pixels)})`;
         assert.equal(await js(pngCheck),true,'Split PNG matches editor pixels');
         const reopened=await require('../../app/moebius').new_document_window({backend:'big5',configPath:path.resolve(process.env.MOEB5_LOCAL_CONFIG||'app/big5/data/default-config.json')});

@@ -1,4 +1,4 @@
-const {unitAt, validateState, captureState, sealState} = require("./model");
+const {unitAt, validateState, captureState, sealState, writtenSpace, sameCellContent} = require("./model");
 const {fail, freeze} = require("./util");
 const {isRetiredPrivatePair} = require("./supplement-policy");
 
@@ -29,7 +29,8 @@ function applyOperation(state, op, profile) {
         if (isRetiredPrivatePair(entry)) fail("MISSING_GLYPH", "Retired character is import-only");
         if (op.type === "replace") {
             if (entry.width !== unit.width) fail("WIDTH_MISMATCH", "Replacement must have the same cell width");
-            after.cells[owner] = {...after.cells[owner], bytes: [...entry.bytes]};
+            const {fg, bg, blink} = after.cells[owner];
+            after.cells[owner] = {owner, bytes: [...entry.bytes], fg, bg, blink};
         } else {
             owner = op.y * state.columns + op.x;
             if (op.x + entry.width > state.columns) fail("OUT_OF_BOUNDS", "Placement would cross row boundary");
@@ -42,17 +43,18 @@ function applyOperation(state, op, profile) {
             for (let i = 0; i < entry.width; i++) {
                 const blink = Object.hasOwn(attrs[i], "blink") ? attrs[i].blink : false;
                 if (typeof blink !== "boolean") fail("INVALID_OPERATION", "Placement Blink must be Boolean");
-                after.cells[owner + i] = {owner, bytes: i === 0 ? [...entry.bytes] : null, fg: attrs[i].fg, bg: attrs[i].bg, blink};
+                const bytes = i === 0 ? [...entry.bytes] : null;
+                after.cells[owner + i] = {owner, bytes, fg: attrs[i].fg, bg: attrs[i].bg, blink};
             }
         }
+        const previous = state.cells[owner], next = after.cells[owner];
+        Object.assign(next, writtenSpace(next.bytes, op.y === state.rows - 1 ||
+            previous.explicitSpace === true || !sameCellContent(next, previous)));
     }
     sealState(after, profile, state);
     const sameCells = after.cells.every((cell, i) => {
         const before = state.cells[i];
-        if (cell === before) return true;
-        return cell.owner === before.owner && cell.fg === before.fg && cell.bg === before.bg && cell.blink === before.blink &&
-            (cell.bytes === null ? before.bytes === null : Array.isArray(before.bytes) &&
-                cell.bytes.length === before.bytes.length && cell.bytes.every((byte, j) => byte === before.bytes[j]));
+        return sameCellContent(cell, before) && cell.explicitSpace === before.explicitSpace;
     });
     if (sameCells) return {state, transaction: null};
     return {state: after, transaction: freeze({before: state, after, affectedOwners: [owner]})};

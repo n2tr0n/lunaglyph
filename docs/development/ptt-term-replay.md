@@ -146,16 +146,23 @@ place; **Save As Editable Project…** keeps the project format available.
 The writer supports LunaGlyph's current canvas limits: 300 columns, 1,000 rows,
 and 300,000 cells, using the packaged default configuration and its resources.
 It writes each cell's stored Big5/ASCII bytes, foreground, background and blink,
-including both halves of a split character. It retains the full canvas. When
-saving an imported wide canvas at its original dimensions, the writer keeps
-each source row's width and extends it to include any current drawing, omitting
-only default spaces beyond both. SGR plus CRLF describes the current artwork;
+including both halves of a split character. On the last canvas row, Save
+omits unused trailing blanks in the default colours. It keeps literal spaces
+from ANSI imports, spaces deliberately added on the last row, and non-default
+colour or blink attributes. Earlier rows retain their existing save behavior:
+for an imported wide canvas at its original dimensions, their physical widths
+start at the original row lengths and grow to include new artwork. The canvas
+dimensions are preserved on reopen. SGR plus CRLF describes the current artwork;
 the original control stream is not copied. New `.ans` destinations cannot
 replace existing files and require the filesystem to support hard links.
 In-place Save stages the full
 replacement beside the active file. If the target changed on disk or contains
 external SAUCE metadata the writer cannot preserve, use Save As to keep both
 versions. A failed write leaves the active path and unsaved edits intact.
+
+New `.mb5` saves record the distinction between explicit spaces and unused
+canvas blanks. Older `.mb5` files stored them identically and keep their
+previous ANSI padding behavior on export.
 
 The configured replay tests open B5-0022 in the normal app, replace one Big5
 character, recolour one half of a blinking star, cancel the first save dialog
@@ -587,6 +594,25 @@ Evidence: `.local-corpus/p511-orphan-recovery-final.pv3dun/full/`;
 `report.json` SHA-256:
 `80dbbee7cad984c3df0d8402411fcc2df205add042ccbba9e4b6bbc6c3fe7658`.
 Core: 1,501 passed, four skipped, none failed. Configured PTT: 16 passed.
+
+### Full rerun after removing final-row padding
+
+All 5,168 originals replayed, with the same source hashes. The 5,165
+successful saves reopened with the same artwork and dimensions. The three
+original refusals remained, with zero unexpected failures. Pinned PTT matched
+4,667 files exactly; 89 differed only in final cursor position and 409 still
+had other differences. All 1,474 newly exact results were previously
+cursor-only. In `100.ans`, the original and the save both stop at column 78
+of the last row and have the same pinned playback hash.
+
+Final evidence: `.local-corpus/p511-final-row-verified.BiDBGG/full/`;
+`report.json` SHA-256:
+`dba780081288451fadb420488819ffe92dda9dd4b2c9510b753a3a476cddeb98`.
+All 16 configured PTT tests passed, including the headless ANSI save
+workflow. The Linux/Xvfb core (1,511 passed, one skipped) and Electron groups
+also passed, and the separate workflow rerun passed after updating its
+blocked-project assertion to compare the full editor state. The remaining
+playback and desktop-client acceptance work is open.
 
 ### Editable copies of the three remaining previews
 

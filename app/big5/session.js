@@ -11,7 +11,7 @@ const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
 const {resizeState} = require("./resize-edit");
 const {importAnsi, hasRecoveredBig5, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
-const {decodeProject} = require("./project");
+const {decodeProject, encodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {captureColourSelection} = require("./colour-selection");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
@@ -95,7 +95,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         runtimeFingerprint: bundle.rendering.runtimeFingerprint, rendering: bundle.rendering});
     function validateResources(state, bundle, legacyResources) {
         if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
-        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").projectVersionFor(state), state})), () => legacyResources || codecResources(bundle));
+        const decoded = decodeProject(encodeProject(state, bundle.profile), () => legacyResources || codecResources(bundle));
         const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
         if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
         validateState(state, bundle.profile);

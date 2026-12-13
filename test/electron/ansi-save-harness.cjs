@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const {app, dialog} = require("electron");
 const {configureSoftwareRuntime} = require("../../app/big5/runtime");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 
 const [corpus, destination] = process.argv.slice(2);
 const root = path.resolve(__dirname, "../..");
@@ -68,7 +69,7 @@ async function run() {
         assert.ok(reopened, "LunaGlyph did not reopen the saved ANSI");
         const state = await inEditor(reopened, "async ui => { await ui.idle(); return ui.session.snapshot().state; }");
         assert.deepEqual([state.columns, state.rows], [edited.columns, edited.rows]);
-        assert.deepEqual(state.cells, edited.cells);
+        assertAnsiGrid(edited.cells, state.cells);
 
         const alternate = readSample(corpus, "B5-0021");
         const stale = path.join(scratch, "stale.ans");
@@ -117,7 +118,7 @@ async function run() {
                 return state;
             }`);
             assert.deepEqual([copyState.columns, copyState.rows], [columns, rows]);
-            assert.deepEqual(copyState.cells, expected.cells);
+            assertAnsiGrid(expected.cells, copyState.cells);
         }
 
         const saveNormal = [{type: "save"}];
@@ -162,7 +163,7 @@ async function run() {
         const continued = await main.open_file(working);
         const savedArtwork = (await snapshot(continued)).state;
         assert.deepEqual([savedArtwork.columns, savedArtwork.rows], [edited.columns, edited.rows]);
-        assert.deepEqual(savedArtwork.cells, edited.cells);
+        assertAnsiGrid(edited.cells, savedArtwork.cells);
         await applyEdit(continued, {type: "replace", x: 67, y: 1, bytes: [0xc4, 0xb1]});
         const pending = await snapshot(continued);
         // An external change exercises failure feedback through the real Save route.
@@ -184,7 +185,7 @@ async function run() {
         assert.equal((await snapshot(continued)).savePath, next);
         const previous = await main.open_file(working);
         assert.notEqual(previous.id, continued.id);
-        assert.deepEqual((await snapshot(previous)).state.cells, pending.state.cells);
+        assertAnsiGrid(pending.state.cells, (await snapshot(previous)).state.cells);
         const project = path.join(scratch, "explicit.mb5");
         dialog.showSaveDialog = async (_win, options) => {
             assert.deepEqual(options.filters[0].extensions, ["mb5"]);
@@ -192,7 +193,9 @@ async function run() {
         };
         await deliver(continued, [{type: "saveAsProject"}]);
         assert.equal((await snapshot(continued)).savePath, project);
-        assert.deepEqual(JSON.parse(await fs.readFile(project)).state.cells, pending.state.cells);
+        const projectWindow = await main.open_file(project);
+        assert.ok(projectWindow, "The saved .mb5 project reopens");
+        assert.deepEqual((await snapshot(projectWindow)).state.cells, pending.state.cells);
 
         const recoveredSource = path.join(scratch, "recovered-original.ans");
         const recoveredCopy = path.join(scratch, "recovered-copy.ans");

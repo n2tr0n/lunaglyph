@@ -73,12 +73,12 @@ async function authentic({rawPath,file,id,expected,continued=false}){
     const destination=continued?5:3;await ok({type:"setTypingColors",fg:destination,bg:1});tool("fill");await ui.idle();const b=context(ui.session.snapshot()),w=structuredClone(b);let seed;
     if(id==="B5-0021"){
         assert.deepEqual(b.state.cells[2],{blink: false, owner:2,bytes:[249,221],fg:8,bg:0});assert.deepEqual(b.state.cells[3],{blink: false, owner:2,bytes:null,fg:8,bg:0});
-        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{blink: false, owner:i,bytes:[32],fg:0,bg:7});w.state.cells[i].bg=destination;}seed=[27,0];}
+        if(!continued){for(const i of [27,28]){assert.deepEqual(b.state.cells[i],{blink: false, owner:i,bytes:[32],fg:0,bg:7,explicitSpace:true});w.state.cells[i].bg=destination;}seed=[27,0];}
         else {
             // Space72 connects upward to three grey lower-six-eighths blocks
             // at row16 x69..74, and left to the grey BG of row17's lower
             // one-eighth block at x70/71. Hidden A269 at73/74 is a barrier.
-            assert.deepEqual(b.state.cells[1433],{blink: false, owner:1433,bytes:[162,105],fg:7,bg:7});assert.deepEqual(b.state.cells[1434],{blink: false, owner:1433,bytes:null,fg:7,bg:7});assert.deepEqual(b.state.cells[1432],{blink: false, owner:1432,bytes:[32],fg:0,bg:7});
+            assert.deepEqual(b.state.cells[1433],{blink: false, owner:1433,bytes:[162,105],fg:7,bg:7});assert.deepEqual(b.state.cells[1434],{blink: false, owner:1433,bytes:null,fg:7,bg:7});assert.deepEqual(b.state.cells[1432],{blink: false, owner:1432,bytes:[32],fg:0,bg:7,explicitSpace:true});
             const hiddenPixels=pixels();for(const x of [73,74]){await event("mouseDown",x,17);await event("mouseUp",x,17);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),hiddenPixels);assert.match($("big5-error").textContent,/barriers/i);}
             for(const owner of [1349,1351,1353]){assert.deepEqual(b.state.cells[owner],{blink:false,owner,bytes:[162,103],fg:7,bg:0});assert.deepEqual(b.state.cells[owner+1],{blink:false,owner,bytes:null,fg:7,bg:0});}
             assert.deepEqual(b.state.cells[1430],{blink:false,owner:1430,bytes:[162,98],fg:0,bg:7});assert.deepEqual(b.state.cells[1431],{blink:false,owner:1430,bytes:null,fg:0,bg:7});
@@ -93,7 +93,7 @@ async function authentic({rawPath,file,id,expected,continued=false}){
     }
     // Authentic ordinary and split barriers refuse either physical half.
     const barrier=id==="B5-0021"?[2,0]:[11,1],old=pixels();for(const x of [barrier[0],barrier[0]+1]){await event("mouseDown",x,barrier[1]);await event("mouseUp",x,barrier[1]);assert.deepEqual(context(ui.session.snapshot()),b);assert.deepEqual(pixels(),old);assert.match($("big5-error").textContent,/barriers/i);}
-    await event("mouseDown",...seed);await event("mouseUp",...seed);assert.deepEqual(context(ui.session.snapshot()),w);assert.deepEqual(pixels(),await renderedPixels(w.state));await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),b);await ok({type:"redo"});assert.deepEqual(context(ui.session.snapshot()),w);await ok({type:"saveAs",destination:file});assert.deepEqual(JSON.parse(fs.readFileSync(file)).state,w.state);assert.deepEqual(w.state.source,b.state.source);assert.deepEqual(w.state.rendering,b.state.rendering);
+    await event("mouseDown",...seed);await event("mouseUp",...seed);assert.deepEqual(context(ui.session.snapshot()),w);assert.deepEqual(pixels(),await renderedPixels(w.state));await ok({type:"undo"});assert.deepEqual(context(ui.session.snapshot()),b);await ok({type:"redo"});assert.deepEqual(context(ui.session.snapshot()),w);await ok({type:"saveAs",destination:file});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state,w.state);assert.deepEqual(w.state.source,b.state.source);assert.deepEqual(w.state.rendering,b.state.rendering);
     const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])],pixels());assert.equal(image.width,800);assert.equal(image.height,460);
     console.log(`PASS: Fill authentic ${id} ${continued?"continued":"initial"} literal region/exact ordinary+split barriers/source/resources/full-context Undo+Redo/genuine save/artwork-only PNG canvas equality`);return w.state;
 }
@@ -160,7 +160,7 @@ async function visibleProof({artifacts,userDemo=null}) {
     // Genuine editable I/O and PNG use the same production partial conversion.
     await click(5,14,5,15);assert.deepEqual(context(ui.session),partial);
     const saved=path.join(artifacts,"partial-filled.mb5");await ok({type:"saveAs",destination:saved});
-    assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,partial.state);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(saved)).state,partial.state);
     await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});
     assert.deepEqual(ui.session.snapshot().state,partial.state);
     const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));
@@ -185,7 +185,7 @@ async function visibleProof({artifacts,userDemo=null}) {
     console.log("PASS: label-free black-background fill preserves all14 odd/even grey partials and fills safe spaces with literal state/context/Undo/Redo equality");
     await click(0,0);assert.deepEqual(context(ui.session),blockWant);
     const pairedFile=path.join(artifacts,"repaired-fill.mb5");await ok({type:"saveAs",destination:pairedFile});
-    assert.deepEqual(JSON.parse(fs.readFileSync(pairedFile)).state,blockWant.state);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(pairedFile)).state,blockWant.state);
     await ok({type:"open",kind:"project",path:blockFile});await ok({type:"open",kind:"project",path:pairedFile});
     assert.deepEqual(ui.session.snapshot().state,blockWant.state);assert.deepEqual(pixels(),await renderedPixels(blockWant.state));
     const pairedPng=await ok({type:"exportPng"}),pairedImage=UPNG.decode(pairedPng.bytes.buffer.slice(pairedPng.bytes.byteOffset,pairedPng.bytes.byteOffset+pairedPng.bytes.byteLength));
@@ -241,7 +241,7 @@ async function spaceIdentityProof({artifacts}){
     }
     await click(4,2);await click(4,4);const filled=context(ui.session);
     for(const i of protectedIndices)assert.deepEqual(filled.state.cells[i],before.state.cells[i],"protected encoded identities/attributes remain exact");
-    const saved=path.join(artifacts,"space-identity-filled.mb5");await ok({type:"saveAs",destination:saved});assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,filled.state);
+    const saved=path.join(artifacts,"space-identity-filled.mb5");await ok({type:"saveAs",destination:saved});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(saved)).state,filled.state);
     await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});assert.deepEqual(ui.session.snapshot().state,filled.state);
     for(const i of protectedIndices)assert.deepEqual(ui.session.snapshot().state.cells[i],before.state.cells[i]);
     const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));
@@ -269,7 +269,7 @@ async function userDemoProof({file,artifacts}){
     assert.deepEqual(after.state.source,before.state.source);assert.deepEqual(after.state.rendering,before.state.rendering);
     assert.match($("big5-error").textContent,/Fill applied.*left unchanged/);assert.deepEqual(pixels(),await renderedPixels(after.state));
     await ok({type:"undo"});assert.deepEqual(context(ui.session),before);await ok({type:"redo"});assert.deepEqual(context(ui.session),after);
-    const saved=path.join(artifacts,"user-demo2-filled.mb5");await ok({type:"saveAs",destination:saved});assert.deepEqual(JSON.parse(fs.readFileSync(saved)).state,after.state);
+    const saved=path.join(artifacts,"user-demo2-filled.mb5");await ok({type:"saveAs",destination:saved});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(saved)).state,after.state);
     await ok({type:"open",kind:"project",path:file});await ok({type:"open",kind:"project",path:saved});assert.deepEqual(ui.session.snapshot().state,after.state);
     const png=await ok({type:"exportPng"}),UPNG=require("upng-js"),image=UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset,png.bytes.byteOffset+png.bytes.byteLength));
     assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])],pixels());fs.writeFileSync(path.join(artifacts,"user-demo2-filled.png"),png.bytes);

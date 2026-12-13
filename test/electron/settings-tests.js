@@ -456,7 +456,7 @@ async function authenticSettings({id, rawPath, file, expected}) {
     await ok({type: 'redo'}); assert.deepEqual(ui.session.snapshot().state, want);
     await ok({type: 'saveAs', destination: file});
     const savedBytes = fs.readFileSync(file);
-    assert.deepEqual(JSON.parse(savedBytes).state, want);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(savedBytes).state, want);
     const pixels = () => [...document.querySelectorAll('#ice_color_container canvas')].flatMap(canvas => [...canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data]);
     const png = async () => {
         const result = await ok({type: 'exportPng'}), bytes = Buffer.from(result.bytes), UPNG = require('upng-js');

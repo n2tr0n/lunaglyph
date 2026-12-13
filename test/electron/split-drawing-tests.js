@@ -224,7 +224,7 @@ async function authentic({rawPath, file, id, expected, continued = false}) {
     assert.deepEqual(context(ui.session.snapshot()), want, "Authentic overwrite preserves bytes, colours, collateral halves and context");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), beforeStroke); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
     assert.deepEqual(want.state.source, base.source); assert.deepEqual(want.state.rendering, base.rendering);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(JSON.parse(require("node:fs").readFileSync(file)).state, want.state);
+    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state, want.state);
     const png = await ok({type: "exportPng"}), UPNG = require("upng-js"), image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));
     const pixels = [...document.querySelectorAll("#ice_color_container canvas")].flatMap(c => [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
     assert.equal(image.width, base.columns * 10); assert.equal(image.height, base.rows * 20); assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])], pixels);

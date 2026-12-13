@@ -21,7 +21,7 @@ async function combinedShape({id, bytes, ui, ok, calibration}) {
     const is503 = id === "B5-0021", x = is503 ? 71 : 10, y = is503 ? 1 : 0;
     const base = ui.session.snapshot().state, width = 80 - (x - 1);
     const asciiIndex = y * 80 + x, pairIndex = (y + 1) * 80 + x - 1, droppedIndex = is503 ? 153 : 91;
-    const ascii = {blink: false, owner: asciiIndex, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
+    const ascii = {blink: false, owner: asciiIndex, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0, explicitSpace: true};
     const pair = {blink: false, owner: pairIndex, bytes: is503 ? [162, 120] : [162, 121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
     assert.equal(base.columns, 80);
     assert.deepEqual(base.cells[asciiIndex], ascii);
@@ -134,7 +134,7 @@ async function exercise({id, combined, calibration, rawPath, file, expectedProfi
     assert.deepEqual(ui.session.snapshot().state, split);
     if (combined) await combinedShape({id, bytes, ui, ok, calibration});
     await ok({type: "saveAs", destination: file});
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).state, ui.session.snapshot().state);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, ui.session.snapshot().state);
     assert.deepEqual(ui.session.snapshot().state.source, initial.source);
     assert.deepEqual(ui.session.snapshot().state.rendering, initial.rendering);
     return ui.session.snapshot().state;
@@ -165,7 +165,7 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); assert.equal(ui.session.snapshot().dirty, false);
         await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), after); assert.equal(ui.session.snapshot().dirty, true);
         if (calibration !== "continued-save") await ok({type: "save"});
-        assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).state, continuedState, "Continued bank edit must persist in a second editable save");
+        assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, continuedState, "Continued bank edit must persist in a second editable save");
     } else if (!verifyOnly) {
         const continued = await ui.command({type: "typeEncoded", bytes: [65], profileHash: expected.profileHash, documentEpoch: ui.session.snapshot().documentEpoch});
         assert.equal(continued.ok, true); await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);

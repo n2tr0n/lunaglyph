@@ -15,6 +15,16 @@ function validateDimensions(columns, rows) {
 
 function blankCell(owner) { return {owner, bytes: [32], fg: 7, bg: 0, blink: false}; }
 
+function writtenSpace(bytes, track = true) {
+    return track && bytes?.length === 1 && bytes[0] === 32 ? {explicitSpace: true} : {};
+}
+
+function sameCellContent(a, b) {
+    return a === b || (a.owner === b.owner && a.fg === b.fg && a.bg === b.bg && a.blink === b.blink &&
+        (a.bytes === null ? b.bytes === null :
+            a.bytes.length === b.bytes?.length && a.bytes.every((byte, i) => byte === b.bytes[i])));
+}
+
 function validateState(state, profile, revalidate = false) {
     if (!revalidate && capturedStates.has(state) && (!profile || capturedStates.get(state) === profile)) return;
     validateCells(state, profile);
@@ -26,12 +36,16 @@ function validateCells(state, profile, previous = null) {
     if (!Array.isArray(state.cells) || state.cells.length !== state.columns * state.rows) fail("INVALID_STATE", "Incomplete cell grid");
     if (profile && (state.profileId !== profile.id || state.profileHash !== profile.fingerprint)) fail("RESOURCE_MISMATCH", "State mapping profile differs");
     const keys = ["owner", "bytes", "fg", "bg", "blink"];
+    const spaceKeys = [...keys, "explicitSpace"];
     for (let i = 0; i < state.cells.length; i++) {
         const cell = state.cells[i];
         if (previous && cell === previous[i] && state.cells[i - 1] === previous[i - 1] &&
             state.cells[i + 1] === previous[i + 1]) continue;
-        if (!cell || isProxy(cell) || ![Object.prototype, null].includes(Object.getPrototypeOf(cell)) || Reflect.ownKeys(cell).length !== keys.length ||
-            keys.some(key => { const descriptor = Object.getOwnPropertyDescriptor(cell, key); return !descriptor?.enumerable || !Object.hasOwn(descriptor, "value"); })) fail("INVALID_STATE", "Invalid cell schema");
+        if (!cell || isProxy(cell) || ![Object.prototype, null].includes(Object.getPrototypeOf(cell))) fail("INVALID_STATE", "Invalid cell schema");
+        const fields = Object.hasOwn(cell, "explicitSpace") ? spaceKeys : keys;
+        if (Reflect.ownKeys(cell).length !== fields.length ||
+            fields.some(key => { const descriptor = Object.getOwnPropertyDescriptor(cell, key); return !descriptor?.enumerable || !Object.hasOwn(descriptor, "value"); })) fail("INVALID_STATE", "Invalid cell schema");
+        if (fields === spaceKeys && (cell.explicitSpace !== true || cell.bytes?.length !== 1 || cell.bytes[0] !== 32)) fail("INVALID_STATE", "Invalid explicit space");
         if (!cell || !Number.isInteger(cell.owner) || cell.owner < 0 || cell.owner > i ||
             !Number.isInteger(cell.fg) || cell.fg < 0 || cell.fg > 15 || !Number.isInteger(cell.bg) || cell.bg < 0 || cell.bg > 7 || typeof cell.blink !== "boolean") fail("INVALID_STATE", "Invalid cell or attributes");
         if (cell.owner === i) {
@@ -119,4 +133,4 @@ function unitAt(state, x, y) {
         bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
 }
 
-module.exports = {GRID_LIMITS, gridContains, validateDimensions, blankCell, createBlank, validateState, captureState, sealState, unitAt};
+module.exports = {GRID_LIMITS, gridContains, validateDimensions, blankCell, writtenSpace, sameCellContent, createBlank, validateState, captureState, sealState, unitAt};

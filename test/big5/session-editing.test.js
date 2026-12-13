@@ -273,11 +273,15 @@ test("whole batch is one undo; controls and unsupported text produce retained im
 });
 
 test("no-op input, empty text, settings and navigation preserve redo and warnings on no-op remain visible", async t => {
-    const {s} = await setup(t); await point(s, 0, 1);
+    const {s} = await setup(t);
+    assert.equal((await resize(s, 6, 3)).changed, true);
+    await point(s, 0, 1);
     await text(s, "A"); await s.dispatch({type: "undo"});
-    await text(s, ""); await text(s, " ");
+    await text(s, "");
+    assert.equal((await text(s, " ")).changed, false);
     await s.dispatch({type: "setTypingColors", fg: 7, bg: 0});
     await s.dispatch({type: "setEditMode", mode: "insert"});
+    await point(s, 1, 2);
     await s.dispatch({type: "enterText"});
     assert.equal(s.snapshot().canRedo, true);
     await point(s, 5, 1);
