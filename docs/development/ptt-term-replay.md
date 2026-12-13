@@ -631,6 +631,89 @@ original bytes. Originals still match their baseline hashes; the
 copies do not change which originals the importer refuses. Files and
 hash report: `.local-corpus/p511-editable-preview-copies.JRIOnH/`.
 
+### Latest replay triage — CRLF diagnostic
+
+The [full rerun after removing final-row padding](#full-rerun-after-removing-final-row-padding)
+produced a `files.jsonl` ledger with SHA-256
+`ba62c2fdd5feefb034b0fa9f11dad8d464aa6b5c09d1e51378f7715b404f1f73`.
+The diagnostic verified the pinned upstream asset manifest, rehashed all
+5,172 source paths and the six editable copies, and reproduced all 498
+discrepant comparisons with the existing replay core.
+
+A read-only pinned-parser diagnostic replaced lone LF with CRLF in original
+bytes in memory and compared saved replay state (EOF cells, scrolled cells,
+cursor, pending lead, and escape state/buffer). It did not rerun Canvas.
+In pinned playback, LF advances the row without resetting the column; CR
+resets the column. LunaGlyph writes CRLF between rows. The diagnostic
+accounts for the 409 non-cursor differences in disjoint groups:
+
+| Cause | Files | Result after converting only lone LF |
+| --- | ---: | --- |
+| Lone LF, at most 80 columns | 379 | Exact match. |
+| Lone LF, wider than 80 columns | 9 | Exact match for `1606`, `210`, `222`, `23`, `4260`, `4300`, `474`, `5616`, and `75`; no separate width-related difference. |
+| Lone LF and final cursor placement | 16 | Cursor only: `1057`, `1175`, `1427`, `1466`, `1863`, `3824`, `600`, `610`, `611`, `612`, `625`, `628`, `890`, `892`, `894`, and `960`. |
+| Lone LF and orphan Big5 lead at EOF | 4 | Only the pending lead differs: `1214`, `173`, `407`, and `693`. |
+| Orphan Big5 lead before a row break | 1 | `2754.ans` has no lone LF. Removing orphan `A2` changes one scrolled-out cell from `¢` to a blank, including its colours. The user judged the `¢` not part of the artwork. |
+
+The user accepted the CRLF appearance of `1010.ans`, `1000.ans`, `1116.ans`,
+`1214.ans`, `173.ans`, `407.ans`, and `693.ans`. In a side-by-side review of
+`2045.ans`, the user also chose the saved CRLF layout on the right. The
+original has 22 lone-LF breaks and scrolls 17 rows in pinned playback; the
+save scrolls none. The user also accepted the CRLF layout in the ending
+view of `1519.ans`, with blinking text visible. The original has 50 lone-LF
+breaks and scrolls 77 rows; the save scrolls 27. The user accepted the CRLF
+ending view of `1015.ans` as well: its 85 lone-LF breaks scroll 147 rows in
+the original, versus 62 rows in the save. For `75.ans`, the user accepted
+the CRLF layout after seeing both versions at full width in a 97×48
+viewport using the pinned renderer. In the separate 80×24 comparison,
+the original scrolled 22 rows and the save scrolled two. The user also
+accepted the CRLF layout of `1057.ans`: its 21 lone-LF breaks scroll
+13 rows in the original, versus none in the save. Converting only the
+line breaks leaves a final cursor difference. In the next batch, the user
+accepted the CRLF ending views for `1005.ans` and `626.ans`, where the
+originals scrolled 21 and 14 rows respectively and the saves scrolled
+none. Blink was shown in its visible phase for `626.ans`. The user
+also accepted the CRLF layout of `4260.ans` after seeing both versions at
+full width in a 96×48 viewport. In the separate 80×24 comparison, the
+original scrolled 20 rows and the save scrolled none.
+
+The approved CRLF-plus-space recovery for `5822.ans` remains part of the
+[editable preview copies](#editable-copies-of-the-three-remaining-previews).
+
+**Bounded CRLF approval:** The user approved the current saved CRLF layout
+for the 371 remaining files in the 379-file group at most 80 columns wide
+whose sole replay difference is the original lone LF. For each, replacing
+only lone LF in the original artwork with CRLF makes the replay match its
+save exactly, including scrolled cells, cursor, and parser state. The eight
+already accepted individually in this group are `1000`, `1005`, `1010`,
+`1015`, `1116`, `1519`, `2045`, and `626`. The SHA-256 of the 371 approved
+filenames, sorted lexically with one filename per line and a final LF, is
+`369b5efd384f9de63f02af2f8939b5261ad3f75fb9eb63aa9618d750335e1103`.
+This is approval by rule for the recorded corpus cases; the group was not
+reviewed image by image, the original-byte replay remains different,
+and no playback behavior changed.
+
+**Still open:** Seven wide files (`1606`, `210`, `222`, `23`, `4300`, `474`,
+`5616`) and 15 files with a cursor residual after normalization (`1175`,
+`1427`, `1466`, `1863`, `3824`, `600`, `610`, `611`, `612`, `625`, `628`,
+`890`, `892`, `894`, `960`) remain unreviewed. The 89 baseline cursor-only
+results below are outside the CRLF approval.
+
+**Separate 89 cursor-only results:** The saved canvases are all 23 rows
+high (88 are 80 columns wide and one is 160). The 1–13 added row breaks
+move the final cursor down by the same count. In 81 cases the column also
+changes; in eight it stays the same. Cutting the saved stream back to
+the original physical row count in memory made 20 comparisons exact
+and left 69 cursor-only. This is diagnostic evidence only.
+
+Accounting remains 4,667 exact, 89 cursor-only, and 409 with other playback
+differences, totaling 5,165 completed comparisons; the three refusals remain
+separate: `3853.ans` and `5769.ans` (width), and `5822.ans` (malformed pair).
+Their editable `.ans`/`.mb5` preview copies and dimensions are recorded above.
+The next gate is still resolving or documenting the remaining differences
+within supported scope, followed by the separately open named desktop-client
+and live PTT/BBS acceptance gates. This triage does not close those gates.
+
 ## Sweep the mapped Big5-UAO repertoire
 
 Use the same pinned setup as above. `--sweep`, `--controls` and `--sample`
