@@ -693,11 +693,49 @@ This is approval by rule for the recorded corpus cases; the group was not
 reviewed image by image, the original-byte replay remains different,
 and no playback behavior changed.
 
-**Still open:** Seven wide files (`1606`, `210`, `222`, `23`, `4300`, `474`,
-`5616`) and 15 files with a cursor residual after normalization (`1175`,
-`1427`, `1466`, `1863`, `3824`, `600`, `610`, `611`, `612`, `625`, `628`,
-`890`, `892`, `894`, `960`) remain unreviewed. The 89 baseline cursor-only
-results below are outside the CRLF approval.
+**Wide-art batches accepted:** The user accepted the saved CRLF layouts of
+`1606.ans`, `23.ans`, and `474.ans` individually after seeing the original and
+save at matched full-width viewports of 82×128, 99×48, and 140×48, respectively.
+In the separate 80×24 replays, the original/save scroll counts were 98/39,
+23/7, and 18/0 rows. Fresh inputs, saves, and 80×24 replay results matched
+the full ledger. At full width, replacing only lone LF with CRLF in each
+original matched the save's EOF cells, final parser state, and PNG. The user
+then accepted `210.ans`, `222.ans`, and `4300.ans` individually after reviewing
+matched viewports of 87×184, 87×120, and 81×88. Their separate 80×24
+original/save scroll counts were 154/66, 88/37, and 55/24 rows. The same
+ledger and full-width normalization checks matched for all three. The user
+accepted `5616.ans` after a single-pane full-width review at 84×48. Its
+original/save scroll counts at 80×24 were 22/0 rows, and the same ledger
+and normalization checks matched. All nine wide CRLF cases are accepted.
+For subsequent visual reviews, show each version at the full available
+width and label the standard 80×24 ending views separately.
+
+**CRLF plus final cursor difference accepted:** The user accepted `1175.ans`,
+`1427.ans`, and `1466.ans` individually. In matched 80×48 views, replacing
+only lone LF with CRLF matched each save's EOF cells and PNG. The final
+cursor remained at zero-based row/column `(21, 80)`, `(19, 80)`, and
+`(21, 79)` respectively in the normalized originals, versus `(22, 0)` in
+all three saves. Fresh 80×24 original/save replays matched the ledger.
+The user also accepted `1863.ans`, `3824.ans`, and `600.ans` individually
+after the same checks. Their normalized original cursors ended at
+`(21, 0)`, `(17, 79)`, and `(14, 30)` respectively, versus `(22, 0)` in
+all three saves.
+
+The user accepted `610.ans`, `611.ans`, and `612.ans` individually after
+the same checks. Their normalized original cursors ended at `(21, 42)`,
+`(21, 79)`, and `(21, 79)` respectively, versus `(22, 0)` in all three saves.
+
+The user accepted `625.ans`, `628.ans`, and `890.ans` individually after
+the same checks. Their normalized original cursors ended at `(21, 78)`,
+`(21, 78)`, and `(13, 0)` respectively, versus `(22, 0)` in all three saves.
+The normalized original and save also matched in both blink phases for `628`.
+
+The user accepted `892.ans`, `894.ans`, and `960.ans` individually after
+the same checks. Their normalized original cursors ended at `(20, 58)`,
+`(15, 0)`, and `(21, 37)` respectively, versus `(22, 0)` in all three saves.
+This completes the CRLF review for the 408 lone-LF cases: 37 accepted
+individually and 371 accepted by rule. The 89 baseline cursor-only results
+below are outside the CRLF approval.
 
 **Separate 89 cursor-only results:** The saved canvases are all 23 rows
 high (88 are 80 columns wide and one is 160). The 1–13 added row breaks
@@ -705,14 +743,26 @@ move the final cursor down by the same count. In 81 cases the column also
 changes; in eight it stays the same. Cutting the saved stream back to
 the original physical row count in memory made 20 comparisons exact
 and left 69 cursor-only. This is diagnostic evidence only.
+None of the 89 scrolled in either replay. The SHA-256 of the 89 ledger
+filenames, sorted lexically with one filename per line and a final LF, is
+`a2b27479bfc30e9f1eeede02417ce62a319ec02e093c10e0cdb5a7a411cf8820`.
+
+The user accepted all 89 as a group for static artwork after reviewing
+representative examples. Fresh 80×24 captures reproduced the ledger and
+gave byte-identical original/save PNGs for `1303.ans` (one-row cursor shift),
+`537.ans` (13-row shift, same column), and `4377.ans` (the 160-column file).
+The latter also had identical original/save EOF cells and PNGs in a separate
+160×48 diagnostic. Each example was shown with both final cursor positions
+marked. Group approval does not cover where text sent after playback appears.
 
 Accounting remains 4,667 exact, 89 cursor-only, and 409 with other playback
 differences, totaling 5,165 completed comparisons; the three refusals remain
 separate: `3853.ans` and `5769.ans` (width), and `5822.ans` (malformed pair).
 Their editable `.ans`/`.mb5` preview copies and dimensions are recorded above.
-The next gate is still resolving or documenting the remaining differences
-within supported scope, followed by the separately open named desktop-client
-and live PTT/BBS acceptance gates. This triage does not close those gates.
+The 409 consist of the 408 accepted lone-LF cases and the orphan `¢` in
+`2754.ans` that the user judged outside the artwork. This closes review of
+the pinned offline differences within the accepted static-artwork scope.
+Named desktop-client and live PTT/BBS acceptance remain open.
 
 ## Sweep the mapped Big5-UAO repertoire
 
