@@ -24,9 +24,14 @@ requirements.
 During P5, review the remaining backlog with the user and agree its scope. Complete
 the accepted items with relevant verification/user acceptance, or explicitly defer
 them with the user. OS-level Traditional Chinese IME is optional future work, not a
-mandatory release gate. P5.11 is the final P5 milestone for Big5 ANSI saving and
-PTT/BBS acceptance. Full platform, distribution, and licensing readiness remains in P6. P6 readiness is required
-before any permitted distribution; publication remains a separate user decision after P8.
+mandatory release gate. Full platform, distribution, and licensing readiness
+remains in P6. P6 readiness is required before any permitted distribution;
+publication remains a separate user decision after P8.
+
+**Current status:** The [LunaGlyph user guide](#p5-documentation-follow-up) is
+the remaining P5 roadmap item. [P5.11](#p511--big5-ansi-and-pttbbs-acceptance)
+is complete for ANSI saving, offline replay, and the PCManX desktop check.
+[Live PTT validation](#later-ansi-follow-ups) is deferred and does not block P5.
 
 P6 readiness checklist items moved from this backlog: [Bundled fonts and clean
 release repository](platform-readiness.md). These remain tracked, not dropped.
@@ -133,7 +138,7 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 - [x] **Increase canvas limits — earlier Linux desktop acceptance:** The user accepted the 200×800 canvas on Linux desktop; see the [original verification record](superpowers/plans/2026-12-02-p5-8-canvas-limits.md). The later increases to [300×800](superpowers/plans/2026-12-11-wide-canvas-300x800.md) and [300×1,000 (300,000 cells)](superpowers/plans/2026-12-11-canvas-height-1000.md) have Linux headless evidence.
 - [x] **Screen editable-project portability:** `.mb5` keeps exact resource identities and requires a matching mapping, fonts, and rendering runtime. Missing or mismatched resources block use while preserving the saved project. The Linux package bundles the five pinned fonts and uses the checkout's locked Electron version. [Normal installer launch](platform-readiness.md#readiness-checklist) and [cross-computer and upgrade validation](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5) remain P6 work.
-- [x] **Resolve residual Big5 glyph coverage (F5.6) — accepted baseline limit:** Keep all 151 private-use slots intentionally blank but placeable. Defer font import and further glyph work. Document the workflow in the user guide below; downstream ANSI rendering remains part of P5.11 validation. See the [local PTT-term replay](architecture/p5-1b-glyph-coverage-research.md#ptt-term-visual-replay-of-the-remaining-151-pairs).
+- [x] **Resolve residual Big5 glyph coverage (F5.6) — accepted baseline limit:** Keep all 151 private-use slots intentionally blank but placeable. Defer font import and further glyph work. Document the workflow in the [user guide](#p5-documentation-follow-up) and use the [local PTT-term replay](architecture/p5-1b-glyph-coverage-research.md#ptt-term-visual-replay-of-the-remaining-151-pairs) for downstream rendering evidence.
 
 ## P5 documentation follow-up
 
@@ -152,17 +157,23 @@ Closed at the user's direction. Both proposals were dropped.
 
 ## P5.11 — Big5 ANSI and PTT/BBS acceptance
 
-This is the final P5 milestone. ANSI implementation and independent PTT acceptance are separate gates within it.
+This is the final P5 feature milestone. The scoped ANSI save, offline replay, and desktop-client checks are complete. Live PTT validation is deferred by user decision.
 
 - [x] **Big5 ANSI serialization — verified for the supported workflow:** [Save and reopen Big5 ANSI](development/ptt-term-replay.md#verify-an-edited-ansi-round-trip) preserves canvas dimensions up to 300×1,000, stored character bytes and per-cell attributes under the packaged default resources. Wide canvases save at full width with an 80-column BBS warning. Keep `.mb5` available; [retirement is a later v1 transition](platform-readiness.md#readiness-checklist).
 - [x] **ANSI-first Save — implemented and Linux-verified:** [Normal Save and reopen](development/ptt-term-replay.md#verify-an-edited-ansi-round-trip) use `.ans` for new and opened ANSI artwork. Authentic round-trip and fault tests verified continued editing and failure recovery. `.mb5` retirement and final PTT/BBS acceptance are separate. See the [execution evidence](superpowers/plans/2026-12-08-ansi-first-save.md#execution-evidence).
 - [x] **UMing HK glyph retirement — user decision implemented:** Removed the 129 HK glyphs, their picker category, rendering policies, and dedicated offline replay case. The normal profile still uses `uming.ttc` face #0 and has 19,597 visible entries plus the same 151 blank, placeable private-use slots. Imported retired pairs render blank, retaining the original bytes and both cell backgrounds. Old HK `.mb5` policies are rejected.
-- [ ] **Strict Big5-2003 / Big5-HKSCS interchange — optional design:** Explore opt-in import/export profiles with explicit encoding selection and unsupported or ambiguous mapping feedback. Keep the PTT-oriented Big5-UAO default. Export depends on ANSI serialization; these alternate encodings do not block PTT acceptance or P5 closeout.
 - [x] **Pinned PTT rendering and corpus replay — evidence collected:** [Scoped originals and controls](development/ptt-term-replay.md#scoped-originals-and-controls--2026-12-06) and the [mapped repertoire sweep](development/ptt-term-replay.md#sweep-the-mapped-big5-uao-repertoire) provide repeatable offline evidence. The [latest full rerun](development/ptt-term-replay.md#full-rerun-after-removing-final-row-padding) replayed all 5,168 originals: 5,165 exact LunaGlyph artwork save/reopens, three refusals and zero unexpected failures. Pinned PTT matched 4,667 exactly; 89 differed only in cursor position and 409 had other differences. The [latest read-only replay triage](development/ptt-term-replay.md#latest-replay-triage--crlf-diagnostic) records diagnostic causes and limited user-reviewed cases without claiming parity or general approval. The three refused originals are unchanged and have [verified editable copies matching the selected previews](development/ptt-term-replay.md#editable-copies-of-the-three-remaining-previews).
-- [x] **Resolve pinned offline playback differences for static artwork:** The [latest triage and visual review](development/ptt-term-replay.md#latest-replay-triage--crlf-diagnostic) record approvals for all 408 lone-LF cases (37 individually and 371 by rule), the stray `¢` judged outside the artwork, and all 89 cursor-only results as a group after representative review. The three original refusals and their verified editable copies remain exceptions. Named desktop-client and live PTT/BBS checks remain open.
+- [x] **Resolve pinned offline playback differences for static artwork:** The [latest triage and visual review](development/ptt-term-replay.md#latest-replay-triage--crlf-diagnostic) record approvals for all 408 lone-LF cases (37 individually and 371 by rule), the stray `¢` judged outside the artwork, and all 89 cursor-only results as a group after representative review. The three original refusals and their verified editable copies remain exceptions.
 - [x] **Cross-check a named desktop BBS client — scoped check complete:** [PCManX GTK2 1.3 desktop playback](development/p5-11-pcmanx.md) matched three originals to their unchanged `.ans` saves and showed only the intended changes in a deliberate Big5/split-colour edit. The user accepted the right-edge clipping observed in this PCManX build. Desktop results are separate from live PTT, pinned offline replay, and the PNG baseline.
 - [x] **Synthetic playback gallery — desktop scope closed by user:** The [12-file gallery](development/p5-11-pcmanx.md#synthetic-playback-gallery) confirms visible split-colour blink on either or both halves. The [100-pair spot-check](development/p5-11-pcmanx.md#random-100-pair-cross-check) found no new unexplained artwork differences. The bare-LF and 80-column wide-artwork observations are documented; no Save change or additional testing is required for this desktop check.
-- [ ] **P5 closeout:** Record acceptance evidence for the selected scope and any explicit deferrals with the user. Close P5 after the final PTT/BBS gate, before P6. See the [living roadmap](architecture/project-spec.md#6-production-delivery-milestones).
+- [x] **P5.11 closeout:** [ANSI saving, offline playback, and PCManX evidence](development/p5-11-pcmanx.md) cover the accepted scope. The user deferred live PTT validation. The [LunaGlyph user guide](#p5-documentation-follow-up) remains separate P5 work.
+
+## Later ANSI follow-ups
+
+These follow-ups do not block P5 closeout.
+
+- [ ] **Live PTT validation — deferred to alpha or very late in the project:** Check whether saved artwork survives posting and viewing on live PTT. The user explicitly deferred this check; it does not block P5 closeout. [Desktop and offline playback evidence](development/p5-11-pcmanx.md#random-100-pair-cross-check) does not establish live PTT compatibility.
+- [ ] **Strict Big5-2003 / Big5-HKSCS interchange — optional and unscheduled:** Explore opt-in import/export profiles with explicit encoding selection and feedback for unsupported or ambiguous mappings. Keep the PTT-oriented Big5-UAO default.
 
 ## Reconciliation notes — 2026-11-17
 
