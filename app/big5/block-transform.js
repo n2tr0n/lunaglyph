@@ -102,10 +102,10 @@ function transformBlock(input, direction, profile, renderer) {
         for (let half = 0; half < width; half++) {
             const source = original.cells[i + (direction === "x" && rule ? width - 1 - half : half)];
             cells[owner + half] = {
+                ...source,
                 owner, bytes: half === 0 ? [...(rule?.bytes ?? lead.bytes)] : null,
                 fg: inverted?.[half].fg ?? source.fg,
-                bg: inverted?.[half].bg ?? source.bg,
-                blink: source.blink
+                bg: inverted?.[half].bg ?? source.bg
             };
         }
     }

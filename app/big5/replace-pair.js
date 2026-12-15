@@ -27,7 +27,8 @@ function capture(input) {
     if (value.targets.some(i => i !== 0 && i !== 1)) fail("INVALID_COMMAND", "Invalid Replace physical offset");
     captureReplacePlan({from:value.from, to:value.to, targets:[{x:0, y:0}]});
     value.sourceCells = array(value.sourceCells, 2, 2).map(c => {
-        const cell = record(c, ["owner", "bytes", "fg", "bg", "blink"]);
+        const cell = record(c, ["owner", "bytes", "fg", "bg", "blink",
+            ...(c && !isProxy(c) && Object.hasOwn(c, "explicitSpace") ? ["explicitSpace"] : [])]);
         if (cell.bytes !== null) cell.bytes = array(cell.bytes, 1, 2);
         return cell;
     });

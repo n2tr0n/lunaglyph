@@ -5,6 +5,7 @@ const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {buildRow} = require("./row-edit");
 const {captureState, sealState} = require("./model");
 const {characterAttrs} = require("./colour-selection");
+const {isRetiredPrivatePair} = require("./supplement-policy");
 
 function object(value, allowed, code = "INVALID_EDIT") {
     if (!value || typeof value !== "object" || Array.isArray(value) || Reflect.ownKeys(value).some(k => typeof k !== "string" || !allowed.includes(k))) fail(code, "Malformed text edit");
@@ -29,7 +30,9 @@ function validateToken(token, profile) {
     for (const b of token.bytes) if (!Number.isInteger(b) || b < 0 || b > 255) fail("INVALID_EDIT", "Invalid encoded unit");
     const bytes = [...token.bytes];
     const valid = bytes.length === 1 ? bytes[0] >= 32 && bytes[0] <= 126 : bytes[0] >= 0x81 && bytes[0] <= 0xfe && ((bytes[1] >= 0x40 && bytes[1] <= 0x7e) || (bytes[1] >= 0xa1 && bytes[1] <= 0xfe));
-    if (!valid || !profile.lookup(bytes)) fail("INVALID_EDIT", "Unsupported encoded unit");
+    const entry = valid && profile.lookup(bytes);
+    if (!entry) fail("INVALID_EDIT", "Unsupported encoded unit");
+    if (isRetiredPrivatePair(entry)) fail("MISSING_GLYPH", "Retired character is import-only");
     const annotated = Object.hasOwn(token, "original") || Object.hasOwn(token, "index");
     if (annotated && (!Object.hasOwn(token, "original") || !Object.hasOwn(token, "index") || bytes.length !== 1 || bytes[0] !== 63 || typeof token.original !== "string" || !token.original.length || !Number.isInteger(token.index) || token.index < 0)) fail("INVALID_EDIT", "Invalid substitution annotation");
     return {bytes, ...(annotated ? {original: token.original, index: token.index} : {})};
@@ -57,12 +60,14 @@ function planTextEdit(snapshot, command, profile) {
     const base = captureState(snapshot.state, profile), {columns, rows} = base;
     const state = {...base, cells: base.cells};
     const diagnostics = [];
+    const typedSpaces = [];
     let x = snapshot.cursor.x, y = snapshot.cursor.y;
     const apply = (op, px, py, bytes) => {
         const {fresh, start} = buildRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
         if (!fresh) return;
         if (state.cells === base.cells) state.cells = [...base.cells];
         state.cells.splice(start, columns, ...fresh);
+        if (bytes?.[0] === 32 && !fresh[px].explicitSpace) typedSpaces.push(start + px);
     };
     if (command.type === "type" || command.type === "paste") {
         let ended = false;
@@ -99,6 +104,11 @@ function planTextEdit(snapshot, command, profile) {
     let finalX = Math.min(x, columns - 1);
     finalX = state.cells[y * columns + finalX].owner - y * columns;
     const changed = state.cells !== base.cells && !isDeepStrictEqual(base.cells, state.cells);
+    // A same-space overwrite on an earlier row is a no-op on its own. If the
+    // input did change the artwork, keep all the literal spaces in that input.
+    if (changed) {
+        for (const index of typedSpaces) state.cells[index] = {...state.cells[index], explicitSpace: true};
+    }
     const edited = changed ? sealState(state, profile, base) : base;
     let next = freeze({state: edited, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
     if (!changed) next = freeze({...next, rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});

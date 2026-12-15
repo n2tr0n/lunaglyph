@@ -34,7 +34,7 @@ async function run(d,dir){
         await release();assert.equal(await js("window.__replaceAction.then(r=>r.ok)"),true);await idle();await pointer('mouseReleased',25,2);await idle();
         const want=structuredClone(before);want.cells[104]={owner:104,bytes:[0xa2,0x69],fg:0,bg:0,blink:false};want.cells[105]={owner:104,bytes:null,fg:12,bg:4,blink:false};
         assert.deepEqual(await state(),type==='undo'?before:want,`delayed ${type} finishes one stroke before action`);
-        if(type==='saveAs')assert.deepEqual(JSON.parse(fs.readFileSync(request.destination)).state,want);
+        if(type==='saveAs')assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(request.destination)).state,want);
         if(type!=='undo')await command({type:'undo'});
     }
     // Blur and capture-loss retirement do not depend on another movement arriving.

@@ -18,7 +18,7 @@ async function shapedEdges(id, initial) {
     // Row0 starts with an ASCII space; row1 starts at a continuation, extending
     // left one cell. Move to79 translates the envelope to78: only the row0 space
     // at79 and row1 pair at78/79 fit. Every later selected unit is dropped.
-    const ascii = {blink: false, owner: y * 80 + x, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0};
+    const ascii = {blink: false, owner: y * 80 + x, bytes: [32], fg: is503 ? 0 : 7, bg: is503 ? 7 : 0, explicitSpace: true};
     const pair = {blink: false, owner: (y + 1) * 80 + envelopeX, bytes: is503 ? [162,120] : [162,121], fg: is503 ? 0 : 15, bg: is503 ? 7 : 0};
     const continuation = {...pair, bytes: null};
     const droppedIndex = is503 ? 153 : 91;
@@ -146,7 +146,7 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
         assert.deepEqual(snap().state, initial); finalState = await shapedEdges(id, initial);
     }
     await ok({type: "saveAs", destination: file}); assert.equal(snap().dirty, false);
-    assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, finalState); assert.deepEqual(await fs.readFile(rawPath), raw);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, finalState); assert.deepEqual(await fs.readFile(rawPath), raw);
     console.log(`PASS: ${id} P2c independent row/copy-overwrite/split/overlap/external-warning/full-context Undo+Redo/save`);
     return {state: finalState};
 }

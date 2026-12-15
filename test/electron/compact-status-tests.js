@@ -227,8 +227,10 @@ exports.run = async ({scratch}) => {
     await ok({type: 'save'}); const finalState = snap().state;
     await ok({type: 'open', path: file, kind: 'project'}); assert.equal(save.textContent, 'Saved'); assert.deepEqual(snap().state, finalState);
     await ok({type: 'place', x: 2, y: 0, bytes: [67]}); assert.equal(save.textContent, 'Unsaved'); await ok({type: 'undo'}); assert.equal(save.textContent, 'Saved');
-    await ok({type: 'open', path: path.resolve('.local-corpus/intake/ANS/503.ans'), kind: 'ansi'}); assert.equal(save.textContent, 'Unsaved'); assert.equal(snap().projectPath, null);
-    console.log('PASS initial/ANS Unsaved / editable checkpoint / failure cancellation actual Saving / PNG / reopen continued editing');
+    const source = path.resolve('.local-corpus/intake/ANS/503.ans');
+    await ok({type: 'open', path: source, kind: 'ansi'});
+    assert.equal(save.textContent, 'Saved'); assert.equal(snap().savePath, source); assert.equal(snap().projectPath, null);
+    console.log('PASS initial Unsaved / opened ANSI and editable checkpoints / failure cancellation actual Saving / PNG / reopen continued editing');
     await ok({type: 'saveAs', destination: path.join(scratch, 'authentic.mb5')});
     const identity = strip, project = JSON.parse(fs.readFileSync(path.join(scratch, 'authentic.mb5'))); project.state.rendering.fontHash = 'f'.repeat(64);
     const blocked = path.join(scratch, 'blocked.mb5'); fs.writeFileSync(blocked, JSON.stringify(project));

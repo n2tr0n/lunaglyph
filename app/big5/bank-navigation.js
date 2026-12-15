@@ -9,8 +9,8 @@ function createBankNavigationPersistence({profileHash, pageCounts, read, write, 
         const saved = validateBankNavigation(response.navigation);
         const pages = {...saved.pages};
         let group = saved.group;
-        // The same mapping can be rendered with or without placeable private slots.
-        if (pageCounts["private-slots"] > 0 && pageCounts.all > 0) pages.all = Math.min(pages.all, pageCounts.all - 1);
+        // A saved mapping can be reopened with a different set of renderable banks.
+        for (const id of Object.keys(pages)) pages[id] = Math.min(pages[id], Math.max(0, pageCounts[id] - 1));
         for (const id of SPECIAL_BANK_IDS) if (pageCounts[id] === 0) {
             pages[id] = 0;
             if (group === id) group = "all";

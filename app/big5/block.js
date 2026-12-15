@@ -52,7 +52,9 @@ function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion 
             if (!canonical) fail(code, "Legacy blocks must be dense");
             return null;
         }
-        const cell = record(value, ["owner", "bytes", "fg", "bg", ...(legacyVersion === null ? ["blink"] : [])]);
+        const markedSpace = legacyVersion === null && value && Object.hasOwn(value, "explicitSpace");
+        const cell = record(value, ["owner", "bytes", "fg", "bg", ...(legacyVersion === null ? ["blink"] : []),
+            ...(markedSpace ? ["explicitSpace"] : [])]);
         if (legacyVersion !== null) cell.blink = false;
         if (typeof cell.blink !== "boolean") fail(code, "Invalid block blink attribute");
         if (!Number.isInteger(cell.owner) || !Number.isInteger(cell.fg) || cell.fg < 0 || cell.fg > 15 || !Number.isInteger(cell.bg) || cell.bg < 0 || cell.bg > 7) fail(code, "Invalid block attributes or owner");
@@ -61,6 +63,7 @@ function copyBlock(input, profile = null, code = "INVALID_BLOCK", legacyVersion 
             cell.bytes = array(cell.bytes, cell.bytes.length);
             if (cell.bytes.some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255)) fail(code, "Invalid block byte");
         }
+        if (markedSpace && (cell.explicitSpace !== true || cell.bytes?.length !== 1 || cell.bytes[0] !== 32)) fail(code, "Invalid explicit space");
         return cell;
     });
     for (let i = 0; i < block.cells.length; i++) {

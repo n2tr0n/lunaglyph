@@ -64,7 +64,7 @@ test("external text preserves empty rows, substitutes unsupported scalars, and r
     assert.deepEqual(substituted.diagnostics,[{code:"UNSUPPORTED_TEXT_SCALAR",row:0,column:1,tokenIndex:1,original:"\u0301",substitute:"?"},{code:"UNSUPPORTED_TEXT_SCALAR",row:0,column:2,tokenIndex:2,original:"\ud800",substitute:"?"}]);
     for(const text of ["a\tb","a\rb","a\u0001b"])
         assert.throws(()=>decodeClipboard({text,html:""},profile,{fg:2,bg:3}),{code:"INVALID_TEXT_INPUT"});
-    assert.throws(()=>decodeClipboard({text:"x".repeat(201),html:""},profile,{fg:2,bg:3}),{code:"CLIPBOARD_TOO_LARGE"});
+    assert.throws(()=>decodeClipboard({text:"x".repeat(301),html:""},profile,{fg:2,bg:3}),{code:"CLIPBOARD_TOO_LARGE"});
     assert.equal(decodeClipboard({text:"",html:""},profile,{fg:2,bg:3}),null);
 });
 
@@ -73,8 +73,8 @@ test("R1 external bounds and colours reject before unbounded conversion", async 
     const counted={...profile,encodeExact(s){calls++;return profile.encodeExact(s);}};
     const decode=(text,colors={fg:2,bg:3})=>decodeClipboard({text,html:""},counted,colors);
     await t.test("row count before conversion",()=>{assert.throws(()=>decode("\n".repeat(150000)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
-    await t.test("scalar lower bound before conversion",()=>{assert.throws(()=>decode("A".repeat(201)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
-    await t.test("cell overflow bounded conversion",()=>{assert.throws(()=>decode("十".repeat(200)+"\nB"),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,101);});
+    await t.test("scalar lower bound before conversion",()=>{assert.throws(()=>decode("A".repeat(301)),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,0);});calls=0;
+    await t.test("cell overflow bounded conversion",()=>{assert.throws(()=>decode("十".repeat(300)+"\nB"),{code:"CLIPBOARD_TOO_LARGE"});assert.equal(calls,151);});
     calls=0;let reads=0;
     const colors={bg:0};Object.defineProperty(colors,"fg",{enumerable:true,get(){reads++;return 7;}});
     await t.test("colours before conversion",()=>{assert.throws(()=>decode("A".repeat(80),colors),{code:"INVALID_CLIPBOARD"});assert.equal(calls,0);assert.equal(reads,0);});calls=0;
@@ -201,7 +201,7 @@ test("v3 emits literal shape, alignment text, exact aliases/half attributes and 
     const external=decodeClipboard({text,html:""},profile,{fg:9,bg:4});
     assert.deepEqual(external.block.reference,{x:0,y:0});
     assert.equal(external.block.cells.every(c=>c!==null),true);
-    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4, blink: false});
+    assert.deepEqual(external.block.cells[0],{owner:0,bytes:[32],fg:9,bg:4, blink: false, explicitSpace: true});
 });
 
 test("encoder canonicalizes dense blocks to explicit v3 zero reference", () => {
@@ -251,7 +251,7 @@ test("v2 parser malformed shape/reference matrix fails structurally without prof
         ["null owner half",b=>b.cells[1]=null],["null continuation half",b=>b.cells[2]=null],
         ["orphan owner",b=>b.cells[2].owner=2],["short cells",b=>b.cells.pop()],
         ["long cells",b=>b.cells.push(null)],["row crossing",b=>{b.cells[4]={owner:4,bytes:[0xa4,0x51],fg:7,bg:0};b.cells[5]={owner:4,bytes:null,fg:7,bg:0};}],
-        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=801]
+        ["extra block",b=>b.mask=[]],["oversize dimensions",b=>b.rows=1001]
     ];
     for(const [name,mutate] of cases) await t.test(name,()=>{
         const changed=legacyBlock(block);mutate(changed);lookups=0;

@@ -1,6 +1,6 @@
 "use strict";
 const {fail, freeze} = require("./util");
-const {validateState, captureState, sealState} = require("./model");
+const {validateState, captureState, sealState, sameCellContent} = require("./model");
 
 function buildRow(state, plan, profile) {
     if (!plan || typeof plan !== "object" || Array.isArray(plan) || Reflect.ownKeys(plan).some(k => !["type", "x", "y", "bytes", "fg", "bg", "blink"].includes(k))) fail("INVALID_EDIT", "Invalid row edit");
@@ -27,7 +27,8 @@ function buildRow(state, plan, profile) {
     const units = [];
     for (let i = 0; i < source.length;) {
         const w = source[i].bytes.length;
-        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
+        units.push({x: i, bytes: [...source[i].bytes], attrs: source.slice(i, i + w).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink})),
+            explicitSpace: source[i].explicitSpace});
         i += w;
     }
     const removed = [];
@@ -53,7 +54,7 @@ function buildRow(state, plan, profile) {
                 for (let i = u.x; i < u.x + u.bytes.length; i++) if (i < x || i >= end) space(i, u.attrs[i - u.x]);
             } else put(u, u.x, fresh, start);
         }
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
+        put({bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
     } else {
         for (const u of [...units].reverse()) {
             if (u.x < x) put(u, u.x, fresh, start);
@@ -61,12 +62,16 @@ function buildRow(state, plan, profile) {
             else record(u, "edge");
         }
         for (let i = 0; i < state.columns; i++) if (!fresh[i]) space(i, {fg, bg});
-        put({x, bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
+        put({bytes: plan.bytes, attrs: Array.from({length: width}, () => ({fg, bg, blink}))}, x, fresh, start);
+    }
+    if (type !== "delete" && plan.bytes[0] === 32 &&
+        (y === state.rows - 1 || source[x].explicitSpace ||
+            fresh.some((cell, i) => !sameCellContent(cell, source[i]) || (i !== x && cell.explicitSpace !== source[i].explicitSpace)))) {
+        fresh[x].explicitSpace = true;
     }
     for (let i = 0; i < fresh.length; i++) {
         const a = fresh[i], b = source[i];
-        if (a.owner === b.owner && a.fg === b.fg && a.bg === b.bg && a.blink === b.blink &&
-            (a.bytes === null ? b.bytes === null : b.bytes?.length === a.bytes.length && a.bytes.every((byte, index) => byte === b.bytes[index]))) fresh[i] = b;
+        if (sameCellContent(a, b) && a.explicitSpace === b.explicitSpace) fresh[i] = b;
     }
     return {fresh, start, removed};
 }
@@ -82,7 +87,7 @@ function editRow(state, plan, profile) {
 }
 
 function put(unit, x, cells, start) {
-    cells[x] = {owner: start + x, bytes: [...unit.bytes], ...unit.attrs[0]};
+    cells[x] = {owner: start + x, bytes: [...unit.bytes], ...unit.attrs[0], ...(unit.explicitSpace ? {explicitSpace: true} : {})};
     if (unit.bytes.length === 2) cells[x + 1] = {owner: start + x, bytes: null, ...unit.attrs[1]};
 }
 module.exports = {editRow, buildRow};

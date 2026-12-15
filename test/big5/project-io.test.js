@@ -47,18 +47,19 @@ test("atomic save/open preserves exact immutable snapshot and fresh continued ed
 test("a maximum-size project saves and reopens with exact split attributes and source metadata", async t => {
     const dir = await directory(t), file = path.join(dir, "large.mb5");
     const io = createProjectIO({fs, resolveResources});
-    const cells = Array.from({length: 160_000}, (_, owner) => ({owner, bytes: [126], fg: 15, bg: 7, blink: false}));
-    cells[159_998] = {owner: 159_998, bytes: [0xa4, 0x51], fg: 9, bg: 4, blink: true};
-    cells[159_999] = {owner: 159_998, bytes: null, fg: 10, bg: 2, blink: false};
-    const sourceBytes = Buffer.alloc(2 * 1024 * 1024, 65);
+    const cells = Array.from({length: 300_000}, (_, owner) => ({owner, bytes: [126], fg: 15, bg: 7, blink: false}));
+    cells[299_998] = {owner: 299_998, bytes: [0xa4, 0x51], fg: 9, bg: 4, blink: true};
+    cells[299_999] = {owner: 299_998, bytes: null, fg: 10, bg: 2, blink: false};
+    const sourceBytes = Buffer.alloc(5 * 1024 * 1024, 65);
     const source = {bytesBase64: sourceBytes.toString("base64"), sha256: require("../../app/big5/util").hash(sourceBytes),
-        importProfileId: p.id, diagnostics: ["original import"]};
-    const state = {...blank(), columns: 200, rows: 800, cells, source};
+        importProfileId: p.id, diagnostics: Array(100).fill("\u0000".repeat(1024))};
+    const state = {...blank(), columns: 300, rows: 1000, cells, source};
     await io.save({state, profile: p, destination: file});
-    assert.ok((await fs.stat(file)).size < 16 * 1024 * 1024);
+    const {size} = await fs.stat(file);
+    assert.ok(size > 21 * 1024 * 1024 && size < 26 * 1024 * 1024);
     const reopened = await io.open(file);
     assert.deepEqual(reopened.blockedReasons, []);
-    assert.deepEqual([reopened.state.columns, reopened.state.rows, reopened.state.cells.length], [200, 800, 160_000]);
+    assert.deepEqual([reopened.state.columns, reopened.state.rows, reopened.state.cells.length], [300, 1000, 300_000]);
     assert.deepEqual(reopened.state.cells.slice(-2), cells.slice(-2));
     assert.deepEqual(reopened.state.source, source);
 });
@@ -111,7 +112,7 @@ test("concurrent writes commit in invocation order and a failed write cannot poi
 
 test("oversized projects reject after stat without a read allocation", async t => {
     let read = false, closed = false;
-    const injected = {...fs, async open() { return {stat: async () => ({isFile: () => true, size: 16 * 1024 * 1024 + 1}),
+    const injected = {...fs, async open() { return {stat: async () => ({isFile: () => true, size: 26 * 1024 * 1024 + 1}),
         read: async () => { read = true; throw Error("Must not read"); }, close: async () => { closed = true; }}; }};
     await assert.rejects(createProjectIO({fs: injected, resolveResources}).open("huge.mb5"), {code: "RESOURCE_LIMIT"});
     assert.equal(read, false); assert.equal(closed, true);

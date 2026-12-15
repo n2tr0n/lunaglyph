@@ -69,8 +69,9 @@ app.whenReady().then(async()=>{
         const edited=await d.state();
         assert.deepEqual(edited.source,imported.source);assert.deepEqual(edited.cells.slice(0,row*80),imported.cells.slice(0,row*80));
         const project=path.join(dir,id+".mb5");await d.command({type:"saveAs",destination:project});
-        const payload=JSON.parse(fs.readFileSync(project));assert.deepEqual(Object.keys(payload).sort(),["format","state","version"]);
-        assert.equal(Object.hasOwn(payload.state,"brushSize"),false);assert.deepEqual(payload.state,edited);
+        const payload=JSON.parse(fs.readFileSync(project));assert.ok(Object.keys(payload).every(key=>["format","state","version","explicitSpaces","legacyAnsiPadding"].includes(key)));
+        assert.ok(["format","state","version"].every(key=>Object.hasOwn(payload,key)));
+        assert.equal(Object.hasOwn(payload.state,"brushSize"),false);assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(project)).state,edited);
         await close(d);d=await create();await d.command({type:"open",kind:"project",path:project});
         assert.deepEqual(await d.state(),edited);assert.equal((await d.status()).canUndo,false);
         await d.click("#big5-tool-draw");assert.equal(await d.js("document.getElementById('big5-draw-brush-number').textContent"),"1");

@@ -1,8 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createProfile} = require("../../app/big5/profile");
-const {profile, profileData} = require("./helpers");
+const {profile, profileData, assertRetiredPrivateKeys} = require("./helpers");
 const banks = require("../../app/big5/character-banks");
+const {isRetiredPrivatePair} = require("../../app/big5/supplement-policy");
 function catalog(p = profile(), glyphStatus = () => ({available: true, reason: null})) {
     assert.equal(typeof banks.createCharacterCatalog, "function", "byte-first catalog must be implemented");
     return banks.createCharacterCatalog({profile: p, glyphStatus});
@@ -35,34 +36,33 @@ test("All stays complete while Drawing excludes missing glyphs and retains disti
     assert.ok(Object.isFrozen(c) && Object.isFrozen(c.all) && Object.isFrozen(c.drawing));
 });
 
-test("HK Type lists available exact policy pairs without changing Other or All", () => {
+test("retired glyph bytes remain mapped but unavailable and are not offered in chooser categories", () => {
     const {createPttDigitProfile}=require("../../app/big5/profile-config");
     const profile=createPttDigitProfile(require("../../app/big5/data/ruby-uao-v1.json"));
-    const data=require("../../app/big5/data/uming-hk-trial-v1.json");
-    const keys=data.map(([a,b])=>Buffer.of(a,b).toString("hex"));
-    const glyphStatus=bytes=>{
-        const unavailable=Buffer.from(bytes).toString("hex")===keys[0];
-        return {available:!unavailable,reason:unavailable?"MISSING_GLYPH":null};
-    };
-    const ordinary=banks.createCharacterCatalog({profile,glyphStatus});
-    const hk=banks.createCharacterCatalog({profile,glyphStatus,rendering:{supplement:{policyId:"observed-ptt-digits-defined-hk-trial-v1"}}});
-    assert.deepEqual(hk.umingHK.map(e=>e.key),keys.slice(1));
-    assert.equal(ordinary.umingHK.length,0);
-    assert.deepEqual(hk.all,ordinary.all);
-    assert.deepEqual(hk.scripts.other,ordinary.scripts.other);
+    const retired = new Set(profile.entries().filter(isRetiredPrivatePair)
+        .map(entry => Buffer.from(entry.bytes).toString("hex")));
+    assertRetiredPrivateKeys([...retired]);
+    const c = banks.createCharacterCatalog({profile, glyphStatus: bytes => {
+        const key = Buffer.from(bytes).toString("hex"), available = !retired.has(key);
+        return {available, reason: available ? null : "MISSING_GLYPH"};
+    }});
+    for (const key of retired) {
+        assert.ok(c.all.some(entry => entry.key === key), `${key} remains byte-mapped`);
+        assert.equal(c.all.find(entry => entry.key === key).available, false);
+        assert.ok(!Object.values(c.chooserGroups).flat().some(entry => entry.key === key));
+    }
+    assert.ok(banks.builtInBank(c, "all").every(entry => !retired.has(entry.key)));
+    assert.equal(Object.hasOwn(c, "umingHK"), false);
     const slots=banks.createCharacterCatalog({profile,glyphStatus:()=>({available:true,reason:null}),
-        rendering:{supplement:{policyId:"observed-ptt-digits-defined-hk-private-slots-v1"}}});
+        rendering:{supplement:{policyId:"observed-ptt-digits-defined-private-slots-v1"}}});
     assert.equal(slots.privateSlots.length,151);
     assert.ok(slots.privateSlots.every(e=>e.available&&e.privateSlot&&e.width===2));
-    assert.deepEqual(slots.umingHK.map(e=>e.key),keys);
-    assert.deepEqual(slots.all.map(e=>e.key),ordinary.all.map(e=>e.key));
-    assert.equal(hk.privateSlots.length,0);
 });
 
-test("named chooser categories cover both full profiles by exact key, excluding only blank slots", () => {
+test("named chooser categories cover both full profiles by exact key except blank slots and retired pairs", () => {
     const definition = require("../../app/big5/data/ruby-uao-v1.json");
     const {createPttDigitProfile} = require("../../app/big5/profile-config");
-    for (const [profile, policy] of [[createProfile(definition), null], [createPttDigitProfile(definition), "observed-ptt-digits-defined-hk-private-slots-v1"]]) {
+    for (const [profile, policy] of [[createProfile(definition), null], [createPttDigitProfile(definition), "observed-ptt-digits-defined-private-slots-v1"]]) {
         const c = banks.createCharacterCatalog({profile, rendering: {supplement: {policyId: policy}},
             glyphStatus: bytes => bytes[0] === 0xa4 ? {available: false, reason: "MISSING_GLYPH"} : {available: true, reason: null}});
         assert.ok(c.chooserGroups, "expected named chooser categories");
@@ -71,8 +71,9 @@ test("named chooser categories cover both full profiles by exact key, excluding 
             assert.equal(new Set(list.map(e => e.key)).size, list.length);
             for (const entry of list) { assert.equal(!!entry.privateSlot, false); seen.add(entry.key); }
         }
-        for (const entry of c.umingHK) seen.add(entry.key);
-        assert.deepEqual(seen, new Set(c.all.filter(e => !e.privateSlot).map(e => e.key)));
+        const retired = new Set(profile.entries().filter(isRetiredPrivatePair)
+            .map(entry => Buffer.from(entry.bytes).toString("hex")));
+        assert.deepEqual(seen, new Set(c.all.filter(e => !e.privateSlot && !retired.has(e.key)).map(e => e.key)));
         assert.equal(c.chooserGroups.han.find(e => e.key === "a440").available, false);
         const drawing = c.chooserGroups.drawing.map(e => e.key);
         for (const id of ["blocks", "lines", "triangles"]) for (const entry of c.groups[id].filter(Boolean)) assert.ok(drawing.includes(entry.key), entry.key);

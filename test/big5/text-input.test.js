@@ -33,6 +33,16 @@ test("adapter emits exact or annotated substitution tokens for each Unicode scal
     assert.throws(() => prepareTextInput(42, p), {code: "INVALID_TEXT_INPUT"});
 });
 
+test("retired private-use pairs stay in the mapping but are not authored by Unicode input", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const {decodeClipboard} = require("../../app/big5/clipboard-codec");
+    const retired = "\ue4e3";
+    assert.deepEqual(p.encodeExact(retired), [0x90, 0xfa]);
+    assert.deepEqual(prepareTextInput(retired, p).tokens, [{bytes: [63], original: retired, index: 0}]);
+    const paste = decodeClipboard({text: retired, html: ""}, p, {fg: 7, bg: 0});
+    assert.deepEqual(paste.block.cells[0].bytes, [63]);
+    assert.equal(paste.diagnostics[0].code, "UNSUPPORTED_TEXT_SCALAR");
+});
 test("adapter rejects every control before conversion and reports scalar positions in order", () => {
     const p = createProfile(profileData());
     for (const control of ["\0", "\x1f", "\x7f", "\x85", "\x9f", "\r\n", "\t"]) {

@@ -46,8 +46,8 @@ test("hidden alias Big5 is a whole-unit barrier from either half and never conne
 test("space FG retained, invisible nonspace protected, destination equality noops, maximum grid bounded", () => {
     const b = before([" x"]), w=structuredClone(b);w.state.cells[0].fg=7;w.state.cells[0].bg=3;
     assert.deepEqual(fill(b,0,0).snapshot,w);assert.equal(fill(b,0,0,0).transaction,null);
-    const max=createEditorSnapshot(createBlank({columns:80,rows:300,profile:p,rendering:rendering()}),{},p);
-    const r=fill(max,79,299);assert.equal(r.snapshot.state.cells.length,24000);assert.ok(r.snapshot.state.cells.every(c=>c.bg===3&&c.fg===7));assert.ok(Object.isFrozen(r.snapshot.state.cells));
+    const max=createEditorSnapshot(createBlank({columns:300,rows:1000,profile:p,rendering:rendering()}),{},p);
+    const r=fill(max,299,999);assert.equal(r.snapshot.state.cells.length,300000);assert.ok(r.snapshot.state.cells.every(c=>c.bg===3&&c.fg===7));assert.ok(Object.isFrozen(r.snapshot.state.cells));
 });
 test("nonzero space seed matches BG while hidden ASCII identities and Big5 aliases remain barriers", () => {
     const b=structuredClone(before(["   ","###"]));b.state.cells[0].fg=15;b.state.cells[0].bg=2;b.state.cells[1]={owner:1,bytes:[126],fg:2,bg:2, blink: false};b.state.cells[2].bg=0;

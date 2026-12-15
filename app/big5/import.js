@@ -1,26 +1,52 @@
-const {createBlank, validateState} = require("./model");
+const {createBlank, validateState, writtenSpace, GRID_LIMITS} = require("./model");
 const {fail, freeze, hash} = require("./util");
+const {readAnsiDimensions} = require("./ansi-sauce");
+
+// A 300×1,000 canvas with per-cell SGR can serialize to more than 4 MiB.
+const MAX_ANSI_MIB = 5;
+const MAX_ANSI_BYTES = MAX_ANSI_MIB * 1024 * 1024;
+const ANSI_DEFAULT_COLUMNS = 80;
+const ANSI_DEFAULT_ROWS = 23;
+const RECOVERED_BIG5 = "INCOMPLETE_PAIR_RECOVERED:";
+
+function hasRecoveredBig5(source) {
+    return source?.diagnostics?.some(message => message.startsWith(RECOVERED_BIG5)) ?? false;
+}
 
 // A physical-row visual profile, not a general terminal emulator.
-function importAnsi(input, profile, rendering) {
+function scanAnsi(input, profile, onUnit) {
     if (!(input instanceof Uint8Array)) fail("INVALID_INPUT", "Import requires raw bytes");
-    if (input.length > 2 * 1024 * 1024) fail("RESOURCE_LIMIT", "Raw import exceeds 2 MiB", 2 * 1024 * 1024);
-    const bytes = Buffer.from(input);
-    const units = [];
+    if (input.length > MAX_ANSI_BYTES) fail("RESOURCE_LIMIT", `Raw ANSI import exceeds ${MAX_ANSI_MIB} MiB`, MAX_ANSI_BYTES);
+    const original = Buffer.from(input);
+    const {artwork: bytes, columns, rows} = readAnsiDimensions(original);
+    const allowNulTail = bytes === original;
+    const rowWidths = [];
     const diagnostics = [];
+    let skipped = 0, firstSkipped;
+    let escapeTail = "";
     let x = 0, y = 0, fg = 7, bg = 0, bright = false, blink = false, pending = null;
+    let widest = ANSI_DEFAULT_COLUMNS;
     const attrs = () => ({fg: fg + (bright ? 8 : 0), bg, blink});
+    function skipOrphan() {
+        if (!pending) return;
+        firstSkipped ??= {row: y + 1, offset: pending.offset};
+        skipped++;
+        pending = null;
+    }
     function put(pair, colors, offset) {
-        if (x + pair.length > 80) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
-        units.push({x, y, bytes: pair, attrs: colors});
+        if (x + pair.length > (columns ?? GRID_LIMITS.columns)) fail("ROW_OVERFLOW", "Unit exceeds physical row width", offset);
+        onUnit?.({x, y, bytes: pair, attrs: colors});
         x += pair.length;
+        widest = Math.max(widest, x);
     }
     for (let offset = 0; offset < bytes.length; offset++) {
         const byte = bytes[offset];
+        if (allowNulTail && byte === 0 && offset === bytes.length - 1 && pending === null) break;
         if (byte === 27) {
             const start = offset;
             if (bytes[offset + 1] === undefined || (bytes[offset + 1] === 91 && bytes[offset + 2] === undefined)) {
-                if (pending !== null) fail("INCOMPLETE_ESCAPE", "Incomplete escape", start);
+                skipOrphan();
+                escapeTail = bytes.toString("latin1", start);
                 diagnostics.push(`INCOMPLETE_ESCAPE_TAIL at byte offset ${start}: retained incomplete final escape; not rendered`);
                 break;
             }
@@ -43,13 +69,15 @@ function importAnsi(input, profile, rendering) {
                 else fail("UNSUPPORTED_SGR", "Unsupported SGR parameter", start);
             }
         } else if (byte === 10 || byte === 13) {
-            if (pending) fail("INCOMPLETE_PAIR", "Line delimiter interrupted a pair", pending.offset);
             if (byte === 13) {
-                if (bytes[offset + 1] !== 10) fail("UNSUPPORTED_CONTROL", "Standalone CR is unsupported", offset);
-                offset++;
+                if (bytes[offset + 1] === 10) offset++;
+                else if (bytes[offset + 1] === 13 && bytes[offset + 2] === 10) offset += 2;
+                else fail("UNSUPPORTED_CONTROL", "Unsupported CR sequence", offset);
             }
+            skipOrphan();
+            rowWidths.push(x);
             y++;
-            if (y >= 300) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
+            if (y >= (rows ?? GRID_LIMITS.rows)) fail("ROW_LIMIT", "Physical rows exceed limit", offset);
             x = 0;
         } else if (pending) {
             const pair = [pending.byte, byte];
@@ -66,15 +94,32 @@ function importAnsi(input, profile, rendering) {
             fail("UNSUPPORTED_CONTROL", "Unsupported byte or control", offset);
         }
     }
-    if (pending) fail("INCOMPLETE_PAIR", "Incomplete final pair", pending.offset);
-    const state = structuredClone(createBlank({columns: 80, rows: Math.max(23, y + 1), profile, rendering}));
-    for (const unit of units) {
-        const owner = unit.y * 80 + unit.x;
-        unit.attrs.forEach((color, half) => { state.cells[owner + half] = {owner, bytes: half ? null : unit.bytes, ...color}; });
+    skipOrphan();
+    if (skipped) {
+        const description = skipped === 1 ? "an incomplete Big5 character" : `${skipped} incomplete Big5 characters, first`;
+        diagnostics.unshift(`${RECOVERED_BIG5} Skipped ${description} on row ${firstSkipped.row} (byte offset ${firstSkipped.offset}). The original bytes were kept.`);
     }
-    state.source = {bytesBase64: bytes.toString("base64"), sha256: hash(bytes), importProfileId: profile.id, diagnostics};
+    rowWidths.push(x);
+    return {original, columns: columns ?? widest, rows: rows ?? Math.max(ANSI_DEFAULT_ROWS, y + 1),
+        diagnostics, rowWidths, escapeTail};
+}
+
+function importAnsi(input, profile, rendering) {
+    const units = [];
+    const {original, columns, rows, diagnostics} = scanAnsi(input, profile, unit => units.push(unit));
+    const state = structuredClone(createBlank({
+        columns, rows, profile, rendering
+    }));
+    for (const unit of units) {
+        const owner = unit.y * state.columns + unit.x;
+        unit.attrs.forEach((color, half) => {
+            const bytes = half ? null : unit.bytes;
+            state.cells[owner + half] = {owner, bytes, ...color, ...writtenSpace(bytes)};
+        });
+    }
+    state.source = {bytesBase64: original.toString("base64"), sha256: hash(original), importProfileId: profile.id, diagnostics};
     validateState(state, profile);
     return freeze(state);
 }
 
-module.exports = {importAnsi};
+module.exports = {importAnsi, scanAnsi, hasRecoveredBig5, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS};

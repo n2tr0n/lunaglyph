@@ -225,9 +225,12 @@ function payloadKeys(payload, keys) {
         Object.keys(payload).length === keys.length && keys.every(key => Object.hasOwn(payload, key));
 }
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
+function activeFilePaths(doc) {
+    return doc.file && path.extname(doc.file).toLowerCase() === ".ans" ? [doc.file] : [doc.file, doc.sourcePath];
+}
 function isActiveFile(doc, key) {
     return doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&
-        [doc.file, doc.sourcePath].some(file => file && canonical(file) === key);
+        activeFilePaths(doc).some(file => file && canonical(file) === key);
 }
 function finishFileRequest(doc, success) {
     const finish = doc.finishFileOpen;
@@ -276,8 +279,11 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
         (hasPlacement && !(status.selectionMode === "preview" ? ["over", "underneath", "transparent"].includes(status.placementMode) : status.placementMode === null)) ||
         !["overwrite", "insert"].includes(status.editMode)) return;
     try {
-        if (status.path !== null && classifyFile(status.path).kind !== "project") return;
-        if (status.sourcePath !== null && classifyFile(status.sourcePath).kind !== "ansi") return;
+        if (status.path !== null) {
+            classifyFile(status.path);
+            if (!path.isAbsolute(status.path)) return;
+        }
+        if (status.sourcePath !== null && (classifyFile(status.sourcePath).kind !== "ansi" || !path.isAbsolute(status.sourcePath))) return;
     } catch { return; }
     const doc = big5Window(event, status.id); if (!doc) return;
     for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
@@ -403,7 +409,7 @@ async function startNew(win) {
 menu.on('new_document', startNew);
 function check_if_file_is_already_open(file) {
     for (const id of Object.keys(docs)) {
-        if (!docs[id].win.isDestroyed() && [docs[id].file, docs[id].sourcePath, docs[id].requestPath].some(value => value && canonical(value) === file)) {
+        if (!docs[id].win.isDestroyed() && [...activeFilePaths(docs[id]), docs[id].requestPath].some(value => value && canonical(value) === file)) {
             docs[id].win.show(); docs[id].win.focus(); return docs[id].win;
         }
     }

@@ -25,7 +25,7 @@ test("legacy structural pages restore to Drawing glyphs page 1 without rewriting
         await store.rememberBankNavigation(hash, migrated);
         const disk = JSON5.parse(await fs.readFile(file, "utf8"));
         assert.equal(disk.sentinel, 3);
-        assert.deepEqual(disk.big5_character_banks, {version: 3, profiles: {[hash]: migrated}});
+        assert.deepEqual(disk.big5_character_banks, {version: 4, profiles: {[hash]: migrated}});
         assert.deepEqual(createBig5PreferenceStore({file, preferences: disk}).readBankNavigation(hash), migrated);
     }
 });
@@ -36,6 +36,23 @@ test("v2 Symbols resets to Decorative while unchanged Drawing and ASCII pages su
     const before = await fs.readFile(file, "utf8");
     assert.deepEqual(store.readBankNavigation(hash), {group: "decorative", pages: pages({drawing:3, ascii:6})});
     assert.equal(await fs.readFile(file,"utf8"), before);
+});
+
+test("v3 migrates to the exact v4 schema, preserving non-HK choices and dropping HK page state", async t => {
+    const oldPages = {...pages({drawing: 3, ascii: 6, all: 9}), "uming-hk": 5};
+    const {file, store} = await setup(t, {big5_character_banks: {version: 3, profiles: {
+        [hash]: {group: "ascii", pages: oldPages},
+        [other]: {group: "uming-hk", pages: {...oldPages, ascii: 2}}
+    }}});
+    assert.deepEqual(store.readBankNavigation(hash), {group: "ascii", pages: pages({drawing: 3, ascii: 6, all: 9})});
+    assert.deepEqual(store.readBankNavigation(other), {group: "all", pages: pages({drawing: 3, ascii: 2, all: 9})});
+    const {validateBankPreferences, BANK_GROUP_IDS} = require("../../app/big5/bank-preferences");
+    assert.deepEqual(validateBankPreferences(undefined), {version: 4, profiles: {}});
+    assert.ok(!BANK_GROUP_IDS.includes("uming-hk"));
+    const migrated = validateBankPreferences({version: 3, profiles: {[hash]: {group: "uming-hk", pages: oldPages}}});
+    assert.deepEqual(Object.keys(migrated.profiles[hash].pages), BANK_GROUP_IDS);
+    assert.throws(() => validateBankPreferences({version: 4, profiles: {[hash]: {group: "uming-hk", pages: oldPages}}}), {code: "INVALID_BANK_NAVIGATION"});
+    assert.throws(() => validateBankPreferences({version: 3, profiles: {[hash]: {group: "ascii", pages: {...oldPages, surprise: 0}}}}), {code: "INVALID_BANK_NAVIGATION"});
 });
 
 test("impossible legacy Blocks pages are rejected before migration discards them", async t => {
@@ -75,7 +92,7 @@ test("navigation survives reconstruction with per-profile pages and unrelated se
 
 test("malformed persisted state and overflow are visible errors without preference loss or eviction", async t => {
     const profiles = Object.fromEntries(Array.from({length: 32}, (_, i) => [i.toString(16).padStart(64, "0"), nav()]));
-    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 3, profiles}});
+    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 4, profiles}});
     assert.equal(typeof store.rememberBankNavigation, "function");
     const before = await fs.readFile(file, "utf8");
     await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "BANK_PROFILE_LIMIT"});

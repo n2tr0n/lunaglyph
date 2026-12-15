@@ -162,7 +162,7 @@ test("Replace latest endpoint coalesces1000 updates and never publishes obsolete
     assert.deepEqual(context(s), want); assert.equal(renders.length, 2);
     assert.equal(notifications.some(n => n.line?.render?.state.cells[85].fg === 12), false);
 });
-test("Replace maximum80x300 filled candidate uses bounded batches and restores all helper/context state on shrink", {timeout: 120000}, async () => {
+test("Replace full 80x300 filled candidate uses bounded batches and restores all helper/context state on shrink", {timeout: 120000}, async () => {
     const {s, options, begin, update, end} = setup("Rectangle", "filled");
     const {createBlank} = require("../../app/big5/model");
     options.openState = createBlank({columns: 80, rows: 300, profile: profile(), rendering: rendering()});

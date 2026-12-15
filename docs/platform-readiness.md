@@ -51,8 +51,9 @@ to reuse local assets.
 - [ ] **Retire `.mb5` toward the end of v1:** Target retirement once genuine PTT
   ANSI is validated in P5.11 and can serve the intended editable workflow.
   Before removing support, decide how existing projects will reopen or migrate,
-  how to handle state ANSI cannot represent (including projects blocked from
-  ANSI saving by the UMing HK safeguard), and how this affects P8's `.mb5`
+  how to handle state ANSI cannot represent (including old `.mb5` projects
+  dependent on the retired UMing HK glyphs, which have no supported migration
+  or reopen path), and how this affects P8's `.mb5`
   workflow. Keep `.mb5` available until that transition is agreed and verified.
 - [ ] Document published support limits and distinguish PNG-first support from
   unverified BBS behavior.

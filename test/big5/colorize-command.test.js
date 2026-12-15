@@ -25,8 +25,8 @@ test("Colorize strict ingress refuses accessor, named, sparse, extra and invalid
     const typeGetter = {...begin()}; Object.defineProperty(typeGetter, "type", {enumerable: true, get() { throw Error("getter ran"); }});
     for (const command of [typeGetter, {...begin(), extra: true}, {...begin(), paintFg: 1}, {...begin(), paintFg: false, fg: 16},
         {...begin(), bg: 16}, {...begin(), strokeId: 0}, {...begin(), documentEpoch: -1}, {...begin(), profileHash: "A".repeat(64)},
-        {...begin(), origin: {x: -1, y: 0}}, {...begin(), origin: {x: 200, y: 0}},
-        ...[named, new Array(1), [getter], [{x: 0, y: 800}], [{x: 0, y: 0, extra: true}], [], Array.from({length: 129}, () => ({x: 0, y: 0}))].map(targets => ({type: "extendColorize", ...identity, targets}))]) {
+        {...begin(), origin: {x: -1, y: 0}}, {...begin(), origin: {x: 300, y: 0}},
+        ...[named, new Array(1), [getter], [{x: 0, y: 1000}], [{x: 0, y: 0, extra: true}], [], Array.from({length: 129}, () => ({x: 0, y: 0}))].map(targets => ({type: "extendColorize", ...identity, targets}))]) {
         assert.throws(() => captureColorizeCommand(command), e => e.code === "INVALID_COMMAND");
     }
 });

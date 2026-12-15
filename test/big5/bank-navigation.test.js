@@ -20,7 +20,7 @@ test("late read cannot overwrite newer navigation and ordered writes capture cal
     p.dispose();
 });
 test("validated remembered navigation restores; malformed/bounds/failure records show recovery feedback", async () => {
-    for (const response of [{ok: true, navigation: nav(4)}, {ok: true, navigation: nav(9)}, {ok: false, error: {message: "malformed saved data"}}]) {
+    for (const response of [{ok: true, navigation: nav(4)}, {ok: true, navigation: nav(1657)}, {ok: false, error: {message: "malformed saved data"}}]) {
         const restored = [], feedback = [];
         const p = create({read: async () => response, write: async () => {}, restore: value => { restored.push(value); return true; }, feedback: value => feedback.push(value)});
         await p.idle();
@@ -56,10 +56,21 @@ test("a saved private bank falls back without writing when its rendering policy 
 
 test("same-profile private slots cannot invalidate a valid saved active bank", async () => {
     let restored;
-    const p = create({pageCounts:pages({all:1644,"private-slots":13,"uming-hk":11}),
-        read: async () => ({ok:true,navigation:{group:"uming-hk",pages:pages({all:1656,"uming-hk":3})}}),
+    const p = create({pageCounts:pages({all:1644,"private-slots":13}),
+        read: async () => ({ok:true,navigation:{group:"private-slots",pages:pages({all:1656,"private-slots":3})}}),
         write: async () => assert.fail("restore must not write"), feedback: assert.fail,
         restore: value => { restored=value; return true; }});
     await p.idle();
-    assert.deepEqual(restored,{group:"uming-hk",pages:pages({all:1643,"uming-hk":3})});
+    assert.deepEqual(restored,{group:"private-slots",pages:pages({all:1643,"private-slots":3})});
+});
+
+test("a smaller Other bank cannot invalidate the saved ASCII bank", async () => {
+    const p = create({pageCounts:pages({ascii:8,all:1646,other:58}),
+        read: async () => ({ok:true,navigation:{group:"ascii", pages:pages({ascii:3,all:1656,other:68})}}),
+        write: async () => assert.fail("restore must not write"), feedback: assert.fail,
+        restore: value => {
+            assert.deepEqual(value,{group:"ascii",pages:pages({ascii:3,all:1645,other:57})});
+            return true;
+        }});
+    await p.idle();
 });

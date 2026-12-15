@@ -49,15 +49,17 @@ Faithful BBS ANSI export and real PTT/PCMan compatibility remain later goals.
 Reference-client access is not a prerequisite for the next experiment or this
 PNG-first workflow. A milestone may claim converter-baseline agreement only;
 independent client evidence is required before claiming faithful BBS compatibility.
-Editable storage is required now; its format is a design decision, not assumed
-to be the existing ANSI serializer or a particular native project format.
+Editable storage is required throughout the transition. The original
+single-byte ANSI serializer does not define the Big5 save contract.
 
-The user's eventual saving goal is genuine Big5 `.ans`, with `.mb5` serving as
-provisional editable storage for the experiment. Byte-aware ANSI serialization
-needs its own reviewed preservation/error contract, including what happens to
-rendering metadata and state ANSI cannot represent losslessly. Renaming project
-JSON to `.ans` is not that implementation. Useful working-profile ANSI output and
-independently proven BBS fidelity remain distinct acceptance gates.
+The user confirmed genuine Big5 `.ans` as the eventual only editable artwork
+format. `.mb5` is provisional during the transition. Authored artwork must be
+representable in the supported Big5 ANSI target. Treat missing writer/importer
+behavior as implementation work; bring artwork capabilities the target genuinely
+cannot represent back for removal instead of silently approximating them.
+The [first save slice](../development/ptt-term-replay.md#verify-an-edited-ansi-round-trip)
+proves a scoped round trip. The `.mb5` cutover and broader BBS acceptance are
+separate decisions.
 
 Artists should not need to understand lead/trail bytes, continuation cells, or
 ANSI serialization to use the ordinary editing workflow.
@@ -335,18 +337,20 @@ P5 refinement → P6 readiness → P7 collaboration → P8 solo browser drawer �
 user-controlled public release. Completing P6 or P8 does not automatically authorize
 publication. P6 readiness remains necessary before any permitted distribution;
 content changed later needs relevant checks revalidated. V demonstrates minimal save/reopen
-and PNG early; P3 hardens them for the usable workflow. PTT/BBS acceptance closes P5
-before P6; it does not block acceptance of the earlier PNG-first slices. IME remains
+and PNG early; P3 hardens them for the usable workflow. P5.11 closes the scoped
+offline and desktop BBS checks before P6. Live PTT validation is deferred to
+alpha or very late in the project and does not block P5. IME remains
 optional future work. Detailed milestones still need
 design/plan review before implementation; this sequence does not approve their APIs.
 
 ### Remaining P5 work
 
-- [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.mb5` save/reopen, export, and format limits, including the 151 blank-but-placeable private-use slots.
-- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance): implement genuine `.ans` saving with the UMing HK safeguard, then validate layout, controls, colours and bytes independently with pinned PTT rendering, a named desktop client and full-corpus replay. Record acceptance evidence and agreed deferrals at P5 closeout. Strict Big5-2003/Big5-HKSCS interchange is optional and does not block P5 closeout. Any later PTT optimization must preserve validated behavior.
+- [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.ans` and `.mb5` save/reopen, PNG export, and format limits, including the 151 blank-but-placeable private-use slots.
 
 ### Resolved P5 scope
 
+- [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is complete for `.ans` saving, full-corpus offline replay, and the scoped PCManX check. The user deferred live PTT validation to alpha or very late in the project. It and optional Big5-2003/Big5-HKSCS interchange remain tracked under [later ANSI follow-ups](../final-polish.md#later-ansi-follow-ups). Any later PTT optimization must preserve validated behavior.
+- [**P5.11 — UMing HK glyph retirement**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is resolved. The 129 glyphs, their picker category and their rendering policies were removed. The shared UMing collection remains for its base face; raw ANSI import retains the bytes and independent cell backgrounds of the retired pairs. This closes the HK-specific item only.
 - [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations) is complete within its P5 scope: the user accepted the 200 × 800 canvas limit on Linux desktop, `.mb5` portability constraints were screened, and the residual glyph coverage limit was accepted. Installer checks and cross-computer and upgrade portability validation remain in [P6](../platform-readiness.md).
 - [**P5.9 — PNG-first drawing capabilities**](../final-polish.md#p59--png-first-drawing-capabilities) is closed. The user dropped true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing.
 - [**P5.10 — Local agent MCP**](../v2-features.md#p510--local-agent-mcp) moved to the v2 backlog.
@@ -574,9 +578,9 @@ the existing recovery path; there is no silent substitution or automatic upgrade
 This contract is accepted for the current Linux setup only. Portability across
 computers and application/runtime upgrades is P6 readiness work required before
 any permitted distribution; see
-the P6 follow-up above. `.ans` remains read-only import. Editable ANSI serialization,
-independent BBS fidelity and the supplied corpus round-trip are tracked in P5.11;
-P3's selected-fixture acceptance does not satisfy that gate.
+the P6 follow-up above. At P3 closeout, `.ans` was read-only import. P5.11 later
+added a scoped `.ans` copy save; broader editable ANSI serialization,
+independent BBS fidelity and the supplied corpus round-trip remain tracked there.
 
 Automation and independent review for P3a/P3b remain distinct from this manual
 acceptance. Their execution records document commands, hashes, and limitations:

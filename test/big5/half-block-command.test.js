@@ -12,8 +12,8 @@ test("strict Half Block commands capture immutable data and reject ambiguous col
     for (const key of ["bytes", "fg", "bg", "button", "mask", "allowed"]) assert.throws(() => api.captureHalfBlockCommand({...begin(), [key]: 1}));
     for (const value of [-1, 0, 1.2, "1", NaN]) assert.throws(() => api.captureHalfBlockCommand({...begin(), strokeId: value}));
     for (const color of [-1, 16, NaN, "1"]) assert.throws(() => api.captureHalfBlockCommand({...begin(), color}));
-    for (const origin of [{x: -1, hy: 0}, {x: 200, hy: 0}, {x: 0, hy: 1600}, {x: 0, y: 0}]) assert.throws(() => api.captureHalfBlockCommand({...begin(), origin}));
-    assert.deepEqual(api.captureHalfBlockCommand({...begin(), origin: {x: 199, hy: 1599}}).origin, {x: 199, hy: 1599});
+    for (const origin of [{x: -1, hy: 0}, {x: 300, hy: 0}, {x: 0, hy: 2000}, {x: 0, y: 0}]) assert.throws(() => api.captureHalfBlockCommand({...begin(), origin}));
+    assert.deepEqual(api.captureHalfBlockCommand({...begin(), origin: {x: 199, hy: 1999}}).origin, {x: 199, hy: 1999});
     for (const type of ["endHalfBlock", "interruptHalfBlock"]) assert.deepEqual(api.captureHalfBlockCommand({type, ...token}), {type, ...token});
 });
 test("bounded dense batches and preview reject getters and proxies without invoking them", () => {

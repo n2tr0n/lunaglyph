@@ -73,7 +73,7 @@ test("invalid, no-op, and failed-render resize preserve artwork and the redo bra
     const before = s.snapshot().state;
     assert.equal(s.snapshot().canRedo, true);
     assert.equal((await resize(s, 6, 2)).changed, false);
-    assert.equal((await resize(s, 201, 2)).error.code, "INVALID_STATE");
+    assert.equal((await resize(s, 301, 2)).error.code, "INVALID_STATE");
     options.failRender = true;
     assert.match((await resize(s, 4, 1)).error.message, /injected render failure/);
     assert.equal(s.snapshot().state, before);
@@ -83,13 +83,13 @@ test("invalid, no-op, and failed-render resize preserve artwork and the redo bra
 
 test("typing at the last pair on a maximum-size canvas supports Undo and Redo", async t => {
     const {s} = await setup(t);
-    assert.equal((await resize(s, 200, 800)).ok, true);
-    assert.equal((await point(s, 198, 799)).ok, true);
+    assert.equal((await resize(s, 300, 1000)).ok, true);
+    assert.equal((await point(s, 298, 999)).ok, true);
     const typed = await text(s, "一");
     assert.equal(typed.ok, true, typed.error?.message);
     assert.deepEqual(s.snapshot().state.cells.slice(-2), [
-        {owner: 159_998, bytes: [0xa4, 0x40], fg: 7, bg: 0, blink: false},
-        {owner: 159_998, bytes: null, fg: 7, bg: 0, blink: false}
+        {owner: 299_998, bytes: [0xa4, 0x40], fg: 7, bg: 0, blink: false},
+        {owner: 299_998, bytes: null, fg: 7, bg: 0, blink: false}
     ]);
     assert.equal((await s.dispatch({type: "undo"})).ok, true);
     assert.deepEqual(s.snapshot().state.cells.at(-1).bytes, [32]);
@@ -102,10 +102,10 @@ test("drawing gesture admissions reach the new lower-right cell", async t => {
     let lookups = 0;
     const counted = Object.freeze({...mapping, lookup(bytes) { lookups++; return mapping.lookup(bytes); }});
     const {s} = await setup(t, {profile: counted});
-    assert.equal((await resize(s, 200, 800)).ok, true);
+    assert.equal((await resize(s, 300, 1000)).ok, true);
     const {documentEpoch, state} = s.snapshot();
     const identity = {documentEpoch, profileHash: state.profileHash};
-    const origin = {x: 198, y: 799}, endpoint = {x: 199, y: 799};
+    const origin = {x: 298, y: 999}, endpoint = {x: 299, y: 999};
     async function dispatch(command) {
         const result = await s.dispatch({...identity, ...command});
         assert.equal(result.ok, true, JSON.stringify(result.error));
@@ -273,11 +273,15 @@ test("whole batch is one undo; controls and unsupported text produce retained im
 });
 
 test("no-op input, empty text, settings and navigation preserve redo and warnings on no-op remain visible", async t => {
-    const {s} = await setup(t); await point(s, 0, 1);
+    const {s} = await setup(t);
+    assert.equal((await resize(s, 6, 3)).changed, true);
+    await point(s, 0, 1);
     await text(s, "A"); await s.dispatch({type: "undo"});
-    await text(s, ""); await text(s, " ");
+    await text(s, "");
+    assert.equal((await text(s, " ")).changed, false);
     await s.dispatch({type: "setTypingColors", fg: 7, bg: 0});
     await s.dispatch({type: "setEditMode", mode: "insert"});
+    await point(s, 1, 2);
     await s.dispatch({type: "enterText"});
     assert.equal(s.snapshot().canRedo, true);
     await point(s, 5, 1);

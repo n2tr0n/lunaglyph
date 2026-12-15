@@ -170,6 +170,7 @@ async function placements({scratch}) {
     await ok({type: "deselect"}); await ok({type: "saveAs", destination: file});
     const project = JSON.parse(await require("node:fs/promises").readFile(file, "utf8"));
     project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
+    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
     await require("node:fs/promises").writeFile(file, JSON.stringify(project));
     await ok({type: "open", path: file, kind: "project"});
     await ok({type: "place", x: 77, y: 0, bytes: [65], attrs: [{fg: 3, bg: 4}]});

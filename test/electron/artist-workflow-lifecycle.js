@@ -25,7 +25,10 @@ async function resume({file, expected, verifyOnly = false, calibration}) {
     for (const field of ["cursor", "selection", "rectangle"]) assert.deepEqual(ui.session.snapshot()[field], before[field]);
     await ok({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, want); assert.equal(ui.session.snapshot().dirty, true);
     if (calibration !== "save") await ok({type: "save"});
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: want}, "Continued second save disk state");
+    const project = JSON.parse(fs.readFileSync(file));
+    assert.equal(project.format, "moeB5ius-experiment"); assert.equal(project.version, 2);
+    assert.ok(Object.keys(project).every(key => ["format","version","state","explicitSpaces","legacyAnsiPadding"].includes(key)));
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want, "Continued second save disk state");
     assert.equal(ui.session.snapshot().dirty, false);
     console.log("PASS: artist genuine reopen/continued BG/history/second durable save"); return want;
 }

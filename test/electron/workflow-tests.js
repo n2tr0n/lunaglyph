@@ -63,7 +63,7 @@ async function run({id, rawPath, scratch}) {
     await ui.command({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, edited);
     const file = path.join(scratch, `${id}.mb5`);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true); assert.equal(ui.session.snapshot().dirty, false);
-    const saved = JSON.parse(await fs.readFile(file, "utf8")).state; assert.deepEqual(saved, edited);
+    const saved = require("../../app/big5/project").decodeProject(await fs.readFile(file)).state; assert.deepEqual(saved, edited);
     ui.controls.zoomIn(); document.getElementById("viewport").scrollTop = 120;
     document.getElementById("reference_image").style.backgroundColor = "red";
     document.getElementById("reference_image").style.opacity = "1";
@@ -95,7 +95,7 @@ async function reopen({file, expected}) {
     const value = JSON.parse(await fs.readFile(file, "utf8")); value.state.rendering.fontHash = "f".repeat(64);
     const blockedFile = file + ".blocked.mb5"; await fs.writeFile(blockedFile, JSON.stringify(value));
     assert.equal((await ui.command({type: "open", path: blockedFile, kind: "project"})).ok, true);
-    assert.deepEqual(ui.session.snapshot().state, value.state);
+    assert.deepEqual(ui.session.snapshot().state, {...expected, rendering: {...expected.rendering, fontHash: "f".repeat(64)}});
     assert.deepEqual(ui.session.snapshot().blockedReasons, ["PROFILE_UNAVAILABLE", "FONT_UNAVAILABLE", "RUNTIME_UNAVAILABLE"]);
     assert.equal(ui.session.activeResources(), null);
     assert.equal(document.querySelectorAll("#ice_color_container canvas,#preview canvas").length, 0);
@@ -172,7 +172,7 @@ async function editAndSave({file}) {
     assert.deepEqual(ui.session.snapshot().state, edited);
     assert.deepEqual(ui.session.snapshot().state.source, before.source);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
-    assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).state, edited);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, edited);
     return edited;
 }
 async function exactReopen({file, expected, profileHash, afterNotificationId = 0}) {

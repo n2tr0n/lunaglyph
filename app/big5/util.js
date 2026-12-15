@@ -40,8 +40,8 @@ function parseJson(bytes, maximumBytes) {
     return value;
 }
 
-async function readBounded(file, maximumBytes, filesystem = fs) {
-    const handle = await filesystem.open(file, "r");
+async function readBounded(file, maximumBytes, filesystem = fs, flags = "r") {
+    const handle = await filesystem.open(file, flags);
     try {
         const stat = await handle.stat();
         if (!stat.isFile()) fail("INVALID_RESOURCE", "Resource is not a regular file");

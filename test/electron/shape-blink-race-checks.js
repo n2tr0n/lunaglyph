@@ -76,7 +76,7 @@ async function run(d,dir) {
     await js(`${controller}.then(ui=>{window.__shapeSave=ui.command({type:'saveAs',destination:${JSON.stringify(destination)}});return true;})`);
     await release(); await js('window.__shapeSave.then(r=>{if(!r.ok)throw Error(r.error.message);return true;})'); await idle();
     await pointer('mouseReleased',7,3); await idle(); assert.deepEqual(await state(),saveBase);
-    assert.deepEqual(JSON.parse(fs.readFileSync(destination)).state,saveBase); assert.equal((await status()).dirty,false);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(destination)).state,saveBase); assert.equal((await status()).dirty,false);
     // Replacement and successful close while a candidate raster is pending retire late publication.
     await shape('line'); await arm(); await pointer('mousePressed',3); await entered();
     await js(`${controller}.then(ui=>{window.__shapeReplace=ui.command({type:'open',kind:'ansi',path:${JSON.stringify(plain)},confirm:async()=> 'discard'});return true;})`);

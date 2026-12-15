@@ -1,4 +1,5 @@
 const path = require("node:path");
+const {realpath} = require("node:fs/promises");
 const {isDeepStrictEqual, types: {isProxy}} = require("node:util");
 const {createBlank, validateDimensions, validateState, unitAt} = require("./model");
 const {createEditHistory} = require("./edit-history");
@@ -9,8 +10,8 @@ const {captureEncodedInput} = require("./encoded-input");
 const {captureStampInput} = require("./stamp-input");
 const {applyOperation} = require("./operations");
 const {resizeState} = require("./resize-edit");
-const {importAnsi} = require("./import");
-const {decodeProject} = require("./project");
+const {importAnsi, hasRecoveredBig5, MAX_ANSI_BYTES, ANSI_DEFAULT_COLUMNS, ANSI_DEFAULT_ROWS} = require("./import");
+const {decodeProject, encodeProject} = require("./project");
 const {fail, freeze, readBounded} = require("./util");
 const {captureColourSelection} = require("./colour-selection");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
@@ -22,13 +23,16 @@ const {captureFillInput, planFill} = require("./fill-edit");
 const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
 const {createHalfBlockCoordinator} = require("./session-half-block");
 
-function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
+function createSession({profile, rendering, renderer, io, clipboard, notify = () => {}, defaultBundle, ansiDefaults, resolveBundle, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
     let configuredDefault = defaultBundle || Object.freeze({profile, rendering, renderer});
     let legacyPreparationBundle = configuredDefault;
     ({profile, rendering, renderer} = configuredDefault);
     let resources = Object.freeze({profile, rendering, renderer}), revision = 0;
-    let history = createEditHistory(createEditorSnapshot(createBlank({columns: 80, rows: 23, profile, rendering}), {}, profile), profile);
-    let sourcePath = null, projectPath = null;
+    let history = createEditHistory(createEditorSnapshot(createBlank({
+        columns: ANSI_DEFAULT_COLUMNS, rows: ANSI_DEFAULT_ROWS, profile, rendering
+    }), {}, profile), profile);
+    let sourcePath = null, projectPath = null, ansiBacking = null;
+    const savePath = () => ansiBacking?.path ?? projectPath;
     let typingColors = freeze({fg: 7, bg: 0}), editMode = "overwrite", documentEpoch = 0;
     let inputFeedback = freeze([]), feedbackId = 0;
     let blockedReasons = freeze([]), saving = false, closed = false, destructivePending = 0;
@@ -36,7 +40,8 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     let fillGeneration = 0, pendingFill = null;
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
-    const allowed = new Set(["open", "revert", "save", "saveAs", "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate", "resolveResources",
+    const saveCommands = ["save", "saveAs", "saveAsProject"];
+    const allowed = new Set(["open", "revert", ...saveCommands, "saveAnsi", "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate", "resolveResources",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
@@ -53,7 +58,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             liveDirty = {candidate, history, dirty: history.isDirty(candidate)};
         return liveDirty.dirty;
     }
-    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, typingColors, editMode, documentEpoch, inputFeedback,
+    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, projectPath, savePath: savePath(), typingColors, editMode, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
         halfBlock: halfBlockCoordinator.snapshot(),
         // Retain the existing render-only Lines slot for all three endpoint shapes.
@@ -90,7 +95,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         runtimeFingerprint: bundle.rendering.runtimeFingerprint, rendering: bundle.rendering});
     function validateResources(state, bundle, legacyResources) {
         if (!bundle?.profile || !bundle.renderer || typeof bundle.renderer.render !== "function" || !bundle.rendering) fail("RESOURCE_MISMATCH", "Incomplete project resources");
-        const decoded = decodeProject(Buffer.from(JSON.stringify({format: "moeB5ius-experiment", version: require("./project").projectVersionFor(state), state})), () => legacyResources || codecResources(bundle));
+        const decoded = decodeProject(encodeProject(state, bundle.profile), () => legacyResources || codecResources(bundle));
         const normalize = value => ({...value, palette: value.palette?.map(color => color.toLowerCase())});
         if (decoded.blockedReasons.length || !isDeepStrictEqual(normalize(state.rendering), normalize(bundle.rendering))) fail("RESOURCE_MISMATCH", "Exact project resources are still unavailable or incompatible");
         validateState(state, bundle.profile);
@@ -124,11 +129,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const preparedRevision = revision;
         if (!["project", "ansi"].includes(kind) || typeof file !== "string") fail("INVALID_COMMAND", "Open requires a path and explicit project/ansi kind");
         const selected = path.resolve(file);
+        const ansiCanonicalPath = kind === "ansi" ? path.join(await realpath(path.dirname(selected)), path.basename(selected)) : null;
         let bundle = kind === "ansi" ? configuredDefault : resources || (!defaultBundle && !resolveBundle ? legacyPreparationBundle : null);
         const opened = kind === "project" ? await io.open(selected, resolveBundle ? {resolveResources: async state => {
             bundle = await resolveBundle(state);
             return codecResources(bundle);
-        }} : undefined) : {state: importAnsi(await readBounded(selected, 2 * 1024 * 1024), bundle.profile, bundle.rendering), blockedReasons: []};
+        }} : undefined) : {state: importAnsi(await readBounded(ansiCanonicalPath, MAX_ANSI_BYTES), bundle.profile, bundle.rendering), blockedReasons: []};
         if (!opened.blockedReasons.length) {
             if (resolveBundle || defaultBundle) validateResources(opened.state, bundle);
             else validateState(opened.state, bundle?.profile);
@@ -138,17 +144,21 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             resources: opened.blockedReasons.length ? null : Object.freeze({profile: bundle.profile, rendering: bundle.rendering, renderer: bundle.renderer}),
             sourcePath: kind === "ansi" ? selected : null, projectPath: kind === "project" ? selected : null,
             render: opened.blockedReasons.length ? null : await bundle.renderer.render(opened.state)});
-        candidates.set(candidate, {revision: preparedRevision, bundle});
+        candidates.set(candidate, {revision: preparedRevision, bundle, ansiCanonicalPath});
         return candidate;
     }
     function activateCandidate(candidate, expectedRevision = candidates.get(candidate)?.revision) {
         if (!candidates.has(candidate)) fail("INVALID_CANDIDATE", "Activation requires a prepared candidate");
         if (closed || revision !== expectedRevision) fail("INVALID_LIFECYCLE", "Work changed after candidate preparation");
         if (candidate.resources && (resolveBundle || defaultBundle)) validateResources(candidate.state, candidates.get(candidate).bundle);
+        const {ansiCanonicalPath} = candidates.get(candidate);
         candidates.delete(candidate);
         const nextProfile = candidate.resources?.profile;
         const nextHistory = createEditHistory(createEditorSnapshot(candidate.state, {}, nextProfile), nextProfile);
         history = nextHistory; sourcePath = candidate.sourcePath; projectPath = candidate.projectPath;
+        // A recovered source is provenance, not an in-place save target.
+        ansiBacking = sourcePath && !hasRecoveredBig5(candidate.state.source) ?
+            {path: sourcePath, canonicalPath: ansiCanonicalPath, sha256: candidate.state.source.sha256} : null;
         blockedReasons = candidate.blockedReasons;
         documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
         resources = candidate.resources;
@@ -158,18 +168,36 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
     }
     async function saveActive(command) {
         requireUsable();
+        const ordinary = command.type === "save";
         const destination = command.destination !== undefined ? command.destination :
-            (command.type === "saveAs" ? null : projectPath) || (command.chooseDestination ? await command.chooseDestination() : null);
+            (ordinary ? savePath() : null) || (command.chooseDestination ? await command.chooseDestination() : null);
         if (!destination) return {ok: true, changed: false, canceled: true};
         const captured = history.snapshot(), state = captured.state;
+        const extension = typeof destination === "string" ? path.extname(destination).toLowerCase() : "";
+        if (![".ans", ".mb5"].includes(extension) || (command.type === "saveAsProject" && extension !== ".mb5")) {
+            fail("INVALID_EXTENSION", "Choose an .ans file for Big5 ANSI or an .mb5 file for an editable project.");
+        }
+        const ansi = extension === ".ans";
+        const replacing = ansi && ordinary && ansiBacking?.path === path.resolve(destination);
+        if (replacing && !history.isDirty()) return {ok: true, changed: false, path: ansiBacking.path};
+        if (ansi && !ansiDefaults) fail("ANSI_RESOURCES", "Big5 ANSI save requires LunaGlyph’s packaged default configuration.");
         saving = true; publish();
         try {
-            const saved = await io.save({state, profile, destination, sourcePath});
-            history.markSaved({...captured, state: saved.savedState});
+            const saved = ansi ? await io.saveAnsi({state, defaults: ansiDefaults, destination,
+                ...(replacing && {expectedSha256: ansiBacking.sha256, expectedCanonicalPath: ansiBacking.canonicalPath})}) :
+                await io.save({state, profile, destination, sourcePath, recoverMissingSource: command.type === "saveAsProject"});
+            const savedState = ansi ? state : saved.savedState;
+            history.markSaved({...captured, state: savedState});
             // A new stroke can start while the captured document is saving.
             liveDirty = null;
-            projectPath = saved.path;
-            return {ok: true, changed: false, savedState: saved.savedState, path: saved.path};
+            ansiBacking = ansi ? {path: replacing ? saved.path : saved.canonicalPath,
+                canonicalPath: saved.canonicalPath, sha256: saved.sha256} : null;
+            projectPath = ansi ? null : saved.path;
+            // The recovered project retains state.source, but no longer depends
+            // on the vanished original path for future project saves.
+            if (saved.sourceMissing) sourcePath = null;
+            return {ok: true, changed: false, savedState, path: savePath(),
+                ...(ansi ? {columns: state.columns, cleanupError: saved.cleanupError} : {})};
         } finally { saving = false; publish(); }
     }
     async function confirmWork(command) {
@@ -177,10 +205,10 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         const choice = command.confirm ? await command.confirm(snapshot()) : "cancel";
         if (choice === "discard") return {proceed: true, saved: false};
         if (choice !== "save") return {proceed: false, saved: false};
-        const saved = await saveActive({...command, destination: undefined});
-        return {proceed: !saved.canceled && !history.isDirty(), saved: !saved.canceled};
+        const saved = await saveActive({...command, type: "save", destination: undefined});
+        return {proceed: !saved.canceled && !history.isDirty(), saved: saved.canceled ? null : saved};
     }
-    async function lifecycleCommand(command) {
+    async function lifecycleCommand(command, admittedEpoch) {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
         switch (command.type) {
             case "resolveResources": {
@@ -205,28 +233,42 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
                 }
                 blockedReasons = freeze([]); publish(); return {ok: true, changed: false, render: painted};
             }
-            case "save": case "saveAs": return saveActive(command);
+            case "save": case "saveAs": case "saveAsProject":
+                if (admittedEpoch !== documentEpoch) fail("INVALID_LIFECYCLE", "The document changed before Save.");
+                return saveActive(command);
+            case "saveAnsi": {
+                requireUsable();
+                if (admittedEpoch !== documentEpoch) fail("INVALID_LIFECYCLE", "The document changed before Big5 ANSI save.");
+                if (command.destination == null) return {ok: true, changed: false, canceled: true};
+                if (!ansiDefaults) fail("ANSI_RESOURCES", "Big5 ANSI save requires LunaGlyph’s packaged default configuration.");
+                const state = history.snapshot().state;
+                const saved = await io.saveAnsi({state, defaults: ansiDefaults,
+                    destination: command.destination});
+                return {ok: true, changed: false, ...saved, columns: state.columns};
+            }
             case "open": case "revert": {
-                const file = command.type === "revert" ? projectPath : command.path;
+                const file = command.type === "revert" ? savePath() : command.path;
                 if (!file) fail("NO_PROJECT", "No saved project to revert");
-                const kind = command.type === "revert" ? "project" : command.kind;
+                const kind = command.type === "revert" ? (ansiBacking ? "ansi" : "project") : command.kind;
                 let candidate = await prepareOpenCandidate(file, kind);
                 if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 const confirmation = await confirmWork(command);
                 if (!confirmation.proceed) return {ok: true, changed: false, canceled: true};
-                // Save may replace this project's backing file (including aliases
-                // and a new document's chosen destination). Re-read and repaint
+                // Save may replace the backing file (including aliases and a
+                // new document's chosen destination). Re-read and repaint
                 // before activation; failure retains the legitimate saved work.
-                if (confirmation.saved && kind === "project") {
+                if (confirmation.saved) {
                     candidates.delete(candidate);
                     candidate = await prepareOpenCandidate(file, kind);
                     if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 }
-                return activateCandidate(candidate, revision);
+                return {...activateCandidate(candidate, revision), ...(confirmation.saved && {confirmationSave: confirmation.saved})};
             }
             case "close": {
-                if (!(await confirmWork(command)).proceed) return {ok: true, changed: false, closed: false, canceled: true};
-                closed = true; selectionCoordinator.reset(); publish(); return {ok: true, changed: false, closed: true};
+                const confirmation = await confirmWork(command);
+                if (!confirmation.proceed) return {ok: true, changed: false, closed: false, canceled: true};
+                closed = true; selectionCoordinator.reset(); publish();
+                return {ok: true, changed: false, closed: true, ...(confirmation.saved && {confirmationSave: confirmation.saved})};
             }
             case "exportPng":
                 requireUsable(); return {ok: true, changed: false, bytes: await renderer.exportPng(history.snapshot().state)};
@@ -343,6 +385,15 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "saveAnsi") {
+                const destination = Object.getOwnPropertyDescriptor(command, "destination");
+                if (Reflect.ownKeys(command).length !== 2 || !destination?.enumerable ||
+                    !Object.hasOwn(destination, "value") ||
+                    (destination.value !== null && typeof destination.value !== "string")) {
+                    fail("INVALID_COMMAND", "Big5 ANSI save requires a destination path.");
+                }
+                command = {type: type.value, destination: destination.value};
+            }
             if (type.value === "resizeCanvas") {
                 const fields = Object.getOwnPropertyDescriptors(command);
                 if (Reflect.ownKeys(fields).length !== 3 || ["columns", "rows"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid resize fields");
@@ -391,7 +442,7 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
         } catch (error) { return Promise.resolve(resultError(error)); }
         // Control changes keep a captured click's destination. Artwork commands
         // and destructive receipt revoke it immediately, before queue delivery.
-        if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", "save", "saveAs"].includes(command.type)) cancelFill();
+        if (!["setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...saveCommands].includes(command.type)) cancelFill();
         if (!lineCommands.includes(command.type)) {
             if (lineCoordinator.snapshot()?.mode === 'half-block') {
                 const finish = lineCoordinator.finishForCommand({retireReleased: ["open", "revert", "close", "resolveResources", "setTypingColors"].includes(command.type)});
@@ -406,11 +457,12 @@ function createSession({profile, rendering, renderer, io, clipboard, notify = ()
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
         }
-        const destructive = ["open", "revert", "close", "exportPng", "resolveResources"].includes(command.type);
-        if (destructive || ["save", "saveAs"].includes(command.type)) {
+        const destructive = ["open", "revert", "close", "exportPng", "saveAnsi", "resolveResources"].includes(command.type);
+        if (destructive || saveCommands.includes(command.type)) {
             const priorEdits = edits;
+            const admittedEpoch = documentEpoch;
             if (destructive) destructivePending++;
-            const pending = lifecycle.then(async () => { await priorEdits; return lifecycleCommand(command); });
+            const pending = lifecycle.then(async () => { await priorEdits; return lifecycleCommand(command, admittedEpoch); });
             lifecycle = pending.catch(() => undefined);
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }

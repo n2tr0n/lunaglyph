@@ -67,7 +67,10 @@ app.whenReady().then(async () => {
         assert.equal(hash(original), record.sha256_before);
         expected = await invoke(win, "artist-workflow-tests.js", "reviseAuthentic", {file, rawPath, id, calibration});
     }
-    assert.deepEqual(JSON.parse(fs.readFileSync(file)), {format: "moeB5ius-experiment", version: 2, state: expected});
+    const project = JSON.parse(fs.readFileSync(file));
+    assert.equal(project.format, "moeB5ius-experiment"); assert.equal(project.version, 2);
+    assert.ok(Object.keys(project).every(key => ["format","version","state","explicitSpaces","legacyAnsiPadding"].includes(key)));
+    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, expected);
     await close(win);
     if (stage !== "comparison") {
         const second = await create(); expected = await invoke(second, "artist-workflow-lifecycle.js", "resume", {file, expected, calibration}); await close(second);

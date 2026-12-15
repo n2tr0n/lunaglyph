@@ -56,7 +56,7 @@ app.whenReady().then(async()=>{
         await d.command({type:'selectRectangle',anchor:{x:0,y},focus:{x:1,y}});await d.command({type:'copySelection'});await d.command({type:'beginPaste'});await d.command({type:'positionPreview',x:2,y});await d.command({type:'placePreview'});await d.command({type:'deselect'});
         await d.command({type:'selectRectangle',anchor:{x:2,y},focus:{x:3,y}});await d.command({type:'beginMoveBlock'});await d.command({type:'positionPreview',x:3,y});await d.command({type:'placePreview'});await d.command({type:'deselect'});
         await shapedClipboard(d,y);
-        const project=path.join(dir,`${id}.mb5`);await d.command({type:'saveAs',destination:project});const saved=await d.state(),payload=JSON.parse(fs.readFileSync(project));assert.equal(payload.version,2);assert.deepEqual(payload.state,saved);
+        const project=path.join(dir,`${id}.mb5`);await d.command({type:'saveAs',destination:project});const saved=await d.state(),payload=JSON.parse(fs.readFileSync(project));assert.equal(payload.version,2);assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(project)).state,saved);
         await close(d);d=await create();await d.command({type:'open',kind:'project',path:project});assert.deepEqual(await d.state(),saved);assert.equal((await d.status()).canUndo,false);
         await d.js(`document.getElementById('viewport').scrollTop=${Math.max(0,y*20-110)};true`);await d.frame();await mode(d,'rectangle','filled');await d.colors(11,4);await d.stroke([40,y*2],[40,y*2+1]);assert.equal((await d.state()).cells[y*80+40].fg,11);
         await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.stroke([42,y*2]);assert.equal((await d.state()).cells[y*80+42].bg,3);

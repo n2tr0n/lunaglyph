@@ -32,7 +32,7 @@ const punctuation = entry => !ascii(entry) && !fullwidth(entry) &&
 const decorative = entry => within(point(entry), 0x2600, 0x27bf) && !arrows(entry) ||
     "★☆♡♥♠♣♦♫♪♩♬⌂".includes(entry.unicode);
 
-function createChooserGroups(all, scripts, drawingCategory, umingHK) {
+function createChooserGroups(all, scripts, drawingCategory) {
     const ordinary = all.filter(entry => !entry.privateSlot);
     const structural = category => ordinary.filter(entry => drawingCategory(entry) === category);
     const matching = characters => ordinary.filter(entry => characters.includes(entry.unicode));
@@ -54,7 +54,7 @@ function createChooserGroups(all, scripts, drawingCategory, umingHK) {
         decorative: ordinary.filter(decorative)
     };
     for (const id of ["han", "hiragana", "katakana", "bopomofo"]) groups[id] = scripts[id].filter(entry => !entry.privateSlot);
-    const covered = new Set([...Object.values(groups).flat(), ...umingHK].map(entry => entry.key));
+    const covered = new Set(Object.values(groups).flat().map(entry => entry.key));
     groups.other = ordinary.filter(entry => !covered.has(entry.key));
     return freeze(groups);
 }

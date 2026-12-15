@@ -75,7 +75,7 @@ app.whenReady().then(async()=>{
         for(const [offset,byte,blink]of [[2,65,true],[3,66,true],[82,67,true],[83,32,false]])want.cells[authored+offset]={owner:authored+offset,bytes:[byte],fg:14,bg:4,blink};
         assert.deepEqual(await d.state(),want,'external paste distinguishes authored text from padding');assert.equal(await pairMatches(d,want),true);
         for(const hidden of [false,true])assert.equal(await pngMatches(d,hidden),true,'static visible PNG is independent of displayed Blink phase');
-        const project=path.join(dir,`${id}.mb5`);await d.command({type:'saveAs',destination:project});assert.deepEqual(JSON.parse(fs.readFileSync(project)).state,want);
+        const project=path.join(dir,`${id}.mb5`);await d.command({type:'saveAs',destination:project});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(project)).state,want);
         await close(d);d=await create();await d.command({type:'open',kind:'project',path:project});assert.deepEqual(await d.state(),want);assert.equal((await d.status()).canUndo,false);
         await d.click('#big5-tool-draw');await d.click('#big5-draw-replace');await d.colors(15,(from+1)%8);
         await d.js(`document.getElementById('viewport').scrollTop=${Math.max(0,y*20-60)};true`);await d.frame();await d.stroke([x,y*2]);

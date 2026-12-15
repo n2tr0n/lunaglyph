@@ -74,7 +74,7 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         await event("mouseMove", 40, y+2, true, false); gate.release(); await ui.idle();
         assert.equal(faults.takeCommands().filter(c => c === "endColorize").length, 1);
         assert.deepEqual(context(ui.session.snapshot()), type === "undo" ? before : want);
-        if (type === "save") assert.deepEqual(JSON.parse(fs.readFileSync(file)).state, want.state);
+        if (type === "save") assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want.state);
         if (type === "open") assert.equal(ui.session.snapshot().documentEpoch, epoch);
         await event("mouseUp", 40, y+2);
     }
@@ -167,7 +167,7 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
     await event("mouseDown",x,y); await event("mouseUp",x,y); assert.deepEqual(context(ui.session.snapshot()),want);
     await ok({type:"undo"}); assert.deepEqual(context(ui.session.snapshot()),bgBefore); await ok({type:"redo"}); assert.deepEqual(context(ui.session.snapshot()),want);
     for (let k=0;k<base.cells.length;k++) { assert.deepEqual(want.state.cells[k].bytes,base.cells[k].bytes); assert.equal(want.state.cells[k].owner,base.cells[k].owner); }
-    await ok({type:"saveAs",destination:file}); assert.deepEqual(JSON.parse(require("node:fs").readFileSync(file)).state,want.state);
+    await ok({type:"saveAs",destination:file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state,want.state);
     assert.deepEqual(want.state.source,base.source); assert.deepEqual(want.state.rendering,base.rendering);
     const png = await pngCheck(); await ok({type:"selectRectangle",anchor:{x:0,y:0},focus:{x:3,y:1}}); assert.equal(document.getElementById("big5-selection").hidden,false);
     assert.deepEqual(await pngCheck(),png);

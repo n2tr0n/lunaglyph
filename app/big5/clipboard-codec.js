@@ -2,7 +2,7 @@
 const {prepareTextInput} = require("./text-input");
 const {fail} = require("./util");
 const {copyBlock} = require("./block");
-const {GRID_LIMITS} = require("./model");
+const {GRID_LIMITS, writtenSpace} = require("./model");
 const {characterAttrs, cleanupAttrs} = require("./colour-selection");
 const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope} = require("./clipboard-envelope");
 function blockText(block, profile) {
@@ -87,7 +87,7 @@ function decodeClipboard(input, profile, typingColors) {
         let x = 0;
         for (const token of tokens) {
             const owner = y * columns + x;
-            cells.push({owner, bytes: [...token.bytes], ...authored});
+            cells.push({owner, bytes: [...token.bytes], ...authored, ...writtenSpace(token.bytes)});
             if (token.bytes.length === 2) cells.push({owner, bytes: null, ...authored});
             if (token.original !== undefined) diagnostics.push({code: "UNSUPPORTED_TEXT_SCALAR", row: y, column: x, tokenIndex: token.index, original: token.original, substitute: "?"});
             x += token.bytes.length;

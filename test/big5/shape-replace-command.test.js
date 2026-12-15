@@ -19,7 +19,7 @@ for (const family of ["Line", "Rectangle", "Ellipse"]) {
         const b = begin(family), invalid = [
             ...[-1, 16, NaN, 0.5, "1"].flatMap(value => [{...b, from: value}, {...b, to: value}]),
             ...["bytes", "attrs", "right", "paintFg", "paintBg", "blink", "color", "extra"].map(k => ({...b, [k]: true})),
-            {...b, origin: {x: 200, y: 0}}, {...b, origin: {x: 3, y: 1, extra: 1}},
+            {...b, origin: {x: 300, y: 0}}, {...b, origin: {x: 3, y: 1, extra: 1}},
             {...b, origin: {x: 3, hy: 1}}, {...b, fill: "wrong"}, Object.create(b),
             new Proxy(b, {get() { throw Error("proxy read"); }}),
             Object.defineProperty({...b}, "from", {enumerable: true, get() { throw Error("getter read"); }}),

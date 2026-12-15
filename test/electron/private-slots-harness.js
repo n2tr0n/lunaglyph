@@ -24,28 +24,32 @@ async function run(root) {
         "uming.ttc","NotoSerifCJKtc-Regular.otf","DejaVuSans.ttf","DejaVuSansMono.ttf","LXGWWenKaiMonoTC-Light.ttf"
     ].map(file=>path.join(root,"assets","fonts",file)), "The normal-launch fonts resolve inside the checkout");
     const registryAt=name=>createResourceRegistry({defaultConfigPath:config(name),loadBundle:loadResourceBundle});
-    const current=registryAt("private-slots-default-config"), previous=registryAt("expanded-glyph-default-config");
+    const current=registryAt("private-slots-default-config"), previous=registryAt("defined-glyph-resource-config");
     const bundle=await current.defaultBundle(), legacy=await previous.defaultBundle();
     const catalogFor=({profile,renderer,rendering})=>createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering});
     const catalog=catalogFor(bundle), oldCatalog=catalogFor(legacy), {renderer,rendering,profile}=bundle;
     assert.equal(catalog.privateSlots.length,151);
-    assert.equal(catalog.all.filter(x=>x.available&&!x.privateSlot).length,19726);
+    assert.equal(catalog.all.filter(x=>x.available&&!x.privateSlot).length,19597);
     assert.equal(oldCatalog.privateSlots.length,0);
     assert.deepEqual(catalog.all.map(x=>x.key),oldCatalog.all.map(x=>x.key));
-    assert.deepEqual(catalog.umingHK,oldCatalog.umingHK);
+    assert.equal(rendering.faceIndex,0,"Normal Big5 still loads the base face in the shared collection");
+    assert.equal(Object.hasOwn(rendering.supplement,"umingHK"),false);
     const keys=catalog.privateSlots.map(x=>x.key);
+    const retired=catalog.all.filter(entry=>!entry.available);
+    const retiredKeys=retired.map(entry=>entry.key);
+    require(`${root}/test/big5/helpers`).assertRetiredPrivateKeys(retiredKeys);
     assert.equal(keys[0],"8264");
-    assert.deepEqual(oldCatalog.all.filter(e=>!e.available).map(e=>e.key),keys);
+    assert.deepEqual(oldCatalog.all.filter(e=>!e.available).map(e=>e.key),[...keys,...retiredKeys].sort());
     const attrs=[{fg:15,bg:1},{fg:14,bg:4}];
     const pixels=canvas=>canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
     const expected=Uint8ClampedArray.from({length:1600},(_,i)=>[[128,0,0,255],[0,0,128,255]][(i/4|0)%20<10?0:1][i%4]);
-    for (const slot of catalog.privateSlots) {
-        const preview=await renderer.renderGlyph({bytes:slot.bytes,attrs,rendering});
+    for (const {bytes} of [...catalog.privateSlots,...retired]) {
+        const preview=await renderer.renderGlyph({bytes,attrs,rendering});
         assert.equal(preview.width,20);assert.equal(preview.height,20);
-        assert.deepEqual(pixels(preview.canvas),expected,slot.key);
+        assert.deepEqual(pixels(preview.canvas),expected,Buffer.from(bytes).toString("hex"));
     }
     await assert.rejects(legacy.renderer.renderGlyph({bytes:[0x82,0x64],attrs,rendering:legacy.rendering}),{code:"MISSING_GLYPH"});
-    for (const bytes of [[0xa4,0x40],[0xa2,0x69],[0x98,0x41],[0x91,0xf2],[0x92,0x65]]) {
+    for (const bytes of [[0xa4,0x40],[0xa2,0x69],[0x98,0x41],[0x91,0xf2],[0x9d,0x45]]) {
         const paint=async b=>pixels((await b.renderer.renderGlyph({bytes,attrs,rendering:b.rendering})).canvas);
         assert.deepEqual(await paint(bundle),await paint(legacy),bytes.join());
     }
@@ -59,13 +63,14 @@ async function run(root) {
     const filter=value=>{type().value=value;type().dispatchEvent(new Event("change",{bubbles:true}));};
     const tiles=()=>[...host.querySelectorAll("[data-grid-entry]")];
     await view.requestChooser();
+    assert.equal(type().querySelector('option[value="uming-hk"]'),null);
     filter("decorative");
     assert.equal(tiles()[0].dataset.key,"91f3");
     const decorativeRow=tiles().slice(0,12).map(t=>t.dataset.key);
     tiles()[0].click();
     assert.deepEqual(view.getBankSlot(0)?.bytes,[0x91,0xf3],"First Decorative symbol is F1");
     assert.deepEqual([...host.querySelectorAll("[data-glyph]")].map(t=>t.dataset.key),decorativeRow);
-    for (const id of [...Object.keys(catalog.chooserGroups), "all", "uming-hk", "private-slots"]) {
+    for (const id of [...Object.keys(catalog.chooserGroups), "all", "private-slots"]) {
         const stripBeforeChoice=view.snapshot().group, before=choice;
         await view.requestChooser();filter(id);
         const page=tiles(), index=page.findIndex(t=>!t.disabled);
@@ -113,7 +118,7 @@ async function run(root) {
     assert.ok(tiles().some(t=>t.dataset.key===keys.at(-1)&&t.classList.contains("chosen")));
     host.querySelector("[data-chooser-cancel]").click();
     view.update({documentEpoch:1});await view.requestChooser();
-    filter("all");assert.equal(checkOrdinaryGrid(),19726);
+    filter("all");assert.equal(checkOrdinaryGrid(),19597);
     filter("other");assert.equal(checkOrdinaryGrid(),catalog.chooserGroups.other.length);
     filter("private-slots");
     assert.equal(type().selectedOptions[0].textContent,"Private-use slots");
@@ -136,9 +141,8 @@ async function run(root) {
     await personal.requestChooser();
     const collection=host.querySelector("[data-bank-group]");
     collection.value="personal:favourites";collection.dispatchEvent(new Event("change",{bubbles:true}));
-    assert.deepEqual(tiles().map(t=>t.dataset.key),["41"],"Personal All types cannot expose blank slots");
-    filter("private-slots");
-    assert.deepEqual(tiles().map(t=>t.dataset.key),[keys[0]],"Private filter intersects the saved Favorites");
+    assert.equal(type().disabled,true,"The Type filter applies only to the built-in collection");
+    assert.deepEqual(tiles().map(t=>t.dataset.key),[keys[0],"41"],"Saved private Favorites remain in the personal collection");
     tiles()[0].click();
     assert.deepEqual(personal.getBankSlot(0).bytes,[0x82,0x64],"Saved private Favorites remain available on their F-key slot");
     personal.dispose();
@@ -183,9 +187,22 @@ async function run(root) {
         const imported=reopened.snapshot().state;
         assert.deepEqual(Buffer.from(imported.source.bytesBase64,"base64"),raw);
         assert.deepEqual(imported.cells.slice(0,2).map(c=>[c.owner,c.bytes,c.bg]),[[0,choice.bytes,1],[0,null,4]]);
-        for(const [i,name] of ["expanded-glyph-default-config","defined-glyph-resource-config","ptt-digits-default-config"].entries()){
+        const retiredRaw=Buffer.from("1b5b34316d901b5b34346dfa","hex"), retiredAnsi=path.join(scratch,"retired.ans");
+        fs.writeFileSync(retiredAnsi,retiredRaw);
+        await send(reopened,{type:"open",kind:"ansi",path:retiredAnsi});
+        const retiredState=reopened.snapshot().state;
+        assert.deepEqual(Buffer.from(retiredState.source.bytesBase64,"base64"),retiredRaw);
+        assert.deepEqual(retiredState.cells.slice(0,2).map(c=>[c.owner,c.bytes,c.bg]),[[0,[0x90,0xfa],1],[0,null,4]]);
+        const blockedStamp=await reopened.dispatch({type:"stampEncoded",bytes:[0x90,0xfa],profileHash:profile.fingerprint,
+            documentEpoch:reopened.snapshot().documentEpoch,x:0,y:0,attrs});
+        assert.equal(blockedStamp.error.code,"MISSING_GLYPH");
+        const retiredPng=(await send(reopened,{type:"exportPng"})).bytes;
+        const retiredDecoded=UPNG.decode(retiredPng.buffer.slice(retiredPng.byteOffset,retiredPng.byteOffset+retiredPng.byteLength));
+        const retiredPixels=new Uint8ClampedArray(UPNG.toRGBA8(retiredDecoded)[0]);
+        for(let y=0;y<20;y++)assert.deepEqual(retiredPixels.slice(y*retiredDecoded.width*4,y*retiredDecoded.width*4+80),expected.slice(y*80,y*80+80));
+        for(const [i,name] of ["defined-glyph-resource-config","ptt-digits-default-config"].entries()){
             const configPath=config(name), old=await loadResourceBundle(configPath);
-            const state=importAnsi(Buffer.from([[0x92,0x65],[0x91,0xf2],[0x98,0x41]][i]),old.profile,old.rendering);
+            const state=importAnsi(Buffer.from([[0x91,0xf2],[0x98,0x41]][i]),old.profile,old.rendering);
             const mb5=path.join(scratch,`old-${i}.mb5`);fs.writeFileSync(mb5,encodeProject(state,old.profile));
             await send(reopened,{type:"open",kind:"project",path:mb5});
             assert.deepEqual(reopened.snapshot().state,state);

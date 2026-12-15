@@ -17,12 +17,12 @@ function tail(win) { return inEditor(win, "return ui.session.snapshot().state.ce
 async function prepare(win, denseFile) {
     // Seed through the production resize command. Save an independent dense
     // fixture using exactly the same profile, resources, and source metadata.
-    await dispatch(win, {type: "resizeCanvas", columns: 200, rows: 800});
+    await dispatch(win, {type: "resizeCanvas", columns: 300, rows: 1000});
     return inEditor(win, `
         const {state} = ui.session.snapshot();
         const {profile} = ui.session.activeResources();
-        if (state.columns !== 200 || state.rows !== 800) throw Error("Resize did not reach the maximum");
-        const cells = Array.from({length: 160_000}, (_, index) => ({
+        if (state.columns !== 300 || state.rows !== 1000) throw Error("Resize did not reach the maximum");
+        const cells = Array.from({length: 300_000}, (_, index) => ({
             owner: index - index % 2, bytes: index % 2 ? null : [162, 105],
             fg: index % 2 ? 10 : 9, bg: index % 2 ? 2 : 4, blink: index % 2 === 0
         }));
@@ -33,8 +33,8 @@ async function prepare(win, denseFile) {
 async function run(win, savedFile) {
     const before = await tail(win);
     assert.deepEqual(before, [
-        {owner: 159_998, bytes: [162, 105], fg: 9, bg: 4, blink: true},
-        {owner: 159_998, bytes: null, fg: 10, bg: 2, blink: false}
+        {owner: 299_998, bytes: [162, 105], fg: 9, bg: 4, blink: true},
+        {owner: 299_998, bytes: null, fg: 10, bg: 2, blink: false}
     ]);
     const bandsAfterResize = await inEditor(win, `
         const viewport = document.getElementById("viewport"), oldHeight = viewport.style.height;
@@ -59,20 +59,20 @@ async function run(win, savedFile) {
             const layer = document.getElementById(id);
             const canvas = layer.lastElementChild;
             const ctx = canvas.getContext("2d");
-            return Array.from(ctx.getImageData(1980, canvas.height - 1, 1, 1).data);
+            return Array.from(ctx.getImageData(2980, canvas.height - 1, 1, 1).data);
         };
         return [sample("ice_color_container"), sample("blink_off_container")];`);
     assert.deepEqual(phases, [[255, 0, 0, 255], [0, 0, 128, 255]]);
 
     // Internal floating blocks can exceed the native transfer budget. Check
     // both that only viewport bands mount and that the far edge is painted.
-    await dispatch(win, {type: "selectRectangle", anchor: {x: 0, y: 675}, focus: {x: 199, y: 799}});
+    await dispatch(win, {type: "selectRectangle", anchor: {x: 0, y: 875}, focus: {x: 299, y: 999}});
     await dispatch(win, {type: "beginCopyBlock"});
     const floating = await inEditor(win, `
         const layer = document.getElementById("big5-floating-preview");
         const visible = [...layer.querySelectorAll('canvas[data-blink-phase="visible"]')];
         const last = visible.at(-1);
-        return [visible.length, Array.from(last.getContext("2d").getImageData(1980, last.height - 1, 1, 1).data)];
+        return [visible.length, Array.from(last.getContext("2d").getImageData(2980, last.height - 1, 1, 1).data)];
     `);
     assert.ok(floating[0] > 0 && floating[0] < 8, "floating block only mounts viewport strips");
     assert.deepEqual(floating[1], [255, 0, 0, 255]);
@@ -86,7 +86,7 @@ async function run(win, savedFile) {
     const samples = [];
     for (const fg of [11, 12, 13, 14]) {
         const start = performance.now();
-        assert.equal(await dispatch(win, {type: "colors", x: 198, y: 799, target: "right", fg, bg: 1}), true);
+        assert.equal(await dispatch(win, {type: "colors", x: 298, y: 999, target: "right", fg, bg: 1}), true);
         samples.push(Math.round(performance.now() - start));
     }
     const after = await tail(win);
@@ -103,23 +103,23 @@ async function run(win, savedFile) {
         return result.bytes;`);
     const pngMs = Math.round(performance.now() - start);
     const png = UPNG.decode(Uint8Array.from(bytes).buffer);
-    assert.deepEqual([png.width, png.height], [2000, 16_000]);
+    assert.deepEqual([png.width, png.height], [3000, 20_000]);
     const pixels = new Uint8Array(UPNG.toRGBA8(png)[0]);
     const pixel = (x, y) => [...pixels.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)];
     assert.deepEqual(pixel(0, 159), [255, 0, 0, 255]);
     assert.deepEqual(pixel(10, 160), [0, 255, 0, 255]);
-    assert.deepEqual(pixel(1980, 15_999), [255, 0, 0, 255]);
-    assert.deepEqual(pixel(1999, 15_999), [0, 255, 255, 255]);
+    assert.deepEqual(pixel(2980, 19_999), [255, 0, 0, 255]);
+    assert.deepEqual(pixel(2999, 19_999), [0, 255, 255, 255]);
     const rssMiB = await inEditor(win, "return Math.round(process.memoryUsage().rss / 1048576);");
-    console.log(`200×800 dense Blink: four renders ${samples.join("/")} ms; PNG ${pngMs} ms, ${bytes.length} bytes; renderer RSS after export ${rssMiB} MiB`);
+    console.log(`300×1000 dense Blink: four renders ${samples.join("/")} ms; PNG ${pngMs} ms, ${bytes.length} bytes; renderer RSS after export ${rssMiB} MiB`);
     return after;
 }
 
 async function verifyReopened(win, after, sourceHash) {
     assert.deepEqual(await tail(win), after);
     assert.deepEqual(await inEditor(win, `const {state, blockedReasons, canUndo} = ui.session.snapshot();
-        return [state.columns, state.rows, state.source.sha256, blockedReasons, canUndo];`), [200, 800, sourceHash, [], false]);
-    await dispatch(win, {type: "colors", x: 198, y: 799, target: "left", fg: 12, bg: 4});
+        return [state.columns, state.rows, state.source.sha256, blockedReasons, canUndo];`), [300, 1000, sourceHash, [], false]);
+    await dispatch(win, {type: "colors", x: 298, y: 999, target: "left", fg: 12, bg: 4});
     assert.deepEqual(await tail(win), [{...after[0], fg: 12}, after[1]]);
     await dispatch(win, {type: "undo"});
     assert.deepEqual(await tail(win), after);
@@ -133,13 +133,13 @@ async function verifyMaximumHalfBlockShape(win) {
     await d.click("#big5-tool-rectangle");
     await d.click("#big5-rectangle-half-block");
     await d.js(`const viewport = document.getElementById("viewport");
-        viewport.scrollTo(2000, 16000);
+        viewport.scrollTo(3000, 20000);
         if (document.getElementById("big5-tool-rectangle").dataset.style !== "filled") {
             document.getElementById("big5-tool-rectangle").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));
         } true;`);
     await d.colors(3, 0);
     const before = await tail(win);
-    await d.stroke([198, 1598], [199, 1599]);
+    await d.stroke([298, 1998], [299, 1999]);
     assert.notDeepEqual(await tail(win), before);
     await dispatch(win, {type: "undo"});
     assert.deepEqual(await tail(win), before);
@@ -152,9 +152,9 @@ async function verifyMaximumHalfBlockShape(win) {
         const assert = require("node:assert/strict");
         const layer = document.createElement("div"), statusRoot = document.createElement("div");
         const viewport = document.getElementById("viewport");
-        const view = require(${viewModule}).createHalfBlockShapeView({layer, statusRoot, columns: 200, viewport});
+        const view = require(${viewModule}).createHalfBlockShapeView({layer, statusRoot, columns: 300, viewport});
         const original = ui.session.snapshot().state, cells = [...original.cells];
-        for (const index of [159998, 159999]) cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false};
+        for (const index of [299998, 299999]) cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false};
         const state = {...original, cells};
         const session = require(${sessionModule}).createSession({defaultBundle: ui.session.activeResources(),
             io: {async open() { return {state, blockedReasons: []}; }},
@@ -171,14 +171,14 @@ async function verifyMaximumHalfBlockShape(win) {
             const settled = session.snapshot();
             const token = {lineId: 1, documentEpoch: settled.documentEpoch, profileHash: settled.state.profileHash};
             await send({type: "beginRectangle", ...token, mode: "half-block", fill: "filled", origin: {x: 0, hy: 0}, color: 3});
-            await send({type: "updateRectangle", ...token, endpoint: {x: 199, hy: 1599}});
-            assert.equal(session.snapshot().line.outcomes.length, 320_000);
+            await send({type: "updateRectangle", ...token, endpoint: {x: 299, hy: 1999}});
+            assert.equal(session.snapshot().line.outcomes.length, 600_000);
             assert.equal(session.snapshot().state, settled.state, "held shape is still a preview");
             const marks = layer.firstElementChild;
             assert.equal(marks.hidden, false, "protected bottom-row marks are visible");
             assert.ok(marks.height <= viewport.clientHeight + 20, "marks are bounded to the viewport");
             await send({type: "commitRectangle", ...token});
-            assert.notDeepEqual(session.snapshot().state.cells[159996], settled.state.cells[159996]);
+            assert.notDeepEqual(session.snapshot().state.cells[299996], settled.state.cells[299996]);
             assert.deepEqual(session.snapshot().state.cells.slice(-2), settled.state.cells.slice(-2));
             await send({type: "undo"});
             assert.equal(session.snapshot().state, settled.state);

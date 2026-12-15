@@ -11,11 +11,14 @@ A source checkout includes these five pinned font files. See
 | `DejaVuSansMono.ttf` | `a54dca07c76d6289e717e75e0a58c0128f6d7269ef3faf76417c9d7d3bba37ab` |
 | `LXGWWenKaiMonoTC-Light.ttf` | `df2106b94c199e600f3eae6b376cc43e9cd65b4c2e6d727d0f62ab339f289b59` |
 
-`uming.ttc` provides both UMing faces. Installing the fonts into the OS is not
-needed. With the app's dependencies installed, run `winstart.bat` on Windows
-or `npm start` from the checkout root with `MOEB5_LOCAL_CONFIG` unset. In a new
-document, look for **Type → UMing HK glyphs** and **Type → Private-use slots**.
-An existing `.mb5` keeps its saved profile.
+`uming.ttc` remains bundled for the base China face (#0); the Hong Kong face (#1)
+is not loaded. Installing the fonts into the OS is not needed. With the app's
+dependencies installed, run `winstart.bat` on Windows or `npm start` from the
+checkout root with `MOEB5_LOCAL_CONFIG` unset. The 129 UMing HK glyphs are
+retired. The 151 other blank private-use slots remain placeable;
+retired HK glyphs are unavailable and are not part of that group. Existing
+`.mb5` files that depend on the retired HK repertoire have no supported migration
+or reopen path.
 
 Desktop builds include the same five binaries at the default configuration's
 paths, with the notices and license texts readable in the packaged resources.

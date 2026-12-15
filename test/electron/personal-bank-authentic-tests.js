@@ -47,8 +47,11 @@ async function exercise({rawPath, file, id, expected, calibration = false}) {
     assert.deepEqual(ui.session.snapshot().state, drawn, 'Authentic personal Split Freehand exact half attributes');
     const freeAfter = context(ui.session.snapshot()); await ok({type: 'undo'}); assert.deepEqual(context(ui.session.snapshot()), freeBefore); await ok({type: 'redo'}); assert.deepEqual(context(ui.session.snapshot()), freeAfter);
     await ok({type: 'saveAs', destination: file});
-    const project = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.deepEqual(Object.keys(project).sort(), ['format', 'state', 'version']); assert.deepEqual(project.state, drawn);
+    const bytes = fs.readFileSync(file);
+    const project = JSON.parse(bytes);
+    assert.equal(project.format, 'moeB5ius-experiment');
+    assert.equal(project.version, 2);
+    assert.deepEqual(require("../../app/big5/project").decodeProject(bytes).state, drawn);
     assert.equal(JSON.stringify(project).includes('personal_character_banks'), false);
     const png = await ok({type: 'exportPng'}), UPNG = require('upng-js');
     const image = UPNG.decode(Uint8Array.from(png.bytes).buffer), pixels = [...document.querySelectorAll('#ice_color_container canvas')].flatMap(c => [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data]);

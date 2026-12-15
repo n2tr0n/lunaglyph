@@ -145,6 +145,10 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         const file = menu.items.find(item => item.label.replace('&', '') === 'File').submenu;
         const edit = menu.items.find(item => item.label.replace('&', '') === 'Edit').submenu;
         const exportItem = file.find(item => item.id === 'export_png');
+        const ansiItem = file.find(item => item.id === 'save_ansi');
+        const projectItem = file.find(item => item.id === 'save_as_project');
+        assert.equal(ansiItem.label, 'Save a Big5 ANSI Copy…');
+        assert.equal(projectItem.label, 'Save As Editable Project…');
         const settingsItem = edit.find(item => item.id === 'settings');
         const insertItem = edit.find(item => item.id === 'toggle_insert_mode');
         assert.equal(exportItem.accelerator, 'CmdorCtrl+Shift+E');
@@ -157,14 +161,20 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         const ready = {menu, ready: true, editMode: 'overwrite'};
         policy.update_state(ready);
         assert.equal(exportItem.enabled, true);
+        assert.equal(ansiItem.enabled, true);
+        assert.equal(projectItem.enabled, true);
         assert.equal(settingsItem.enabled, true);
         assert.equal(insertItem.enabled, true);
         exportItem.click();
+        ansiItem.click();
+        projectItem.click();
         settingsItem.click();
         insertItem.checked = true;
         insertItem.click(insertItem);
         assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
             ['big5_command', {type: 'exportPng'}],
+            ['big5_command', {type: 'saveAnsi'}],
+            ['big5_command', {type: 'saveAsProject'}],
             ['big5_command', {type: 'showSettings'}],
             ['big5_command', {type: 'setEditMode', mode: 'insert'}],
         ]);
@@ -172,6 +182,7 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         for (const overrides of [{blocked: true}, {saving: true}, {pickerOpen: true}]) {
             policy.update_state({...ready, ...overrides});
             assert.equal(exportItem.enabled, false, JSON.stringify(overrides));
+            assert.equal(ansiItem.enabled, false, JSON.stringify(overrides));
         }
         for (const overrides of [{settingsSaving: true}, {nativeActionPending: true}]) {
             policy.update_state({...ready, ...overrides});

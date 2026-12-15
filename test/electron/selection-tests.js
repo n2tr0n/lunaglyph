@@ -435,6 +435,7 @@ async function interaction({scratch}) {
     await ok({type: "saveAs", destination: fixture});
     const project = JSON.parse(await fs.readFile(fixture, "utf8")); project.state.rows = 103;
     project.state.cells = Array.from({length: project.state.columns * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
+    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
     await fs.writeFile(fixture, JSON.stringify(project)); await ok({type: "open", path: fixture, kind: "project"});
     await ok({type: "place", x: 2, y: 99, bytes: [0xa4, 0x40], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     await ok({type: "place", x: 2, y: 100, bytes: [0xa4, 0x40]});

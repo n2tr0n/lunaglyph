@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
     const keeper = await main.new_document_window(); await idle(keeper);
     if (!process.argv.includes("--resize-only")) {
         const large = require("./large-canvas-tests");
-        const denseFile = path.join(scratch, "dense-200x800.mb5"), savedFile = path.join(scratch, "large-edited.mb5");
+        const denseFile = path.join(scratch, "dense-300x1000.mb5"), savedFile = path.join(scratch, "large-edited.mb5");
         const seed = await main.open_file(raw("B5-0021")); assert.ok(seed); await idle(seed);
         const sourceHash = await large.prepare(seed, denseFile);
         assert.equal(await seed.webContents.executeJavaScript(`${controller}.ready.then(async ui=>(await ui.command({type:"undo"})).ok)`), true);
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
         await large.verifyReopened(reopened, after, sourceHash);
         await large.verifyMaximumHalfBlockShape(reopened);
         await close(reopened);
-        console.log("PASS: 200×800 dense Blink, viewport and floating preview, oversized Cut, Undo/Redo, full PNG, editable reopen and Half Block shapes");
+        console.log("PASS: 300×1000 dense Blink, viewport and floating preview, oversized Cut, Undo/Redo, full PNG, editable reopen and Half Block shapes");
         if (process.argv.includes("--large-canvas-only")) {
             await close(keeper);
             clearTimeout(timeout);
@@ -141,7 +141,8 @@ app.whenReady().then(async () => {
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:9,bg:4})).then(r=>{if(!r.ok)throw Error(r.error.message)})`);
         const before = await snapshot(win); assert.equal(before.canUndo, true);
         await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{window.__p1bResources=ui.session.activeResources();window.__p1bArtwork=document.querySelector('#ice_color_container canvas');return true})`);
-        for (const id of ["B5-0005", "B5-0027"]) {
+        {
+            const id = "B5-0005";
             const requested = raw(id); await currentOpen(requested);
             assert.deepEqual(await snapshot(win), before, `${id} excluded normal Open preserves work, history, selection and paths`);
             assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.activeResources()===window.__p1bResources && document.querySelector('#ice_color_container canvas')===window.__p1bArtwork)`), true,
@@ -170,6 +171,13 @@ app.whenReady().then(async () => {
         assert.equal(blink.state.profileHash, expandedProject.state.profileHash);
         await close(win);
         console.log("PASS: B5-0022 expanded-profile normal Open supports blink with exact source retained; historical reviewed exclusion unchanged");
+        const wideRaw = raw("B5-0027");
+        win = await main.open_file(wideRaw); await idle(win);
+        const wide = await snapshot(win);
+        assert.deepEqual([wide.state.columns, wide.state.rows], [90, 23]);
+        assert.equal(wide.state.source.sha256, hash(fs.readFileSync(wideRaw)));
+        await close(win);
+        console.log("PASS: B5-0027 normal Open preserves the original 90-column physical row");
     } finally { dialog.showOpenDialogSync = previousOpen; }
     // Real supported Help route, not window.static called directly by a test.
     const menu = require("../../app/menu");
@@ -319,7 +327,7 @@ app.whenReady().then(async () => {
     try {
         for (const name of ["drawing", "editing", "workspace", "dialogs"]) {
             const file = path.resolve(`assets/shortcuts/${name}.mb5`);
-            const expected = JSON.parse(fs.readFileSync(file)).state;
+            const expected = require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state;
             // Read-only Help works across runtimes; ordinary project editing intentionally requires the saved one.
             if (expected.rendering.runtimeFingerprint !== runtime) continue;
             dialog.showOpenDialogSync = () => [file];

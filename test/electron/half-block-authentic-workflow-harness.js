@@ -62,7 +62,7 @@ app.whenReady().then(async()=>{
         await d.command({type:'undo'});assert.deepEqual((await d.state()),copied);await d.command({type:'redo'});assert.deepEqual(await d.status(),moved);await d.command({type:'deselect'});
         await shapedClipboard(d,y);
         const project=path.join(dir,`${id}.mb5`);await d.command({type:'saveAs',destination:project});
-        const saved=await d.state(),payload=JSON.parse(fs.readFileSync(project));assert.equal(payload.version,2);assert.deepEqual(payload.state,saved);
+        const saved=await d.state(),payload=JSON.parse(fs.readFileSync(project));assert.equal(payload.version,2);assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(project)).state,saved);
         await close(d);d=await create();await d.command({type:'open',kind:'project',path:project});assert.deepEqual(await d.state(),saved);assert.equal((await d.status()).canUndo,false);
         await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.colors(11,4);
         await d.js(`document.getElementById('viewport').scrollTop=${Math.max(0,y*20-60)};true`);await d.frame();

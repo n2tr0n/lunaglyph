@@ -59,5 +59,5 @@ test("maximum corner-clipped oval keeps original curve not a recentered canvas o
 });
 test("malformed and unbounded API coordinates are rejected not normalized",()=>{
     const good={columns:80,rows:300,width:1,origin:{x:0,y:0},endpoint:{x:79,y:299},fill:"outline"};
-    for(const delta of [{columns:201},{rows:801},{columns:0},{rows:0},{width:3},{fill:"rectangle"},{fill:true},{endpoint:{x:80,y:0}},{endpoint:{x:-1,y:0}},{origin:{x:.5,y:0}},{endpoint:{x:1,y:NaN}},{endpoint:{x:Number.MAX_SAFE_INTEGER,y:0}},{origin:{x:0,y:Infinity}}])assert.throws(()=>createEllipseTargets({...good,...delta}));
+    for(const delta of [{columns:301},{rows:1001},{columns:0},{rows:0},{width:3},{fill:"rectangle"},{fill:true},{endpoint:{x:80,y:0}},{endpoint:{x:-1,y:0}},{origin:{x:.5,y:0}},{endpoint:{x:1,y:NaN}},{endpoint:{x:Number.MAX_SAFE_INTEGER,y:0}},{origin:{x:0,y:Infinity}}])assert.throws(()=>createEllipseTargets({...good,...delta}));
 });
