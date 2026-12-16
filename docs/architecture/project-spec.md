@@ -345,9 +345,11 @@ design/plan review before implementation; this sequence does not approve their A
 
 ### Remaining P5 work
 
-- [**LunaGlyph user guide**](../final-polish.md#p5-documentation-follow-up): document drawing, editable `.ans` and `.mb5` save/reopen, PNG export, and format limits, including the 151 blank-but-placeable private-use slots.
+The [last P5 documentation item](../final-polish.md#p5-documentation-follow-up) is complete.
 
 ### Resolved P5 scope
+
+- [**LunaGlyph user guide**](../user-guide.md): covers drawing, editable `.ans` and `.mb5` save/reopen, PNG export, and format limits, including the 151 blank-but-placeable private-use slots.
 
 - [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is complete for `.ans` saving, full-corpus offline replay, and the scoped PCManX check. The user deferred live PTT validation to alpha or very late in the project. It and optional Big5-2003/Big5-HKSCS interchange remain tracked under [later ANSI follow-ups](../final-polish.md#later-ansi-follow-ups). Any later PTT optimization must preserve validated behavior.
 - [**P5.11 — UMing HK glyph retirement**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is resolved. The 129 glyphs, their picker category and their rendering policies were removed. The shared UMing collection remains for its base face; raw ANSI import retains the bytes and independent cell backgrounds of the retired pairs. This closes the HK-specific item only.
