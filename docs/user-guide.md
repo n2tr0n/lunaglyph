@@ -161,11 +161,10 @@ They don’t travel with the artwork.
 
 ## Common questions
 
-**Why do some characters look blank?** The picker includes 151 **Private-use
-slots**. You can place them even though the supplied fonts have no symbol
-to draw. Big5 ANSI files preserve their exact Big5 bytes. The editor
-and PNG show the cell colours without a symbol. Another ANSI viewer may
-show one if it reads those bytes the same way and has a font that draws it.
+**Why do some characters look blank?** The picker has 151 **Private-use
+slots** for custom glyphs. They show only cell colours in LunaGlyph and PNG
+exports. Place a slot where you want your glyph, save as `.ans`, then open it
+in a viewer with a font that assigns your glyph to that Big5 code.
 
 **Can I use any character or font?** LunaGlyph uses the Big5-UAO character
 set. If you can’t type a symbol, look for it in the picker. You can’t import

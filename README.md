@@ -1,10 +1,10 @@
 # LunaGlyph 月紋
 
-LunaGlyph is a desktop editor for Taiwanese Big5 ANSI art. Draw with characters
+LunaGlyph is a desktop editor for Taiwanese Big5-UAO ANSI art. Draw with texmode characters
 and symbols, colour each half of a character independently, and save your work
-as editable ANSI or share it as a PNG image.
+as editable ANSI (`.ans`) or share it as a PNG image.
 
-[Read the artist’s guide](docs/user-guide.md) · [Choose a file format](docs/user-guide.md#save-reopen-and-export)
+[Read the artist’s guide](docs/user-guide.md)
 
 ![LunaGlyph showing a moon rising over mountains and water](docs/lunaglyph.png)
 
@@ -28,7 +28,7 @@ as editable ANSI or share it as a PNG image.
 
 ## What is Big5-UAO?
 
-Big5-UAO extends Big5, a character encoding widely used in Taiwan for
+Big5-UAO (Unicode Add-On) extends Big5, a character encoding widely used in Taiwan for
 Traditional Chinese and on the PTT Bulletin Board System. It adds Simplified
 Chinese characters and Japanese Kana and Kanji. On PTT, it is used to display
 the system interface and ANSI artwork. Big5 contains most of the familiar
