@@ -28,8 +28,8 @@ mandatory release gate. Full platform, distribution, and licensing readiness
 remains in P6. P6 readiness is required before any permitted distribution;
 publication remains a separate user decision after P8.
 
-**Current status:** The [LunaGlyph user guide](#p5-documentation-follow-up) is
-the remaining P5 roadmap item. [P5.11](#p511--big5-ansi-and-pttbbs-acceptance)
+**Current status:** The [LunaGlyph user guide](user-guide.md) covers the
+last P5 roadmap item. [P5.11](#p511--big5-ansi-and-pttbbs-acceptance)
 is complete for ANSI saving, offline replay, and the PCManX desktop check.
 [Live PTT validation](#later-ansi-follow-ups) is deferred and does not block P5.
 
@@ -142,7 +142,7 @@ The user selected the items in the [P5.7 milestone plan](superpowers/plans/2026-
 
 ## P5 documentation follow-up
 
-- [ ] **LunaGlyph user guide:** Use the [artist workflow notes](development/artist-workflow.md) as a starting point for a guide to drawing, saving and reopening `.ans` and `.mb5`, exporting artwork, and understanding format limits. Explain that editable saves preserve the exact Big5 bytes of the 151 blank-but-placeable private-use slots. The editor and PNG show their cell colours without glyph ink. A downstream ANSI client may show a glyph if it uses the matching byte mapping and a font that draws it. Font import is out of scope.
+- [x] **[LunaGlyph user guide](user-guide.md):** Covers drawing, saving and reopening `.ans` and `.mb5`, PNG export and format limits. The [common questions](user-guide.md#common-questions) explain how both editable formats preserve the exact Big5 bytes of the 151 blank private-use slots and why another viewer may show a symbol.
 
 ## P5.9 — PNG-first drawing capabilities
 
