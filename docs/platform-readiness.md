@@ -14,19 +14,28 @@ claims require independent verification; missing dependencies need explicit
 evidence/acquisition follow-up. This is not licensing clearance or permission
 to reuse local assets.
 
-- [ ] Validate packaging, rendering/fonts, and artist workflows on Linux, Windows,
-  and macOS. Publish accurate supported-profile limits without implying BBS
-  compatibility; OS-level IME remains optional future work.
+- [ ] **P1. Optional Big5-2003 / Big5-HKSCS interchange:** Explore opt-in
+  profiles while keeping Big5-UAO as the default. Unscheduled.
 - [x] **Source-checkout font integration and attribution:** the user accepted
   the five pinned, unchanged fonts and accompanying notices on 2026-11-23.
   See the [exact-file audit](architecture/pinned-font-attribution-audit.md)
   and [font notices](../assets/fonts/NOTICES.md).
-- [ ] **Release-package compliance:** carry forward the exact-file audit for
+- [ ] **P2. Cross-platform validation:** Validate packaging, rendering, and
+  artist workflows on Linux, Windows, and macOS. Document support limits without
+  claiming BBS compatibility.
+- [ ] **P3. Installer validation:** Confirm clean installs on all three platforms
+  load pinned fonts by hash without checkout files or system font installation.
+  Linux checks are partial: the host required a test-only `--no-sandbox` flag
+  for packaged binaries, so normal sandboxed launch remains unverified. Existing
+  Linux x64 Xvfb checks covered the unpacked build and extracted AppImage with no
+  pinned fonts installed; a checkout-created split-colour project reopened with
+  the same state and PNG output, then saved and reopened after an edit.
+- [ ] **P4. Release-package compliance:** Carry forward the exact-file audit for
   unchanged fonts and verify the actual distributed assets and notices. Resolve
   the audit's public-package questions about UMing runtime conversion and
   inherited WenKai material. Review Ruby Big5-UAO source notices for any
   derived mapping and review any newly distributed or modified assets.
-- [ ] **Editable `.mb5` portability:** resolve the `RUNTIME_MISMATCH` block for
+- [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
   Electron/Chromium upgrades, even when the exact fonts already match. Define
   and test which runtimes can reopen projects without changing their saved Big5
@@ -35,45 +44,27 @@ to reuse local assets.
   Keep this requirement while `.mb5` is supported; reconcile it with the late-v1
   retirement decision below.
   See the [portability follow-up](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5).
-- [ ] **Acknowledgements and artwork:** Prepare a new acknowledgements presentation
-  and artwork for LunaGlyph, preserving required
-  upstream credits, copyright/licence notices, and third-party font/artwork
-  attribution; verify rights for new or reused assets.
-- [ ] **Public repository and Help links:** Once the final public URL is known
-  (TBD), repoint Help → Source Code and audit the other Help links, README,
-  package/build metadata, and acknowledgements for stale project links. Keep
-  genuine upstream credit links distinct. This does not authorize repository
-  creation, publication, or visibility changes.
-- [ ] **LunaGlyph authorship and copyright sweep:** Credit Paul Lopez as the
-  author of LunaGlyph and correct project-facing notices that misattribute
-  LunaGlyph's own work. Preserve Andy/Moebius copyright and required licence
-  notices for inherited work, along with other third-party attribution.
-- [ ] **Retire `.mb5` toward the end of v1:** Target retirement once genuine PTT
-  ANSI is validated in P5.11 and can serve the intended editable workflow.
-  Before removing support, decide how existing projects will reopen or migrate,
-  how to handle state ANSI cannot represent (including old `.mb5` projects
-  dependent on the retired UMing HK glyphs, which have no supported migration
-  or reopen path), and how this affects P8's `.mb5`
-  workflow. Keep `.mb5` available until that transition is agreed and verified.
-- [ ] Document published support limits and distinguish PNG-first support from
-  unverified BBS behavior.
-- [ ] **Installer font and runtime validation:** desktop builds are configured
-  to include the five exact fonts used by the normal-launch profile, with their
-  notices, and use the checkout's locked Electron version. Verify that packaged
-  apps on Linux, Windows, and macOS load the bundled files by hash on a clean
-  install, with no system font installation or private checkout resources.
-  Windows source-checkout use is not an installer test.
-  Linux x64 Xvfb checks passed for the unpacked build and extracted AppImage
-  with none of the pinned fonts installed: a checkout-created split-colour
-  project opened with the same state and PNG output, then saved and reopened
-  after an edit. The test host required a test-only `--no-sandbox` flag for the
-  packaged binaries; normal sandboxed launch remains to be verified.
-- [ ] **Clean release repository:** near the end of P6, after the final project
-  name is confirmed and applied in P5, review and remove unneeded files from the
-  release repository, then clone the cleaned repository and verify it builds and
-  runs without private maintenance files or ignored local resources. Preserve
-  required attribution/licences; separately agree cleanup/repository-operation
-  scope. This does not authorize publication.
+- [ ] **P6. `.mb5` transition:** Agree how existing projects and ANSI-
+  unrepresentable state will be handled before retiring `.mb5`; keep it until
+  the transition is verified and P8 implications are resolved. Retirement was
+  previously targeted toward late v1 after genuine PTT ANSI is validated in
+  P5.11; that target does not waive this gate.
+- [ ] **P7. Acknowledgements and artwork:** Prepare LunaGlyph materials and
+  verify rights and required credits, preserving upstream and third-party
+  notices.
+- [ ] **P8. Authorship and copyright:** Credit Paul Lopez for LunaGlyph while
+  preserving required upstream and third-party notices, including Andy/Moebius
+  copyright and licence notices for inherited work.
+- [ ] **P9. Support limits:** Document supported profiles and distinguish
+  PNG-first support from unverified BBS behavior.
+- [ ] **P10. Public links:** Once the final public URL is known, audit Help
+  links, README, metadata, and acknowledgements for stale project links. Keep
+  genuine upstream credit links distinct. No repository publication or
+  visibility change is authorized.
+- [ ] **P11. Clean release repository:** Review and remove unneeded files, then
+  verify a fresh clone builds and runs without private or ignored resources.
+  Preserve required notices and agree cleanup scope first. This does not
+  authorize publication.
 
 ## macOS testing host option
 
