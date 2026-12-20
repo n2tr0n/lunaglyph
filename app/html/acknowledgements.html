@@ -1,15 +1,39 @@
 <!DOCTYPE html>
-<html lang = "en">
+<!-- Modified for LunaGlyph: replace the inherited animation with credits and notices. -->
+<html lang="en">
 <head>
-    <meta charset = "UTF-8">
+    <meta charset="UTF-8">
     <title>Acknowledgements</title>
-    <link rel = "stylesheet" href = "../css/global.css">
-    <link rel = "stylesheet" href = "../css/acknowledgements.css">
-    <script src="../windows/acknowledgements.js"></script>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/acknowledgements.css">
+    <script src="../windows/acknowledgements.js" defer></script>
 </head>
 <body>
-    <div>
-        <canvas id = "acknowledgements_terminal" width = "640" height = "688"></canvas>
-    </div>
+    <header>
+        <h1>Acknowledgements and Third-Party Notices</h1>
+        <button id="close-acknowledgements" type="button">Close</button>
+    </header>
+    <main>
+        <p><strong>LunaGlyph (© 2026 Paul Lopez)</strong> — licensed under Apache 2.0.</p>
+
+        <p>Based on Moebius (© 2022 Andy Herbert).<br>
+            Moebius and the modified Google Material Icons are also licensed under Apache 2.0.</p>
+
+        <p><strong>Big5-UAO mapping:</strong> Derived from Mozilla’s Firefox 40.0 Big5 table
+            (MPL 2.0), with credits to Big5-2003, UAO 2.41, Hung-Te Lin (piaip), and
+            Witch Five. The source table and license are included.</p>
+
+        <h2>Fonts</h2>
+        <ul>
+            <li><strong>AR PL UMing</strong> — Arphic Technology, Arne Goetje, and CJK-Unifonts · Arphic Public License.</li>
+            <li><strong>DejaVu Sans</strong> — Bitstream and Tavmjong Bah · Bitstream Vera and Arev licenses.</li>
+            <li><strong>DejaVu Sans Mono</strong> — Bitstream · Bitstream Vera license.</li>
+            <li><strong>Noto Serif CJK TC</strong> — Adobe · SIL Open Font License 1.1.</li>
+            <li><strong>LXGW WenKai Mono TC</strong> — LXGW WenKai Project Authors · SIL Open Font License 1.1.</li>
+            <li><strong>Roboto</strong> — Roboto Project Authors · SIL Open Font License 1.1.</li>
+        </ul>
+
+        <p>Full license texts and required notices are included with their respective components.</p>
+    </main>
 </body>
 </html>

@@ -10,7 +10,6 @@ let last_win_pos;
 const darwin = process.platform === "darwin";
 const win32 = process.platform === "win32";
 if (win32) electron.app.setAppUserModelId("io.github.n2tr0n.lunaglyph");
-const frameless = darwin ? {frame: false, titleBarStyle: "hiddenInset"} : {frame: true};
 let skipWelcomeAtStartup = false;
 let welcome;
 const fs = require("fs");
@@ -482,7 +481,8 @@ for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (ev
     if (docs[payload.id].settingsOpen || docs[payload.id].settingsSaving) return;
     if (channel === "open") open(docs[payload.id].win); else startNew(docs[payload.id].win);
 });
-menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688, ...frameless}));
+// Modified for LunaGlyph: keep native title-bar controls outside the credits page.
+menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688}));
 let keyboardShortcutsPending;
 menu.on("show_keyboard_shortcuts", () => {
     if (keyboardShortcutsPending) return;

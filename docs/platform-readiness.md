@@ -37,8 +37,11 @@ to reuse local assets.
   in-memory rendering, and accepted unchanged WenKai bundling with its
   inherited notices. The app mapping now uses the identical Mozilla table
   under MPL 2.0. The four raw UAO reference tables are excluded from desktop
-  packages; their public source-repository disposition remains open. Other
-  package assets and notices still need review.
+  packages; their public source-repository disposition remains open.
+  Acknowledgements now displays bundled credits in one document. The rebuilt
+  Linux AppImage and Snap exclude the inherited splash, audio, unused ANSI art,
+  bitmap fonts and development files. Snap runtime notices, wrapper obligations
+  and final configured Windows/macOS package inspection remain open.
   See the [P6.4 package evidence and open obligations](architecture/release-package-compliance.md).
 - [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported

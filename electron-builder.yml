@@ -1,17 +1,27 @@
+# Modified for LunaGlyph: package only application inputs and release notices.
 directories:
   output: dist
-  buildResources: build
+  buildResources: build/lunaglyph
 appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
 copyright: Copyright © 2022 Andy Herbert
+icon: icon.png
 files:
-  - "!.local-corpus{,/**/*}"
-  - "!.superpowers{,/**/*}"
-  - "!.opencode{,/**/*}"
-  - "!.rtk{,/**/*}"
-  - "!docs/big5-official-architecture/{uao241-b2u,uao241-u2b,uao250-b2u,uao250-u2b}.txt"
-  - "!assets/fonts{,/**/*}"
-  # Keep the normal-launch paths; only the five pinned font binaries go in.
+  - app/**/*
+  - "!app/big5/notification-tester.js"
+  - "!app/big5/data/{defined-glyph-resource-config,ptt-digits-default-config}.json"
+  - "!app/fonts/{amiga,c64,ibm}/**/*"
+  - "!app/fonts/roboto/README.md"
+  - "!app/{html,css,windows}/{changelog,cheatsheet,controlcharacters,numpad_mappings,splash_screen}.{html,css,js}"
+  - "!app/img/{active,away,idle,web}_indicator.png"
+  - "!app/img/{shifter,rectangle,ellipse}.png"
+  - "!app/img/selection_border{,_operation}.gif"
+  - assets/shortcuts/{dialogs,drawing,editing,workspace}.mb5
+  - LICENSE.txt
+  - scripts/build-big5-uao-profile.js
+  - third-party/ruby/{BSDL,COPYING,LEGAL,README.md}
+  - third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}
+  # Keep the normal-launch paths for the five pinned font binaries.
   - from: assets/fonts
     to: assets/fonts
     filter:
@@ -20,29 +30,18 @@ files:
       - DejaVuSans.ttf
       - DejaVuSansMono.ttf
       - LXGWWenKaiMonoTC-Light.ttf
-      - NOTICES.md
       - "licenses/**/*"
 asarUnpack:
-  - assets/fonts/NOTICES.md
   - "assets/fonts/licenses/**/*"
   - "third-party/ruby/{BSDL,COPYING,LEGAL,README.md}"
   - "third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}"
-extraResources:
-  - from: build/ans
-    to: ans
-    filter: "*.ans"
-  - from: build/png
-    to: png
-    filter: "*.png"
 fileAssociations:
   - ext: .ans
     name: ANSI Art
     role: Editor
-    icon: document_icon.icns
   - ext: .mb5
     name: LunaGlyph Editable Project (provisional)
     role: Editor
-    icon: document_icon.icns
 mac:
   artifactName: ${productName}.dmg
   category: public.app-category.graphics-design

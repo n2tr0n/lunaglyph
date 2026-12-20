@@ -1,11 +1,8 @@
-const libtextmode = require("../libtextmode/libtextmode");
+// Modified for LunaGlyph: close the credits window by button or Escape.
 const remote = require("@electron/remote");
-const ans_path = remote.app.isPackaged ? `${process.resourcesPath}/ans/` : "./build/ans/";
 
+const close = () => remote.getCurrentWindow().close();
+document.getElementById("close-acknowledgements").addEventListener("click", close);
 document.addEventListener("keydown", (event) => {
-    if (event.key == "Escape") remote.getCurrentWindow().close();
-}, true);
-
-document.addEventListener("DOMContentLoaded", () => {
-    libtextmode.animate({file: `${ans_path}anst-moebius.ans`, ctx: document.getElementById("acknowledgements_terminal").getContext("2d")});
+    if (event.key === "Escape") close();
 });

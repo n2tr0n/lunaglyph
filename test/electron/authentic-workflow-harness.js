@@ -189,19 +189,32 @@ app.whenReady().then(async () => {
     const help = await created;
     console.log("STAGE: acknowledgement did-finish-load", help.id);
     assert.match(help.webContents.getURL(), /acknowledgements\.html$/);
-    assert.equal(await help.webContents.executeJavaScript("document.getElementById('acknowledgements_terminal').width"), 640);
-    assert.equal(await help.webContents.executeJavaScript("Object.keys(require.cache).some(p=>p.endsWith('/libtextmode/libtextmode.js'))"), true,
-        "Static HTML script loads the acknowledgement renderer dependency");
+    const notices = await help.webContents.executeJavaScript("document.querySelector('main')?.innerText ?? ''");
+    assert.match(notices, /LunaGlyph \(© 2026 Paul Lopez\) — licensed under Apache 2\.0/);
+    assert.match(notices, /Andy Herbert/, "Acknowledgements credits upstream Moebius");
+    assert.match(notices, /Google Material Icons/, "Acknowledgements includes the modified icon attribution");
+    assert.match(notices, /Arphic Technology/, "Acknowledgements includes the font attribution");
+    assert.match(notices, /Firefox 40\.0 Big5 table \(MPL 2\.0\)/, "Acknowledgements includes the mapping notice");
+    assert.deepEqual(await help.webContents.executeJavaScript(
+        "Array.from(document.querySelectorAll('main li > strong'), item => item.textContent)"
+    ), ["AR PL UMing", "DejaVu Sans", "DejaVu Sans Mono", "Noto Serif CJK TC", "LXGW WenKai Mono TC", "Roboto"],
+    "Acknowledgements credits each bundled font on its own line");
+    assert.equal(await help.webContents.executeJavaScript("document.querySelector('canvas, audio')"), null);
     await require("./setup-tests").wait(help, "require('@electron/remote').getCurrentWindow().isVisible()");
-    console.log("STAGE: acknowledgement visible");
-    // Wait for actual acknowledgement artwork rather than only an empty canvas.
-    await require("./setup-tests").wait(help, "Array.from(document.getElementById('acknowledgements_terminal').getContext('2d').getImageData(0,0,640,688).data).some((v,i)=>i%4!==3 && v!==0)");
-    console.log("STAGE: acknowledgement artwork painted, Escape close");
+    assert.equal(await help.webContents.executeJavaScript(`
+        (() => {
+            const notice = document.querySelector('main p:last-child');
+            notice.scrollIntoView({block: 'end'});
+            const bounds = notice.getBoundingClientRect();
+            return bounds.top >= document.querySelector('header').getBoundingClientRect().bottom &&
+                bounds.bottom <= window.innerHeight;
+        })()
+    `), true, "The final notice is readable within the window");
     const ended = new Promise(resolve => help.once("closed", resolve));
     // The page destroys itself on Escape. Await the owned closed event, not a
     // JavaScript evaluation reply from a renderer that no longer exists.
     help.webContents.sendInputEvent({type: "keyDown", keyCode: "Escape"}); await ended;
-    console.log("PASS: supported Help → real acknowledgement artwork/content → Escape close (Source Code route retained)");
+    console.log("PASS: supported Help → bundled notices → Escape close");
     const shortcutsItem = menu.application_menu.getMenuItemById("keyboard_shortcuts");
     assert.ok(shortcutsItem, "Help offers Keyboard Shortcuts");
     const beforeHelp = await snapshot(keeper);
