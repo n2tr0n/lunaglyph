@@ -303,13 +303,12 @@ The initial design should achieve the following.
 
 ## 3.2 Secondary goals
 
+Big5-UAO is LunaGlyph's only supported encoding profile. The
+[P6.1 scope decision](../platform-readiness.md#readiness-checklist) supersedes
+earlier proposals for other encoding profiles.
+
 Future versions may support:
 
-- multiple Big5 variants,
-- ETEN extensions,
-- HKSCS,
-- Big5-2003,
-- Unicode ANSI,
 - additional Taiwanese BBS compatibility profiles,
 - configurable terminal fonts,
 - compatibility diagnostics.

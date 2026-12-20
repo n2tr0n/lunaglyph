@@ -173,7 +173,9 @@ This is the final P5 feature milestone. The scoped ANSI save, offline replay, an
 These follow-ups do not block P5 closeout.
 
 - [ ] **Live PTT validation — deferred to alpha or very late in the project:** Check whether saved artwork survives posting and viewing on live PTT. The user explicitly deferred this check; it does not block P5 closeout. [Desktop and offline playback evidence](development/p5-11-pcmanx.md#random-100-pair-cross-check) does not establish live PTT compatibility.
-- [ ] **Strict Big5-2003 / Big5-HKSCS interchange — optional and unscheduled:** Explore opt-in import/export profiles with explicit encoding selection and feedback for unsupported or ambiguous mappings. Keep the PTT-oriented Big5-UAO default.
+
+The former Big5-2003 / Big5-HKSCS interchange proposal was
+[permanently closed in P6.1](platform-readiness.md#readiness-checklist).
 
 ## Reconciliation notes — 2026-11-17
 

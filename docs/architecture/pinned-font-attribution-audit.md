@@ -8,6 +8,9 @@ Moebius fonts, AAC/Azure assets, external mappings, user artwork, or fonts from
 older optional profiles. The pinned Ruby mapping has its own
 [provenance and notices](../../third-party/ruby/README.md).
 
+The [P6.4 release-package audit](release-package-compliance.md) records
+subsequent packaging evidence and open public-distribution obligations.
+
 ## Exact files and findings
 
 ### AR PL UMing — `uming.ttc`
@@ -110,12 +113,10 @@ older optional profiles. The pinned Ruby mapping has its own
   expressly discusses software that incorporates Unicode marks but limits how
   the marks themselves may be used. Fonts' open copyright licenses are not
   blanket trademark permissions. Don't use the glyphs as app branding or to
-  imply an endorsement or license for the app. Before a public release, confirm
-  handling of the embedded marks and resolve any materially unclear inherited
-  source notices with upstream or qualified counsel. No evidence found that
-  the OFL release as a whole prohibits verbatim private Git checkout with
-  notices; this is not clearance for separately redistributing the glyphs as
-  logo assets.
+  imply an endorsement or license for the app. The
+  [P6.4 audit](release-package-compliance.md#fonts) records the project's
+  decision to bundle the unchanged font with its existing inherited notices.
+  This does not cover redistributing the glyphs as separate logo assets.
 
 ## Checkout and packaging decisions
 
@@ -145,10 +146,10 @@ older optional profiles. The pinned Ruby mapping has its own
   format conversion as modification and requires prominent in-file change
   notices and the whole modification freely available to third parties for
   distributed modifications; its text has no express runtime exception.
-  Before public packaging, confirm the interpretation for local in-memory
-  conversion or validate a runtime that can select the face from the intact
-  TTC. If distributing rebuilt faces, review all applicable modification,
-  availability, naming and notice obligations before doing so.
+  The [P6.4 audit](release-package-compliance.md#fonts) records the project's
+  accepted interpretation for local in-memory UMing conversion. If distributing
+  rebuilt faces, review all applicable modification, availability, naming and
+  notice obligations before doing so.
 - **Evidence boundary:** AAC/Azure handoff documents were consulted for
   provenance leads and risks, not as license grants. Their referenced private
   artifacts and notice files were not available in the supplied intake.

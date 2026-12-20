@@ -14,8 +14,9 @@ claims require independent verification; missing dependencies need explicit
 evidence/acquisition follow-up. This is not licensing clearance or permission
 to reuse local assets.
 
-- [ ] **P1. Optional Big5-2003 / Big5-HKSCS interchange:** Explore opt-in
-  profiles while keeping Big5-UAO as the default. Unscheduled.
+- [x] **P1 (P6.1). Encoding scope — permanently closed:** Big5-UAO is
+  LunaGlyph's only supported encoding profile. Big5-2003 and Big5-HKSCS
+  interchange are permanently out of scope.
 - [x] **Source-checkout font integration and attribution:** the user accepted
   the five pinned, unchanged fonts and accompanying notices on 2026-11-23.
   See the [exact-file audit](architecture/pinned-font-attribution-audit.md)
@@ -31,10 +32,12 @@ to reuse local assets.
   pinned fonts installed; a checkout-created split-colour project reopened with
   the same state and PNG output, then saved and reopened after an edit.
 - [ ] **P4. Release-package compliance:** Carry forward the exact-file audit for
-  unchanged fonts and verify the actual distributed assets and notices. Resolve
-  the audit's public-package questions about UMing runtime conversion and
-  inherited WenKai material. Review Ruby Big5-UAO source notices for any
-  derived mapping and review any newly distributed or modified assets.
+  unchanged fonts and verify the actual distributed assets and notices. The
+  project closed its UMing runtime question for the unchanged TTC and local
+  in-memory rendering, and accepted unchanged WenKai bundling with its
+  inherited notices. Ruby-derived Big5-UAO mapping rights and other package
+  assets and notices still need review.
+  See the [P6.4 package evidence and open obligations](architecture/release-package-compliance.md).
 - [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
   Electron/Chromium upgrades, even when the exact fonts already match. Define
