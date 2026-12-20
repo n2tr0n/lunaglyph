@@ -62,6 +62,5 @@ linux:
   artifactName: ${productName}.${ext}
   target:
   - target: appImage
-  - target: snap
   description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing, editable projects, and PNG export.
   category: Graphics
