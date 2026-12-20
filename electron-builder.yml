@@ -9,6 +9,7 @@ files:
   - "!.superpowers{,/**/*}"
   - "!.opencode{,/**/*}"
   - "!.rtk{,/**/*}"
+  - "!docs/big5-official-architecture/{uao241-b2u,uao241-u2b,uao250-b2u,uao250-u2b}.txt"
   - "!assets/fonts{,/**/*}"
   # Keep the normal-launch paths; only the five pinned font binaries go in.
   - from: assets/fonts
@@ -25,6 +26,7 @@ asarUnpack:
   - assets/fonts/NOTICES.md
   - "assets/fonts/licenses/**/*"
   - "third-party/ruby/{BSDL,COPYING,LEGAL,README.md}"
+  - "third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}"
 extraResources:
   - from: build/ans
     to: ans

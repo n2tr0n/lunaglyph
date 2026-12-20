@@ -35,8 +35,10 @@ to reuse local assets.
   unchanged fonts and verify the actual distributed assets and notices. The
   project closed its UMing runtime question for the unchanged TTC and local
   in-memory rendering, and accepted unchanged WenKai bundling with its
-  inherited notices. Ruby-derived Big5-UAO mapping rights and other package
-  assets and notices still need review.
+  inherited notices. The app mapping now uses the identical Mozilla table
+  under MPL 2.0. The four raw UAO reference tables are excluded from desktop
+  packages; their public source-repository disposition remains open. Other
+  package assets and notices still need review.
   See the [P6.4 package evidence and open obligations](architecture/release-package-compliance.md).
 - [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported

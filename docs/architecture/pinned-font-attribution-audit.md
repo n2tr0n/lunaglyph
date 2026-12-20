@@ -5,8 +5,8 @@ Scope: the five exact binaries referenced by
 for private source checkout and eventual desktop packaging. This is a technical
 license review, not legal advice or release approval. It does not clear legacy
 Moebius fonts, AAC/Azure assets, external mappings, user artwork, or fonts from
-older optional profiles. The pinned Ruby mapping has its own
-[provenance and notices](../../third-party/ruby/README.md).
+older optional profiles. The pinned mapping has its own
+[provenance and notices](../../third-party/mozilla/README.md).
 
 The [P6.4 release-package audit](release-package-compliance.md) records
 subsequent packaging evidence and open public-distribution obligations.

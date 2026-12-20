@@ -1,0 +1,3 @@
+# Preserve the exact upstream bytes on every checkout.
+big5.ut -text -diff
+MPL-2.0.txt -text

@@ -7,7 +7,7 @@ Public release requires separate explicit approval after the planned milestones.
 
 ## Artifact evidence
 
-Baseline: `ed945ce4bd6a0e598133246aee03c8abfed6d66a`, LunaGlyph 1.0.29,
+Initial baseline: `ed945ce4bd6a0e598133246aee03c8abfed6d66a`, LunaGlyph 1.0.29,
 Electron 28.0.0, electron-builder 24.9.1, using the existing checkout (including
 its pending roadmap edits) and unmodified packaging configuration unless noted.
 Builds were local with `--publish never`. Logs, extracted file manifests, and
@@ -115,7 +115,36 @@ pre-extracted UMing faces or rebuilt supplement font files.
   Google Fonts revision documented in [its README](../../app/fonts/roboto/README.md).
   TTF SHA-256: `d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134`.
 
-## Ruby and UAO mapping data
+## Big5-UAO mapping data
+
+**Accepted source change:** the generator uses the exact
+[Firefox 40.0 decode table](../../third-party/mozilla/README.md) under MPL 2.0.
+All 19,782 two-byte mappings match the former Ruby data. The profile ID,
+filename, and output bytes are identical, so the source change does not alter
+the saved profile identity. The readable package materials include the MPL,
+the exact Mozilla source used to regenerate the JSON, and its provenance.
+The Ruby source is no longer vendored; the existing Ruby notices remain.
+
+The project accepted using Mozilla's file-level license for this published
+source. [Mozilla's import record](https://bugzilla.mozilla.org/show_bug.cgi?id=310299)
+and [But Ko's account](https://but.tw/2014/03/the-story-of-big5-uao-zhtw/) document
+UAO contributor involvement. No separate downstream permission statement was
+found. The [UAO 2.50 installer](https://ftp.ntu.edu.tw/cpatch/u/unicodeaton/)
+limits redistribution of its package, including its encoding tables, to the
+complete unchanged package under its terms. The project does not rely on the
+installer terms as permission to extract or distribute raw tables. The four
+standalone reference copies are excluded from desktop packages; their
+disposition in a public source repository remains open.
+
+**Package recheck for this change:** the Linux x64 unpacked build, extracted
+AppImage and extracted Snap each contain the unchanged runtime JSON, the
+same Mozilla source and MPL/provenance files, and the historical Ruby
+notices. None contains the four standalone reference tables or the Ruby
+source table. The local build ran with `--publish never`; verification logs
+and package paths are recorded under
+`/tmp/opencode/lunaglyph-mozilla-uao-packages-Jg76bo/`.
+
+### Earlier Ruby-based package evidence
 
 - The packaged Ruby table, `COPYING`, `BSDL` and `LEGAL` matched Ruby tag
   [`v3_3_8`](https://github.com/ruby/ruby/tree/v3_3_8) byte for byte. `COPYING`
@@ -145,7 +174,8 @@ pre-extracted UMing faces or rebuilt supplement font files.
   MozTW downloads after newline normalization. Their redistribution rights are
   unverified and the app uses the separately generated Ruby profile. Exclude
   these reference copies from public packages pending a file-specific grant,
-  and track the public source repository separately.
+  and track the public source repository separately. See the accepted source
+  change above for the current package treatment.
 
 ## Artwork, other assets, and outstanding package work
 

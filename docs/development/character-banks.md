@@ -40,7 +40,7 @@ slot order do not change. Bank arrows wrap and page numbers are one-based.
 The pinned Ruby 3.3.8 Big5-UAO profile contains 19,877 byte identities (including
 95 printable ASCII entries), 1,657 All banks and 208 grid pages. The configured
 UMing face-zero baseline provides 19,136 available entries; 741 are disabled.
-Licensed mapping provenance/notices are in `third-party/ruby/README.md`.
+The mapping source and notices are in [`third-party/mozilla/`](../../third-party/mozilla/README.md).
 The font is local and is not bundled by this work.
 
 Create a **new** configuration; the generator exclusively creates its output

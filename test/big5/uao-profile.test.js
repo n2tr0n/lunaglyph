@@ -2,14 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const {parseRubyUAOTable, buildUAOProfile} = require("../../scripts/build-big5-uao-profile");
+const {buildUAOProfile} = require("../../scripts/build-big5-uao-profile");
 const {createProfile} = require("../../app/big5/profile");
 
-const source = fs.readFileSync(path.join(__dirname, "../../third-party/ruby/big5-uao-tbl.rb"));
+const source = fs.readFileSync(path.join(__dirname, "../../third-party/mozilla/big5.ut"));
 const picker = require("./helpers").profileData().picker;
 
-test("pinned Ruby table parses to the complete legal distinct byte identity set", () => {
-    const parsed = parseRubyUAOTable(source);
+test("pinned Mozilla table produces the complete distinct byte identity set", () => {
+    const parsed = buildUAOProfile(source).pairs;
     assert.equal(Object.keys(parsed).length, 19782);
     assert.equal(parsed["a2cc"], "十");
     assert.equal(parsed["a451"], "十");
@@ -29,10 +29,10 @@ test("build output is stable and includes ASCII in the 19,877 identity inventory
     assert.equal(createProfile(one).lookup([0xa2, 0xcc]).unicode, "十");
 });
 
-test("rejects changed, truncated, duplicate and illegal table data without evaluating Ruby", () => {
-    assert.throws(() => parseRubyUAOTable(Buffer.from(source.toString().replace("0x4E17", "0x4E18"))), /SHA-256/);
-    assert.throws(() => parseRubyUAOTable(source.subarray(0, source.length - 8)), /SHA-256/);
-    const duplicate = Buffer.from(source.toString().replace('  ["8141",0x4E22],', '  ["8140",0x4E17],'));
-    assert.throws(() => parseRubyUAOTable(duplicate), /SHA-256/);
-    assert.throws(() => parseRubyUAOTable(Buffer.from("process.exit()")), /SHA-256/);
+test("rejects changed, truncated, duplicate and non-table source", () => {
+    assert.throws(() => buildUAOProfile(Buffer.from(source.toString().replace("4E17", "4E18"))), /SHA-256/);
+    assert.throws(() => buildUAOProfile(source.subarray(0, source.length - 8)), /SHA-256/);
+    const duplicate = Buffer.from(source.toString().replace("srcBegin = 81A1", "srcBegin = 8140"));
+    assert.throws(() => buildUAOProfile(duplicate), /SHA-256/);
+    assert.throws(() => buildUAOProfile(Buffer.from("process.exit()")), /SHA-256/);
 });
