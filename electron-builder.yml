@@ -12,7 +12,7 @@ extraResources:
 files:
   - app/**/*
   - "!app/fonts/roboto/README.md"
-  - LICENSE.txt
+  - LICENSE.md
   - scripts/build-big5-uao-profile.js
   - third-party/ruby/{BSDL,COPYING,LEGAL,README.md}
   - third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}

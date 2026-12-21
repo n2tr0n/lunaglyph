@@ -126,7 +126,7 @@ test('retired Moebius screens and media are absent from the source tree', () => 
 
 test('preserved_application_and_attribution_sources_exist', () => {
     const preservedPaths = [
-        'LICENSE.txt', 'app/big5-config-ipc.js', 'app/big5-config-validation.js',
+        'LICENSE.md', 'app/big5-config-ipc.js', 'app/big5-config-validation.js',
         'app/big5/config-selection.js', 'app/big5/controller.js', 'app/big5/font-resource.js',
         'app/big5/geometry.js', 'app/big5/import.js', 'app/big5/input.js',
         'app/big5/model.js', 'app/big5/operations.js', 'app/big5/panel.js', 'app/big5/preference-store.js',
