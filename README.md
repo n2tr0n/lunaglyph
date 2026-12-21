@@ -6,6 +6,9 @@ as editable ANSI (`.ans`) or share it as a PNG image.
 
 [Read the artist’s guide](docs/user-guide.md)
 
+For contributors, see the [Linux headless test setup](docs/development/headless-testing.md)
+and the [offline ptt-term replay guide](docs/development/ptt-term-replay.md).
+
 ## Features
 
 - **Drawing tools.** Draw scenes, patterns and lettering with a freehand brush,

@@ -18,6 +18,14 @@ pair remains preferred.
 are reported as errors; the wrapper never installs software or accesses the
 network.
 
+In a fresh clone, `npm run test:big5` without `MOEB5_LOCAL_CONFIG` runs the
+public core tests and skips checks that need a configured profile. The runtime
+check above also works without the private corpus. The authentic workflow and
+full aggregate require private artwork and evidence from `.local-corpus/`;
+the wrapper supplies the packaged profile, but those inputs are separate.
+Headless runs do not replace native desktop interaction checks or Windows/macOS
+validation.
+
 The established Linux configuration is an automatically selected authenticated
 virtual display, screen `1280x1024x24`, TCP listening disabled with
 `-nolisten tcp`, and an Xvfb error log at

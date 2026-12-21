@@ -13,8 +13,9 @@ A source checkout includes these five pinned font files. See
 
 `uming.ttc` remains bundled for the base China face (#0); the Hong Kong face (#1)
 is not loaded. Installing the fonts into the OS is not needed. With the app's
-dependencies installed, run `winstart.bat` on Windows or `npm start` from the
-checkout root with `MOEB5_LOCAL_CONFIG` unset. The 129 UMing HK glyphs are
+dependencies installed, run `npm start` from the checkout root with
+`MOEB5_LOCAL_CONFIG` and `ELECTRON_RUN_AS_NODE` unset. Windows has not been
+validated. The 129 UMing HK glyphs are
 retired. The 151 other blank private-use slots remain placeable;
 retired HK glyphs are unavailable and are not part of that group. Big5-UAO
 `.ans` is the only editable artwork format.
