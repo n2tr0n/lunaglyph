@@ -203,8 +203,9 @@ identifications together. The original license texts and required historical
 notices still ship. The checkout's font index remains an audit reference.
 
 **Retained:** LunaGlyph's welcome artwork and the four Keyboard Shortcuts pages
-are used by the app. The single-page `assets/lunaglyph-shortcuts.mb5` and
-`third-party/pb4.png` are checkout material. The retained inherited interface
+are used by the app. The retired shortcut artwork files and the visual mockups
+formerly under `.superpowers/brainstorm/` are documented in pre-cleanup commit
+`73d8646`. `third-party/pb4.png` is checkout material. The retained inherited interface
 PNGs and GIFs in `app/img/` match
 [Moebius revision `1f624d6`](https://github.com/blocktronics/moebius/tree/1f624d62654d614177635ab18a288253c3b917eb/app/img)
 byte for byte. Moebius's README credits modified Google Material Icons and

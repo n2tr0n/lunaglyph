@@ -81,10 +81,20 @@ to reuse local assets.
   links, README, metadata, and acknowledgements for stale project links. Keep
   genuine upstream credit links distinct. No repository publication or
   visibility change is authorized.
-- [ ] **P11. Clean release repository and artifacts:** Agree on which unneeded
-  repository files and stale build or release artifacts to remove. Preserve
-  required notices and verify that a fresh clone builds and runs without
-  private or ignored resources.
+- [x] **P11. Clean release repository and artifacts:** Removed 42 approved
+  files: 33 brainstorming scratch files, five retired shortcut drawings,
+  and four standalone UAO reference tables. Historical references point to
+  pre-cleanup commit `73d8646`. Required notices and the Windows EXEs and Linux
+  AppImage reserved for final checks were kept.
+  A fresh local clone of `73d8646` with the unstaged cleanup patch passed
+  `npm ci` and `npm run build-linux -- --x64 --dir --publish never` without
+  private inputs. It passed 1,438 core tests (zero failures; three
+  configuration/corpus-dependent skips). With fresh profiles and
+  `MOEB5_LOCAL_CONFIG` unset, the tracked Xvfb wrapper verified the source
+  welcome window and the unpacked build opening synthetic split-colour ANSI
+  from outside the checkout. This host needed test-only `--no-sandbox`.
+  Inspected the unpacked build for notices and absence of the removed assets.
+  Logs: `/tmp/opencode/lunaglyph-p611-sHiMRN/`.
 - [ ] **P12. New logo screen:** Agree on the design and placement, then add
   the new LunaGlyph logo screen.
 - [ ] **P13. Versioning strategy:** Review how to number pre-alpha builds,

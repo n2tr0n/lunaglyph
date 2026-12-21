@@ -300,10 +300,11 @@ The LunaGlyph 月紋 cheatsheet opens as four Big5 art pages in a movable,
 non-resizable Help window. Every page is 80 × 28 cells, displayed at its native
 800 × 560 size. Use Left/Right or click Previous/Next drawn into the artwork.
 The artwork is editable through File → Open:
-[Drawing & character banks](../../../assets/shortcuts/drawing.mb5),
-[Editing & selection](../../../assets/shortcuts/editing.mb5),
-[Files, view & reference](../../../assets/shortcuts/workspace.mb5), and
-[Dialogs & macOS](../../../assets/shortcuts/dialogs.mb5).
+Drawing & character banks (`drawing.mb5`),
+Editing & selection (`editing.mb5`),
+Files, view & reference (`workspace.mb5`), and
+Dialogs & macOS (`dialogs.mb5`). These retired sources are in `assets/shortcuts/`
+at pre-cleanup commit `73d8646`.
 Editing requires the saved runtime and bundled profile. Help previews the
 bundled artwork read-only using the exact profile, font and palette; when its
 resources are unavailable, the full text list remains usable. Font packaging

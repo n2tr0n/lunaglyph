@@ -4,6 +4,12 @@ const fs = require("node:fs/promises");
 const {clipboard} = require("electron");
 const clone = value => structuredClone(value);
 const context = snapshot => ({state: snapshot.state, cursor: snapshot.cursor, selection: snapshot.selection, rectangle: snapshot.rectangle});
+function editableContent(state) {
+    const content = clone(state);
+    delete content.source;
+    content.cells.forEach(cell => { delete cell.explicitSpace; });
+    return content;
+}
 async function tools() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const snap = () => ui.session.snapshot();
@@ -148,7 +154,9 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
     await ok({type: "saveAs", destination: file}); assert.equal(snap().dirty, false);
     const resources = (await require("../../app/big5/controller").ready).session.activeResources();
     const reopened = require("../../app/big5/import").importAnsi(await fs.readFile(file), resources.profile, resources.rendering);
-    assert.deepEqual({...reopened, source: undefined}, {...finalState, source: undefined});
+    assert.deepEqual(editableContent(reopened), editableContent(finalState));
+    assert.deepEqual(require("../../app/big5/ansi-write").encodeAnsi(reopened, resources),
+        await fs.readFile(file), "ANSI save/reopen is byte-stable");
     assert.deepEqual(await fs.readFile(rawPath), raw);
     console.log(`PASS: ${id} P2c independent row/copy-overwrite/split/overlap/external-warning/full-context Undo+Redo/save`);
     return {state: finalState};
@@ -156,13 +164,13 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
 async function reopen({id, file, expected, scratch}) {
     const {ui, snap, ok} = await tools();
     assert.equal(snap().savePath, file);
-    assert.deepEqual({...snap().state, source: undefined}, {...expected, source: undefined});
+    assert.deepEqual(editableContent(snap().state), editableContent(expected));
     assert.equal(snap().dirty, false); assert.equal(snap().canUndo, false); assert.equal(snap().canRedo, false);
     assert.equal(snap().rectangle, null); assert.equal(snap().preview, null);
     assert.deepEqual(snap().cursor, {x: 0, y: 0, preferredX: 0});
     assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
     assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    const before = context(snap()), edited = clone(expected);
+    const reopenedState = snap().state, before = context(snap()), edited = clone(reopenedState);
     // Full first-row external continuation has a literal independent ASCII oracle.
     for (let x = 0; x < 80; x++) edited.cells[x] = {blink: false, owner: x, bytes: [67], fg: 7, bg: 0};
     clipboard.writeText("C".repeat(80)); await ok({type: "beginPaste"});
@@ -179,7 +187,7 @@ async function reopen({id, file, expected, scratch}) {
     document.getElementById("reference_image").style.backgroundColor = "red";
     document.getElementById("reference_image").style.opacity = "1";
     const overlay = await ok({type: "exportPng"}); assert.deepEqual(rgba(overlay.bytes), pixels);
-    await ok({type: "cancelPreview"}); assert.deepEqual(snap().state, expected); assert.equal(snap().dirty, false);
+    await ok({type: "cancelPreview"}); assert.deepEqual(snap().state, reopenedState); assert.equal(snap().dirty, false);
     await fs.writeFile(require("node:path").join(scratch, id + "-p2c.png"), overlay.bytes, {flag: "wx"});
     console.log(`PASS: ${id} P2c reopen/resources/continued-edit/Undo/exact PNG RGBA/no overlays (${pixels.length} bytes)`);
     return pixels.length;

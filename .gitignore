@@ -6,6 +6,7 @@ server*.ans
 Thumbs.db
 .rtk
 /.local-corpus/
+/.superpowers/brainstorm/
 /assets/fonts/*
 !/assets/fonts/.gitattributes
 !/assets/fonts/README.md
