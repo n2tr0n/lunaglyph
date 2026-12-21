@@ -57,6 +57,6 @@ Other viewers may show your artwork differently.
 ---
 
 LunaGlyph © 2026 Paul Lopez.<br>
-<sub>Based on <a href="https://github.com/blocktronics/moebius">Moebius</a> by
-Andy Herbert and the original contributors. Moebius © 2022 Andy Herbert.</sub><br><br>
+<sub>Based on <a href="https://github.com/blocktronics/moebius">Moebius</a> and
+the work of its original contributors. Moebius: Copyright 2022 Andrew Herbert.</sub><br><br>
 [License terms](LICENSE.md)

@@ -41,7 +41,7 @@
     "build-linux": "node_modules/.bin/electron-builder -l",
     "rebuild": "node_modules/.bin/electron-builder node-gyp-rebuild"
   },
-  "author": "Andy Herbert <andy.herbert@gmail.com>",
+  "author": "Paul Lopez",
   "license": "Apache-2.0",
   "devDependencies": {
     "electron": "28.0",

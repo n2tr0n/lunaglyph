@@ -4,7 +4,7 @@ directories:
   buildResources: build/lunaglyph
 appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
-copyright: Copyright © 2022 Andy Herbert
+copyright: Copyright © 2026 Paul Lopez
 icon: icon.png
 extraResources:
   - from: docs/user-guide.md
