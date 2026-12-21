@@ -280,15 +280,32 @@ to the Linux checkout.
   Darwin x64 and arm64 archives. Their respective SHA-256 values are
   `5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d`
   and `91ca1acb281e9af814eabaa322ec6dec72349af022089c9b28bf2c4d73e1ec7a`.
-- **AppImage:** The package configuration includes the six matching Ubuntu
-  copyright notices and their referenced common-license texts under
-  `resources/third-party/appimage`. [Provenance and source descriptors](../../third-party/appimage/notices/README.md)
-  record the exact package versions and matching library hashes. Verify
-  source delivery for the applicable libraries and finish the separate
-  `AppRun` and outer-runtime review.
+The macOS change still needs verification in a rebuilt, mounted universal DMG.
 
-No artifacts were rebuilt for these changes; inspect the actual AppImage and
-mounted universal DMG before closing either notice item.
+### Linux AppImage launcher and Ubuntu libraries
+
+The rebuilt x64 AppImage contains the `AppRun` MIT notice, the AppImageKit 12
+runtime and dependency notices, and all six Ubuntu package notices and their
+referenced license texts. [The packaged notice index](../../third-party/appimage/notices/README.md)
+records the exact runtime, library and source identities.
+
+The local build used `npm run build-linux -- --x64` with an isolated output
+directory and `--publish never`. All 16 notice-tree files extracted from the
+actual AppImage matched the checkout byte for byte, both Electron/Chromium
+notices matched the runtime distribution, and the outer runtime matched the
+official x64 AppImageKit 12 release binary. Evidence:
+`/tmp/opencode/lunaglyph-linux-notices-n5VYZf/`. AppImage SHA-256:
+`fa8525bfc72ab48d7bb84debbbc20b5396e102ab08d50fd5525c7d0339b38390`.
+
+The separate source download, `/tmp/opencode/lunaglyph-ubuntu-sources.tar.gz`,
+contains the six matching Ubuntu source descriptors and all 12 referenced
+upstream and packaging files, verified by size and SHA-256 against the
+descriptors. Archive SHA-256:
+`e87d344db0166c83127cb8f4174d06bf2828f6e62edfdf69ac6ba57fb07517c9`.
+When publication is authorized, offer it next to the AppImage as **Source for
+bundled Ubuntu libraries**. No upload was made. Keep the archive separately
+available or regenerate it from the descriptors and reverify it before
+publication. This archive does not supply FFmpeg corresponding source.
 
 ### FFmpeg provenance and open obligations
 

@@ -1,4 +1,28 @@
-# AppImage bundled-library notices
+# AppImage launcher and bundled-library notices
+
+## Launcher
+
+- `AppRun-LICENSE.txt`: MIT license for [app-builder's `AppRun` template][apprun].
+  Rendering that template for `lunaglyph` without an EULA matched the script
+  in the LunaGlyph 1.0.29 x64 AppImage.
+- `runtime/`: notices for the outer runtime. The first 188,392 bytes of the
+  AppImage matched the official [AppImageKit 12 x86-64 runtime][runtime], SHA-256
+  `24da8e0e149b7211cbfb00a545189a1101cb18d1f27d4cfc1895837d2c30bc30`.
+  The runtime reports `effcebc`, the prefix of [the pinned source][kit].
+  The notices include the MIT license and the additional copyright in
+  `src/runtime.c`, plus the pinned [libappimage][libappimage] (MIT),
+  [squashfuse][squashfuse] (BSD-2-Clause), and [XZ Utils 5.2.3][xz]
+  (`liblzma` is public-domain code). The pinned libappimage tree also
+  contains the squashfuse patches and dependency build instructions.
+
+[apprun]: https://github.com/develar/app-builder/blob/7004925f95d8f034fc88d7e782c9aa7583debb8e/pkg/package-format/appimage/templates/AppRun.sh
+[runtime]: https://github.com/AppImage/AppImageKit/releases/tag/12
+[kit]: https://github.com/AppImage/AppImageKit/tree/effcebc1d81c5e174a48b870cb420f490fb5fb4d
+[libappimage]: https://github.com/AppImageCommunity/libappimage/tree/13f401a4a384ec59ec9a144e2a7006adf751571f
+[squashfuse]: https://github.com/vasi/squashfuse/tree/1f980303b89c779eabfd0a0fdd36d6a7a311bf92
+[xz]: https://github.com/tukaani-project/xz/tree/v5.2.3
+
+## Ubuntu libraries
 
 These verbatim Ubuntu package copyright files and referenced common-license
 texts cover the six bundled amd64 ELF libraries listed below. The packages
@@ -31,4 +55,6 @@ Ubuntu source descriptors for the matching package versions:
 - [libXss](https://archive.ubuntu.com/ubuntu/pool/main/libx/libxss/libxss_1.2.2-1.dsc)
 
 The descriptors identify the upstream tarballs and Ubuntu packaging changes.
-Source delivery obligations are tracked separately in the project audit.
+For website distribution, make the verified Ubuntu source archive available
+alongside the AppImage as **Source for bundled Ubuntu libraries**. The source
+archive is separate from the AppImage and does not cover Electron or FFmpeg.
