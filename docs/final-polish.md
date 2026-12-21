@@ -2,16 +2,15 @@
 
 P5 is product refinement and polish: improve practical workflows, UI, Fill, missing
 capabilities, and performance. The final project name is LunaGlyph.
-P6 is platform and distribution readiness; P7 is collaboration
-and P8 is a solo browser drawer. Public release follows P8 only if the user
-explicitly decides it is ready. No milestone automatically authorizes publication.
+P6 is the final first-release readiness milestone. Public release requires
+explicit user approval after P6. Collaboration and the solo browser drawer
+are separate [v2 targets](v2-features.md).
 
 Screen licensing and editable-project portability constraints early in P5, before
 committing to font or storage features; complete readiness evidence in P6. Prioritize
 the backlog with the user. Substantial new features such as ANSI serialization
 need separate design and are not automatic prerequisites for each UI or workflow
-fix. Checks affected by later P7/P8
-changes must be revalidated.
+fix. Revalidate relevant checks after later changes.
 
 For later font/rendering or exact-file rights and attribution work, follow the
 task-scoped reading route in [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md).
@@ -26,7 +25,7 @@ the accepted items with relevant verification/user acceptance, or explicitly def
 them with the user. OS-level Traditional Chinese IME is optional future work, not a
 mandatory release gate. Full platform, distribution, and licensing readiness
 remains in P6. P6 readiness is required before any permitted distribution;
-publication remains a separate user decision after P8.
+publication remains a separate user decision.
 
 **Current status:** The [LunaGlyph user guide](user-guide.md) covers the
 last P5 roadmap item. [P5.11](#p511--big5-ansi-and-pttbbs-acceptance)

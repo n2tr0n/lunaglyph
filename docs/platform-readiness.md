@@ -1,9 +1,9 @@
 # P6 Platform and distribution readiness
 
-P6 establishes platform and distribution readiness after P5 product refinement.
-It is not publication approval. User-controlled public release follows P8 only
-if the user explicitly decides it is ready. P5 screens licensing and portability
-constraints early; revalidate relevant checks for changes made in P7 or P8.
+P6 is the final first-release readiness milestone, after P5 product refinement.
+Publication requires separate, explicit user approval. P7 collaboration and
+P8 solo browser drawing are [v2 targets](v2-features.md). P5 screens licensing
+and portability constraints early; revalidate relevant checks after later changes.
 
 ## Readiness checklist
 
@@ -61,8 +61,8 @@ to reuse local assets.
   The user excluded handling existing `.mb5` artwork and accepted the desktop
   results. The [cutover closeout](superpowers/plans/2026-12-20-ansi-only-cutover.md#closeout)
   records the scoped checks separately from that acceptance.
-  The [P8 format direction](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5)
-  now calls for `.ans`.
+  The [v2 solo browser drawer](v2-features.md#p8--solo-browser-drawer)
+  also uses `.ans` as its planned editable format.
 - [x] **P7 (P6.7). Acknowledgements and artwork — closed by user decision:**
   Keep the text acknowledgements, current LunaGlyph welcome artwork and icon.
   The source-tree cleanup removes obsolete Moebius media and their exclusive
@@ -109,4 +109,4 @@ testing does not establish Intel macOS support, remote latency limits drawing
 responsiveness assessment, and it grants no release authorization.
 
 P6 completion establishes readiness evidence only. It does not authorize public
-release; no automatic release occurs at P6 or P8.
+release.

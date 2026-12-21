@@ -32,9 +32,9 @@ a research item, not a first-release requirement.
 
 P5 is product refinement and polish; screen licensing and editable-project
 portability constraints early, before committing to font or storage features. P6
-is platform and distribution readiness, not public release approval. Public
-release follows planned milestones through P8 only when the user explicitly
-decides it is ready; milestone completion does not authorize publication.
+is the final first-release readiness milestone, not public release approval.
+P7 collaboration and P8 solo browser drawing are v2 targets. Public release
+requires the user's explicit approval after P6.
 
 ## Repository changes and commits
 

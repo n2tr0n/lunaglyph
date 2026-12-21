@@ -14,8 +14,10 @@ English-speaking artists drawing Taiwanese Big5-style artwork; incidental IME
 behavior is unvalidated and unsupported. Ordinary text input, Big5 character-bank
 drawing, and Chinese-character/byte-preserving import remain in scope.
 Release sequencing clarification (2026-10-19): P5 is product refinement and polish;
-P6 is platform and distribution readiness, not publication approval. Public release
-follows P5 through P8 only when the user explicitly decides it is ready.
+P6 is platform and distribution readiness, not publication approval.
+The user subsequently moved P7 collaboration and P8 solo browser drawing to v2.
+P6 is the final first-release readiness milestone; publication requires explicit
+user approval.
 
 ## 1. Purpose and success
 
@@ -124,10 +126,9 @@ a tool's convenience does not mean exporting CP437 characters into Big5 files.
 
 ### Deferred scope
 
-- Full collaboration/server and browser-drawer extensions are deferred beyond the
-  desktop milestones to P7 and P8 respectively; they are not discarded. P8 is a
-  solo browser drawer, not a collaboration client. Delivery and hosting details
-  remain to be designed.
+- [P7 Big5 collaboration](../v2-features.md#p7--big5-collaboration) and
+  [P8 solo browser drawer](../v2-features.md#p8--solo-browser-drawer) are
+  separate v2 targets.
 - Broad preservation of unrelated upstream file formats and character sets
 - Every Big5 vendor extension, HKSCS, or generic Unicode ANSI
 - Full terminal emulation or arbitrary browser text layout
@@ -315,7 +316,7 @@ Before implementing P1, review a Big5-only consolidation design and implementati
 plan: inventory dependencies, classify retain/adapt/retire, and preserve tested
 Big5 invariants while removing CP437-specific backend, legacy formats/font choices,
 and unrelated network routes. Do not delete shared tools solely because they came
-from Moebius. P2–P8 remain the broader production milestones below.
+from Moebius. P2–P6 remain the broader first-release milestones below.
 
 | Milestone | Deliverables | Acceptance gate |
 | --- | --- | --- |
@@ -325,18 +326,16 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P4. Artist-ready drawing workflow | All agreed essential tools, art-focused character picker, dual-colour creation/editing controls, user-assisted web-drawer comparisons, and the P3 editable/PNG workflow. | Tool tests and complete artist workflows demonstrate no unintended damage to bytes, attributes, or character boundaries. Supported repertoire and rendering limits are published. |
 | P4.5. Performance and responsiveness | Measure and improve drawing/editing responsiveness, especially on Windows, with Linux regression checks; see the [P4.5 plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md). | Reproducible baselines and profiles are recorded; agreed workload budgets are met; Big5, history, save/reopen and PNG correctness are unchanged; the user confirms improved Windows interaction. No timing targets are assumed before measurement. |
 | P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. The user confirmed LunaGlyph as the final project name. Substantial new features such as ANSI serialization need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
-| P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. Revalidate affected checks after P7/P8 changes. |
-| P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
-| P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
+| P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
 measures and improves responsiveness before P5 product refinement and polish.
 Screen rights and portability constraints early in P5; complete P6 platform and
-distribution readiness under the LunaGlyph name. The sequence is
-P5 refinement → P6 readiness → P7 collaboration → P8 solo browser drawer → separate,
-user-controlled public release. Completing P6 or P8 does not automatically authorize
-publication. P6 readiness remains necessary before any permitted distribution;
+distribution readiness under the LunaGlyph name. P6 is the final first-release
+readiness milestone. Public release is a separate user decision after P6; the
+[v2 backlog](../v2-features.md) does not gate that decision. P6 readiness remains
+necessary before any permitted distribution;
 content changed later needs relevant checks revalidated. V demonstrates minimal save/reopen
 and PNG early; P3 hardens them for the usable workflow. P5.11 closes the scoped
 offline and desktop BBS checks before P6. Live PTT validation is deferred to
@@ -551,8 +550,9 @@ any derived mapping asset separately. This is not public release approval.
 
 The user dropped `.mb5` portability and approved an ANSI-only cutover with no
 handling of existing `.mb5` artwork. The earlier late-v1 retirement target is
-superseded. Big5-UAO `.ans` is the only editable artwork format, including the
-direction for P8; PNG remains an export. Verify the desktop cutover in the
+superseded. Big5-UAO `.ans` is the only editable artwork format, including for
+the [v2 solo browser drawer](../v2-features.md#p8--solo-browser-drawer); PNG
+remains an export. Verify the desktop cutover in the
 [P6 readiness checklist](../platform-readiness.md#readiness-checklist).
 
 ### P3 scoped Linux closeout
