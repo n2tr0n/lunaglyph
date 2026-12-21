@@ -17,7 +17,9 @@ async function run(root) {
     const {createSession}=load("session"), {createProjectIO}=load("project-io");
     const {createCharacterCatalog}=load("character-banks"), {createCharacterBankView}=load("character-bank-view");
     const {importAnsi}=load("import"), {encodeProject}=load("project");
-    const config=name=>`${root}/app/big5/data/${name}.json`;
+    const config=name=>name === "private-slots-default-config"
+        ? `${root}/app/big5/data/${name}.json`
+        : `${root}/test/electron/fixtures/${name}.json`;
     const {fontPath,observedGlyphFonts,resourceConfigPaths}=await load("profile-config").loadLocalConfig(config("private-slots-default-config"));
     assert.deepEqual(resourceConfigPaths,[],"The normal-launch setup must not auto-load auxiliary configurations");
     assert.deepEqual([fontPath,...Object.values(observedGlyphFonts)],[

@@ -8,11 +8,7 @@ copyright: Copyright © 2022 Andy Herbert
 icon: icon.png
 files:
   - app/**/*
-  - "!app/big5/notification-tester.js"
-  - "!app/big5/data/{defined-glyph-resource-config,ptt-digits-default-config}.json"
   - "!app/fonts/roboto/README.md"
-  - "!app/img/{shifter,rectangle,ellipse}.png"
-  - "!app/img/selection_border{,_operation}.gif"
   - LICENSE.txt
   - scripts/build-big5-uao-profile.js
   - third-party/ruby/{BSDL,COPYING,LEGAL,README.md}

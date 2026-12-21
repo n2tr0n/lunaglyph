@@ -8,15 +8,14 @@ async function run({configPath}) {
     const bundle = await loadResourceBundle(configPath), {profile, renderer, rendering} = bundle;
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus});
     await require("./unified-picker-tests").interactionChecks({catalog, rendering});
-    // Exercise the actual document styles and panel margins, not the connecting screen.
-    document.querySelector('link[href$="connecting.css"]')?.remove();
-    for (const name of ["document", "toolbar"]) {
-        await new Promise((resolve, reject) => {
-            const link = document.createElement("link"); link.rel = "stylesheet";
-            link.href = new URL(`../../app/css/${name}.css`, `file://${__filename}`).href;
-            link.onload = resolve; link.onerror = reject; document.head.appendChild(link);
-        });
-    }
+    // Exercise the actual document stylesheet in the isolated bank view.
+    await new Promise((resolve, reject) => {
+        const link = document.createElement("link"); link.rel = "stylesheet";
+        link.href = new URL("../../app/css/document.css", `file://${__filename}`).href;
+        link.onload = resolve;
+        link.onerror = () => reject(new Error("Unable to load the document stylesheet"));
+        document.head.appendChild(link);
+    });
     document.body.dataset.backend = "big5";
     const panel = document.createElement("div"); panel.id = "big5-panel"; document.body.appendChild(panel);
     const host = document.createElement("div"); panel.appendChild(host);

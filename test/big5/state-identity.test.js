@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {stateIdentity} = require("../../app/big5/state-identity");
+const {stateIdentity} = require("./fixtures/state-identity");
 const {createBlank} = require("../../app/big5/model");
 const {profile, rendering} = require("./helpers");
 const blank = () => createBlank({columns: 4, rows: 1, profile: profile(), rendering: rendering()});

@@ -9,7 +9,7 @@ const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {encodeClipboard, decodeClipboard} = require("../../app/big5/clipboard-codec");
 const {extractBlock, planBlockEdit} = require("../../app/big5/block-edit");
 const {editRow} = require("../../app/big5/row-edit");
-const {createHistory} = require("../../app/big5/history");
+const {createHistory} = require("./fixtures/history");
 const p = profile(), r = rendering();
 const blank = () => createBlank({columns: 6, rows: 1, profile: p, rendering: r});
 const imported = () => importAnsi(Buffer.from([0xa2, 0xcc, 65]), p, r);

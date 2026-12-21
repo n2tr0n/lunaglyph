@@ -34,7 +34,7 @@ wrap(require("../../app/big5/session-freehand"), "createFreehandCoordinator", cr
         return pending;
     }};
 });
-wrap(require("../../app/big5/state-identity"), "stateIdentity", identity => (...args) =>
+wrap(require("../big5/fixtures/state-identity"), "stateIdentity", identity => (...args) =>
     inPanelInputRefresh ? sync("panelInputHash", identity, args) : identity(...args));
 const dirtyCandidates = new WeakMap();
 wrap(require("../../app/big5/edit-history"), "createEditHistory", create => (...args) => {

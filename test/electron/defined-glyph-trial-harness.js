@@ -27,7 +27,7 @@ async function run(root, config) {
     assert.equal(hash(ref), "b48384d0a9907405faee0083c732026d1aa26cd3b10974b6c6c644ebbaf830b3");
     const {rows} = JSON.parse(ref);
     const registryAt = defaultConfigPath => createResourceRegistry({defaultConfigPath, loadBundle: loadResourceBundle});
-    const normalPath = `${root}/app/big5/data/ptt-digits-default-config.json`;
+    const normalPath = `${root}/test/electron/fixtures/ptt-digits-default-config.json`;
     const trialRegistry = registryAt(config), normalRegistry = registryAt(normalPath);
     const trial = await trialRegistry.defaultBundle(), normal = await normalRegistry.defaultBundle();
     const {profile, renderer, rendering} = trial;

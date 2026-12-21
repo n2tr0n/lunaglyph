@@ -16,9 +16,8 @@ const watchdog = prototype ? null : setTimeout(() => { console.error("Personal b
 app.whenReady().then(async () => {
     const win = new BrowserWindow({show: true, width: 1280, height: 900, webPreferences: {nodeIntegration: true, contextIsolation: false, sandbox: false}});
     win.webContents.on("console-message", (event, level, message) => { if (message.startsWith("PASS:") || level >= 2) console.log(message); });
-    await win.loadFile(path.resolve(__dirname, "../../app/html/connecting.html"));
+    await win.loadFile(path.join(__dirname, "fixtures/blank-window.html"));
     await win.webContents.executeJavaScript("document.body.replaceChildren(); void 0");
-    await win.webContents.executeJavaScript("document.querySelectorAll('link[rel=stylesheet]').forEach(link => { if (new URL(link.href).pathname.endsWith('/connecting.css')) link.remove(); }); void 0");
     const css = pathToFileURL(path.resolve(__dirname, "../../app/css/big5.css")).href;
     await win.webContents.executeJavaScript(`new Promise((resolve,reject)=>{const link=Object.assign(document.createElement('link'),{rel:'stylesheet',href:${JSON.stringify(css)}});link.onload=()=>resolve(true);link.onerror=()=>reject(Error('Stylesheet failed'));document.head.append(link)})`);
     const modulePath = path.resolve(__dirname, prototype ? "personal-bank-prototype.js" : "personal-bank-view-tests.js");

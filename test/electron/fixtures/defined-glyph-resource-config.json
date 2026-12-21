@@ -1,5 +1,5 @@
 {
-  "profilePath": "ruby-uao-v1.json",
+  "profilePath": "../../../app/big5/data/ruby-uao-v1.json",
   "profileHash": "0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8",
   "fontPath": "/usr/share/fonts/truetype/arphic/uming.ttc",
   "fontHash": "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2",

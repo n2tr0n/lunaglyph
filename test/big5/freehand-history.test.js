@@ -4,7 +4,7 @@ const {profile, rendering} = require("./helpers");
 const {createBlank} = require("../../app/big5/model");
 const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
 const {createEditHistory} = require("../../app/big5/edit-history");
-const {createHistory} = require("../../app/big5/history");
+const {createHistory} = require("./fixtures/history");
 test("effective dirty queries compare candidate artwork against the existing checkpoint without moving history", () => {
     const p = profile(), state = createBlank({columns: 8, rows: 1, profile: p, rendering: rendering()});
     const before = createEditorSnapshot(state, {}, p), candidate = structuredClone(before);

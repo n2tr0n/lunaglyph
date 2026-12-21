@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
         win.webContents.sendInputEvent(input);
         return true;
     });
-    await win.loadFile(path.resolve(__dirname, "../../app/html/connecting.html"));
+    await win.loadFile(path.join(__dirname, "fixtures/blank-window.html"));
     await win.webContents.executeJavaScript("document.body.replaceChildren(); void 0");
     const stylesheet = pathToFileURL(path.resolve(__dirname, "../../app/css/big5.css")).href;
     await win.webContents.executeJavaScript(`new Promise((resolve, reject) => { const link = Object.assign(document.createElement("link"), {rel: "stylesheet", href: ${JSON.stringify(stylesheet)}}); link.onload = () => resolve(true); link.onerror = () => reject(Error("Unable to load production Big5 stylesheet")); document.head.appendChild(link); })`);

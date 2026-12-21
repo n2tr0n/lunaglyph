@@ -1,6 +1,6 @@
 "use strict";
-const {captureReplacePlan} = require("./replace-command");
-const {createReplaceWork, planReplaceWorkBatch} = require("./replace-work");
+const {captureReplacePlan} = require("../../../app/big5/replace-command");
+const {createReplaceWork, planReplaceWorkBatch} = require("../../../app/big5/replace-work");
 
 function planReplaceBatch(before, plan, profile) {
     const {from, to, targets} = captureReplacePlan(plan);

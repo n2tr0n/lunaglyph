@@ -48,7 +48,7 @@ async function run({win, scratch}) {
     assert.equal(rejected.error.code, "UNAUTHORIZED");
     assert.equal(await fs.readFile(prefsFile, "utf8"), afterAuthorized);
     const windowAPI = require("../../app/window");
-    const modal = await windowAPI.new_modal("app/html/rendering.html", {width: 200, height: 80, parent: win});
+    const modal = await windowAPI.new_modal("test/electron/fixtures/blank-window.html", {width: 200, height: 80, parent: win});
     assert.equal(modal.getParentWindow(), win, "Generic modal creation retains its document parent");
     const controllerPath = path.resolve(__dirname, "../../app/big5/controller");
     const stateBeforeModalRequests = await win.webContents.executeJavaScript(`require(${JSON.stringify(controllerPath)}).ready.then(ui=>ui.session.snapshot())`);

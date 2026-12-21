@@ -38,7 +38,10 @@ exports.run = async ({scratch}) => {
     assert.ok(root, 'production window needs bottom notification panel');
     assert.equal($('big5-test-messages'), null, 'normal production startup must not construct the test-message button');
     assert.equal($('big5-notification-tester'), null, 'normal production startup must not construct the message tester');
-    const tester = require('../../app/big5/notification-tester').createNotificationTester({document, push: ui.notify,
+    const fixtureStyle = document.createElement('style');
+    fixtureStyle.textContent = fs.readFileSync(path.join(__dirname, 'fixtures/notification-tester.css'), 'utf8');
+    document.head.append(fixtureStyle);
+    const tester = require('./fixtures/notification-tester').createNotificationTester({document, push: ui.notify,
         allowed: () => !document.getElementById('big5-settings-modal')});
     window.addEventListener('unload', tester.dispose, {once: true});
     const list = $('big5-notification-list'), entries = () => [...list.children];
@@ -142,6 +145,7 @@ exports.run = async ({scratch}) => {
     await mouse(r.x + 20, r.y + 8, 'mousePressed', {button: 'left', buttons: 1, clickCount: 1});
     await mouse(r.x + 70, r.y + 28, 'mouseMoved', {button: 'left', buttons: 1}); await mouse(r.x + 70, r.y + 28, 'mouseReleased', {button: 'left', buttons: 0, clickCount: 1});
     assert.notEqual(testerPanel.getBoundingClientRect().left, initialLeft, 'trusted pointer drag moves the tester');
+    assert.equal(document.activeElement, header, 'drag handle owns focus');
     const edgeHeader = header.getBoundingClientRect();
     await mouse(edgeHeader.x + 20, edgeHeader.y + 8, 'mousePressed', {button: 'left', buttons: 1, clickCount: 1});
     await mouse(innerWidth - 5, edgeHeader.y + 8, 'mouseMoved', {button: 'left', buttons: 1});
@@ -167,6 +171,17 @@ exports.run = async ({scratch}) => {
     ui.notify({message: 'keep through canceled Close'}); const closing = await ui.handleCommand({type: 'close'});
     assert.equal(closing.closed, false); assert.ok($('big5-notifications')); assert.match(list.textContent, /keep through canceled/);
     $('big5-test-messages').click(); $('big5-test-generate').click(); assert.ok(entries().at(-1).textContent.includes('SIMULATED'));
+    assert.equal(ui.session.snapshot().canUndo, true, 'native Undo has a real edit to undo');
+    header.focus();
+    const beforeUndo = snapshot();
+    const undoKey = {key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90,
+        modifiers: process.platform === 'darwin' ? 4 : 2};
+    for (const type of ['keyDown', 'keyUp']) {
+        await ipcRenderer.invoke('notification-test-input', {method: 'Input.dispatchKeyEvent',
+            params: {type, ...undoKey}});
+    }
+    await ui.idle();
+    assert.equal(snapshot(), beforeUndo, 'native Undo must not reach the artwork while the tester handle has focus');
     console.log('PASS canceled Close retains live notification/tester lifecycle');
     const beforeModal = snapshot(), messagesBeforeModal = list.textContent;
     await ui.handleCommand({type: 'showSettings'});

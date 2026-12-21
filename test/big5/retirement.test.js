@@ -4,13 +4,19 @@ const path = require('node:path');
 const test = require('node:test');
 
 const root = path.resolve(__dirname, '../..');
-const retiredMoebiusPages = ['changelog', 'cheatsheet', 'controlcharacters', 'numpad_mappings', 'splash_screen'];
+const retiredMoebiusPages = [
+    'changelog', 'cheatsheet', 'controlcharacters', 'numpad_mappings', 'splash_screen',
+    'connecting', 'fkey_prefs', 'new_connection', 'preferences', 'rendering',
+    'resize', 'sauce', 'select_attribute'
+];
 const retiredMoebiusMedia = [
     'build/alpha-king-moebius-masked.ans', 'build/ans', 'build/png', 'build/icons',
     'build/document_icon.icns', 'build/document_icon.ico', 'build/icon.icns', 'build/icon.ico', 'build/icon.png',
     'docs/acknowledgements.png', 'docs/favicon.png', 'docs/favicon_192.png', 'docs/latest.json',
     'docs/screenshot.png', 'docs/splash_screen.png', 'docs/lunaglyph.png', 'third-party/pb4.png',
     'app/fonts/amiga', 'app/fonts/c64', 'app/fonts/ibm',
+    'app/img/shifter.png', 'app/img/rectangle.png', 'app/img/ellipse.png',
+    'app/img/selection_border.gif', 'app/img/selection_border_operation.gif',
     ...['active', 'away', 'idle', 'web'].flatMap(status => [
         `app/img/${status}_indicator.png`, `build/${status}_indicator.pxd`
     ])
@@ -20,14 +26,24 @@ const retiredPaths = [
     'app/web_client/script.js', 'app/web_client/web_canvas.js', 'app/web_client/web_doc.js',
     'server/index.html', 'server/script.js', 'server/style.css',
     'app/big5/project.js', 'app/big5/project-io.js', 'app/big5/resources.js',
+    'app/big5/history.js', 'app/big5/state-identity.js', 'app/big5/replace-edit.js',
+    'app/big5/notification-tester.js', 'app/big5/data/defined-glyph-resource-config.json',
+    'app/big5/data/ptt-digits-default-config.json',
+    'app/document/doc.js', 'app/document/palette.js', 'app/document/input', 'app/document/tools',
+    'app/document/ui/canvas.js', 'app/document/ui/chat.js', 'app/document/ui/ui.js',
+    'app/libtextmode', 'app/modals', 'app/hourly_saver.js', 'app/senders.js',
+    'app/touchbar.js', 'app/css/requester.css', 'app/css/toolbar.css',
     'test/big5/project.test.js', 'test/big5/project-io.test.js',
     'test/big5/project-save-failures.test.js', 'test/big5/resources.test.js',
     'test/electron/legacy-tests.js', 'test/electron/modal-tests.js'
 ];
-const removedPackages = ['browserify', 'express', 'ws', 'discord-rpc', 'discord.js', 'jquery', 'react', 'react-dom'];
+const removedPackages = [
+    'browserify', 'express', 'ws', 'discord-rpc', 'discord.js', 'jquery', 'react', 'react-dom',
+    'linkify-plugin-ticket', 'linkify-string', 'linkifyjs'
+];
 const retainedVersions = {
     '@electron/remote': '2.1', electron: '28.0', 'electron-builder': '24.9', json5: '2.2',
-    'linkify-plugin-ticket': '4.1', 'linkify-string': '4.1', linkifyjs: '4.1', minimist: '1.2', 'upng-js': '2.1'
+    minimist: '1.2', 'upng-js': '2.1'
 };
 
 test('retired_direct_dependencies_are_absent', () => {
@@ -55,7 +71,10 @@ test('lockfile_retirement_matches_task1_records_except_npm_classification_flags'
     const baselinePaths = baseline.packagePaths;
     const currentPaths = Object.keys(current.packages).filter(name => name.startsWith('node_modules/'));
     const removedPaths = baselinePaths.filter(name => !Object.hasOwn(current.packages, name));
-    assert.equal(removedPaths.length, 226, 'exclusive package branches removed');
+    assert.equal(removedPaths.length, 229, 'exclusive package branches removed');
+    for (const name of ['linkify-plugin-ticket', 'linkify-string', 'linkifyjs']) {
+        assert.ok(removedPaths.includes(`node_modules/${name}`), `${name} removed from the lockfile`);
+    }
     assert.deepEqual(currentPaths.filter(name => !Object.hasOwn(baseline.packages, name)), [], 'no package records added');
 
     const changedRecords = [];
@@ -105,41 +124,26 @@ test('retired Moebius screens and media are absent from the source tree', () => 
     }
 });
 
-test('preserved_migration_and_attribution_sources_exist', () => {
+test('preserved_application_and_attribution_sources_exist', () => {
     const preservedPaths = [
         'LICENSE.txt', 'app/big5-config-ipc.js', 'app/big5-config-validation.js',
         'app/big5/config-selection.js', 'app/big5/controller.js', 'app/big5/font-resource.js',
-        'app/big5/geometry.js', 'app/big5/history.js', 'app/big5/import.js', 'app/big5/input.js',
+        'app/big5/geometry.js', 'app/big5/import.js', 'app/big5/input.js',
         'app/big5/model.js', 'app/big5/operations.js', 'app/big5/panel.js', 'app/big5/preference-store.js',
         'app/big5/profile-config.js', 'app/big5/profile.js', 'app/big5/renderer.js',
         'app/big5/resource-bundle.js', 'app/big5/runtime.js', 'app/big5/session.js', 'app/big5/util.js',
-        'app/controller.js', 'app/css/acknowledgements.css', 'app/css/big5.css', 'app/css/connecting.css',
-        'app/css/document.css', 'app/css/fkey_prefs.css', 'app/css/global.css', 'app/css/new_connection.css',
-        'app/css/preferences.css', 'app/css/rendering.css', 'app/css/requester.css', 'app/css/toolbar.css',
-        'app/document/doc.js', 'app/document/input/keyboard.js', 'app/document/input/mouse.js',
-        'app/document/palette.js', 'app/document/tools/brush.js', 'app/document/tools/brushes.js',
-        'app/document/tools/clipboard.js', 'app/document/tools/cursor.js',
-        'app/document/tools/ellipse_filled.js', 'app/document/tools/ellipse_outline.js',
-        'app/document/tools/fill.js', 'app/document/tools/line.js', 'app/document/tools/overlay.js',
-        'app/document/tools/rectangle_filled.js', 'app/document/tools/rectangle_outline.js',
-        'app/document/tools/sample.js', 'app/document/tools/select.js', 'app/document/tools/shifter.js',
-        'app/document/ui/canvas.js', 'app/document/ui/chat.js', 'app/document/ui/ui.js',
+        'app/controller.js', 'app/css/acknowledgements.css', 'app/css/big5.css',
+        'app/css/document.css', 'app/css/global.css',
         'app/document/ui/workspace-controls.js', 'app/document/ui/workspace-view.js', 'app/file-routing.js',
-        'app/hourly_saver.js', 'app/html/acknowledgements.html', 'app/html/connecting.html',
-        'app/html/document.html', 'app/html/fkey_prefs.html', 'app/html/new_connection.html',
-        'app/html/preferences.html', 'app/html/rendering.html', 'app/html/resize.html', 'app/html/sauce.html',
-        'app/html/select_attribute.html', 'app/img/arrow_left.png', 'app/img/arrow_right.png',
-        'app/img/brush.png', 'app/img/crosshair.png', 'app/img/crosshair_2x.png', 'app/img/ellipse.png',
+        'app/html/acknowledgements.html', 'app/html/document.html', 'app/html/keyboard-shortcuts.html',
+        'app/html/welcome.html', 'app/img/arrow_left.png', 'app/img/arrow_right.png',
+        'app/img/brush.png', 'app/img/crosshair.png', 'app/img/crosshair_2x.png',
         'app/img/ellipse_filled.png', 'app/img/ellipse_outline.png', 'app/img/fill.png', 'app/img/line.png',
-        'app/img/rectangle.png', 'app/img/rectangle_filled.png', 'app/img/rectangle_outline.png',
+        'app/img/rectangle_filled.png', 'app/img/rectangle_outline.png',
         'app/img/sample.png', 'app/img/select.png', 'app/img/selected_bg.png', 'app/img/selected_fg.png',
-        'app/img/selection_border.gif', 'app/img/selection_border_operation.gif', 'app/img/shifter.png',
-        'app/libtextmode/ansi.js', 'app/libtextmode/binary_text.js', 'app/libtextmode/canvas.js',
-        'app/libtextmode/encodings.js', 'app/libtextmode/font.js', 'app/libtextmode/libtextmode.js',
-        'app/libtextmode/palette.js', 'app/libtextmode/textmode.js', 'app/libtextmode/xbin.js',
-        'app/modals/fkey_prefs.js', 'app/modals/resize.js', 'app/modals/sauce.js',
-        'app/modals/select_attribute.js', 'app/prefs.js', 'app/senders.js', 'app/touchbar.js',
-        'app/windows/acknowledgements.js', 'app/windows/new_connection.js', 'app/windows/preferences.js',
+        'app/img/welcome-art.png', 'app/fonts/roboto/OFL.txt', 'app/fonts/roboto/Roboto-Regular.ttf',
+        'app/prefs.js', 'app/windows/acknowledgements.js', 'app/windows/keyboard-shortcuts.js',
+        'app/windows/welcome.js',
         'test/big5/compare.test.js', 'test/big5/config-ipc.test.js', 'test/big5/config-persistence.test.js',
         'test/big5/config-selection.test.js', 'test/big5/corpus-cli.test.js',
         'test/big5/corpus-profile.test.js', 'test/big5/corpus.test.js', 'test/big5/file-routing.test.js',
@@ -158,7 +162,6 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         'test/electron/startup-tests.js', 'test/electron/ui-harness.js', 'test/electron/window-tests.js',
         'test/electron/workflow-tests.js'
     ];
-    assert.equal(preservedPaths.length, 149, 'Reviewed public preservation inventory size');
     for (const name of preservedPaths) assert.equal(fs.existsSync(path.resolve(root, name)), true, name);
     // These literal requires occur inside renderer JavaScript strings. Their
     // resolution base is app/html/document.html, or an absolute path is built

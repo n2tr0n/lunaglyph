@@ -10,9 +10,8 @@ app.setPath("userData", userData);
 const watchdog = setTimeout(() => { console.error("Personal bank manager timeout; STOP, no retry"); app.exit(1); }, 115000);
 app.whenReady().then(async () => {
     const win = new BrowserWindow({show: true, webPreferences: {nodeIntegration: true, contextIsolation: false, sandbox: false}});
-    await win.loadFile(path.resolve(__dirname, "../../app/html/connecting.html"));
+    await win.loadFile(path.join(__dirname, "fixtures/blank-window.html"));
     await win.webContents.executeJavaScript("document.body.replaceChildren(); void 0");
-    await win.webContents.executeJavaScript("document.querySelectorAll('link[rel=stylesheet]').forEach(link => { if (new URL(link.href).pathname.endsWith('/connecting.css')) link.remove(); }); void 0");
     const css = pathToFileURL(path.resolve(__dirname, "../../app/css/big5.css")).href;
     await win.webContents.executeJavaScript(`new Promise((resolve, reject) => { const link = Object.assign(document.createElement("link"), {rel:"stylesheet",href:${JSON.stringify(css)}}); link.onload=()=>resolve(true); link.onerror=()=>reject(Error("stylesheet failed")); document.head.appendChild(link); })`);
     const modulePath = path.resolve(__dirname, "personal-bank-manager-tests.js");

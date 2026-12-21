@@ -1,5 +1,5 @@
-const {fail, freeze} = require("./util");
-const {validateState} = require("./model");
+const {fail, freeze} = require("../../../app/big5/util");
+const {validateState} = require("../../../app/big5/model");
 const {stateIdentity} = require("./state-identity");
 
 function createHistory(initial) {

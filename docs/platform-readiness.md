@@ -95,6 +95,18 @@ to reuse local assets.
   from outside the checkout. This host needed test-only `--no-sandbox`.
   Inspected the unpacked build for notices and absence of the removed assets.
   Logs: `/tmp/opencode/lunaglyph-p611-sHiMRN/`.
+  A follow-up removed the dormant Moebius editor, its legacy windows, unused
+  artwork and styles, and the three chat dependencies. Source preserved by
+  the earlier [P1 audit](architecture/p1-dependency-audit.md#preservation-and-migration-completeness)
+  remains in history at `a530393`. The active Big5 editor, shared workspace,
+  acknowledgement and license files, and legacy IPC rejection guards remain.
+  Test-only helpers and trial configs moved under `test/`. The fresh-clone
+  unpacked Linux build and split-colour ANSI launch passed without private
+  inputs. Configured core checks passed (1,441 tests); the Xvfb zoom and
+  authentic ANSI save/reopen checks passed with test-only `--no-sandbox`.
+  Logs: `/tmp/opencode/lunaglyph-app-cleanup-E9FI1v/`,
+  `/tmp/opencode/lunaglyph-cleanup-regression-7tKJPp/`, and
+  `/tmp/opencode/lunaglyph-cleanup-ansi-r7rU9I/`.
 - [ ] **P12. New logo screen:** Agree on the design and placement, then add
   the new LunaGlyph logo screen.
 - [ ] **P13. Basic versioning:** Decide and document how to number pre-alpha

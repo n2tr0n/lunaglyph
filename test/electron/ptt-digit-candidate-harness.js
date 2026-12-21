@@ -22,7 +22,7 @@ async function run(root,config){
     const registryAt=defaultConfigPath=>createResourceRegistry({defaultConfigPath,loadBundle:loadResourceBundle});
     const registry=registryAt(config), candidate=await registry.defaultBundle();
     const dir=path.dirname(config), older=registryAt(path.join(dir,"review-config.json")), prior=await older.defaultBundle();
-    const tracked=registryAt(`${root}/app/big5/data/ptt-digits-default-config.json`);
+    const tracked=registryAt(`${root}/test/electron/fixtures/ptt-digits-default-config.json`);
     const plain=await loadResourceBundle(`${root}/app/big5/data/default-config.json`);
     assert.equal(plain.rendering.id,"converter-canvas-v1");
     assert.equal(plain.profile.lookup([0x98,0x44]).unicode,"➍");

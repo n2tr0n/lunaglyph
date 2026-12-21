@@ -50,9 +50,6 @@
   "dependencies": {
     "@electron/remote": "2.1",
     "json5": "2.2",
-    "linkify-plugin-ticket": "4.1",
-    "linkify-string": "4.1",
-    "linkifyjs": "4.1",
     "minimist": "1.2",
     "upng-js": "2.1"
   }

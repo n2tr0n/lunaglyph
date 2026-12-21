@@ -1,4 +1,4 @@
-const {hash} = require("./util");
+const {hash} = require("../../../app/big5/util");
 
 function canonical(value) {
     if (Array.isArray(value)) return value.map(canonical);

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {createHistory} = require("../../app/big5/history");
+const {createHistory} = require("./fixtures/history");
 const {createBlank, unitAt} = require("../../app/big5/model");
 const {applyOperation} = require("../../app/big5/operations");
 const {profile, rendering} = require("./helpers");

@@ -255,7 +255,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     const invalidateLeave = () => { leaveGeneration++; };
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!resizeOwner || !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
-        !!target?.closest?.('#big5-notifications, #big5-notification-tester, #big5-test-messages') || (formFocused(target) && !input?.ownsFocus(target));
+        !!target?.closest?.('#big5-notifications') || (formFocused(target) && !input?.ownsFocus(target));
     function setDrawingGrid(preset, requestId) {
         const status = session.snapshot();
         if (!status.closed && !status.saving && !leavePending && !pendingDocumentChanges &&
