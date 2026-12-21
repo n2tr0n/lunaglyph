@@ -14,7 +14,7 @@ function pauseSelectionMotion() {
 async function authenticDrag({scratch}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); };
-    const file = require("node:path").join(scratch, "pre-diagnosis.mb5");
+    const file = require("node:path").join(scratch, "pre-diagnosis.ans");
     await ok({type: "saveAs", destination: file});
     await ok({type: "open", path: require("node:path").resolve(".local-corpus/intake/ANS/503.ans"), kind: "ansi"});
     const faults = require("./selection-faults"), events = [];
@@ -50,7 +50,7 @@ async function authenticDrag({scratch}) {
             await ok({type: "deselect"});
         }
         ui.controls.actualSize(); $("viewport").scrollTop = 0; $("viewport").scrollLeft = 0;
-        await ok({type: "open", path: file, kind: "project"});
+        await ok({type: "open", path: file, kind: "ansi"});
         console.log("PASS: authentic503 rapid trusted held-frame publication/paint/capture/focus/scroll/zoom; missing-outline not reproduced");
     } finally { for (const type of ["pointerdown", "pointermove", "gotpointercapture", "lostpointercapture", "pointerup"]) document.removeEventListener(type, trace, true); }
 }
@@ -166,13 +166,12 @@ async function heldPointer() {
 async function placements({scratch}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const snap = () => ui.session.snapshot(), ok = async cmd => { const r = await ui.command(cmd); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
-    const file = require("node:path").join(scratch, "revision-native-placements.mb5");
-    await ok({type: "deselect"}); await ok({type: "saveAs", destination: file});
-    const project = JSON.parse(await require("node:fs/promises").readFile(file, "utf8"));
-    project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
-    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
-    await require("node:fs/promises").writeFile(file, JSON.stringify(project));
-    await ok({type: "open", path: file, kind: "project"});
+    const file = require("node:path").join(scratch, "revision-native-placements.ans");
+    await ok({type: "deselect"});
+    const emptyState = structuredClone(snap().state);
+    emptyState.cells = emptyState.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
+    await require("./selection-ansi-fixtures").write(emptyState, file);
+    await ok({type: "open", path: file, kind: "ansi", confirm: async () => "discard"});
     await ok({type: "place", x: 77, y: 0, bytes: [65], attrs: [{fg: 3, bg: 4}]});
     await ok({type: "place", x: 78, y: 0, bytes: [164,64], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     await ok({type: "selectRectangle", anchor: {x: 77, y: 0}, focus: {x: 79, y: 0}});
@@ -339,11 +338,11 @@ async function attributePicker({scratch}) {
     document.body.append(form); form.focus();
     try { await key("Escape"); assert.equal(shown(), false); assert.equal(document.activeElement, form); }
     finally { form.remove(); ui.focusArtwork(); }
-    const project = require("node:path").join(scratch, "attribute-picker-reopen.mb5");
+    const project = require("node:path").join(scratch, "attribute-picker-reopen.ans");
     await ok({type: "saveAs", destination: project});
     await assertOpens("before a document replacement");
     const epoch = snap().documentEpoch;
-    await ok({type: "open", kind: "project", path: project});
+    await ok({type: "open", kind: "ansi", path: project});
     assert.equal(snap().documentEpoch, epoch + 1);
     assertClosed();
     await assertOpens("in the replacement document"); await key("Escape"); assertClosed();

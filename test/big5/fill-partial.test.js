@@ -1,4 +1,5 @@
 const test = require("node:test"), assert = require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {profileData, rendering} = require("./helpers");
 const {createProfile} = require("../../app/big5/profile");
 const {createBlank} = require("../../app/big5/model");
@@ -61,8 +62,8 @@ test("an isolated bright space and an unrepresentable connected partial stay unc
 
 test("partial conversion Undo Redo restores encoded identity, split attributes and selected-half context exactly", async () => {
     const state = glyph(blank(2),0,0x65);
-    const s = createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
-    await s.dispatch({type:"open",kind:"project",path:"/partial.mb5"});
+    const s = createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
+    await s.dispatch({type:"open",kind:"ansi",path:"/partial.ans"});
     await s.dispatch({type:"select",x:1,y:0});
     const context = () => {const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};}, before=context();
     const req = {...request(state,1,19),documentEpoch:s.snapshot().documentEpoch};
@@ -119,8 +120,8 @@ test("a skipped bright space does not prevent exact partial FG editing or reach 
 
 test("exact all-source-colour re-pairing normalizes cursor and selected half and restores exact Undo Redo context", async () => {
     const state=glyph(blank(4),1,0x6d);state.cells[1].fg=0;state.cells[2].bg=0;
-    const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
-    await s.dispatch({type:"open",kind:"project",path:"/odd.mb5"});
+    const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
+    await s.dispatch({type:"open",kind:"ansi",path:"/odd.ans"});
     await s.dispatch({type:"moveCursor",action:{type:"point",x:2,y:0}});await s.dispatch({type:"select",x:2,y:0});
     const context=()=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};},before=context();
     const req={...request(state),documentEpoch:s.snapshot().documentEpoch};

@@ -1,10 +1,12 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createSession}=require('../../app/big5/session'),{profile,rendering}=require('./helpers');
+const {encodeAnsi}=require('../../app/big5/ansi-write');
+const {assertAnsiGrid}=require('../ansi-grid.cjs');
 function setup(){
-    const p=profile(),options={allowed:true},saved=[],exported=[];
-    const s=createSession({profile:p,rendering:rendering(),lineInputAllowed:()=>options.allowed,
-        io:{async save({state,destination}){if(options.saveFail)throw Error('save failed');saved.push(state);return {savedState:state,path:destination};},async open(){return {state:options.openState,blockedReasons:[]};}},
+    const p=profile(),options={allowed:true},saved=[],exported=[],defaults={profile:p,rendering:rendering()};
+    const s=createSession({...defaults,ansiDefaults:defaults,lineInputAllowed:()=>options.allowed,
+        io:{async saveAnsi({state,destination}){if(options.saveFail)throw Error("save failed");saved.push(state);return {path:destination,canonicalPath:destination};},async openAnsi(file){return {bytes:encodeAnsi(options.openState,defaults),canonicalPath:file};}},
         renderer:{glyphStatus:()=>({available:true}),async render(state){if(options.gate){options.started();await options.gate;}if(options.fail)throw Error('render failed');return {state,canvases:[]};},async exportPng(state){exported.push(state);return Buffer.from('PNG');}}});
     const token=(id=1)=>({lineId:id,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint});
     const cmd=(type,extra={},id=1)=>({type,...token(id),...extra});
@@ -37,7 +39,7 @@ test('held command cancels but released Save/PNG/Undo waits for final raster',as
         const starting=s.dispatch(begin());
         const reached=await Promise.race([g.reached.then(()=>true),starting.then(r=>r.ok?true:r)]);assert.equal(reached,true,JSON.stringify(reached));
         const ending=released?s.dispatch(cmd('commitLine')):Promise.resolve();
-        const doing=s.dispatch({type:action,...(['save','saveAs'].includes(action)?{destination:'/work.mb5'}:{})});g.release();
+        const doing=s.dispatch({type:action,...(['save','saveAs'].includes(action)?{destination:'/work.ans'}:{})});g.release();
         const results=await Promise.all([starting,ending,doing]);assert.equal(results.at(-1).ok,true,JSON.stringify(results));
         if(saved.length)assert.equal(saved[0].cells[0].bg,released?6:0);
         if(exported.length)assert.equal(exported[0].cells[0].bg,released?6:0);
@@ -62,8 +64,8 @@ test('half-grid update cannot enter ordinary candidate and ordinary points canno
 test('source/resource replacement retires released work and canceled close never resumes held work',async t=>{
     const {s,options,begin,cmd}=setup(),base=context(s);options.openState=base.state;const g=gate(options);t.after(g.release);
     const starting=s.dispatch(begin());const reached=await Promise.race([g.reached.then(()=>true),starting.then(r=>r.ok?true:r)]);assert.equal(reached,true,JSON.stringify(reached));
-    const ending=s.dispatch(cmd('commitLine')),opening=s.dispatch({type:'open',kind:'project',path:'/next.mb5',confirm:async()=> 'discard'});
-    g.release();await Promise.all([starting,ending,opening]);assert.equal(s.snapshot().documentEpoch,1);assert.deepEqual(s.snapshot().state,base.state);
+    const ending=s.dispatch(cmd('commitLine')),opening=s.dispatch({type:'open',kind:'ansi',path:'/next.ans',confirm:async()=> 'discard'});
+    g.release();await Promise.all([starting,ending,opening]);assert.equal(s.snapshot().documentEpoch,1);assertAnsiGrid(base.state.cells,s.snapshot().state.cells);
     await s.dispatch({type:'place',x:20,y:0,bytes:[65]});const changed=context(s);assert.equal((await s.dispatch(begin('Line',{},2))).ok,true);
     assert.equal((await s.dispatch({type:'close',confirm:async()=> 'cancel'})).canceled,true);assert.deepEqual(context(s),changed);assert.equal(s.snapshot().line,null);
 });

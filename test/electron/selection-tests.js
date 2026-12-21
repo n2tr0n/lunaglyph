@@ -178,18 +178,19 @@ async function clickFailure({scratch}) {
     await key("Escape"); assert.equal(snap().canUndo, true); assert.equal(snap().canRedo, true);
     await ok({type: "redo"}); assert.deepEqual(snap().state, second.state); await ok({type: "undo"});
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
-    const fixture = require("node:path").join(scratch, "click-epoch.mb5");
+    const fixture = require("node:path").join(scratch, "click-epoch.ans");
     await ok({type: "saveAs", destination: fixture});
     clipboard.writeText("P"); await ok({type: "beginPaste"});
     const epoch = snap().documentEpoch; faults.takeCommands();
     faults.afterNextPosition(async result => {
         assert.equal(result.ok, true);
-        await ok({type: "open", path: fixture, kind: "project"});
+        await ok({type: "open", path: fixture, kind: "ansi"});
     });
     await pointer("pointerdown", 20, 4); await pointer("pointerup", 20, 4);
     assert.deepEqual(faults.takeCommands(), ["positionPreview", "open"], "Captured click epoch forbids placement after real document activation");
     assert.equal(snap().documentEpoch, epoch + 1); assert.equal(snap().preview, null);
-    assert.deepEqual(snap().state, initial.state); assert.equal(snap().dirty, false);
+    assert.deepEqual({...snap().state, source: undefined}, {...initial.state, source: undefined});
+    assert.equal(snap().dirty, false);
     assert.equal(snap().canUndo, false); assert.equal(snap().canRedo, false);
     await ui.idle();
     return "PASS: click render failure retains destination/artwork/context/Undo+Redo; invalid click visibly rejects; captured epoch forbids post-activation placement";
@@ -428,15 +429,14 @@ async function interaction({scratch}) {
     const canceledDrag = snap().rectangle; await pointer("pointermove", 15, 5); assert.deepEqual(snap().rectangle, canceledDrag, "Pointer cancel releases drag");
     await key("Escape");
     const s = snap();
-    console.log(await ipcRenderer.invoke("p2c-status-tests", {path: s.projectPath, sourcePath: s.sourcePath, dirty: s.dirty, saving: s.saving,
+    console.log(await ipcRenderer.invoke("p2c-status-tests", {path: s.savePath, sourcePath: s.sourcePath, dirty: s.dirty, saving: s.saving,
         canUndo: s.canUndo, canRedo: s.canRedo, blocked: false, selectionMode: s.selectionMode, hasRectangle: !!s.rectangle, previewValid: !!s.preview?.valid, editMode: s.editMode}));
     // Synthetic tall UI fixture only; authentic P2c workflows belong to Task 6.
-    const fs = require("node:fs/promises"), path = require("node:path"), fixture = path.join(scratch, "selection-tall.mb5");
-    await ok({type: "saveAs", destination: fixture});
-    const project = JSON.parse(await fs.readFile(fixture, "utf8")); project.state.rows = 103;
-    project.state.cells = Array.from({length: project.state.columns * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
-    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
-    await fs.writeFile(fixture, JSON.stringify(project)); await ok({type: "open", path: fixture, kind: "project"});
+    const path = require("node:path"), fixture = path.join(scratch, "selection-tall.ans");
+    const tallState = structuredClone(snap().state); tallState.rows = 103;
+    tallState.cells = Array.from({length: tallState.columns * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 0}));
+    await require("./selection-ansi-fixtures").write(tallState, fixture);
+    await ok({type: "open", path: fixture, kind: "ansi", confirm: async () => "discard"});
     await ok({type: "place", x: 2, y: 99, bytes: [0xa4, 0x40], attrs: [{fg: 9, bg: 4}, {fg: 14, bg: 2}]});
     await ok({type: "place", x: 2, y: 100, bytes: [0xa4, 0x40]});
     await ok({type: "selectRectangle", anchor: {x: 2, y: 0}, focus: {x: 3, y: 102}}); await ok({type: "beginCopyBlock"});

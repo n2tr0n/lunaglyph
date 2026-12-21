@@ -19,7 +19,7 @@ const {classifyFile} = require("./file-routing");
 const pendingFiles = new Map();
 let nextOpenRequestId = 0;
 let welcomeFileLaunches = 0;
-const openDialogOptions = {filters: [{name: "Big5 artwork", extensions: ["ans", "mb5"]}], properties: ["openFile", "multiSelections"]};
+const openDialogOptions = {filters: [{name: "Big5 artwork", extensions: ["ans"]}], properties: ["openFile", "multiSelections"]};
 const {selectConfigPath} = require("./big5/config-selection");
 const {registerBig5ConfigIPC} = require("./big5-config-ipc");
 const {registerBig5BankIPC} = require("./big5-bank-ipc");
@@ -44,7 +44,7 @@ async function new_document_window(options = {}) {
             environmentPath: process.env.MOEB5_LOCAL_CONFIG,
             // Plain startup uses the accepted product repertoire, not an older
             // experiment's remembered default. Explicit test/resource overrides
-            // remain available; opening projects still resolves their exact state.
+            // remain available.
             defaultPath: path.join(__dirname, "big5/data/private-slots-default-config.json")}).path;
     } catch (error) { configError = error.message; }
     if (configPath) {
@@ -225,7 +225,7 @@ function payloadKeys(payload, keys) {
 }
 function canonical(file) { try { return fs.realpathSync(file); } catch { return path.resolve(file); } }
 function activeFilePaths(doc) {
-    return doc.file && path.extname(doc.file).toLowerCase() === ".ans" ? [doc.file] : [doc.file, doc.sourcePath];
+    return [doc.file || doc.sourcePath];
 }
 function isActiveFile(doc, key) {
     return doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&

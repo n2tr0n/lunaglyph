@@ -1,4 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {profileData,rendering}=require("./helpers"),{createProfile}=require("../../app/big5/profile");
 const {createBlank}=require("../../app/big5/model"),{findFillRegion}=require("../../app/big5/fill-surface");
 const {createEditorSnapshot}=require("../../app/big5/edit-cursor"),{planFill}=require("../../app/big5/fill-edit");
@@ -65,8 +66,8 @@ test("protected units are not skipped cells or blank helpers in bright matching"
 
 test("hidden seeds preserve saved checkpoint, Redo, bytes and selected half without rendering; nearby space Undo is exact",async()=>{
     const state=unit(blank(4),1,[0xa2,0xcc],[{fg:2,bg:2},{fg:2,bg:2}]);state.cells[0].bg=state.cells[3].bg=2;
-    let renders=0;const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){renders++;return {state};},glyphStatus:()=>({available:true})}});
-    await s.dispatch({type:"open",kind:"project",path:"/identity.mb5"});
+    let renders=0;const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){renders++;return {state};},glyphStatus:()=>({available:true})}});
+    await s.dispatch({type:"open",kind:"ansi",path:"/identity.ans"});
     await s.dispatch({type:"place",x:3,y:0,bytes:[65]});await s.dispatch({type:"undo"});await s.dispatch({type:"select",x:2,y:0});
     const context=()=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};},before=context(),count=renders;
     for(const x of [1,2]){

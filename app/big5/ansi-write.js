@@ -67,13 +67,12 @@ function encodeAnsi(state, {profile, rendering}) {
         if (row) parts.push("\r\n");
         const start = row * state.columns;
         let end = start + state.columns;
-        if (row === state.rows - 1 && state.legacyAnsiPadding !== true) {
+        if (row === state.rows - 1) {
             // Keep artist-written spaces, non-default attributes, and whole Big5 units.
             while (end > start && !state.cells[end - 1].explicitSpace && isDefaultSpace(state.cells[end - 1])) end--;
         } else if (rowWidths) {
             const minimum = start + (rowWidths[row] ?? 0);
-            while (end > minimum && isDefaultSpace(state.cells[end - 1]) &&
-                !(row === state.rows - 1 && state.cells[end - 1].explicitSpace)) end--;
+            while (end > minimum && !state.cells[end - 1].explicitSpace && isDefaultSpace(state.cells[end - 1])) end--;
         }
         widestWritten = Math.max(widestWritten, end - start);
         for (let index = start; index < end; index++) {

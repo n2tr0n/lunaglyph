@@ -8,7 +8,7 @@ const idle = win => win.webContents.executeJavaScript(`${controller}.ready.then(
 const snapshot = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot())`);
 const command = (win, cmd) => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command(${JSON.stringify(cmd)})).then(r=>r.ok)`);
 
-async function run({main, scratch, otherPath, projectPath}) {
+async function run({main, scratch, otherPath}) {
     const windows = require('../../app/window'), originalNew = windows.new_doc;
     const originalOpen = dialog.showOpenDialogSync, originalChoose = dialog.showOpenDialog;
     const originalMessage = dialog.showMessageBox, originalEnv = process.env.MOEB5_LOCAL_CONFIG;
@@ -31,43 +31,41 @@ async function run({main, scratch, otherPath, projectPath}) {
         return win;
     };
     try {
-        for (const kind of ['project', 'ansi']) {
-            const failedPath = path.join(scratch, `rejected-${kind}.${kind === 'project' ? 'mb5' : 'ans'}`);
-            fs.writeFileSync(failedPath, kind === 'project' ? '{broken' : '\x1b[2J');
-            const failed = await main.open_file(failedPath); await idle(failed);
-            const error = await failed.webContents.executeJavaScript("document.getElementById('big5-error').textContent");
-            assert.ok(error.includes(failedPath), 'Actual controller rejection identifies the initial path');
-            assert.match(error, kind === 'project' ? /INVALID_JSON/ : /UNSUPPORTED/);
-            assert.equal((await snapshot(failed)).sourcePath, null);
-            assert.equal((await snapshot(failed)).projectPath, null);
-            const immediate = await main.open_file(failedPath);
-            assert.notEqual(immediate, failed, 'Retry immediately after actual rejection must deliver a new initial Open, not focus the failed owner');
-            await idle(immediate);
-            assert.ok((await immediate.webContents.executeJavaScript("document.getElementById('big5-error').textContent")).includes(failedPath), 'Immediate retry actually executes and rejects the still-malformed file');
-            immediate.destroy();
-            dialog.showOpenDialogSync = () => [otherPath];
-            await main.open(failed, true); await idle(failed);
-            assert.equal((await snapshot(failed)).sourcePath, otherPath);
-            const beforeEdit = await snapshot(failed);
-            assert.equal(await command(failed, {type: 'replace', x: 0, y: 0, bytes: [67]}), true);
-            const edited = await snapshot(failed);
-            const artwork = await failed.webContents.executeJavaScript("document.getElementById('canvas_container').querySelector('canvas').toDataURL()");
-            assert.equal(edited.canUndo, true);
-            fs.writeFileSync(failedPath, kind === 'project' ? fs.readFileSync(projectPath) : Buffer.from('R'));
-            const repaired = await main.open_file(failedPath);
-            assert.notEqual(repaired, failed, 'Repaired external Open must not focus unrelated current artwork');
-            await idle(repaired);
-            assert.equal((await snapshot(repaired))[kind === 'project' ? 'projectPath' : 'sourcePath'], failedPath, 'Retry actually activates the repaired file');
-            assert.deepEqual((await snapshot(repaired)).state.cells[0].bytes, [kind === 'project' ? 65 : 82]);
-            assert.equal(await main.open_file(failedPath), repaired, 'Successful source/project identity still deduplicates');
-            assert.deepEqual(await snapshot(failed), edited, 'Other artwork, selection, paths and history stay untouched');
-            assert.equal(await failed.webContents.executeJavaScript("document.getElementById('canvas_container').querySelector('canvas').toDataURL()"), artwork);
-            assert.equal(await command(failed, {type: 'undo'}), true);
-            assert.deepEqual((await snapshot(failed)).state, beforeEdit.state, 'Prior window retains a working Undo transaction');
-            assert.equal(await command(failed, {type: 'redo'}), true);
-            assert.deepEqual((await snapshot(failed)).state, edited.state);
-            failed.destroy(); repaired.destroy();
-        }
+        const failedPath = path.join(scratch, 'rejected-invalid.ans');
+        fs.writeFileSync(failedPath, Buffer.from([0x7f]));
+        const failed = await main.open_file(failedPath); await idle(failed);
+        const error = await failed.webContents.executeJavaScript("document.getElementById('big5-error').textContent");
+        assert.ok(error.includes(failedPath), 'Actual controller rejection identifies the initial path');
+        assert.match(error, /UNSUPPORTED_CONTROL/);
+        assert.equal((await snapshot(failed)).sourcePath, null);
+        assert.equal((await snapshot(failed)).savePath, null);
+        const immediate = await main.open_file(failedPath);
+        assert.notEqual(immediate, failed, 'Retry immediately after actual rejection must deliver a new initial Open, not focus the failed owner');
+        await idle(immediate);
+        assert.ok((await immediate.webContents.executeJavaScript("document.getElementById('big5-error').textContent")).includes(failedPath), 'Immediate retry actually executes and rejects the still-malformed file');
+        immediate.destroy();
+        dialog.showOpenDialogSync = () => [otherPath];
+        await main.open(failed, true); await idle(failed);
+        assert.equal((await snapshot(failed)).sourcePath, otherPath);
+        const beforeEdit = await snapshot(failed);
+        assert.equal(await command(failed, {type: 'replace', x: 0, y: 0, bytes: [67]}), true);
+        const edited = await snapshot(failed);
+        const artwork = await failed.webContents.executeJavaScript("document.getElementById('canvas_container').querySelector('canvas').toDataURL()");
+        assert.equal(edited.canUndo, true);
+        fs.writeFileSync(failedPath, Buffer.from('R'));
+        const repaired = await main.open_file(failedPath);
+        assert.notEqual(repaired, failed, 'Repaired external Open must not focus unrelated current artwork');
+        await idle(repaired);
+        assert.equal((await snapshot(repaired)).sourcePath, failedPath, 'Retry actually activates the repaired file');
+        assert.deepEqual((await snapshot(repaired)).state.cells[0].bytes, [82]);
+        assert.equal(await main.open_file(failedPath), repaired, 'Successful source identity still deduplicates');
+        assert.deepEqual(await snapshot(failed), edited, 'Other artwork, selection, paths and history stay untouched');
+        assert.equal(await failed.webContents.executeJavaScript("document.getElementById('canvas_container').querySelector('canvas').toDataURL()"), artwork);
+        assert.equal(await command(failed, {type: 'undo'}), true);
+        assert.deepEqual((await snapshot(failed)).state, beforeEdit.state, 'Prior window retains a working Undo transaction');
+        assert.equal(await command(failed, {type: 'redo'}), true);
+        assert.deepEqual((await snapshot(failed)).state, edited.state);
+        failed.destroy(); repaired.destroy();
         dirtyInitialPath = path.join(scratch, 'initial-cancel.ans'); fs.writeFileSync(dirtyInitialPath, 'D');
         dialog.showMessageBox = async () => ({response: 1});
         const canceled = await main.open_file(dirtyInitialPath); await idle(canceled);

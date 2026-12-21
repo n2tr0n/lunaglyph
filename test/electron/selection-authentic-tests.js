@@ -146,13 +146,17 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
         assert.deepEqual(snap().state, initial); finalState = await shapedEdges(id, initial);
     }
     await ok({type: "saveAs", destination: file}); assert.equal(snap().dirty, false);
-    assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, finalState); assert.deepEqual(await fs.readFile(rawPath), raw);
+    const resources = (await require("../../app/big5/controller").ready).session.activeResources();
+    const reopened = require("../../app/big5/import").importAnsi(await fs.readFile(file), resources.profile, resources.rendering);
+    assert.deepEqual({...reopened, source: undefined}, {...finalState, source: undefined});
+    assert.deepEqual(await fs.readFile(rawPath), raw);
     console.log(`PASS: ${id} P2c independent row/copy-overwrite/split/overlap/external-warning/full-context Undo+Redo/save`);
     return {state: finalState};
 }
 async function reopen({id, file, expected, scratch}) {
     const {ui, snap, ok} = await tools();
-    assert.equal(snap().projectPath, file); assert.deepEqual(snap().state, expected);
+    assert.equal(snap().savePath, file);
+    assert.deepEqual({...snap().state, source: undefined}, {...expected, source: undefined});
     assert.equal(snap().dirty, false); assert.equal(snap().canUndo, false); assert.equal(snap().canRedo, false);
     assert.equal(snap().rectangle, null); assert.equal(snap().preview, null);
     assert.deepEqual(snap().cursor, {x: 0, y: 0, preferredX: 0});

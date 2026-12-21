@@ -160,9 +160,9 @@ app.whenReady().then(async () => {
     }
 
     const committed = await status();
-    const project = path.join(scratch, "selection.mb5");
+    const project = path.join(scratch, "selection.ans");
     await command({type: "saveAs", destination: project});
-    await command({type: "open", kind: "project", path: project});
+    await command({type: "open", kind: "ansi", path: project});
     assert.deepEqual((await status()).cells, committed.cells);
     await command({type: "moveCursor", action: {type: "point", x: 0, y: 0}});
     await ui("ui.focusArtwork();");

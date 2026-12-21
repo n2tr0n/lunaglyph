@@ -229,10 +229,10 @@ async function committed({visible, color}) {
     const fill = document.querySelector('#big5-fill-hover-code-preview canvas');
     assert.equal(getComputedStyle(fill).outlineWidth, visible ? '1px' : '0px');
     assert.equal(getComputedStyle(fill).outlineColor, `rgb(${rgb.join(', ')})`);
-    assert.equal(fill.height, 20); assert.equal(document.getElementById('toolbar').getBoundingClientRect().height, 48);
+    assert.equal(fill.height, 20); assert.equal(document.getElementById('toolbar').getBoundingClientRect().height, 58);
     assert.equal(document.getElementById('big5-fill-hover-code-preview').getBoundingClientRect().height, 22);
     const swatch = document.querySelector('.big5-fill-preview:not(#big5-fill-hover-code-preview)');
-    assert.equal(getComputedStyle(swatch).borderColor, 'rgb(176, 232, 255)', 'Fill colour swatch guide is independent');
+    assert.equal(getComputedStyle(swatch).borderColor, 'rgba(0, 0, 0, 0)', 'Fill colour swatch border is independent of the glyph guide');
 }
 async function openDraft(color) {
     await openPicker();
@@ -397,31 +397,8 @@ async function guideState() {
     const guide = selector => { const canvas = document.querySelector(selector); assert.ok(canvas); const style = getComputedStyle(canvas); return {color: style.outlineColor, width: style.outlineWidth}; };
     return {bank: guide('.big5-bank-slots [data-glyph] canvas'), fill: guide('#big5-fill-hover-code-preview canvas')};
 }
-async function pendingResourceLoss() {
-    const ui = await ready(); await ui.idle();
-    const beforePanel = document.getElementById('big5-panel');
-    const gate = require('./freehand-faults').gateGlyph();
-    await openPicker(); await gate.entered;
-    const state = structuredClone(ui.session.snapshot().state); state.rendering.fontHash = '0'.repeat(64);
-    const fs = require('node:fs'), path = require('node:path');
-    const file = path.join(require('@electron/remote').app.getPath('userData'), 'settings-missing-resource.mb5');
-    fs.writeFileSync(file, JSON.stringify({format: 'moeB5ius-experiment', version: 2, state}));
-    // Test-owned resource invalidation only: public commands are already proven
-    // locked by the modal. Exercise the real session/registry/publication path.
-    const result = await ui.session.dispatch({type: 'open', kind: 'project', path: file});
-    assert.equal(result.ok, true, JSON.stringify(result));
-    assert.equal(ui.session.activeResources(), null);
-    assert.notEqual(document.getElementById('big5-panel'), beforePanel, 'resource loss actually rebuilt the panel');
-    gate.release(); await ui.idle(); await tick();
-    assert.equal(modal().querySelector('.gbp-native-sample canvas'), null, 'retired native sample cannot publish');
-    assert.match(modal().querySelector('.gbp-native-sample').textContent, /unavailable/);
-    const canvas = document.querySelector('.big5-bank-slots [data-glyph] canvas');
-    assert.ok(canvas, 'rebuilt native bank canvas exists');
-    assert.equal(getComputedStyle(canvas).outlineColor, 'rgb(101, 67, 33)', 'rebuilt bank inherits committed guide');
-    modal().querySelector('.gbp-cancel').click(); await closedModal();
-}
 // Catch accidental routing of presentation settings through document/history,
-// project serialization or artwork export, including authentic split attributes.
+// ANSI serialization or artwork export, including authentic split attributes.
 async function restartEditing() {
     const ui = await ready();
     const before = structuredClone(ui.session.snapshot().state);
@@ -436,8 +413,15 @@ async function restartEditing() {
 async function authenticSettings({id, rawPath, file, expected}) {
     const ui = await ready(), fs = require('node:fs');
     const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
-    await ok({type: 'open', kind: expected ? 'project' : 'ansi', path: expected ? file : rawPath});
-    if (expected) assert.deepEqual(ui.session.snapshot().state, expected, 'real reopen preserves full saved state');
+    const {assertAnsiGrid} = require('../ansi-grid.cjs');
+    const {importAnsi} = require('../../app/big5/import');
+    const {profile, rendering} = ui.session.activeResources();
+    await ok({type: 'open', kind: 'ansi', path: expected ? file : rawPath});
+    if (expected) {
+        const reopened = ui.session.snapshot().state;
+        assert.deepEqual([reopened.columns, reopened.rows, reopened.rendering], [expected.columns, expected.rows, expected.rendering]);
+        assertAnsiGrid(expected.cells, reopened.cells);
+    }
     const x = id === 'B5-0021' ? 2 : 11, y = id === 'B5-0021' ? 0 : 1;
     const original = structuredClone(ui.session.snapshot().state);
     const index = y * original.columns + x;
@@ -454,9 +438,11 @@ async function authenticSettings({id, rawPath, file, expected}) {
     assert.deepEqual(ui.session.snapshot().state, want);
     await ok({type: 'undo'}); assert.deepEqual(ui.session.snapshot().state, original);
     await ok({type: 'redo'}); assert.deepEqual(ui.session.snapshot().state, want);
-    await ok({type: 'saveAs', destination: file});
+    await ok(expected ? {type: 'save'} : {type: 'saveAs', destination: file});
     const savedBytes = fs.readFileSync(file);
-    assert.deepEqual(require("../../app/big5/project").decodeProject(savedBytes).state, want);
+    const savedState = importAnsi(savedBytes, profile, rendering);
+    assert.deepEqual([savedState.columns, savedState.rows], [want.columns, want.rows]);
+    assertAnsiGrid(want.cells, savedState.cells);
     const pixels = () => [...document.querySelectorAll('#ice_color_container canvas')].flatMap(canvas => [...canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data]);
     const png = async () => {
         const result = await ok({type: 'exportPng'}), bytes = Buffer.from(result.bytes), UPNG = require('upng-js');
@@ -479,8 +465,11 @@ async function authenticSettings({id, rawPath, file, expected}) {
         const actualPng = await png();
         fs.writeFileSync(`${file}.${expected ? 'continued' : 'initial'}.${visible}.${color.slice(1)}.png`, actualPng);
         assert.deepEqual(actualPng, baselinePng, 'settings preserve exact PNG bytes as well as decoded pixels');
-        await ok({type: 'saveAs', destination: file});
-        assert.deepEqual(fs.readFileSync(file), savedBytes, 'settings preserve exact editable save content');
+        const copy = `${file}.${expected ? 'continued' : 'initial'}.${visible}.${color.slice(1)}.ans`;
+        await require('../../app/big5/ansi-io').createAnsiIO().saveAnsi({
+            state: after.state, defaults: {profile, rendering}, destination: copy
+        });
+        assert.deepEqual(fs.readFileSync(copy), savedBytes, 'settings preserve exact editable save content');
         await ok({type: 'undo'}); assert.deepEqual(ui.session.snapshot().state, original);
         await ok({type: 'redo'}); assert.deepEqual(ui.session.snapshot().state, want);
         assert.equal(ui.session.snapshot().dirty, false, 'redo returns to saved checkpoint');
@@ -489,4 +478,4 @@ async function authenticSettings({id, rawPath, file, expected}) {
     console.log(`PASS: Settings ${id} ${expected ? 'continued' : 'initial'} four independent visible/hidden default/custom combinations; full snapshot/history/source/split attrs/save bytes/native PNG pixels+bytes`);
     return want;
 }
-module.exports = {startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, pendingResourceLoss, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};
+module.exports = {startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};

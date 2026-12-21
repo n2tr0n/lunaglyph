@@ -1,4 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {profileData,rendering}=require("./helpers"),{createProfile}=require("../../app/big5/profile");
 const {createBlank}=require("../../app/big5/model"),{createEditorSnapshot}=require("../../app/big5/edit-cursor");
 const {planFill}=require("../../app/big5/fill-edit"),{createSession}=require("../../app/big5/session");
@@ -64,8 +65,8 @@ test("attribute-only partial editing does not require a full block; unavailable 
 
 test("preserved/skipped partial identity and selected-half context restore exactly with the single mixed Fill Undo Redo",async()=>{
     const state=glyph(blank(6),1,0x65,[{fg:2,bg:0},{fg:4,bg:0}]);state.cells[5]={owner:5,bytes:[65],fg:7,bg:0, blink: false};
-    const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
-    await s.dispatch({type:"open",kind:"project",path:"/preserve.mb5"});await s.dispatch({type:"select",x:2,y:0});
+    const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
+    await s.dispatch({type:"open",kind:"ansi",path:"/preserve.ans"});await s.dispatch({type:"select",x:2,y:0});
     const context=()=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};},before=context();
     const r=await s.fillArtwork({...req(state,14,0,5,5),documentEpoch:s.snapshot().documentEpoch},()=>true);assert.equal(r.changed,true);
     const after=context();assert.deepEqual(after.state.cells.slice(1,3),before.state.cells.slice(1,3));assert.deepEqual(after.selection,before.selection);

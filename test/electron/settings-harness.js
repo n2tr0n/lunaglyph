@@ -421,11 +421,6 @@ app.whenReady().then(async () => {
     try { cancelled.close(); await invoke(cancelled, 'closeCancelled'); }
     finally { dialog.showMessageBox = show; }
     console.log('PASS: cancelled document close restores settings authorization and keeps artwork');
-    const stable = await invoke(second, 'ready');
-    const resourceWindow = await create(configPath); await invoke(resourceWindow, 'ready');
-    await invoke(resourceWindow, 'pendingResourceLoss');
-    assert.deepEqual(await invoke(second, 'ready'), stable, 'other document rendering authority is unchanged');
-    console.log('PASS: pending native sample retires on resource loss; rebuilt panel inherits guides and another document is unaffected');
     const manifest = JSON.parse(fs.readFileSync('.local-corpus/intake-manifest.json'));
     const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     for (const id of ['B5-0021', 'B5-0012']) {
@@ -433,7 +428,7 @@ app.whenReady().then(async () => {
         assert.ok(record, `mandatory authentic fixture ${id}`);
         const rawPath = path.resolve('.local-corpus/intake', record.relative_path);
         assert.equal(hash(rawPath), record.sha256_before);
-        const file = path.join(artifacts, `${id}-settings.mb5`);
+        const file = path.join(artifacts, `${id}-settings.ans`);
         const first = await create(configPath);
         const expected = await invoke(first, 'authenticSettings', {id, rawPath, file});
         const close = async window => { const done = new Promise(resolve => window.once('closed', resolve)); window.close(); await done; owned.delete(window); };

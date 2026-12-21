@@ -5,7 +5,7 @@ const {profile, rendering} = require("./helpers");
 const {createBlank, validateState, unitAt} = require("../../app/big5/model");
 const {importAnsi} = require("../../app/big5/import");
 const {applyOperation} = require("../../app/big5/operations");
-const {encodeProject, decodeProject} = require("../../app/big5/project");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {encodeClipboard, decodeClipboard} = require("../../app/big5/clipboard-codec");
 const {extractBlock, planBlockEdit} = require("../../app/big5/block-edit");
 const {editRow} = require("../../app/big5/row-edit");
@@ -18,7 +18,6 @@ const marked = () => {
     state.cells[0].blink = true; state.cells[1].blink = false;
     return state;
 };
-const resources = () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint});
 const envelope = value => Buffer.from(JSON.stringify(value));
 const html = payload => `<div data-moeb5-clipboard="${envelope(payload).toString("base64")}"></div>`;
 
@@ -40,34 +39,10 @@ test("canonical_cell_schema_rejects_unknown_and_accessor_blink_without_reading",
     assert.equal(reads,0);
 });
 
-test("legacy_project_migrates_false_without_dirty_or_source_changes", () => {
-    const state = structuredClone(imported());
-    state.cells.forEach(cell => delete cell.blink);
-    const bytes = envelope({format: "moeB5ius-experiment", version: 1, state});
-    const before = Buffer.from(bytes);
-    const result = decodeProject(bytes, resources);
-    assert.ok(result.state.cells.every(cell => cell.blink === false));
-    assert.deepEqual(result.state.source, state.source);
-    assert.deepEqual(bytes, before);
-    assert.equal(createHistory(result.state).isDirty(), false);
-    assert.deepEqual(result.blockedReasons, []);
-});
-
-test("v2_project_roundtrip_preserves_each_half", () => {
-    const state = marked(), bytes = encodeProject(state, p);
-    assert.equal(JSON.parse(bytes).version, 2);
-    assert.deepEqual(decodeProject(bytes, resources).state, state);
-    for (const version of [1, 2]) for (const corrupt of [
-        cell => delete cell.blink,
-        cell => {cell.blink = 1;},
-        cell => {cell.extra = false;}
-    ]) {
-        const payload = JSON.parse(bytes); payload.version = version;
-        corrupt(payload.state.cells[0]);
-        // v1 missing blink is valid only if *all* cells use the old schema.
-        assert.throws(() => decodeProject(envelope(payload), () => {throw Error("resolver ran");}),
-            error => ["INVALID_PROJECT", "INVALID_STATE"].includes(error.code));
-    }
+test("ANSI roundtrip preserves per-cell blink attributes", () => {
+    const state = marked();
+    const reopened = importAnsi(encodeAnsi(state, {profile: p, rendering: r}), p, r);
+    assert.deepEqual(reopened.cells.slice(0, 2).map(cell => cell.blink), [true, false]);
 });
 
 test("clipboard_v1_v2_migrate_and_v3_preserves_blink", () => {
@@ -117,19 +92,4 @@ test("moved_block_keeps_flags_and_structural_clear_resets_them", () => {
     const result = planBlockEdit(snapshot, {type: "moveRectangle", source: {x: 0, y: 0, columns: 2, rows: 1}, block, x: 4, y: 0}, p);
     assert.deepEqual(result.snapshot.state.cells.slice(4, 6).map(cell => cell.blink), [true, false]);
     assert.deepEqual(result.snapshot.state.cells.slice(0, 2).map(cell => cell.blink), [false, false]);
-});
-
-test("v2_resource_recovery_does_not_construct_v1_with_new_fields", async () => {
-    const {createResourceRegistry} = require("../../app/big5/resources");
-    const {createSession} = require("../../app/big5/session");
-    const bundle = {profile:p,rendering:r,font:{fontHash:r.fontHash,faceIndex:0,hasGlyph:()=>true},configPath:"/blink.json",resourceConfigPaths:[],
-        renderer:{async render(state){return {state};},async exportPng(){return new Uint8Array();}}};
-    const registry = createResourceRegistry({defaultConfigPath:"/blink.json",canonicalize:async path=>path,loadBundle:async()=>bundle});
-    const resolved = await registry.resolve(marked());
-    assert.equal(resolved.profile,p);
-    const session = createSession({defaultBundle:resolved,resolveBundle:registry.resolve,
-        io:{async open(){return {state:marked(),blockedReasons:[]};}}});
-    const result = await session.dispatch({type:"open",kind:"project",path:"/test.mb5"});
-    assert.equal(result.ok,true,JSON.stringify(result.error));
-    assert.deepEqual(session.snapshot().state,marked());
 });

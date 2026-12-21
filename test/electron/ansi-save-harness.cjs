@@ -24,11 +24,14 @@ async function run() {
     app.setPath("userData", scratch);
     delete process.env.MOEB5_LOCAL_CONFIG;
     const originalDialog = dialog.showSaveDialog;
+    const originalErrorBox = dialog.showErrorBox;
     try {
         const {readSample, sha256} = await import("../ptt-term/replay-inputs.mjs");
         const original = readSample(corpus, "B5-0022");
         await app.whenReady();
         const main = require("../../app/moebius");
+        // Keep an editor open when the first Save As document is closed.
+        const blank = await main.new_document_window();
         const win = await main.open_file(original.file);
         assert.ok(win, "LunaGlyph did not open the original");
         const edited = await inEditor(win, `async ui => {
@@ -52,11 +55,10 @@ async function run() {
         let dialogs = 0;
         // Supply only the native file choice; use the production command and I/O.
         dialog.showSaveDialog = async (_win, options) => {
-            assert.equal(options.title, "Save As Big5 ANSI");
             assert.deepEqual(options.filters[0].extensions, ["ans"]);
             return ++dialogs === 1 ? {canceled: true} : {canceled: false, filePath: output};
         };
-        const save = [{type: "saveAnsi"}];
+        const save = [{type: "saveAs"}];
         await deliver(win, save);
         await assert.rejects(fs.stat(output), {code: "ENOENT"});
         await deliver(win, save);
@@ -65,6 +67,9 @@ async function run() {
         const notices = window => inEditor(window, `() => document.querySelector("#big5-notification-list").textContent`);
         assert.doesNotMatch(await notices(win), /may wrap/);
 
+        const closedOutput = new Promise(resolve => win.once("closed", resolve));
+        win.close();
+        await closedOutput;
         const reopened = await main.open_file(output);
         assert.ok(reopened, "LunaGlyph did not reopen the saved ANSI");
         const state = await inEditor(reopened, "async ui => { await ui.idle(); return ui.session.snapshot().state; }");
@@ -74,7 +79,7 @@ async function run() {
         const alternate = readSample(corpus, "B5-0021");
         const stale = path.join(scratch, "stale.ans");
         await deliver(reopened, [{type: "open", path: alternate.file, kind: "ansi"},
-            {type: "save", destination: stale}, {type: "saveAs"}, ...save]);
+            {type: "save", destination: stale}, ...save]);
         assert.equal(await inEditor(reopened, "ui => ui.session.snapshot().sourcePath"), alternate.file);
         assert.equal(dialogs, 2, "ANSI save received during Open must not act on the replacement");
         await assert.rejects(fs.stat(stale), {code: "ENOENT"});
@@ -108,6 +113,9 @@ async function run() {
             const saved = await fs.readFile(copy);
             assert.equal(saved.subarray(-128, -121).toString() === "SAUCE00", name === "small");
             assert.deepEqual(await fs.readFile(source.file), source.bytes);
+            const closedCopy = new Promise(resolve => artwork.once("closed", resolve));
+            artwork.close();
+            await closedCopy;
             const copyWindow = await main.open_file(copy);
             assert.ok(copyWindow);
             const copyState = await inEditor(copyWindow, `async ui => {
@@ -122,7 +130,6 @@ async function run() {
         }
 
         const saveNormal = [{type: "save"}];
-        const blank = await main.new_document_window();
         const first = path.join(scratch, "first.ans");
         const saveStatus = window => inEditor(window, `() => document.querySelector("#big5-save-status").textContent`);
         let firstDialogs = 0;
@@ -186,16 +193,19 @@ async function run() {
         const previous = await main.open_file(working);
         assert.notEqual(previous.id, continued.id);
         assertAnsiGrid(pending.state.cells, (await snapshot(previous)).state.cells);
-        const project = path.join(scratch, "explicit.mb5");
+        const beforeRejectedSave = await snapshot(continued);
+        const project = path.join(scratch, "retired.mb5");
         dialog.showSaveDialog = async (_win, options) => {
-            assert.deepEqual(options.filters[0].extensions, ["mb5"]);
+            assert.deepEqual(options.filters[0].extensions, ["ans"]);
             return {canceled: false, filePath: project};
         };
-        await deliver(continued, [{type: "saveAsProject"}]);
-        assert.equal((await snapshot(continued)).savePath, project);
-        const projectWindow = await main.open_file(project);
-        assert.ok(projectWindow, "The saved .mb5 project reopens");
-        assert.deepEqual((await snapshot(projectWindow)).state.cells, pending.state.cells);
+        await deliver(continued, [{type: "saveAs"}]);
+        assert.deepEqual(await snapshot(continued), beforeRejectedSave);
+        await assert.rejects(fs.stat(project), {code: "ENOENT"});
+        let rejectedOpen;
+        dialog.showErrorBox = (_title, message) => { rejectedOpen = message; };
+        assert.ok(!await main.open_file(project), "The retired artwork extension must not open");
+        assert.match(rejectedOpen, /UNSUPPORTED_FORMAT/);
 
         const recoveredSource = path.join(scratch, "recovered-original.ans");
         const recoveredCopy = path.join(scratch, "recovered-copy.ans");
@@ -225,28 +235,48 @@ async function run() {
         assert.deepEqual(await fs.readFile(recoveredSource), recoveredBytes);
         assert.match((await fs.readFile(recoveredCopy)).toString("latin1"), /D\r\nB/);
 
-        const config = JSON.parse(await fs.readFile(path.join(root, "app/big5/data/default-config.json")));
+        const data = path.join(root, "app/big5/data");
+        const equivalent = JSON.parse(await fs.readFile(path.join(data, "private-slots-default-config.json")));
+        for (const key of ["profilePath", "fontPath"]) equivalent[key] = path.resolve(data, equivalent[key]);
+        for (const [role, file] of Object.entries(equivalent.observedGlyphFonts)) {
+            equivalent.observedGlyphFonts[role] = path.resolve(data, file);
+        }
+        const equivalentConfig = path.join(scratch, "equivalent.json");
+        const equivalentOutput = path.join(scratch, "equivalent.ans");
+        await fs.writeFile(equivalentConfig, JSON.stringify(equivalent), {flag: "wx"});
+        const equivalentWin = await main.new_document_window({configPath: equivalentConfig});
+        assert.equal((await inEditor(equivalentWin, `ui => ui.command({
+            type: "saveAs", destination: ${JSON.stringify(equivalentOutput)}
+        })`)).ok, true, "Matching resources at another path can save ANSI");
+        assert.ok((await fs.stat(equivalentOutput)).isFile());
+
+        const config = JSON.parse(await fs.readFile(path.join(data, "default-config.json")));
         config.profilePath = path.join(root, "app/big5/data", config.profilePath);
         config.fontPath = path.join(root, "assets/fonts/uming.ttc");
         config.resourceConfigPaths = [];
         const legacyConfig = path.join(scratch, "legacy.json");
         await fs.writeFile(legacyConfig, JSON.stringify(config), {flag: "wx"});
-        process.env.MOEB5_LOCAL_CONFIG = legacyConfig;
-        const legacyWin = await main.new_document_window();
+        const legacyWin = await main.new_document_window({configPath: legacyConfig});
         assert.ok(legacyWin);
-        assert.equal(await inEditor(legacyWin, "ui => ui.session.activeResources().profile.lookup([0x98, 0x41]).unicode"), "➊");
-        const legacyOutput = path.join(scratch, "legacy.ans");
-        const refused = await inEditor(legacyWin, `ui => ui.session.dispatch({
-            type: "saveAnsi", destination: ${JSON.stringify(legacyOutput)}
+        const setupError = await legacyWin.webContents.executeJavaScript(`new Promise(resolve => {
+            const root = document.documentElement;
+            const check = () => {
+                const error = document.getElementById("big5-setup-error");
+                if (error?.textContent) { observer.disconnect(); resolve(error.textContent); }
+            };
+            const observer = new MutationObserver(check);
+            observer.observe(root, {subtree: true, childList: true, characterData: true});
+            check();
         })`);
-        assert.equal(refused.error?.code, "ANSI_RESOURCES");
-        await assert.rejects(fs.stat(legacyOutput), {code: "ENOENT"});
+        assert.match(setupError, /requires LunaGlyph’s packaged mapping and font settings/);
         console.log("PASS: native Save As Big5 ANSI cancellation and new-file save; reopened exact edited cells");
         console.log("PASS: wide, small and tall ANSI reopened exactly and accepted another edit");
-        console.log("PASS: normal Save, close/reopen/edit, disk-conflict retention and retry, Save As adoption and explicit .mb5");
+        console.log("PASS: normal Save, close/reopen/edit, disk-conflict retention and retry, Save As adoption and retired-format refusal");
         console.log("PASS: recovered ANSI warns once; Save cancellation retains edits and subsequent Save updates the copy");
+        console.log("PASS: identical resources at another path can save; incompatible resources stop at setup");
     } finally {
         dialog.showSaveDialog = originalDialog;
+        dialog.showErrorBox = originalErrorBox;
         await fs.rm(scratch, {recursive: true, force: true});
     }
 }

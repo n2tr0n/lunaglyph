@@ -6,12 +6,12 @@ const frames = async () => { await new Promise(requestAnimationFrame); await new
 async function run({scratch}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const snap = () => ui.session.snapshot(), ok = async command => { const r = await ui.command(command); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
-    const original = snap().state, restore = path.join(scratch, "finalfix-preview-original.mb5"), scene = path.join(scratch, "finalfix-preview-scene.mb5");
-    await ok({type: "saveAs", destination: restore});
-    const project = JSON.parse(await fs.readFile(restore, "utf8"));
-    project.state.cells = project.state.cells.map((_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
-    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
-    await fs.writeFile(scene, JSON.stringify(project), {flag: "wx"}); await ok({type: "open", path: scene, kind: "project"});
+    const original = snap().state, restore = path.join(scratch, "finalfix-preview-original.ans"), scene = path.join(scratch, "finalfix-preview-scene.ans");
+    const sceneState = structuredClone(original);
+    await require("./selection-ansi-fixtures").write(original, restore);
+    sceneState.cells = sceneState.cells.map((cell, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
+    await require("./selection-ansi-fixtures").write(sceneState, scene);
+    await ok({type: "open", path: scene, kind: "ansi"});
     const identity = {profileId: snap().state.profileId, profileHash: snap().state.profileHash};
     const left = {...identity, columns: 3, rows: 2, reference: {x: 1, y: 0}, cells: [
         {blink: false, owner: 0, bytes: [164,64], fg: 15, bg: 4}, {blink: false, owner: 0, bytes: null, fg: 15, bg: 4}, {blink: false, owner: 2, bytes: [65], fg: 15, bg: 0},
@@ -72,12 +72,12 @@ async function run({scratch}) {
     await ok({type: "cancelPreview"});
     // Supplemental chunk-offset regression: fitting spaces elsewhere must not
     // make omitted pairs at rows99/100 visible in either canvas chunk.
-    const chunkFile = path.join(scratch, "finalfix-preview-chunks.mb5");
-    project.state.rows = 103;
-    project.state.cells = Array.from({length: 80 * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
-    if (Object.hasOwn(project, "explicitSpaces")) project.explicitSpaces = "";
-    await fs.writeFile(chunkFile, JSON.stringify(project), {flag: "wx"});
-    await ok({type: "open", path: chunkFile, kind: "project", confirm: async () => "discard"});
+    const chunkFile = path.join(scratch, "finalfix-preview-chunks.ans");
+    const chunkState = structuredClone(sceneState);
+    chunkState.rows = 103;
+    chunkState.cells = Array.from({length: 80 * 103}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 2}));
+    await require("./selection-ansi-fixtures").write(chunkState, chunkFile);
+    await ok({type: "open", path: chunkFile, kind: "ansi", confirm: async () => "discard"});
     const chunkBlock = {...identity, columns: 2, rows: 103, reference: {x: 1, y: 0}, cells:
         Array.from({length: 206}, (_, owner) => ({blink: false, owner, bytes: [32], fg: 7, bg: 3}))};
     for (const y of [99,100]) {
@@ -95,7 +95,7 @@ async function run({scratch}) {
     const fittingSpace = chunks[1].getContext("2d").getImageData(0,40,10,20).data;
     check("chunk row102 fitting selected space survives mask", () => assert.deepEqual(Array.from(fittingSpace), Array.from({length:200}, () => [128,128,0,255]).flat()));
     await ok({type: "cancelPreview"}); $("viewport").scrollTop = 0;
-    await ok({type: "open", path: restore, kind: "project", confirm: async () => "discard"}); assert.deepEqual(snap().state, original);
+    await ok({type: "open", path: restore, kind: "ansi", confirm: async () => "discard"});
     console.log("FINALFIX_CLIPPED_PIXEL_FAILURES:", JSON.stringify(failures)); assert.deepEqual(failures, []);
     return "PASS: finalfix native clipped composite left/right/no-fit Copy+Move/reference/selected-space/hole/complete-glyph pixels";
 }

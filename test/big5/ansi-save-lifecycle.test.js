@@ -2,7 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const {createProjectIO} = require("../../app/big5/project-io");
+const {execFileSync, spawnSync} = require("node:child_process");
+const {createAnsiIO} = require("../../app/big5/ansi-io");
 const {createSession} = require("../../app/big5/session");
 const {importAnsi} = require("../../app/big5/import");
 const {profile, rendering} = require("./helpers");
@@ -14,7 +15,7 @@ const edit = (value, x = 0) => ({type: "replace", x, y: 0, bytes: [value]});
 async function fixture(t, filesystem = fs) {
     const dir = await fs.mkdtemp("/tmp/opencode/lunaglyph-ansi-save-");
     t.after(() => fs.rm(dir, {recursive: true, force: true}));
-    const options = {...defaults, ansiDefaults: defaults, io: createProjectIO({fs: filesystem}),
+    const options = {...defaults, ansiDefaults: defaults, io: createAnsiIO({fs: filesystem}),
         renderer: {async render() { return {}; }}};
     const session = createSession(options);
     const run = async command => {
@@ -167,22 +168,51 @@ test("Save As adopts the ANSI actually written even if the selected parent alias
     assert.deepEqual(await fs.readdir(second), []);
 });
 
-test("a new explicit project can recover retained ANSI data after the source vanishes", async t => {
+test("the session rejects the retired artwork format without changing the document", async t => {
     const {dir, session, run} = await fixture(t);
-    const source = path.join(dir, "incomplete.ans"), target = path.join(dir, "recovered.mb5");
+    const project = path.join(dir, "work.mb5");
+    await run(edit(65));
+    const before = session.snapshot();
+    assert.equal((await session.dispatch({type: "saveAs", destination: project})).error?.code, "INVALID_EXTENSION");
+    assert.equal((await session.dispatch(open(project))).error?.code, "UNSUPPORTED_FORMAT");
+    assert.deepEqual(session.snapshot(), before);
+    assert.deepEqual(await fs.readdir(dir), []);
+});
+
+test("a named pipe cannot block ANSI Open", {skip: process.platform !== "linux"}, async t => {
+    const {dir} = await fixture(t);
+    const pipe = path.join(dir, "pipe.ans");
+    execFileSync("mkfifo", [pipe]);
+    // Run the actual reader in a child so a blocking regression cannot hang the suite.
+    const reader = require.resolve("../../app/big5/ansi-io");
+    const child = spawnSync(process.execPath, ["-e", `
+        const {createAnsiIO} = require(process.argv[1]);
+        createAnsiIO().openAnsi(process.argv[2]).then(
+            () => { process.exitCode = 1; },
+            error => { console.log(error.code); }
+        );
+    `, reader, pipe], {encoding: "utf8", timeout: 5000, killSignal: "SIGKILL"});
+    assert.ifError(child.error);
+    assert.equal(child.status, 0, child.stderr);
+    assert.equal(child.stdout.trim(), "INVALID_RESOURCE");
+});
+
+test("Save As can retain a supported incomplete escape tail after the source vanishes", async t => {
+    const {dir, session, run} = await fixture(t);
+    const source = path.join(dir, "incomplete.ans"), target = path.join(dir, "recovered.ans");
     const original = Buffer.from("A\x1b[");
     await fs.writeFile(source, original);
     await run(open(source));
     await run(edit(66));
     await fs.unlink(source);
     const state = session.snapshot().state;
-    await run({type: "saveAsProject", destination: target});
+    await run({type: "saveAs", destination: target});
     assert.equal(session.snapshot().savePath, target);
     assert.equal(session.snapshot().dirty, false);
-    const saved = JSON.parse(await fs.readFile(target, "utf8")).state;
-    assert.deepEqual(saved, state);
-    assert.deepEqual(Buffer.from(saved.source.bytesBase64, "base64"), original);
+    const saved = await read(target);
+    assertAnsiGrid(saved.cells, state.cells);
+    assert.deepEqual((await fs.readFile(target)).subarray(-2), original.subarray(-2));
     await run(edit(67));
     await run({type: "save"});
-    assert.deepEqual(JSON.parse(await fs.readFile(target, "utf8")).state.cells[0].bytes, [67]);
+    assert.deepEqual((await read(target)).cells[0].bytes, [67]);
 });

@@ -124,11 +124,11 @@ switch to Draw, finish or cancel the floating block and clear the selection.
 | --- | --- |
 | **File → Save** | Keep editing the current file. New drawings default to Big5 ANSI (`.ans`). |
 | **File → Save As…** | Work under a new name and keep the original. |
-| **File → Save a Big5 ANSI Copy…** | Write a separate `.ans` file without switching to it. |
 | **File → Export PNG…** | Share a still image that looks like the editor preview. |
 
-**To keep editing**, open the `.ans` file with **File → Open…**.
-Big5 ANSI preserves the character codes and the colours on each side.
+**To keep editing**, open the `.ans` file with **File → Open…**. Big5 ANSI
+is LunaGlyph’s only editable artwork format.
+It preserves the character codes, the colours on each side, and blink settings.
 Reopening starts a new undo history.
 
 **For ANSI artwork**, LunaGlyph saves the full canvas, up to 300 columns

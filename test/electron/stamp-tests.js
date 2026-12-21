@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
 const {openChooser} = require("./chooser-controls");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 // Historical fixture name: artist interactions now use unified Draw/Freehand.
 // Explicit stampEncoded assertions below remain strict command-core coverage.
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
@@ -17,12 +18,20 @@ async function environment() {
     const {selectTool: tool} = require("./tool-controls");
     const choose = async bytes => {
         const p = ui.session.activeResources().profile, key = Buffer.from(bytes).toString("hex");
-        const index = p.entries().findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
-        await require("./chooser-controls").openChooserReady(); require("./chooser-controls").selectCollection("all");
-        const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
-        const node = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(node); assert.equal(node.disabled, false);
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        assert.ok(node.querySelector("canvas"), "Chooser uses renderer-backed previews");
+        assert.ok(p.entries().some(e => Buffer.from(e.bytes).toString("hex") === key));
+        await require("./chooser-controls").openChooserReady();
+        require("./chooser-controls").selectCollection("all");
+        const page = document.querySelector("[data-grid-page-input]");
+        let node;
+        for (let n = 1; n <= Number(page.max) && !node; n++) {
+            page.value = String(n); page.dispatchEvent(new Event("change", {bubbles: true}));
+            node = document.querySelector(`[data-grid-entry][data-key="${key}"]`);
+        }
+        assert.ok(node); assert.equal(node.disabled, false); node.focus();
+        const deadline = Date.now() + 2000;
+        while (!document.querySelector("[data-entry-preview] canvas") && Date.now() < deadline)
+            await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(document.querySelector("[data-entry-preview] canvas"), "Chooser uses renderer-backed previews");
         const before = ui.session.snapshot(); node.click(); await ui.idle(); assert.deepEqual(ui.session.snapshot(), before, "Choosing does not edit");
         assert.equal(document.getElementById("big5-stamp-character"), null, "Character selection does not add a separate brush preview/status display");
     };
@@ -112,16 +121,16 @@ async function interactions() {
     ipcRenderer.emit("big5_command", {}, {...ingress, bytes: [65], x: 27});
     await ui.idle(); assert.deepEqual(ui.session.snapshot().state, guarded, "Native stamp received in selection mode cannot gain authorization from queued deselection");
     console.log("PASS: production Draw opt-in/default, chooser previews, exact physical click, trusted compatibility exactly-once, strict Stamp command refusal, no-fit/history/guards and Select bank typing");
-    await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.mb5")});
+    await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.ans")});
 }
 
 // Catches authentic source/resource changes, partial histories, lost editable
 // stamps after actual window Close/reopen, and exported UI overlays.
-async function authentic({rawPath, file, expected, continued = false}) {
+async function authentic({rawPath, inputPath, file, expected, continued = false}) {
     const {ui, ok, click, tool, choose} = await environment();
-    await ok({type: "open", kind: expected ? "project" : "ansi", path: expected ? file : rawPath});
+    await ok({type: "open", kind: "ansi", path: expected ? inputPath : rawPath});
     assert.equal(require("./tool-controls").activeTool(), "select", "Document activation resets ephemeral tool");
-    if (expected) assert.deepEqual(ui.session.snapshot().state, expected);
+    if (expected) assertAnsiGrid(expected.cells, ui.session.snapshot().state.cells);
     const base = ui.session.snapshot().state;
     const index = base.cells.findIndex((c, i) => Math.floor(i / 80) < 4 && i % 80 < 70 && c.bytes?.[0] === 32 && c.bytes.length === 1 && base.cells[i + 1]?.bytes?.[0] === 32);
     assert.ok(index >= 0, "Authentic fixture has consecutive spaces in visible rows");
@@ -132,7 +141,10 @@ async function authentic({rawPath, file, expected, continued = false}) {
     await click(index % 80, Math.floor(index / 80)); assert.deepEqual(context(ui.session.snapshot()), want, "Independent full-state authentic stamp oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before);
     await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state, want.state);
+    await ok({type: "saveAs", destination: file});
+    const {importAnsi} = require("../../app/big5/import");
+    const parsed = importAnsi(require("node:fs").readFileSync(file), ui.session.activeResources().profile, want.state.rendering);
+    assertAnsiGrid(want.state.cells, parsed.cells);
     assert.deepEqual(want.state.source, base.source); assert.deepEqual(want.state.rendering, base.rendering);
     const png = await ok({type: "exportPng"}), UPNG = require("upng-js");
     const image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));

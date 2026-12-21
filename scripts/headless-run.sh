@@ -33,11 +33,12 @@ if (($# == 0)); then
     exit 2
 fi
 
-config=$root/.local-corpus/moebius-experiment/profile-v1/config.json
+config=${MOEB5_HEADLESS_CONFIG:-$root/app/big5/data/private-slots-default-config.json}
 if [[ ! -f $config ]]; then
-    printf 'Mandatory local profile is missing: %s\n' "$config" >&2
+    printf 'Required Big5 test configuration is missing: %s\n' "$config" >&2
     exit 2
 fi
+config=$(realpath -- "$config")
 mkdir -p /tmp/opencode "$root/.superpowers/sdd"
 exec env -u DISPLAY -u XAUTHORITY -u ELECTRON_RUN_AS_NODE \
     PATH="$test_path" TMPDIR=/tmp/opencode \

@@ -23,7 +23,8 @@ Big5-style artwork includes essential drawing tools, Big5 character-bank drawing
 dual-colour / 雙色字 creation/editing, lossless editable save/reopen, and PNG export.
 OS-level Traditional Chinese IME is optional future work, not a mandatory release
 requirement; incidental IME behavior has not been validated or supported.
-The editable file format remains a design decision; PNG alone is not editable storage.
+Big5-UAO `.ans` is the only editable artwork format. The user retired `.mb5`
+from the app and excluded handling existing `.mb5` artwork. PNG is an export.
 Linux is the development platform;
 a public release requires Windows and macOS validation too.
 Collaboration and unrelated legacy formats are deferred. Half-block drawing is
@@ -361,8 +362,10 @@ Focused automated diagnostic check (real production startup and trusted CDP inpu
 - Use a free virtual display with authentication and TCP listening disabled.
   Scope its environment to test processes and stop only agent-owned servers.
   Never terminate or reconfigure the user's desktop X server.
-- The wrapper unsets `ELECTRON_RUN_AS_NODE` and supplies `MOEB5_LOCAL_CONFIG`
-  for mandatory authentic checks. Retain the pinned software-rendering setup.
+- The wrapper unsets `ELECTRON_RUN_AS_NODE` and supplies the packaged ANSI
+  configuration as `MOEB5_LOCAL_CONFIG` for mandatory authentic checks.
+  Historical converter comparisons can select their documented configuration
+  with `MOEB5_HEADLESS_CONFIG`. Retain the pinned software-rendering setup.
   Record the exact
   headless invocation and resource configuration in the execution ledger and
   pass them explicitly to implementer/reviewer subagents that need Electron.

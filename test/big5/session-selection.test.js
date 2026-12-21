@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {createBlank} = require("../../app/big5/model");
 const {applyOperation} = require("../../app/big5/operations");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {profile, rendering} = require("./helpers");
 const {encodeClipboard} = require("../../app/big5/clipboard-codec");
 const {extractBlock} = require("../../app/big5/block-edit");
@@ -32,15 +33,18 @@ async function setup() {
         if (options.renderGate) { options.renderStarted(); await options.renderGate; }
         return {state: value, revision: calls.length};
     }, async exportPng(value) { calls.push("png"); if (options.pngFailure) throw Error("png failure"); options.exported = value; return Buffer.from("png"); }};
-    const io = {async open() { if (options.openFailure) throw Error("open failure"); return {state, blockedReasons: options.blocked ? ["missing"] : []}; },
-        async save(command) {
+    const defaults = {profile: p, rendering: r};
+    const bytes = encodeAnsi(state, defaults);
+    const io = {async openAnsi(file) { if (options.openFailure) throw Error("open failure"); return {bytes, canonicalPath: file}; },
+        async saveAnsi(command) {
             calls.push("save"); options.saved = command.state;
             if (options.saveGate) { options.saveStarted(); await options.saveGate; }
             if (options.saveFailure) throw Error("save failure");
-            return {savedState: command.state, path: "/fixture.mb5"};
+            return {path: command.destination, canonicalPath: command.destination};
         }};
-    const s = createSession({profile: p, rendering: r, renderer, io, clipboard});
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: "/fixture.mb5"})).ok, true);
+    const s = createSession({...defaults, ansiDefaults: defaults, renderer, io, clipboard});
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans"})).ok, true);
+    state = s.snapshot().state;
     calls.length = 0;
     return {s, p, state, options, clipboard, calls};
 }
@@ -246,29 +250,27 @@ test("selection commands capture caller endpoints before queueing; pending previ
     release(); options.renderGate = null; await expectOk(begin); await expectOk(queued); assert.deepEqual(s.snapshot().preview.position, {x: 4, y: 1});
 });
 
-test("new commands obey blocked, destructive-busy and closed gates with unchanged snapshots", async () => {
+test("new commands obey destructive-busy and closed gates with unchanged snapshots", async () => {
     const {s, options} = await setup();
     const commands = [{type: "selectRectangle", anchor: {x: 0, y: 0}, focus: {x: 1, y: 0}},
         ...["selectAll", "deselect", "copySelection", "cutSelection", "clearSelection", "beginCopyBlock", "beginMoveBlock", "beginPaste", "placePreview", "cancelPreview"].map(type => ({type})),
         {type: "positionPreview", x: 0, y: 0}];
     let release, reached; options.renderGate = new Promise(r => { release = r; }); const started = new Promise(r => { reached = r; }); options.renderStarted = reached;
-    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "project", path: "/fixture.mb5"}); await started;
+    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans"}); await started;
     for (const command of commands) { assert.equal((await s.dispatch(command)).error.code, "SESSION_BUSY"); assert.deepEqual(s.snapshot(), before); }
     release(); options.renderGate = null; await expectOk(opening);
-    options.blocked = true; await expectOk(s.dispatch({type: "open", kind: "project", path: "/fixture.mb5"})); const blocked = s.snapshot();
-    for (const command of commands) { assert.equal((await s.dispatch(command)).error.code, "SESSION_BLOCKED"); assert.deepEqual(s.snapshot(), blocked); }
     await expectOk(s.dispatch({type: "close"})); const closed = s.snapshot();
     for (const command of commands) { assert.equal((await s.dispatch(command)).error.code, "SESSION_CLOSED"); assert.deepEqual(s.snapshot(), closed); }
 });
 
 test("Save/PNG failures and canceled Save As retain preview and warning lifetime", async () => {
     const {s, options, clipboard} = await setup(); clipboard.value = {text: "🙂", html: ""}; await expectOk(s.dispatch({type: "beginPaste"}));
-    const before = s.snapshot(); options.saveFailure = true; assert.equal((await s.dispatch({type: "save"})).ok, false); assert.deepEqual(s.snapshot(), before); options.saveFailure = false;
+    const before = s.snapshot(); options.saveFailure = true; assert.equal((await s.dispatch({type: "saveAs", destination: "/copy.ans"})).ok, false); assert.deepEqual(s.snapshot(), before); options.saveFailure = false;
     options.pngFailure = true; assert.equal((await s.dispatch({type: "exportPng"})).ok, false); assert.deepEqual(s.snapshot(), before); options.pngFailure = false;
     assert.equal((await s.dispatch({type: "saveAs", chooseDestination: async () => null})).canceled, true); assert.deepEqual(s.snapshot(), before);
     await expectOk(s.dispatch({type: "positionPreview", x: 0, y: 1})); await expectOk(s.dispatch({type: "placePreview"}));
     const warning = s.snapshot().inputFeedback; await expectOk(s.dispatch({type: "undo"})); await expectOk(s.dispatch({type: "redo"})); assert.equal(s.snapshot().inputFeedback, warning);
-    await expectOk(s.dispatch({type: "open", kind: "project", path: "/fixture.mb5", confirm: async () => "discard"})); assert.deepEqual(s.snapshot().inputFeedback, []);
+    await expectOk(s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans", confirm: async () => "discard"})); assert.deepEqual(s.snapshot().inputFeedback, []);
 });
 
 test("Cut never exposes cleared context before clipboard verification and preserves Undo and Redo targets on failure", async () => {
@@ -306,21 +308,21 @@ test("Save captures committed checkpoint while placement proceeds, PNG only sees
     const committed = context(s), preview = s.snapshot().preview;
     await expectOk(s.dispatch({type: "exportPng"})); assert.deepEqual(options.exported, committed.state); assert.equal(s.snapshot().preview, preview);
     let release, reached; options.saveGate = new Promise(r => { release = r; }); const started = new Promise(r => { reached = r; }); options.saveStarted = reached;
-    const save = s.dispatch({type: "save"}); await started; await expectOk(s.dispatch({type: "placePreview"})); release(); await expectOk(save);
+    const save = s.dispatch({type: "saveAs", destination: "/copy.ans"}); await started; await expectOk(s.dispatch({type: "placePreview"})); release(); await expectOk(save);
     assert.deepEqual(options.saved, committed.state); assert.equal(s.snapshot().dirty, true);
     await expectOk(s.dispatch({type: "undo"})); assert.deepEqual(context(s), committed); assert.equal(s.snapshot().dirty, false);
 });
 
 test("failed/canceled lifecycle retains preview; success clears it; old prepared activation cannot leak", async () => {
-    const {s, options} = await setup(); await expectOk(rect(s)); const old = await s.prepareOpen("/fixture.mb5", "project");
+    const {s, options} = await setup(); await expectOk(rect(s)); const old = await s.prepareOpen("/fixture.ans", "ansi");
     await expectOk(s.dispatch({type: "beginCopyBlock"})); const before = s.snapshot();
     await assert.rejects(s.activate(old), {code: "INVALID_LIFECYCLE"}); assert.deepEqual(s.snapshot(), before);
     await assert.rejects(s.activate(before.preview.display.candidateRender), {code: "INVALID_CANDIDATE"}); assert.deepEqual(s.snapshot(), before);
-    options.openFailure = true; assert.equal((await s.dispatch({type: "open", kind: "project", path: "/fixture.mb5"})).ok, false); assert.deepEqual(s.snapshot(), before); options.openFailure = false;
+    options.openFailure = true; assert.equal((await s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans"})).ok, false); assert.deepEqual(s.snapshot(), before); options.openFailure = false;
     await expectOk(s.dispatch({type: "cancelPreview"})); await expectOk(s.dispatch({type: "clearSelection"})); await expectOk(s.dispatch({type: "beginCopyBlock"})); const dirty = s.snapshot();
     assert.equal((await s.dispatch({type: "close", confirm: async () => "cancel"})).canceled, true); assert.deepEqual(s.snapshot(), dirty);
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: "/fixture.mb5", confirm: async () => "cancel"})).canceled, true); assert.deepEqual(s.snapshot(), dirty);
-    await expectOk(s.dispatch({type: "open", kind: "project", path: "/fixture.mb5", confirm: async () => "discard"})); assert.equal(s.snapshot().preview, null);
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans", confirm: async () => "cancel"})).canceled, true); assert.deepEqual(s.snapshot(), dirty);
+    await expectOk(s.dispatch({type: "open", kind: "ansi", path: "/fixture.ans", confirm: async () => "discard"})); assert.equal(s.snapshot().preview, null);
     await expectOk(rect(s)); await expectOk(s.dispatch({type: "beginCopyBlock"})); await expectOk(s.dispatch({type: "close"})); assert.equal(s.snapshot().preview, null);
 });
 
@@ -357,7 +359,7 @@ test("Cancel restores independent half/preferred-column context; valid direct ac
     await expectOk(s.dispatch({type: "beginMoveBlock"})); await expectOk(s.dispatch({type: "positionPreview", x: 0, y: 1}));
     await expectOk(s.dispatch({type: "cancelPreview"})); assert.deepEqual(context(s), before);
     await expectOk(s.dispatch({type: "beginCopyBlock"})); const epoch = s.snapshot().documentEpoch;
-    const candidate = await s.prepareOpen("/fixture.mb5", "project"); assert.equal((await s.activate(candidate)).ok, true);
+    const candidate = await s.prepareOpen("/fixture.ans", "ansi"); assert.equal((await s.activate(candidate)).ok, true);
     assert.equal(s.snapshot().preview, null); assert.equal(s.snapshot().rectangle, null); assert.equal(s.snapshot().documentEpoch, epoch + 1);
     assert.equal((await s.dispatch({type: "placePreview"})).error.code, "NO_PREVIEW");
 });

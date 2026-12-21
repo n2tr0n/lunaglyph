@@ -23,10 +23,12 @@ app.on("browser-window-created", (event, win) => {
     });
 });
 app.whenReady().then(async () => {
-    assert.ok(process.env.MOEB5_LOCAL_CONFIG);
+    const packagedConfig = path.resolve("app/big5/data/private-slots-default-config.json");
+    assert.ok(fs.existsSync(packagedConfig), "Tracked packaged Big5 mapping and fonts are required");
+    const configPath = process.env.MOEB5_LOCAL_CONFIG || packagedConfig;
     const stages = process.argv.filter(a => ["--interaction", "--authentic", "--mouse-fallback"].includes(a));
     assert.ok(stages.length <= 1);
-    console.log(JSON.stringify({scratch, config: process.env.MOEB5_LOCAL_CONFIG, display: process.env.DISPLAY,
+    console.log(JSON.stringify({scratch, config: configPath, display: process.env.DISPLAY,
         xauthority: process.env.XAUTHORITY, runtime: require("../../app/big5/runtime").runtimeFingerprint(process.versions, process.platform),
         software: app.commandLine.hasSwitch("disable-gpu")}));
     const owned = new Set(), menus = new Map();
@@ -147,7 +149,7 @@ app.whenReady().then(async () => {
     const call = (win, method, args = {}) => win.webContents.executeJavaScript(`require(${JSON.stringify(mod)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
     const windows = [];
     for (let i = 0; i < 2; i++) {
-        const win = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG});
+        const win = await main.new_document_window({configPath});
         owned.add(win); windows.push(win);
         await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller"))}).ready.then(ui=>ui.idle())`);
     }
@@ -173,20 +175,8 @@ app.whenReady().then(async () => {
         await call(windows[0], "mouseFallback");
     } else if (process.argv.includes("--authentic")) {
         const crypto = require("node:crypto"), hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-        const original = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
-        const expanded = path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json");
-        const acceptancePath = path.resolve(".local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json");
         const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
-        function registry(name, root, other) {
-            const config = JSON.parse(fs.readFileSync(root));
-            for (const key of ["profilePath", "fontPath"]) config[key] = path.resolve(path.dirname(root), config[key]);
-            config.resourceConfigPaths = [other]; const file = path.join(scratch, name);
-            fs.writeFileSync(file, JSON.stringify(config), {flag: "wx"}); return file;
-        }
-        const originals = registry("original.json", original, expanded), expandedConfig = registry("expanded.json", expanded, original);
-        const counts = await windows[0].webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return {outcomes:report.fixtures.length,renders:report.fixtures.filter(f=>f.visualStatus==="reviewed-exact-match").length,exclusions:report.fixtures.filter(f=>f.status==="blocked").length,blinkAdditions:report.fixtures.filter(f=>f.visualStatus==="new-blink-supported-not-frozen").length,wideAdditions:report.fixtures.filter(f=>f.visualStatus==="new-wide-supported-not-frozen").length}})()`);
-        assert.deepEqual(counts, {outcomes: 31, renders: 28, exclusions: 1, blinkAdditions: 1, wideAdditions: 1});
-        console.log("PASS: P2c 31 immutable corpus identities/resources; 28 frozen exact renders, one exclusion and two newly supported files");
+        const expectedProfile = JSON.parse(fs.readFileSync(packagedConfig)).profileHash;
         const authenticModule = path.resolve(__dirname, "selection-authentic-tests.js");
         const run = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(authenticModule)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
         const idle = win => win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller"))}).ready.then(ui=>ui.idle())`);
@@ -197,15 +187,13 @@ app.whenReady().then(async () => {
             owned.delete(win); console.log("PASS: P2c genuine closed event", win.id);
         };
         for (const id of ["B5-0021", "B5-0012", "B5-0030"]) {
-            const useExpanded = id === "B5-0030", root = useExpanded ? expanded : original;
-            process.env.MOEB5_LOCAL_CONFIG = useExpanded ? expandedConfig : originals;
             const record = manifest.files.find(r => r.sample_id === id), rawPath = path.resolve(".local-corpus/intake", record.relative_path);
             const sourceHash = hash(fs.readFileSync(rawPath)); assert.equal(sourceHash, record.sha256_before);
             console.log("STAGE: P2c authentic Open", id, sourceHash);
             const win = await main.open_file(rawPath); owned.add(win); await idle(win);
-            const file = path.join(scratch, id + "-p2c.mb5"), expectedProfile = JSON.parse(fs.readFileSync(root)).profileHash;
+            const file = path.join(scratch, id + "-p2c.ans");
             const result = await run(win, "authentic", {id, rawPath, file, expectedProfile, red: process.argv.includes("--red")});
-            await close(win); process.env.MOEB5_LOCAL_CONFIG = originals;
+            await close(win);
             const reopened = await main.open_file(file); owned.add(reopened); await idle(reopened);
             await run(reopened, "reopen", {id, file, expected: result.state, scratch}); await close(reopened);
             assert.equal(hash(fs.readFileSync(rawPath)), sourceHash);
@@ -234,9 +222,11 @@ app.whenReady().then(async () => {
         console.log(await call(windows[1], "crossWindow", source));
         console.log(await call(windows[0], "cutSource", source));
         if (process.argv.includes("--interaction")) {
+            console.log("STAGE: selection placements");
             console.log(await revision(windows[0], "placements", {scratch}));
+            console.log("STAGE: selection attribute picker lifecycle");
             console.log(await revision(windows[0], "attributePicker", {scratch}));
-            const fresh = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG});
+            const fresh = await main.new_document_window({configPath});
             owned.add(fresh); windows.push(fresh);
             await pickerReview(fresh, windows[0]);
         }

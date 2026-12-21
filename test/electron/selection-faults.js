@@ -28,9 +28,10 @@ function install() {
         return bundles.get(bundle);
     }
     module.createSession = options => {
-        const io = {...options.io, async open(...args) {
+        const original = options.io || require("../../app/big5/ansi-io").createAnsiIO();
+        const io = {...original, async openAnsi(...args) {
             if (openGate) { const gate = openGate; openGate = null; gate.started(); await gate.released; }
-            return options.io.open(...args);
+            return original.openAnsi(...args);
         }};
         const clipboard = {...options.clipboard, async write(...args) {
             if (clipboardWriteGate) {
@@ -39,8 +40,7 @@ function install() {
             }
             return options.clipboard.write(...args);
         }};
-        const session = create({...options, io, clipboard, defaultBundle: wrap(options.defaultBundle),
-            resolveBundle: async state => wrap(await options.resolveBundle(state))});
+        const session = create({...options, io, clipboard, defaultBundle: wrap(options.defaultBundle)});
         return Object.freeze({...session, async dispatch(command) {
             commands.push(command.type);
             if (beforeCommand?.type === command.type) {

@@ -1,12 +1,13 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {createBlank} = require("../../app/big5/model");
 function setup() {
-    const p = profile(), options = {}, notifications = [], saved = [], exported = [];
-    const s = createSession({profile: p, rendering: rendering(), notify: n => notifications.push(n),
-        io: {async open() { return {state: options.openState, blockedReasons: []}; },
-            async save({state, destination}) { saved.push(state); return {savedState: state, path: destination}; }},
+    const p = profile(), options = {}, notifications = [], saved = [], exported = [], defaults = {profile:p,rendering:rendering()};
+    const s = createSession({...defaults, ansiDefaults: defaults, notify: n => notifications.push(n),
+        io: {async openAnsi(file) { return {bytes: encodeAnsi(options.openState, defaults), canonicalPath: file}; },
+            async saveAnsi({state, destination}) { saved.push(state); return {path: destination, canonicalPath: destination}; }},
         renderer: {glyphStatus() { throw Error("Colorize must not check a brush glyph"); }, async render(state) {
             if (options.gate) { options.started(); await options.gate; }
             if (options.fail) throw Error("injected render failure");
@@ -99,12 +100,12 @@ test("render failure retains only displayed prefix and discards later admitted w
 });
 for (const type of ["save", "saveAs", "exportPng", "undo", "redo", "open", "revert", "close", "prepareOpen"]) test(`queued ${type} drains every admitted Colorize point`, async t => {
     const {s, options, begin, extend, saved, exported} = setup();
-    await s.dispatch({type: "save", destination: "/work.mb5"}); options.openState = s.snapshot().state;
+    await s.dispatch({type: "save", destination: "/work.ans"}); options.openState = s.snapshot().state;
     const before = context(s); let release;
     options.gate = new Promise(r => { release = r; }); t.after(() => release());
     const reached = new Promise(r => { options.started = r; }), b = s.dispatch(begin()); await reached;
     const e = s.dispatch(extend([{x: 4, y: 0}, {x: 4, y: 1}, {x: 5, y: 1}]));
-    const cmd = {type, destination: "/next.mb5", path: "/work.mb5", kind: "project", confirm: () => "cancel"};
+    const cmd = {type, destination: "/next.ans", path: "/work.ans", kind: "ansi", confirm: () => "cancel"};
     const action = type === "prepareOpen" ? s.prepareOpen(cmd.path, cmd.kind) : s.dispatch(cmd);
     assert.equal((await s.dispatch(extend([{x: 7, y: 0}]))).ok, false);
     options.gate = null; release(); await b; await e; const result = await action;
@@ -120,7 +121,7 @@ for (const type of ["save", "saveAs", "exportPng", "undo", "redo", "open", "reve
 test("physical target admission covers the full fixture grid and direct activation rejects active strokes", async () => {
     const {s, p, options, begin, extend, end} = setup();
     options.openState = createBlank({columns: 80, rows: 300, profile: p, rendering: rendering()});
-    await s.dispatch({type: "open", path: "/large.mb5", kind: "project"}); const candidate = await s.prepareOpen("/large.mb5", "project");
+    await s.dispatch({type: "open", path: "/large.ans", kind: "ansi"}); const candidate = await s.prepareOpen("/large.ans", "ansi");
     await s.dispatch(begin()); await assert.rejects(s.activate(candidate), {code: "INVALID_LIFECYCLE"});
     const targets = Array.from({length: 24000}, (_, i) => ({x: i % 80, y: Math.floor(i / 80)}));
     for (let i = 0; i < targets.length; i += 128) assert.equal((await s.dispatch(extend(targets.slice(i, i + 128)))).ok, true);

@@ -11,7 +11,7 @@ async function wait(win, expression) {
 }
 async function run({scratch}) {
     const main = require("../../app/moebius"), prefs = require("../../app/prefs");
-    const good = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
+    const good = path.resolve("app/big5/data/private-slots-default-config.json");
     const previousDialog = dialog.showOpenDialog, previousEnv = process.env.MOEB5_LOCAL_CONFIG;
     const previousRemembered = prefs.peek("big5_default_config_path");
     let win, notifications = 0;

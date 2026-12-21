@@ -5,9 +5,8 @@ function classifyFile(file) {
         throw Object.assign(new Error("Expected a nonempty file path of at most 4096 characters"), {code: "INVALID_PATH"});
     }
     const extension = path.extname(file).toLowerCase();
-    const kind = extension === ".ans" ? "ansi" : extension === ".mb5" ? "project" : null;
-    if (!kind) throw Object.assign(new Error("Only .ans ANSI sources and .mb5 editable projects are supported"), {code: "UNSUPPORTED_FORMAT"});
-    return {path: path.resolve(file), kind};
+    if (extension !== ".ans") throw Object.assign(new Error("Only .ans Big5 ANSI artwork is supported"), {code: "UNSUPPORTED_FORMAT"});
+    return {path: path.resolve(file), kind: "ansi"};
 }
 
 module.exports = {classifyFile};

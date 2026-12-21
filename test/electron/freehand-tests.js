@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {ipcRenderer} = require("electron");
 const {openChooser} = require("./chooser-controls");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 const context = s => ({state: s.state, cursor: s.cursor, selection: s.selection, rectangle: s.rectangle});
 async function environment() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -15,8 +16,9 @@ async function environment() {
     const choose = async bytes => {
         const entries = ui.session.activeResources().profile.entries(), key = Buffer.from(bytes).toString("hex");
         const index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key); assert.ok(index >= 0);
-        await require("./chooser-controls").openChooserReady(); require("./chooser-controls").selectCollection("all");
-        const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
+        await require("./chooser-controls").openChooserReady();
+        require("./chooser-controls").selectCollection("all");
+        require("./chooser-controls").commitCollection("all", document, key);
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
     };
     const pixels = () => [...document.querySelectorAll("#ice_color_container canvas")].flatMap(c => [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
@@ -42,7 +44,7 @@ async function interactions() {
     assert.deepEqual(ui.session.snapshot().state, noFit, "No edge clamping or held reentry after first departure");
     const feedback = document.getElementById("big5-error"), bounds = feedback.getBoundingClientRect(), panel = document.getElementById("big5-notifications").getBoundingClientRect();
     assert.ok(feedback.textContent.includes("FREEHAND_NO_FIT")); assert.ok(bounds.bottom > panel.top && bounds.top < panel.bottom && bounds.top < innerHeight, "No-fit feedback actually visible in bottom notifications");
-    await event("mouseDown", 15); await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.mb5")});
+    await event("mouseDown", 15); await ok({type: "saveAs", destination: require("node:path").join(require("@electron/remote").app.getPath("userData"), "interaction.ans")});
     assert.equal(ui.session.snapshot().freehand, null); assert.equal(ui.session.snapshot().dirty, false);
     await event("mouseUp", 15);
     await event("mouseDown", 21); document.querySelector("#big5-typing-palette [data-typing-color=\"7\"]").focus(); await ui.idle();
@@ -61,7 +63,7 @@ async function interactions() {
 }
 async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     const faults = require("./freehand-faults"), fs = require("node:fs"), path = require("node:path");
-    const file = path.join(require("@electron/remote").app.getPath("userData"), "queued.mb5");
+    const file = path.join(require("@electron/remote").app.getPath("userData"), "queued.ans");
     await choose([65]); await tool(); await ok({type: "setTypingColors", fg: 6, bg: 3});
     await ok({type: "saveAs", destination: file});
     for (const type of ["save", "undo", "open"]) {
@@ -72,12 +74,16 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
         await event("mouseMove", 29, y, true, false); await event("mouseMove", 29, y+2, true, false);
         let received;
         const receipt = new Promise(r => { received = (e, cmd) => { if (cmd.type === type) r(); }; ipcRenderer.on("big5_command", received); });
-        await ipcRenderer.invoke("freehand_test_native", {command: type === "open" ? {type, path:file,kind:"project"} : {type}, cancelOpen:type === "open"});
+        await ipcRenderer.invoke("freehand_test_native", {command: type === "open" ? {type, path:file,kind:"ansi"} : {type}, cancelOpen:type === "open"});
         await receipt; ipcRenderer.removeListener("big5_command", received);
         await event("mouseMove", 40, y+2, true, false); gate.release(); await ui.idle();
         const trace = faults.takeCommands(); assert.equal(trace.filter(c=>c === "endFreehand").length,1,"Production native barrier finalizes exactly once");
         assert.deepEqual(context(ui.session.snapshot()), type === "undo" ? before : want,"Production native command retains the admitted bent path or undoes it whole");
-        if (type === "save") assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state,want.state);
+        if (type === "save") {
+            const {importAnsi} = require("../../app/big5/import");
+            const parsed = importAnsi(fs.readFileSync(file), ui.session.activeResources().profile, want.state.rendering);
+            assertAnsiGrid(want.state.cells, parsed.cells);
+        }
         if (type === "open") assert.equal(ui.session.snapshot().documentEpoch,epoch,"Cancelled replacement keeps epoch and finished stroke");
         await event("mouseUp",40,y+2);
     }
@@ -134,10 +140,10 @@ async function queuedAndFailure({ui, ok, event, tool, choose, pixels}) {
     }
     console.log("PASS: production gated native Save/Undo/cancelled Open/bent drain/control changes/failure-prefix display+PNG+Undo");
 }
-async function authentic({rawPath, file, expected, continued = false, expectSplit = false}) {
+async function authentic({rawPath, inputPath, file, expected, continued = false, expectSplit = false}) {
     const {ui, ok, event, tool, choose, pixels} = await environment();
-    await ok({type: "open", kind: expected ? "project" : "ansi", path: expected ? file : rawPath});
-    if (expected) assert.deepEqual(ui.session.snapshot().state, expected);
+    await ok({type: "open", kind: "ansi", path: expected ? inputPath : rawPath});
+    if (expected) assertAnsiGrid(expected.cells, ui.session.snapshot().state.cells);
     const base = ui.session.snapshot().state;
     const i = base.cells.findIndex((c, i) => c.bytes?.length === 2 && Math.floor(i / base.columns) < 4 && i % base.columns < 65 &&
         (!expectSplit || c.fg !== base.cells[i + 1].fg || c.bg !== base.cells[i + 1].bg));
@@ -155,7 +161,10 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
     await event("mouseMove", i % base.columns + 3, Math.floor(i / base.columns), true); await event("mouseUp", i % base.columns + 3, Math.floor(i / base.columns));
     assert.deepEqual(context(ui.session.snapshot()), want, "Independent full-state ordinary/split overwrite oracle");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
-    await ok({type: "saveAs", destination: file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state, want.state);
+    await ok({type: "saveAs", destination: file});
+    const {importAnsi} = require("../../app/big5/import");
+    const parsed = importAnsi(require("node:fs").readFileSync(file), ui.session.activeResources().profile, want.state.rendering);
+    assertAnsiGrid(want.state.cells, parsed.cells);
     assert.deepEqual(want.state.source, base.source); assert.deepEqual(want.state.rendering, base.rendering);
     const png = await ok({type: "exportPng"}), UPNG = require("upng-js"), image = UPNG.decode(png.bytes.buffer.slice(png.bytes.byteOffset, png.bytes.byteOffset + png.bytes.byteLength));
     assert.deepEqual([...new Uint8Array(UPNG.toRGBA8(image)[0])], pixels()); assert.equal(image.width, base.columns * 10); assert.equal(image.height, base.rows * 20);

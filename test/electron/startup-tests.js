@@ -16,7 +16,7 @@ async function run() {
             registered = win.getTitle().startsWith("* ");
         });
     });
-    const early = await main.new_document_window({backend: "big5", configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+    const early = await main.new_document_window({backend: "big5", configPath: path.resolve("app/big5/data/private-slots-default-config.json")});
     assert.equal(registered, true, "Backend/window state must exist before page loading starts");
     await early.webContents.executeJavaScript("require('../big5/controller').ready.then(ui=>ui.idle())");
     assert.deepEqual(readiness.filter(([id]) => id === early.id).map(([, state]) => state), ["shell", "usable"]);
@@ -64,7 +64,7 @@ async function run() {
             console.log('Startup: preboot close returned', win.id);
         });
     });
-    await main.new_document_window({backend: "big5", configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+    await main.new_document_window({backend: "big5", configPath: path.resolve("app/big5/data/private-slots-default-config.json")});
     assert.equal(wasRetained, true, "Pre-boot Close must be queued rather than dropped or bypassed");
     await pendingClose;
     console.log('Startup: preboot closed; setup-close');

@@ -43,7 +43,7 @@ async function run() {
     await ui.idle(); assert.equal(document.activeElement, document.getElementById('big5-text-input'));
     document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true}));
     await ui.idle(); assert.equal(ui.session.snapshot().dirty, false);
-    const result = await ui.command({type: "open", path: "/tmp/opencode/not-a-project.mb5", kind: "project"});
+    const result = await ui.command({type: "open", path: "/tmp/opencode/not-an-ansi-file.ans", kind: "ansi"});
     assert.equal(result.ok, false); assert.equal(ui.session.snapshot().dirty, false);
     assert.deepEqual(Object.keys(require.cache).filter(file => /app\/document\/(doc\.js|palette\.js|input\/keyboard\.js|tools\/|ui\/ui\.js)/.test(file)), []);
     const container = document.getElementById("canvas_container");

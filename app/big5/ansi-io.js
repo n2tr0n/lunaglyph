@@ -2,22 +2,17 @@ const defaultFs = require("node:fs/promises");
 const {constants} = require("node:fs");
 const path = require("node:path");
 const {randomBytes} = require("node:crypto");
-const {encodeProject, decodeProject, MAX_PROJECT_BYTES} = require("./project");
 const {encodeAnsi} = require("./ansi-write");
 const {hasExternalAnsiMetadata} = require("./ansi-sauce");
 const {MAX_ANSI_BYTES} = require("./import");
 const {writeNewFile} = require("./new-file-io");
-const {fail, freeze, hash, readBounded} = require("./util");
+const {fail, hash, readBounded} = require("./util");
+const {classifyFile} = require("../file-routing");
 
 const sameFile = (left, right) => left.dev === right.dev && left.ino === right.ino;
 const ansiChanged = () => fail("ANSI_DESTINATION_CHANGED", "The active ANSI file changed or is missing. Use Save As to save to a new file.");
 
-function projectPath(file) {
-    if (typeof file !== "string" || path.extname(file).toLowerCase() !== ".mb5") fail("INVALID_EXTENSION", "Editable projects require .mb5");
-    return path.resolve(file);
-}
-
-function createProjectIO({fs = defaultFs, resolveResources = async () => null} = {}) {
+function createAnsiIO({fs = defaultFs} = {}) {
     let queue = Promise.resolve();
     function enqueue(write) {
         const pending = queue.then(write);
@@ -30,51 +25,20 @@ function createProjectIO({fs = defaultFs, resolveResources = async () => null} =
         try {
             handle = await fs.open(temporary, "wx", 0o600); created = true;
             await handle.writeFile(bytes); await handle.sync(); await handle.close(); handle = null;
-            const checked = await recheck();
+            await recheck();
             await fs.rename(temporary, canonical);
-            return checked;
         } catch (error) {
             if (handle) { try { await handle.close(); } catch (closeError) { error.closeError = closeError; } }
             if (created) { try { await fs.unlink(temporary); } catch (cleanupError) { error.cleanupError = cleanupError; } }
             throw error;
         }
     }
-    async function checkDestination(destination, sourcePath, recoverMissingSource) {
-        let dest;
-        try { dest = await fs.lstat(destination); } catch (error) { if (error.code !== "ENOENT") throw error; }
-        if (dest?.isSymbolicLink()) fail("SYMLINK_DESTINATION", "Save cannot replace a symbolic-link destination");
-        if (dest && !dest.isFile()) fail("INVALID_DESTINATION", "Save destination is not a regular file");
-        const parent = await fs.realpath(path.dirname(destination));
-        const canonical = path.join(parent, path.basename(destination));
-        if (sourcePath) {
-            try {
-                const original = await fs.stat(sourcePath), originalPath = await fs.realpath(sourcePath);
-                if (canonical === originalPath || (dest && sameFile(dest, original))) fail("SOURCE_OVERWRITE", "Editable save cannot overwrite the original ANSI source");
-            } catch (error) {
-                if (!(recoverMissingSource && !dest && error.code === "ENOENT")) throw error;
-                return {canonical, sourceMissing: true};
-            }
-        }
-        return {canonical};
-    }
-    function save({state, profile, destination, sourcePath, recoverMissingSource = false}) {
-        let savedState, encoded, selected;
-        // Capture before queuing: later edits and mutable external input must not
-        // change either the written bytes or the returned saved checkpoint.
-        try { selected = projectPath(destination); savedState = freeze(structuredClone(state)); encoded = encodeProject(savedState, profile); }
-        catch (error) { return Promise.reject(error); }
-        return enqueue(async () => {
-            const {canonical} = await checkDestination(selected, sourcePath, recoverMissingSource);
-            const {sourceMissing} = await replaceFile(canonical, encoded, () => checkDestination(selected, sourcePath, recoverMissingSource));
-            return {savedState, path: selected, ...(sourceMissing && {sourceMissing: true})};
-        });
-    }
-    async function open(file, {resolveResources: resolve = resolveResources} = {}) {
-        const selected = projectPath(file);
-        const bytes = await readBounded(selected, MAX_PROJECT_BYTES, fs);
-        const initial = decodeProject(bytes);
-        const resources = await resolve(initial.state);
-        return decodeProject(bytes, () => resources);
+    async function openAnsi(file) {
+        const {path: selected} = classifyFile(file);
+        const canonicalPath = path.join(await fs.realpath(path.dirname(selected)), path.basename(selected));
+        // Check the opened handle without waiting for a writer on a named pipe.
+        const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+        return {canonicalPath, bytes: await readBounded(canonicalPath, MAX_ANSI_BYTES, fs, flags)};
     }
     async function checkAnsiDestination(selected, expectedSha256, expectedCanonicalPath) {
         try {
@@ -125,6 +89,6 @@ function createProjectIO({fs = defaultFs, resolveResources = async () => null} =
             throw error;
         }
     }
-    return Object.freeze({save, saveAnsi, open});
+    return Object.freeze({openAnsi, saveAnsi});
 }
-module.exports = {createProjectIO};
+module.exports = {createAnsiIO};

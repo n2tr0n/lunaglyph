@@ -52,14 +52,15 @@ independent client evidence is required before claiming faithful BBS compatibili
 Editable storage is required throughout the transition. The original
 single-byte ANSI serializer does not define the Big5 save contract.
 
-The user confirmed genuine Big5 `.ans` as the eventual only editable artwork
-format. `.mb5` is provisional during the transition. Authored artwork must be
+The user confirmed genuine Big5 `.ans` as the only editable artwork
+format and approved removal of `.mb5` with no migration of existing files.
+Authored artwork must be
 representable in the supported Big5 ANSI target. Treat missing writer/importer
 behavior as implementation work; bring artwork capabilities the target genuinely
 cannot represent back for removal instead of silently approximating them.
 The [first save slice](../development/ptt-term-replay.md#verify-an-edited-ansi-round-trip)
-proves a scoped round trip. The `.mb5` cutover and broader BBS acceptance are
-separate decisions.
+proves a scoped round trip. The ANSI-only cutover and broader BBS acceptance
+are separate.
 
 Artists should not need to understand lead/trail bytes, continuation cells, or
 ANSI serialization to use the ordinary editing workflow.
@@ -326,7 +327,7 @@ from Moebius. P2–P8 remain the broader production milestones below.
 | P5. Product refinement and polish | User-prioritized practical workflow/UI refinement, Fill and missing-capability investigation, and measured performance follow-up; see [P5 backlog](../final-polish.md). Screen licensing and editable-project portability constraints early before committing to font/storage features. The user confirmed LunaGlyph as the final project name. Substantial new features such as ANSI serialization need separate design and are not automatic prerequisites for individual UI fixes. | Agree P5 scope with the user, complete accepted items with relevant checks/user acceptance or explicitly defer them. Recording ideas does not authorize implementation. Early rights/portability screening informs choices; full platform/distribution readiness is P6. |
 | P6. Platform and distribution readiness | Linux/Windows/macOS packaging, font/rendering validation, exact-file licensing/redistribution review, documentation, artist testing, and published working-profile limits; see [P6 readiness checklist](../platform-readiness.md). OS-level Traditional Chinese IME is optional future work, not a release requirement. | Readiness evidence: the platform matrix passes on all three platforms; exact-file provenance, licenses and obligations (including notices for derived/extracted/converted assets) are satisfied and reviewed; distribution contents contain only permitted assets and accurately distinguish PNG-first support from unverified BBS behavior. This gate is not publication approval. Revalidate affected checks after P7/P8 changes. |
 | P7. Big5 collaboration | Full Moebius-style collaboration server and shared live drawing, chat, participant visibility, and cursor visibility. | Shared sessions preserve Big5 byte identities, per-cell/split-colour attributes, and editing/history integrity across participants, with the agreed collaboration workflow validated. Details require a separate reviewed design. |
-| P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable `.mb5`, import raw Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
+| P8. Solo browser drawer | Simple browser-based, single-user drawing in this repository, accessible through Google Sites: default settings only; draw, load/download editable Big5 `.ans`, and export/download PNG. No full desktop feature parity, collaboration, accounts, recent files, remembered settings, or session persistence. | Validate solo import/edit/download/reload/PNG workflows, browser resource licensing, and fixed-grid geometry. Hosting and Google Sites delivery details remain to be designed; implementation requires a separate reviewed design. P8 is not P7's collaboration web client. |
 
 P1 builds on V and the working-profile contracts; P2 builds on P1; P3 delivers
 editable storage and PNGs from P2; P4 completes the PNG-first artist scope; P4.5
@@ -349,12 +350,12 @@ The [last P5 documentation item](../final-polish.md#p5-documentation-follow-up) 
 
 ### Resolved P5 scope
 
-- [**LunaGlyph user guide**](../user-guide.md): covers drawing, editable `.ans` and `.mb5` save/reopen, PNG export, and format limits, including the 151 blank-but-placeable private-use slots.
+- [**LunaGlyph user guide**](../user-guide.md): covers drawing, editable `.ans` save/reopen, PNG export, and format limits, including the 151 blank-but-placeable private-use slots.
 
 - [**P5.11 — Big5 ANSI and PTT/BBS acceptance**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is complete for `.ans` saving, full-corpus offline replay, and the scoped PCManX check. The user deferred live PTT validation to alpha or very late in the project; it remains tracked under [later ANSI follow-ups](../final-polish.md#later-ansi-follow-ups). Any later PTT optimization must preserve validated behavior.
 - [**P6.1 — Encoding scope**](../platform-readiness.md#readiness-checklist) is permanently closed. Big5-UAO is LunaGlyph's only supported encoding profile; Big5-2003 and Big5-HKSCS interchange are permanently out of scope.
 - [**P5.11 — UMing HK glyph retirement**](../final-polish.md#p511--big5-ansi-and-pttbbs-acceptance) is resolved. The 129 glyphs, their picker category and their rendering policies were removed. The shared UMing collection remains for its base face; raw ANSI import retains the bytes and independent cell backgrounds of the retired pairs. This closes the HK-specific item only.
-- [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations) is complete within its P5 scope: the user accepted the 200 × 800 canvas limit on Linux desktop, `.mb5` portability constraints were screened, and the residual glyph coverage limit was accepted. Installer checks and cross-computer and upgrade portability validation remain in [P6](../platform-readiness.md).
+- [**P5.8 — Canvas and project foundations**](../final-polish.md#p58--canvas-and-project-foundations) is complete within its P5 scope: the user accepted the 200 × 800 canvas limit on Linux desktop, `.mb5` portability constraints were screened, and the residual glyph coverage limit was accepted. Platform and installer checks remain in [P6](../platform-readiness.md).
 - [**P5.9 — PNG-first drawing capabilities**](../final-polish.md#p59--png-first-drawing-capabilities) is closed. The user dropped true 16-colour backgrounds and PNG-only CP437/Big5 hybrid drawing.
 - [**P5.10 — Local agent MCP**](../v2-features.md#p510--local-agent-mcp) moved to the v2 backlog.
 
@@ -547,17 +548,11 @@ any derived mapping asset separately. This is not public release approval.
 
 ### P6 editable-project portability follow-up (screen constraints early in P5)
 
-- [ ] Before public release, define and test editable-project portability across
-  computers and application/runtime upgrades. Review a compatibility and resource
-  restoration strategy, including behavior when required rendering resources are
-  unavailable or differ. P3's accepted Linux workflow does not settle whether
-  resources should be bundled, how migrations should work, or whether exact hashes
-  remain the policy; those choices need a separate reviewed design and tests.
-- [ ] Target `.mb5` retirement toward the end of v1, after P5.11 validates genuine
-  PTT ANSI and the ANSI workflow can replace it for editing. Use the
-  [P6 readiness checklist](../platform-readiness.md#readiness-checklist) to track
-  the transition for existing projects, ANSI representation limits, and P8's
-  `.mb5` workflow. Portability remains a requirement while `.mb5` is supported.
+The user dropped `.mb5` portability and approved an ANSI-only cutover with no
+handling of existing `.mb5` artwork. The earlier late-v1 retirement target is
+superseded. Big5-UAO `.ans` is the only editable artwork format, including the
+direction for P8; PNG remains an export. Verify the desktop cutover in the
+[P6 readiness checklist](../platform-readiness.md#readiness-checklist).
 
 ### P3 scoped Linux closeout
 

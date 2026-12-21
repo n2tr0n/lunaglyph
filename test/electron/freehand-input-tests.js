@@ -5,7 +5,9 @@ const {bindInput} = require("../../app/big5/input");
 const {profile, rendering} = require("../big5/helpers");
 async function run() {
     const p = profile(), options = {}, saved = [];
-    const s = createSession({profile: p, rendering: rendering(), io: {async save({state, destination}) { saved.push(state); return {savedState: state, path: destination}; }},
+    const currentRendering = rendering();
+    const s = createSession({profile: p, rendering: currentRendering, ansiDefaults: {profile: p, rendering: currentRendering},
+        io: {async saveAnsi({state, destination}) { saved.push(state); return {path: destination, canonicalPath: require("node:path").resolve(destination), sha256: "0".repeat(64)}; }},
         renderer: {glyphStatus: () => ({available: true}), async render() { if (options.gate) { options.started(); await options.gate; } return {}; }}});
     const element = document.createElement("div"); element.style.cssText = "position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999"; document.body.appendChild(element);
     let blocked = false;
@@ -35,7 +37,7 @@ async function run() {
         blocked = true;
         const finishing = input.finishFreehand();
         options.gate = null; release(); await finishing;
-        await s.dispatch({type: "save", destination: "/input.mb5"});
+        await s.dispatch({type: "save", destination: "/input.ans"});
         for (let x = 3; x <= 10; x++) assert.deepEqual(saved[0].cells[x], {blink: false, owner: x, bytes: [65], fg: 6, bg: 3}, "Blocked termination drains previously admitted bent path");
         await event("mouseUp", 5); await input.idle();
         blocked = false;
@@ -51,7 +53,7 @@ async function run() {
         await event("mouseDown", 25); await rapidReached;
         await event("mouseMove", 29, true); await event("mouseUp", 29);
         await event("mouseDown", 35);
-        const saving = (input.freehandBusy() ? input.finishFreehand().then(() => s.dispatch({type: "save", destination: "/rapid.mb5"})) : s.dispatch({type: "save", destination: "/rapid.mb5"}));
+        const saving = (input.freehandBusy() ? input.finishFreehand().then(() => s.dispatch({type: "save", destination: "/rapid.ans"})) : s.dispatch({type: "save", destination: "/rapid.ans"}));
         options.gate = null; releaseRapid(); await saving; await input.idle();
         for (let x = 25; x <= 29; x++) assert.deepEqual(saved.at(-1).cells[x], {blink: false, owner: x, bytes: [65], fg: 6, bg: 3}, "Rapid fresh press cannot steal the pending terminal drain from Save");
         await event("mouseUp", 35);

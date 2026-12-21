@@ -25,11 +25,14 @@ virtual display, screen `1280x1024x24`, TCP listening disabled with
 `-nolisten tcp`, and an Xvfb error log at
 `.superpowers/sdd/headless-xvfb-server.log`. The wrapper clears inherited
 `DISPLAY`, `XAUTHORITY`, and `ELECTRON_RUN_AS_NODE` only for its command,
-sets `TMPDIR=/tmp/opencode`, and supplies the mandatory original local profile
-at `.local-corpus/moebius-experiment/profile-v1/config.json` via absolute
-`MOEB5_LOCAL_CONFIG`. The application/harness owns the pinned software-rendering
-settings. It does not modify the user's desktop display or persistent shell
-environment. Do not run Electron suites concurrently.
+sets `TMPDIR=/tmp/opencode`, and supplies the packaged ANSI editor configuration
+at `app/big5/data/private-slots-default-config.json` via absolute
+`MOEB5_LOCAL_CONFIG`. Tests of the historical converter profile can explicitly
+set `MOEB5_HEADLESS_CONFIG=.local-corpus/moebius-experiment/profile-v1/config.json`
+before calling the wrapper. Normal editing still requires the packaged resource
+identities. The application/harness owns the pinned software-rendering settings.
+It does not modify the user's desktop display or persistent shell environment.
+Do not run Electron suites concurrently.
 
 ## Restoring the approved local Xvfb tooling
 

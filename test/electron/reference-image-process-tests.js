@@ -9,7 +9,7 @@ app.setAppPath(path.resolve(__dirname, "../.."));
 const scratch = fs.mkdtempSync("/tmp/opencode/reference-image-");
 app.setPath("userData", scratch);
 const authentic = process.argv.includes("--authentic");
-const configPath = authentic ? process.env.MOEB5_LOCAL_CONFIG : path.resolve("app/big5/data/default-config.json");
+const configPath = authentic ? process.env.MOEB5_LOCAL_CONFIG : path.resolve("app/big5/data/private-slots-default-config.json");
 const controller = `require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready`;
 const timer = setTimeout(() => { console.error("Reference image check timed out"); app.exit(1); }, 115000);
 
@@ -67,13 +67,13 @@ app.whenReady().then(async () => {
     const pngPath = path.join(scratch, "reference.png");
     const jpegPath = path.join(scratch, "reference.jpg");
     const invalidPath = path.join(scratch, "invalid.png");
-    const projectPath = path.join(scratch, "artwork.mb5");
+    const artworkPath = path.join(scratch, "artwork.ans");
     fs.writeFileSync(pngPath, fixture.toPNG());
     fs.writeFileSync(jpegPath, fixture.toJPEG(90));
     fs.writeFileSync(invalidPath, "not an image");
-    const saved = await command({type: "saveAs", destination: projectPath});
+    const saved = await command({type: "saveAs", destination: artworkPath});
     assert.equal(saved.ok, true, JSON.stringify(saved.error));
-    const baselineProject = fs.readFileSync(projectPath);
+    const baselineArtwork = fs.readFileSync(artworkPath);
     const baseline = await state();
     const baselinePng = await png();
     const preview = () => js("Array.from(document.querySelectorAll('#preview canvas'), canvas => canvas.toDataURL()).join(' ')");
@@ -217,7 +217,7 @@ app.whenReady().then(async () => {
         assert.equal(await preview(), baselinePreview);
         assert.equal(await png(), baselinePng);
         assert.equal((await command({type: "save"})).ok, true);
-        assert.deepEqual(fs.readFileSync(projectPath), baselineProject);
+        assert.deepEqual(fs.readFileSync(artworkPath), baselineArtwork);
 
         let competingOpens = 0;
         dialog.showOpenDialogSync = () => { competingOpens++; };
@@ -245,7 +245,7 @@ app.whenReady().then(async () => {
         assert.equal(competingSaves, 1, "The queued export can open its picker after the reference picker closes");
 
         const beforeOpen = await js(image);
-        assert.equal((await command({type: "open", kind: "project", path: projectPath})).ok, true);
+        assert.equal((await command({type: "open", kind: "ansi", path: artworkPath})).ok, true);
         assert.equal(await js(image), beforeOpen, "Opening artwork in this window retains its reference");
         const other = await main.new_document_window({configPath});
         await other.webContents.executeJavaScript(`${controller}.then(ui => ui.idle())`);

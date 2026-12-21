@@ -16,7 +16,6 @@ files:
   - "!app/img/{active,away,idle,web}_indicator.png"
   - "!app/img/{shifter,rectangle,ellipse}.png"
   - "!app/img/selection_border{,_operation}.gif"
-  - assets/shortcuts/{dialogs,drawing,editing,workspace}.mb5
   - LICENSE.txt
   - scripts/build-big5-uao-profile.js
   - third-party/ruby/{BSDL,COPYING,LEGAL,README.md}
@@ -38,9 +37,6 @@ asarUnpack:
 fileAssociations:
   - ext: .ans
     name: ANSI Art
-    role: Editor
-  - ext: .mb5
-    name: LunaGlyph Editable Project (provisional)
     role: Editor
 mac:
   artifactName: ${productName}.dmg
@@ -68,7 +64,7 @@ linux:
   artifactName: ${productName}.${ext}
   target:
   - target: appImage
-  description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing, editable projects, and PNG export.
+  description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing and PNG export.
   category: Graphics
   extraResources:
     - from: third-party/appimage/notices

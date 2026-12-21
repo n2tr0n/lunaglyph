@@ -3,13 +3,15 @@ const test = require("node:test"), assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 function setup() {
-    const p = profile(), options = {allowed: true}, saved = [], exported = [];
-    const s = createSession({profile: p, rendering: rendering(), halfBlockInputAllowed: () => options.allowed,
-        io: {async open() { return {state: options.openState, blockedReasons: []}; }, async save({state, destination}) {
+    const p = profile(), options = {allowed: true}, saved = [], exported = [], defaults = {profile:p,rendering:rendering()};
+    const s = createSession({ ...defaults, ansiDefaults: defaults, halfBlockInputAllowed: () => options.allowed,
+        io: {async openAnsi(file) { return {bytes: encodeAnsi(options.openState, defaults), canonicalPath: file}; }, async saveAnsi({state, destination}) {
             if (options.saveFail) throw Error("save failed");
             if (options.saveGate) { options.saveStarted(); await options.saveGate; }
-            saved.push(state); return {savedState: state, path: destination}; }},
+            saved.push(state); return {path: destination, canonicalPath: destination}; }},
         renderer: {glyphStatus: () => ({available: true}), async render(state) {
             if (options.gate) { options.started(); await options.gate; }
             if (options.fail) throw Error("render failed"); return {state, canvases: []};
@@ -86,7 +88,7 @@ test("a pending save updates dirty status during a later Half Block stroke", asy
     let releaseSave;
     options.saveGate = new Promise(resolve => { releaseSave = resolve; });
     t.after(() => releaseSave());
-    const saving = s.dispatch({type: "save", destination: "/work.mb5"});
+    const saving = s.dispatch({type: "save", destination: "/work.ans"});
     const reachedSave = await Promise.race([entered.then(() => true), saving]);
     assert.equal(reachedSave, true, JSON.stringify(reachedSave));
 
@@ -149,7 +151,7 @@ test("normal released Save/Undo waits; held Save discards pending batch and fail
         const {s, options, saved, begin, extend, end} = setup(); assert.equal((await s.dispatch(begin())).ok, true);
         const prefix = context(s), g = gate(options); t.after(g.release);
         const moving = s.dispatch(extend()); await g.reached;
-        const ending = released ? s.dispatch(end()) : Promise.resolve(); const saving = s.dispatch({type: "save", destination: "/work.mb5"});
+        const ending = released ? s.dispatch(end()) : Promise.resolve(); const saving = s.dispatch({type: "save", destination: "/work.ans"});
         g.release(); await Promise.all([moving, ending, saving]);
         assert.deepEqual(saved[0], s.snapshot().state);
         assert.equal(saved[0].cells[0].fg, released ? 14 : prefix.state.cells[0].fg);
@@ -181,7 +183,7 @@ test("interruption before queued begin executes is idempotent and cannot leave a
 });
 test("failed save and canceled close preserve exact safe prefix; new gesture remains available", async () => {
     const {s,options,begin,extend,end}=setup();assert.equal((await s.dispatch(begin())).ok,true);const prefix=context(s);
-    options.saveFail=true;assert.equal((await s.dispatch({type:'save',destination:'/failed.mb5'})).ok,false);assert.deepEqual(context(s),prefix);assert.equal(s.snapshot().halfBlock,null);
+    options.saveFail=true;assert.equal((await s.dispatch({type:'save',destination:'/failed.ans'})).ok,false);assert.deepEqual(context(s),prefix);assert.equal(s.snapshot().halfBlock,null);
     const close=await s.dispatch({type:'close',confirm:async()=> 'cancel'});assert.equal(close.canceled,true);assert.deepEqual(context(s),prefix);
     assert.equal((await s.dispatch(extend())).ok,false);assert.equal((await s.dispatch(begin(2,2,1,2))).ok,true);await s.dispatch(end(2));
     assert.equal(s.snapshot().state.cells[2].fg,2);
@@ -189,8 +191,8 @@ test("failed save and canceled close preserve exact safe prefix; new gesture rem
 test("replacement retires a normally released pending render and old token cannot interrupt new epoch", async t => {
     const {s,options,begin,end,interrupt}=setup(),base=context(s);options.openState=base.state;
     const g=gate(options);t.after(g.release);const starting=s.dispatch(begin());await g.reached;
-    const ending=s.dispatch(end()),oldInterrupt=interrupt(),opening=s.dispatch({type:'open',kind:'project',path:'/open.mb5',confirm:async()=> 'discard'});
-    g.release();await Promise.all([starting,ending,opening]);assert.deepEqual(s.snapshot().state,base.state);assert.equal(s.snapshot().documentEpoch,1);assert.equal(s.snapshot().canUndo,false);
+    const ending=s.dispatch(end()),oldInterrupt=interrupt(),opening=s.dispatch({type:'open',kind:'ansi',path:'/open.ans',confirm:async()=> 'discard'});
+    g.release();await Promise.all([starting,ending,opening]);assertAnsiGrid(base.state.cells,s.snapshot().state.cells);assert.equal(s.snapshot().documentEpoch,1);assert.equal(s.snapshot().canUndo,false);
     assert.equal((await s.dispatch(oldInterrupt)).error.code,'STALE_INPUT');
 });
 test("no-op preview and pending edits preserve physical Blink, source metadata and immutable caller commands", async t => {

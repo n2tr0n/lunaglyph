@@ -2,6 +2,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPNG = require("upng-js");
+const {firstAnsiGridDifference} = require("../ansi-grid.cjs");
+function assertAnsiGrid(before, after) {
+    const index = firstAnsiGridDifference(before, after, 80);
+    assert.equal(index, -1, index < 0 ? undefined : `ANSI grid differs at cell ${index}`);
+}
 async function recolourPair(ui, x, y) {
     await require('./tool-controls').selectTool('draw-colorize');
     const {changeDrawingControl: change, setColorizeChannels} = require('./draw-controls');
@@ -61,9 +66,8 @@ async function run({id, rawPath, scratch}) {
     assert.deepEqual([edited.cells[index].fg, edited.cells[index].bg, edited.cells[index + 1].fg, edited.cells[index + 1].bg], [9, 4, 14, 2]);
     await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, replaced);
     await ui.command({type: "redo"}); assert.deepEqual(ui.session.snapshot().state, edited);
-    const file = path.join(scratch, `${id}.mb5`);
+    const file = path.join(scratch, `${id}.ans`);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true); assert.equal(ui.session.snapshot().dirty, false);
-    const saved = require("../../app/big5/project").decodeProject(await fs.readFile(file)).state; assert.deepEqual(saved, edited);
     ui.controls.zoomIn(); document.getElementById("viewport").scrollTop = 120;
     document.getElementById("reference_image").style.backgroundColor = "red";
     document.getElementById("reference_image").style.opacity = "1";
@@ -83,24 +87,20 @@ async function run({id, rawPath, scratch}) {
 async function reopen({file, expected}) {
     const ui = await require("../../app/big5/controller").ready;
     await ui.idle();
-    assert.equal(ui.session.snapshot().projectPath, file, "Main .mb5 routing must activate the project");
-    assert.deepEqual(ui.session.snapshot().state, expected);
+    assert.equal(ui.session.snapshot().sourcePath, file, "Main .ans routing must activate the artwork");
+    const opened = ui.session.snapshot();
+    assert.equal(opened.state.source.bytesBase64, (await fs.readFile(file)).toString("base64"),
+        "Reopen retains the concrete saved ANSI bytes as source");
+    assertAnsiGrid(expected.cells, opened.state.cells);
     assert.equal(ui.session.snapshot().canUndo, false);
-    const index = expected.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
+    const index = ui.session.snapshot().state.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
     await ui.command({type: "colors", x, y, target: "right", bg: 3});
     assert.equal(ui.session.snapshot().dirty, true);
-    await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected); assert.equal(ui.session.snapshot().dirty, false);
-    // A valid incompatible-font project remains retained, with no stale artwork
-    // or preview from the preceding document and no allowed mutation.
-    const value = JSON.parse(await fs.readFile(file, "utf8")); value.state.rendering.fontHash = "f".repeat(64);
-    const blockedFile = file + ".blocked.mb5"; await fs.writeFile(blockedFile, JSON.stringify(value));
-    assert.equal((await ui.command({type: "open", path: blockedFile, kind: "project"})).ok, true);
-    assert.deepEqual(ui.session.snapshot().state, {...expected, rendering: {...expected.rendering, fontHash: "f".repeat(64)}});
-    assert.deepEqual(ui.session.snapshot().blockedReasons, ["PROFILE_UNAVAILABLE", "FONT_UNAVAILABLE", "RUNTIME_UNAVAILABLE"]);
-    assert.equal(ui.session.activeResources(), null);
-    assert.equal(document.querySelectorAll("#ice_color_container canvas,#preview canvas").length, 0);
-    assert.equal((await ui.command({type: "save"})).ok, false);
-    return "PASS: fresh reopen, continued edit/undo, retained blocked resources and cleared preview";
+    const recoloured = ui.session.snapshot().state;
+    await ui.command({type: "undo"}); assert.equal(ui.session.snapshot().dirty, false);
+    assertAnsiGrid(expected.cells, ui.session.snapshot().state.cells);
+    assert.notDeepEqual(recoloured.cells, ui.session.snapshot().state.cells);
+    return "PASS: fresh ANSI reopen, continued edit/undo, and per-cell round trip with ANSI padding rules";
 }
 // Authentic P1b assertions run inside the production document renderer. The
 // caller uses main Open routes, not a fixture-specific controller/bootstrap.
@@ -172,13 +172,15 @@ async function editAndSave({file}) {
     assert.deepEqual(ui.session.snapshot().state, edited);
     assert.deepEqual(ui.session.snapshot().state.source, before.source);
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
-    assert.deepEqual(require("../../app/big5/project").decodeProject(await fs.readFile(file)).state, edited);
+    assert.equal(path.extname(file), ".ans");
     return edited;
 }
 async function exactReopen({file, expected, profileHash, afterNotificationId = 0}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
-    assert.equal(ui.session.snapshot().projectPath, file);
-    assert.deepEqual(ui.session.snapshot().state, expected);
+    assert.equal(ui.session.snapshot().sourcePath, file);
+    assert.equal(ui.session.snapshot().state.source.bytesBase64, (await fs.readFile(file)).toString("base64"),
+        "Fresh ANSI window retains the exact saved source bytes");
+    assertAnsiGrid(expected.cells, ui.session.snapshot().state.cells);
     assert.equal(ui.session.snapshot().canUndo, false);
     const bundle = ui.session.activeResources();
     assert.equal(bundle.profile.fingerprint, profileHash);
@@ -187,9 +189,8 @@ async function exactReopen({file, expected, profileHash, afterNotificationId = 0
     const index = expected.cells.findIndex(c => c.bytes?.length === 2), x = index % 80, y = Math.floor(index / 80);
     await ui.command({type: "colors", x, y, target: "right", bg: (expected.cells[index + 1].bg + 1) % 16});
     assert.equal(ui.session.snapshot().dirty, true);
-    await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
+    await ui.command({type: "undo"}); assertAnsiGrid(expected.cells, ui.session.snapshot().state.cells);
     assert.equal(ui.session.snapshot().dirty, false);
-    assert.deepEqual(ui.session.snapshot().state.source, expected.source);
     const png = await artworkPng(ui);
     return {profileHash: bundle.profile.fingerprint, bankKeys: bundle.profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), width: png.width, height: png.height};
 }

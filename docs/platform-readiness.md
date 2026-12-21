@@ -12,6 +12,8 @@ step**, after the other readiness work. Use the existing Windows EXEs for
 the install, launch, uninstall, and portable smoke checks, and the existing
 Linux AppImage for a normal desktop launch. macOS website-download launch
 validation stays in the post-beta follow-ups below.
+Existing binaries can establish launch behavior for their own builds. Verify
+the ANSI-only association and workflow on the eventual cutover artifacts.
 
 For exact-file font/mapping redistribution, notices, and acknowledgements,
 consult the task-scoped [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md)
@@ -50,20 +52,17 @@ to reuse local assets.
   deferred. Public source-repository rights disposition remains separate and
   open; no publication is approved.
   See the [P6.4 package evidence and user closure](architecture/release-package-compliance.md).
-- [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
-  supported moves between Linux, Windows, and macOS and across supported
-  Electron/Chromium upgrades, even when the exact fonts already match. Define
-  and test which runtimes can reopen projects without changing their saved Big5
-  bytes, mapping, or rendering settings. Keep explicit recovery for unsupported
-  runtimes or unavailable or mismatched resources; do not simply bypass the check.
-  Keep this requirement while `.mb5` is supported; reconcile it with the late-v1
-  retirement decision below.
-  See the [portability follow-up](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5).
-- [ ] **P6. `.mb5` transition:** Agree how existing projects and ANSI-
-  unrepresentable state will be handled before retiring `.mb5`; keep it until
-  the transition is verified and P8 implications are resolved. Retirement was
-  previously targeted toward late v1 after genuine PTT ANSI is validated in
-  P5.11; that target does not waive this gate.
+- [x] **P5 (P6.5). `.mb5` portability — dropped by user decision:** The
+  desktop app will use `.ans` as its only artwork format. No project runtime
+  compatibility path is needed.
+- [x] **P6 (P6.6). ANSI-only cutover — closed by user decision:**
+  The app routes only `.ans`; the old file association was removed from the
+  build configuration, and Keyboard Shortcuts uses the text reference.
+  The user excluded handling existing `.mb5` artwork and accepted the desktop
+  results. The [cutover closeout](superpowers/plans/2026-12-20-ansi-only-cutover.md#closeout)
+  records the scoped checks separately from that acceptance.
+  The [P8 format direction](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5)
+  now calls for `.ans`.
 - [ ] **P7. Acknowledgements and artwork:** Prepare LunaGlyph materials and
   verify rights and required credits, preserving upstream and third-party
   notices.

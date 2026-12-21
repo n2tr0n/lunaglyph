@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const assert = require("node:assert/strict");
 const {profile, rendering} = require("./helpers");
 const {createBlank} = require("../../app/big5/model");
@@ -9,7 +10,7 @@ const attrs = () => [{fg: 12, bg: 1}, {fg: 3, bg: 6}];
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 function setup() {
     const p = profile(), options = {};
-    const s = createSession({profile: p, rendering: rendering(), io: {async open() { return {state: options.openState, blockedReasons: []}; }},
+    const s = createSession({profile: p, rendering: rendering(), ansiDefaults: {profile: p, rendering: rendering()}, io: {async openAnsi(file) { return {bytes: encodeAnsi(options.openState, {profile: p, rendering: rendering()}), canonicalPath: file}; }},
         renderer: {glyphStatus() { return {available: true}; }, async render() {
             if (options.gate) { options.started(); await options.gate; }
             if (options.fail) throw Error("injected render failure");
@@ -118,7 +119,7 @@ test("split Freehand render failure keeps only the rendered prefix, frozen throu
 test("split commands captured for an old activation cannot mutate the reopened document", async () => {
     const {s, options, stamp, begin} = setup();
     const oldStamp = stamp(), oldBegin = begin(); options.openState = s.snapshot().state;
-    await s.dispatch({type: "open", path: "/injected.mb5", kind: "project"});
+    await s.dispatch({type: "open", path: "/injected.ans", kind: "ansi"});
     const before = context(s);
     for (const cmd of [oldStamp, oldBegin]) assert.equal((await s.dispatch(cmd)).error?.code, "STALE_INPUT");
     assert.deepEqual(context(s), before);

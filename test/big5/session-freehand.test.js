@@ -2,11 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 function setup() {
-    const p = profile(), options = {}, notifications = [], saved = [], exported = [];
-    const s = createSession({profile: p, rendering: rendering(), notify: n => notifications.push(n),
-        io: {async open() { return {state: options.openState, blockedReasons: options.blockedReasons || []}; },
-            async save({state, destination}) { saved.push(state); return {savedState: state, path: destination}; }},
+    const p = profile(), options = {}, notifications = [], saved = [], exported = [], defaults = {profile:p,rendering:rendering()};
+    const s = createSession({...defaults, ansiDefaults: defaults, notify: n => notifications.push(n),
+        io: {async openAnsi(file) { return {bytes: encodeAnsi(options.openState, defaults), canonicalPath: file}; },
+            async saveAnsi({state, destination}) { saved.push(state); return {path: destination, canonicalPath: destination}; }},
         renderer: {glyphStatus() { return {available: !options.missing}; }, async render(state) {
             if (options.gate) { options.started(); await options.gate; }
             if (options.fail) throw Error("injected render failure");
@@ -88,7 +89,7 @@ test("admitted pending points finalize before save/export and cancelled replacem
     let release; options.gate = new Promise(r => { release = r; }); t.after(() => release());
     const reached = new Promise(r => { options.started = r; });
     const b = s.dispatch(begin()); await reached;
-    const e = s.dispatch(extend([{x: 5, y: 0}])), save = s.dispatch({type: "save", destination: "/work.mb5"});
+    const e = s.dispatch(extend([{x: 5, y: 0}])), save = s.dispatch({type: "save", destination: "/work.ans"});
     assert.equal((await s.dispatch(extend([{x: 7, y: 0}]))).ok, false);
     options.gate = null; release();
     for (const pending of [b, e, save]) assert.equal((await pending).ok, true);
@@ -97,15 +98,15 @@ test("admitted pending points finalize before save/export and cancelled replacem
     assert.deepEqual(exported[0], s.snapshot().state); assert.equal(s.snapshot().freehand, null);
     options.openState = saved[0];
     await s.dispatch(begin([67], 9, 3));
-    const before = context(s), opening = await s.dispatch({type: "open", path: "/work.mb5", kind: "project", confirm: () => "cancel"});
+    const before = context(s), opening = await s.dispatch({type: "open", path: "/work.ans", kind: "ansi", confirm: () => "cancel"});
     assert.equal(opening.canceled, true); assert.deepEqual(context(s), before); assert.equal(s.snapshot().freehand, null);
 });
 test("direct preparation drains active edits, direct activation refuses active strokes, close keeps interrupted work", async () => {
     const {s, options, begin} = setup(); options.openState = s.snapshot().state;
-    const candidate = await s.prepareOpen("/work.mb5", "project");
+    const candidate = await s.prepareOpen("/work.ans", "ansi");
     await s.dispatch(begin());
     await assert.rejects(s.activate(candidate), {code: "INVALID_LIFECYCLE"});
-    const next = await s.prepareOpen("/work.mb5", "project");
+    const next = await s.prepareOpen("/work.ans", "ansi");
     assert.equal(s.snapshot().freehand, null); assert.notEqual(next, candidate);
     await s.dispatch(begin([66], 5, 2));
     const closing = await s.dispatch({type: "close", confirm: () => "cancel"});

@@ -1,4 +1,5 @@
-const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const test=require("node:test"),assert=require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {profile,rendering}=require("./helpers"),{createBlank}=require("../../app/big5/model");
 const {createEditorSnapshot}=require("../../app/big5/edit-cursor"),{planFill}=require("../../app/big5/fill-edit");
 const {createSession}=require("../../app/big5/session");
@@ -39,8 +40,8 @@ test("skipping an unrepresentable partial and unmatched space preserves ownershi
 
 test("skipped-only Fill preserves Redo and saved checkpoint",async()=>{
     const state=blank(3);letter(state,1); // Space0 is isolated; space2 connects only through another row in the mixed case below.
-    const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};},async save({state,path}){return {savedState:state,path};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
-    await s.dispatch({type:"open",kind:"project",path:"/skip.mb5"});
+    const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};},async saveAnsi({state,destination}){return {path:destination,canonicalPath:destination};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
+    await s.dispatch({type:"open",kind:"ansi",path:"/skip.ans"});
     await s.dispatch({type:"place",x:2,y:0,bytes:[66]});await s.dispatch({type:"undo"});
     const before=s.snapshot();const r=await s.fillArtwork({...request(state),documentEpoch:before.documentEpoch},()=>true);
     assert.equal(r.refused,undefined);assert.equal(r.changed,false);assert.equal(r.diagnostics[0].code,"FILL_SKIPPED");
@@ -51,8 +52,8 @@ test("skipped-only Fill preserves Redo and saved checkpoint",async()=>{
 test("partial-fill warning and artwork publish only after successful rendering and retained ownership",async()=>{
     for(const reason of ["render","ownership"]){
         const state=blank(3);let fail=false,owned=true;
-        const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){if(fail){if(reason==="render")throw Error("injected render failure");owned=false;}return {state};},glyphStatus:()=>({available:true})}});
-        await s.dispatch({type:"open",kind:"project",path:"/skip.mb5"});const before=s.snapshot();
+        const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){if(fail){if(reason==="render")throw Error("injected render failure");owned=false;}return {state};},glyphStatus:()=>({available:true})}});
+        await s.dispatch({type:"open",kind:"ansi",path:"/skip.ans"});const before=s.snapshot();
         const req={...request(state),documentEpoch:before.documentEpoch};fail=true;
         assert.equal((await s.fillArtwork(req,()=>owned)).ok,false);assert.deepEqual(s.snapshot(),before);
         fail=false;owned=true;const r=await s.fillArtwork(req,()=>owned);
@@ -61,20 +62,4 @@ test("partial-fill warning and artwork publish only after successful rendering a
         await s.dispatch({type:"undo"});assert.deepEqual(s.snapshot().state,before.state);assert.equal(s.snapshot().dirty,false);
         await s.dispatch({type:"redo"});assert.deepEqual(s.snapshot().state,after.state);
     }
-});
-
-// Local user material is not redistributed or silently required by public tests.
-const demo=".superpowers/sdd/2026-10-28-visible-colour-fill/proof-green/visible-fill-demo2.mb5";
-test("actual user demo2 fills safe background while preserving grey partials, label spaces and text",{skip:!fs.existsSync(demo)},()=>{
-    const {createProfile}=require("../../app/big5/profile"),active=createProfile(JSON.parse(fs.readFileSync("app/big5/data/ruby-uao-v1.json")));
-    const {decodeProject}=require("../../app/big5/project");
-    const s=decodeProject(fs.readFileSync(demo),()=>({profile:active})).state,before=createEditorSnapshot(s,{},active),r=planFill(before,request(s),active);
-    assert.equal(r.refused,false);assert.ok(r.transaction);assert.equal(r.diagnostics[0].code,"FILL_SKIPPED");
-    assert.deepEqual(r.snapshot.state.cells[0],{owner:0,bytes:[0xa2,0x69],fg:10,bg:0, blink: false});
-    for(const owner of [1564,1566,1568,1570,1572]){
-        assert.deepEqual(r.snapshot.state.cells[owner],s.cells[owner]);
-        assert.deepEqual(r.snapshot.state.cells[owner+1],s.cells[owner+1]);
-    }
-    for(const i of [85,86,87,165,166,1125,1126])assert.deepEqual(r.snapshot.state.cells[i],s.cells[i],`protected cell${i}`);
-    assert.deepEqual(r.transaction.before,before);
 });

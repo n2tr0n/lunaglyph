@@ -1,12 +1,13 @@
 const test = require("node:test");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
 
 function setup() {
     const p = profile(), options = {};
-    const s = createSession({profile: p, rendering: rendering(), io: {async open() {
-        return {state: options.openState, blockedReasons: options.blockedReasons || []};
+    const s = createSession({profile: p, rendering: rendering(), ansiDefaults: {profile: p, rendering: rendering()}, io: {async openAnsi(file) {
+        return {bytes: encodeAnsi(options.openState, {profile: p, rendering: rendering()}), canonicalPath: file};
     }}, renderer: {glyphStatus() { return {available: !options.missing}; }, async render() {
         if (options.fail) throw Error("injected render failure");
         if (options.gate) { options.started(); await options.gate; }
@@ -88,14 +89,11 @@ test("rectangle, preview, blocked, pending replacement and closed refuse stamp w
     options.openState = s.snapshot().state;
     let release; options.gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
     const reached = new Promise(resolve => { options.started = resolve; });
-    const opening = s.dispatch({type: "open", path: "/injected.mb5", kind: "project"}); await reached;
+    const opening = s.dispatch({type: "open", path: "/injected.ans", kind: "ansi"}); await reached;
     before = s.snapshot(); assert.equal((await s.dispatch(stamp())).error.code, "SESSION_BUSY"); assert.deepEqual(s.snapshot(), before);
     release(); options.gate = null; await opening;
     const stale = {...stamp(), documentEpoch: 0}; before = s.snapshot();
     assert.equal((await s.dispatch(stale)).error.code, "STALE_INPUT"); assert.deepEqual(s.snapshot(), before);
-    options.blockedReasons = ["PROFILE_MISMATCH"];
-    await s.dispatch({type: "open", path: "/injected.mb5", kind: "project"});
-    before = s.snapshot(); assert.equal((await s.dispatch(stamp())).error.code, "SESSION_BLOCKED"); assert.deepEqual(s.snapshot(), before);
     await s.dispatch({type: "close"}); before = s.snapshot();
     assert.equal((await s.dispatch(stamp())).error.code, "SESSION_CLOSED"); assert.deepEqual(s.snapshot(), before);
 });

@@ -313,7 +313,7 @@ async function productionGuards(ui) {
     await selectTool("stamp");
     assert.equal(activeTool(), "freehand", "Explicit ordinary navigation ends composition quarantine");
     const remembered = activeTool(), epoch = ui.session.snapshot().documentEpoch;
-    const failed = await ui.command({type: "open", kind: "project", path: "/tmp/opencode/contextual-toolbox/missing.mb5"});
+    const failed = await ui.command({type: "open", kind: "ansi", path: "/tmp/opencode/contextual-toolbox/missing.ans"});
     assert.equal(failed.ok, false); assert.equal(activeTool(), remembered); assert.equal(ui.session.snapshot().documentEpoch, epoch);
     await selectTool("select");
     // Native keyboard activation exercises the actual sidebar buttons.
@@ -329,15 +329,16 @@ async function productionGuards(ui) {
 async function documentAdmission(ui) {
     const $ = id => document.getElementById(id), ids = ["select", "draw", "fill", "eyedropper", "line", "rectangle", "ellipse"];
     const enabled = (value, message) => { for (const id of ids) assert.equal($(`big5-tool-${id}`).disabled, !value, `${message}: ${id}`); };
-    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "toolbox-admission.mb5");
+    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "toolbox-admission.ans");
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
     for (const route of ["direct", "menu"]) {
         console.log(`STAGE: toolbox ${route} document admission`);
+        if (route === "menu") await ui.command({type: "place", x: 0, y: 0, bytes: [65]});
         const before = ui.session.snapshot(), oldButtons = ids.map(id => $(`big5-tool-${id}`));
         const gate = require("./freehand-faults").gateRender();
         let opening;
-        if (route === "direct") opening = ui.command({type: "open", kind: "project", path: file});
-        else await ipcRenderer.invoke("p2b-test-open-menu", {file});
+        if (route === "direct") opening = ui.command({type: "open", kind: "ansi", path: file, confirm: async () => "discard"});
+        else await ipcRenderer.invoke("p2b-test-open-menu", {file, confirmation: "discard"});
         await gate.entered;
         console.log(`STAGE: toolbox ${route} Open render entered`);
         enabled(false, `${route} Open pending`);
@@ -345,7 +346,7 @@ async function documentAdmission(ui) {
         let secondGate;
         if (route === "menu") {
             secondGate = require("./freehand-faults").gateRender();
-            await ipcRenderer.invoke("p2b-test-open-menu", {file});
+            await ipcRenderer.invoke("p2b-test-open-menu", {file, confirmation: "discard"});
         }
         gate.release();
         if (secondGate) {
@@ -362,14 +363,14 @@ async function documentAdmission(ui) {
         for (const button of oldButtons) if (!button.isConnected) assert.equal(button.onclick, null);
         await ui.command({type: "place", x: 0, y: 0, bytes: [65]});
         const retained = ui.session.snapshot();
-        if (route === "direct") assert.equal((await ui.command({type: "open", kind: "project", path: file, confirm: async () => "cancel"})).canceled, true);
-        else { await ipcRenderer.invoke("p2b-test-open-menu", {file, cancel: true}); await ui.idle(); }
+        if (route === "direct") assert.equal((await ui.command({type: "open", kind: "ansi", path: file, confirm: async () => "cancel"})).canceled, true);
+        else { await ipcRenderer.invoke("p2b-test-open-menu", {file, confirmation: "cancel"}); await ui.idle(); }
         assert.deepEqual(ui.session.snapshot(), retained); enabled(true, `${route} canceled Open retired`);
         console.log(`STAGE: toolbox ${route} canceled Open settled`);
         await ui.command({type: "undo"});
         console.log(`STAGE: toolbox ${route} canceled edit undone dirty=${ui.session.snapshot().dirty}`);
-        if (route === "direct") assert.equal((await ui.command({type: "open", kind: "project", path: `${file}.missing.mb5`})).ok, false);
-        else { await ipcRenderer.invoke("p2b-test-open-menu", {file: `${file}.missing.mb5`}); await ui.idle(); }
+        if (route === "direct") assert.equal((await ui.command({type: "open", kind: "ansi", path: `${file}.missing.ans`})).ok, false);
+        else { await ipcRenderer.invoke("p2b-test-open-menu", {file: `${file}.missing.ans`}); await ui.idle(); }
         enabled(true, `${route} failed Open retired`);
         console.log(`STAGE: toolbox ${route} failed Open settled`);
         await selectTool("fill"); assert.equal(activeTool(), "fill"); await selectTool("select");
@@ -422,19 +423,19 @@ async function gatedTransitions(ui) {
     await selectTool("stamp"); await pointer("mouseDown", 30, 2); await pointer("mouseUp", 30, 2); await ui.idle();
     assert.deepEqual(ui.session.snapshot().state.cells[190].bytes, [35]); await ui.command({type: "undo"});
     await selectTool("select");
-    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "toolbox.mb5");
+    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "toolbox.ans");
     assert.equal((await ui.command({type: "saveAs", destination: file})).ok, true);
     await selectTool("stamp");
     await pointer("mouseDown", 30, 2); await pointer("mouseUp", 30, 2); await ui.idle();
     const retained = ui.session.snapshot(), settings = require('./draw-controls').rightIndex('fg');
-    const canceled = await ui.command({type: "open", kind: "project", path: file, confirm: async () => "cancel"});
+    const canceled = await ui.command({type: "open", kind: "ansi", path: file, confirm: async () => "cancel"});
     assert.equal(canceled.canceled, true); assert.deepEqual(ui.session.snapshot(), retained);
     assert.equal(activeTool(), "freehand"); assert.equal(require('./draw-controls').rightIndex('fg'), settings);
     await ui.command({type: "undo"}); await selectTool("freehand");
     const epoch = ui.session.snapshot().documentEpoch, gate = faults.gateRender();
     await pointer("mouseDown", 30, 2); await gate.entered;
     $("big5-tool-select").click();
-    const replacement = ui.command({type: "open", kind: "project", path: file, confirm: async () => "discard"});
+    const replacement = ui.command({type: "open", kind: "ansi", path: file, confirm: async () => "discard"});
     gate.release(); assert.equal((await replacement).ok, true); await ui.idle();
     assert.equal(ui.session.snapshot().documentEpoch, epoch + 1);
     assert.equal(activeTool(), "select"); assert.equal($("big5-draw-mode"), null);
@@ -544,7 +545,7 @@ async function shortWindow(ui) {
             assert.ok(bounds.top >= 0 && bounds.bottom <= innerHeight, `Short-window sidebar scroll reaches ${id}`);
         }
         assert.ok(sidebar.scrollTop > 0, "Tools scroll instead of clipping below palette");
-        const result = await ui.command({type: "open", kind: "project", path: "/tmp/opencode/contextual-toolbox/missing.mb5"});
+        const result = await ui.command({type: "open", kind: "ansi", path: "/tmp/opencode/contextual-toolbox/missing.ans"});
         assert.equal(result.ok, false);
         const panel = document.getElementById("big5-notifications").getBoundingClientRect(), error = document.getElementById("big5-error").getBoundingClientRect();
         assert.ok(error.top >= panel.top && error.bottom <= panel.bottom && panel.bottom <= document.getElementById("statusbar").getBoundingClientRect().top + 1, "Errors remain reachable above the bottom status bar");

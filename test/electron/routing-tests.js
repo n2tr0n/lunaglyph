@@ -86,11 +86,12 @@ async function run({win, scratch}) {
         const count = BrowserWindow.getAllWindows().length;
         dialog.showOpenDialogSync = () => undefined;
         await main.open(win); assert.equal(BrowserWindow.getAllWindows().length, count);
-        for (const bad of ['bad.txt', 'bad.bin', null, Object.create(null), {toString() { throw Error('Do not coerce malformed paths'); }}, path.join(scratch, 'missing.ANS')]) {
+        for (const bad of ['bad.txt', 'bad.bin', path.join(scratch, 'not-supported.mb5'), null, Object.create(null), {toString() { throw Error('Do not coerce malformed paths'); }}, path.join(scratch, 'missing.ANS')]) {
             assert.equal(await main.open_file(bad), null);
             assert.equal(BrowserWindow.getAllWindows().length, count);
         }
         assert.ok(errors.some(e => e.includes('UNSUPPORTED_FORMAT') && e.includes('bad.txt')));
+        assert.ok(errors.some(e => e.includes('UNSUPPORTED_FORMAT') && e.includes('not-supported.mb5')));
         assert.ok(errors.some(e => e.includes('ENOENT') && e.includes('missing.ANS')));
         const first = path.join(scratch, 'one.ANS'), second = path.join(scratch, 'two.ans');
         fs.writeFileSync(first, Buffer.from('A')); fs.writeFileSync(second, Buffer.from('B'));
@@ -107,10 +108,8 @@ async function run({win, scratch}) {
         assert.match(linked.getTitle(), /requested\.ans/);
         assert.equal(await main.open_file(otherAlias), linked);
         linked.destroy();
-        await a.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(path.join(scratch, 'one.mb5'))}})).then(r=>r.ok)`);
-        assert.equal(await main.open_file(first), a, 'Saving must retain imported-source dedup');
-        assert.equal(await main.open_file(path.join(scratch, 'one.mb5')), a);
-        console.log(await require('./request-tests').run({main, scratch, otherPath: second, projectPath: path.join(scratch, 'one.mb5')}));
+        assert.equal(await main.open_file(first), a, 'Successful imported source remains deduplicated');
+        console.log(await require('./request-tests').run({main, scratch, otherPath: second}));
         await blank.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'place',x:0,y:0,bytes:[67]})).then(r=>r.ok)`);
         let confirmations = 0;
         dialog.showMessageBox = async () => { confirmations++; return {response: 1}; };
@@ -147,7 +146,6 @@ async function run({win, scratch}) {
         assert.equal(supported.getMenuItemById('export_png').enabled, false);
         assert.equal(supported.getMenuItemById('save').enabled, false, 'Blocked sessions cannot serialize without exact resources');
         assert.equal(supported.getMenuItemById('save_as').enabled, false);
-        assert.equal(supported.getMenuItemById('resolve_big5').enabled, true);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, saving: true});
         assert.equal(insertToggle.enabled, false, 'Saving disables the insert-mode action');
         assert.equal(supported.getMenuItemById('save').enabled, false);
@@ -164,7 +162,6 @@ async function run({win, scratch}) {
         ipcMain.emit('big5_session_status', {sender: win.webContents}, base);
         assert.equal(insertToggle.checked, false);
         assert.equal(supported.getMenuItemById('save').enabled, true);
-        assert.equal(supported.getMenuItemById('resolve_big5').enabled, false);
         ipcMain.emit('big5_session_status', {sender: win.webContents}, {...base, canUndo: true});
         assert.equal(supported.getMenuItemById('undo').enabled, true);
         ipcMain.emit('big5_form_focus', {sender: win.webContents}, {id: win.id, focused: true});

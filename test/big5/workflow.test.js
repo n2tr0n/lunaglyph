@@ -4,8 +4,9 @@ const {profile, rendering} = require("./helpers");
 const {importAnsi} = require("../../app/big5/import");
 const {applyOperation} = require("../../app/big5/operations");
 const {createHistory} = require("../../app/big5/history");
-const {encodeProject, decodeProject} = require("../../app/big5/project");
-test("original synthetic ordinary/split/ASCII/Han/alias panel survives the editable workflow", () => {
+const {encodeAnsi} = require("../../app/big5/ansi-write");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
+test("ordinary/split/ASCII/Han/alias panel survives ANSI save and reopen", () => {
     const p = profile(), r = rendering();
     const raw = Buffer.from([65, 0xa4, 0x40, 0xa2, 27, 91, 51, 49, 59, 52, 52, 109, 0xcc, 32, 32, 32]);
     const initial = importAnsi(raw, p, r), h = createHistory(initial);
@@ -14,9 +15,8 @@ test("original synthetic ordinary/split/ASCII/Han/alias panel survives the edita
     edit({type: "colors", x: 4, y: 0, target: "split", attrs: [{fg: 1, bg: 2}, {fg: 15, bg: 7}]});
     const changed = h.snapshot(); h.undo(); h.redo(); assert.deepEqual(h.snapshot(), changed);
     assert.deepEqual(h.snapshot().cells[3].bytes, [0xa2, 0xcc]);
-    const reopened = decodeProject(encodeProject(changed, p), () => ({profile: p, font: {fontHash: r.fontHash, faceIndex: r.faceIndex}, runtimeFingerprint: r.runtimeFingerprint}));
-    assert.deepEqual(reopened.blockedReasons, []); assert.deepEqual(reopened.state, changed);
-    const fresh = createHistory(reopened.state); fresh.commit(applyOperation(fresh.snapshot(), {type: "colors", x: 3, y: 0, target: "left", bg: 3}, p));
-    fresh.undo(); assert.deepEqual(fresh.snapshot(), changed); assert.equal(fresh.isDirty(), false);
-    assert.equal(Buffer.from(fresh.snapshot().source.bytesBase64, "base64").equals(raw), true);
+    const reopened = importAnsi(encodeAnsi(changed, {profile:p,rendering:r}), p, r);
+    assertAnsiGrid(changed.cells, reopened.cells);
+    const fresh = createHistory(reopened); fresh.commit(applyOperation(fresh.snapshot(), {type: "colors", x: 3, y: 0, target: "left", bg: 3}, p));
+    fresh.undo(); assert.deepEqual(fresh.snapshot().cells, reopened.cells); assert.equal(fresh.isDirty(), false);
 });

@@ -7,7 +7,7 @@ const {createRenderer} = require("./renderer");
 const {runtimeFingerprint} = require("./runtime");
 const {freeze} = require("./util");
 
-// Renderer-side construction only: core registry callers inject their own loader.
+// A window uses one validated rendering bundle for its ANSI artwork.
 async function loadResourceBundle(configPath) {
     configPath = path.resolve(configPath);
     const config = await loadLocalConfig(configPath);
@@ -19,18 +19,15 @@ async function loadResourceBundle(configPath) {
         cellWidth: 10, cellHeight: 20, fontSize: 20, baselinePx: 17,
         palette: ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"],
         geometryVersion: "converter-shapes-v1", runtimeFingerprint: runtimeFingerprint(process.versions, process.platform)});
-    const base = Object.freeze({configPath, resourceConfigPaths: Object.freeze([...config.resourceConfigPaths]),
-        profile: config.profile, font, rendering: baseRendering,
-        ...(candidate ? {} : {renderer:createRenderer({profile: config.profile, font})})});
+    const base = {configPath, profile: config.profile, font};
     if (observedGlyphFonts) {
         const rendering=freeze({...baseRendering,id:OBSERVED_RENDERING_ID,supplement:observedDescriptor(observedGlyphFonts,observedGlyphFonts.policyId)});
-        return Object.freeze({...base,rendering,...(candidate ? {} : {legacyBase:base}),
+        return Object.freeze({...base,rendering,
             renderer:createRenderer({profile:config.profile,font,observedGlyphFonts})});
     }
-    if (!supplement) return base;
-    const rendering = freeze({...baseRendering, id: SUPPLEMENT_RENDERING_ID, supplement: supplementDescriptor(supplement)});
-    return Object.freeze({...base, rendering, supplement, legacyBase: base,
-        renderer: createRenderer({profile: config.profile, font, supplement})});
+    const rendering = supplement ? freeze({...baseRendering, id: SUPPLEMENT_RENDERING_ID,
+        supplement: supplementDescriptor(supplement)}) : baseRendering;
+    return Object.freeze({...base, rendering, renderer: createRenderer({profile: config.profile, font, supplement})});
 }
 
 module.exports = {loadResourceBundle};

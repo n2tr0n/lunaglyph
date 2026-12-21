@@ -17,7 +17,7 @@ async function run({win, scratch}) {
         for (const parent of [foreign, undefined, win]) {
             menu.emit("open", parent);
             assert.deepEqual(options.filters, [
-                {name: "Big5 artwork", extensions: ["ans", "mb5"]},
+                {name: "ANSI artwork", extensions: ["ans"]},
             ], "Every Open uses the same supported classifier formats");
             assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
         }
@@ -33,14 +33,14 @@ async function run({win, scratch}) {
     assert.equal(win.getTitle(), oldTitle, "Legacy set_file must not clear Big5 dirty/title");
     await barrier(foreign, `require('electron').ipcRenderer.send('big5_session_status', {id:${win.id},path:null,sourcePath:null,dirty:true,saving:false,canUndo:false,canRedo:false,blocked:false,selectionMode:'unit',hasRectangle:false,previewValid:false,editMode:'overwrite'})`);
     assert.equal(win.getTitle(), oldTitle, "A foreign sender cannot update Big5 state");
-    const file = path.join(scratch, "edited.mb5");
+    const file = path.join(scratch, "edited.ans");
     const redo = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'redo'})).then(result=>({ok:result.ok, canvas:result.render?.canvases[0] instanceof HTMLCanvasElement}))`);
     assert.deepEqual(redo, {ok: true, canvas: true});
     await barrier(win, "void 0"); assert.match(win.getTitle(), /^\* /);
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(file)}}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — LunaGlyph");
-    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:'/tmp/opencode/no-such-file.mb5',kind:'project'}))`);
-    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.mb5 — LunaGlyph");
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.ans — LunaGlyph");
+    await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'open',path:'/tmp/opencode/no-such-file.ans',kind:'ansi'}))`);
+    await barrier(win, "void 0"); assert.equal(win.getTitle(), "edited.ans — LunaGlyph");
     await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:'colors',x:0,y:0,target:'whole',fg:1})).then(result=>result.ok)`);
     // Native accelerator must undo exactly one of two edits; a second renderer
     // route would undo the glyph placement too. Forms must retain native shortcuts.

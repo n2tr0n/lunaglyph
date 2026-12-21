@@ -1,11 +1,13 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 function setup() {
-    const p=profile(), options={}, saved=[], exported=[], notifications=[], renders=[];
-    const s=createSession({profile:p,rendering:rendering(),lineInputAllowed:()=>!options.revoked,notify:n=>notifications.push(n),io:{
-        async open(){return {state:options.openState,blockedReasons:options.blockedReasons||[]};},
-        async save({state,destination}){saved.push(state);return {savedState:state,path:destination};}
+    const p=profile(), options={}, saved=[], exported=[], notifications=[], renders=[], defaults={profile:p,rendering:rendering()};
+    const s=createSession({...defaults,ansiDefaults:defaults,lineInputAllowed:()=>!options.revoked,notify:n=>notifications.push(n),io:{
+        async openAnsi(file){return {bytes:encodeAnsi(options.openState,defaults),canonicalPath:file};},
+        async saveAnsi({state,destination}){saved.push(state);return {path:destination,canonicalPath:destination};}
     },renderer:{glyphStatus:()=>({available:!options.missing}),async render(state){
         renders.push(state);
         if(options.gate){options.started();await options.gate;} if(options.fail)throw Error("injected render failure");return {state,canvases:[]};
@@ -50,7 +52,7 @@ test("cancellation during render and competing Save/PNG discard all pending work
         const {s,begin,update,end,options,saved,exported,notifications}=setup(),before=context(s);
         let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r);
         const b=s.dispatch(begin());await Promise.race([reached,b.then(r=>assert.equal(r.ok,true,"Line admission reaches renderer"))]);const u=s.dispatch(update({x:9,y:0}));
-        const c=s.dispatch(type==="cancelLine"?end(type):type==="save"?{type,destination:"/work.mb5"}:type==="setTypingColors"?{type,fg:14,bg:1}:{type});
+        const c=s.dispatch(type==="cancelLine"?end(type):type==="save"?{type,destination:"/work.ans"}:type==="setTypingColors"?{type,fg:14,bg:1}:{type});
         options.gate=null;release();await b;await u;assert.equal((await c).ok,true);
         assert.deepEqual(context(s),before);assert.equal(s.snapshot().line,null);assert.equal(s.snapshot().canUndo,false);
         assert.equal(notifications.some(n=>n.line?.render),false,"Canceled asynchronous render never publishes");
@@ -108,15 +110,15 @@ test("ASCII and Big5 no-op lines and both no-fit edges preserve clean state and 
     await s.dispatch(begin("character",{x:79,y:0},2));await s.dispatch(end("commitLine",2));assert.deepEqual(context(s),before);assert.equal(s.snapshot().canRedo,true);assert.equal(s.snapshot().inputFeedback.at(-1).diagnostics[0].code,"LINE_NO_FIT");
     await s.dispatch(begin("character",{x:1,y:0},3));await s.dispatch(update({x:0,y:1},3));await s.dispatch(end("commitLine",3));assert.deepEqual(s.snapshot().state.cells[80],before.state.cells[80]);assert.deepEqual(s.snapshot().state.cells[0],before.state.cells[0]);
     await s.dispatch({type:"undo"});assert.deepEqual(context(s),before);
-    await s.dispatch({type:"place",x:3,y:0,bytes:[162,204],attrs:[{fg:6,bg:3, blink: false},{fg:6,bg:3, blink: false}]});await s.dispatch({type:"save",destination:"/noop.mb5"});const pair=context(s);
+    await s.dispatch({type:"place",x:3,y:0,bytes:[162,204],attrs:[{fg:6,bg:3, blink: false},{fg:6,bg:3, blink: false}]});await s.dispatch({type:"save",destination:"/noop.ans"});const pair=context(s);
     await s.dispatch(begin("character",{x:3,y:0},4));await s.dispatch(end("commitLine",4));assert.deepEqual(context(s),pair);assert.equal(s.snapshot().dirty,false);
 });
 test("direct preparation and blocked/replaced/closed sessions cannot receive a stale line",async()=>{
     const {s,p,begin,end,options}=setup();options.openState=s.snapshot().state;const before=context(s);
-    await s.dispatch(begin());const candidate=await s.prepareOpen("/same.mb5","project");assert.equal(s.snapshot().line,null);assert.deepEqual(context(s),before);
+    await s.dispatch(begin());const candidate=await s.prepareOpen("/same.ans","ansi");assert.equal(s.snapshot().line,null);assert.deepEqual(context(s),before);
     await s.activate(candidate);assert.equal((await s.dispatch({...begin(),documentEpoch:0})).error.code,"STALE_INPUT");assert.equal(s.snapshot().state.profileHash,p.fingerprint);
-    options.blockedReasons=["missing font"];assert.equal((await s.dispatch({type:"open",kind:"project",path:"/blocked.mb5"})).ok,true);const blocked=context(s);assert.equal((await s.dispatch(begin())).ok,false);assert.deepEqual(context(s),blocked);assert.equal(s.snapshot().line,null);
-    await s.dispatch({type:"close"});assert.equal((await s.dispatch(begin())).ok,false);assert.deepEqual(context(s),blocked);assert.equal((await s.dispatch(end())).changed,false);
+    await s.dispatch({type:"close"});assert.equal((await s.dispatch(begin())).ok,false);assert.equal(s.snapshot().line,null);
+    assert.equal((await s.dispatch(end())).changed,false);
 });
 test("input or retired panel ownership revocation during render cannot publish or commit",async t=>{
     const {s,begin,end,options,notifications}=setup(),before=context(s);let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r);
@@ -127,9 +129,9 @@ test("input or retired panel ownership revocation during render cannot publish o
 });
 test("canceled dirty replacement retains base, and fresh line admission cannot bypass pending lifecycle work",async t=>{
     const {s,begin,end,options}=setup();await s.dispatch({type:"place",x:20,y:0,bytes:[65]});options.openState=s.snapshot().state;const before=context(s),epoch=s.snapshot().documentEpoch;
-    await s.dispatch(begin());const canceled=await s.dispatch({type:"open",path:"/same.mb5",kind:"project",confirm:()=>"cancel"});assert.equal(canceled.canceled,true);assert.equal(s.snapshot().documentEpoch,epoch);assert.deepEqual(context(s),before);assert.equal(s.snapshot().line,null);
+    await s.dispatch(begin());const canceled=await s.dispatch({type:"open",path:"/same.ans",kind:"ansi",confirm:()=>"cancel"});assert.equal(canceled.canceled,true);assert.equal(s.snapshot().documentEpoch,epoch);assert.deepEqual(context(s),before);assert.equal(s.snapshot().line,null);
     let release;options.gate=new Promise(r=>release=r);t.after(()=>release());const reached=new Promise(r=>options.started=r);
-    const opening=s.dispatch({type:"open",path:"/same.mb5",kind:"project",confirm:()=>"discard"});await reached;
+    const opening=s.dispatch({type:"open",path:"/same.ans",kind:"ansi",confirm:()=>"discard"});await reached;
     assert.equal((await s.dispatch(begin("character",{x:7,y:0},2))).ok,false);options.gate=null;release();assert.equal((await opening).ok,true);
-    assert.equal(s.snapshot().documentEpoch,epoch+1);assert.deepEqual(context(s).state,before.state);assert.equal((await s.dispatch({...end(),documentEpoch:epoch})).changed,false);
+    assert.equal(s.snapshot().documentEpoch,epoch+1);assertAnsiGrid(before.state.cells,s.snapshot().state.cells);assert.equal((await s.dispatch({...end(),documentEpoch:epoch})).changed,false);
 });

@@ -69,12 +69,17 @@ app.whenReady().then(async () => {
         const [width, height] = win.getSize(); win.setMinimumSize(800, 320); win.setSize(size.width, size.height);
         return {width, height};
     });
-    ipcMain.handle("p2b-test-open-menu", async (event, {file, cancel = false}) => {
+    ipcMain.handle("p2b-test-open-menu", async (event, {file, confirmation}) => {
         const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win)); assert.equal(event.senderFrame, event.sender.mainFrame);
         const item = documentMenus.get(win.id)?.getMenuItemById("open_in_current_window"); assert.ok(item); assert.equal(item.enabled, true);
         const {dialog} = require("electron"), original = dialog.showOpenDialogSync, message = dialog.showMessageBox;
         dialog.showOpenDialogSync = () => [file];
-        if (cancel) dialog.showMessageBox = async () => { dialog.showMessageBox = message; return {response: 1}; };
+        if (confirmation) dialog.showMessageBox = async () => {
+            dialog.showMessageBox = message;
+            const response = {save: 0, cancel: 1, discard: 2}[confirmation];
+            assert.notEqual(response, undefined, `Unknown production confirmation choice: ${confirmation}`);
+            return {response};
+        };
         try { item.click(); } finally { dialog.showOpenDialogSync = original; }
         await event.sender.executeJavaScript("void 0");
     });
@@ -82,95 +87,116 @@ app.whenReady().then(async () => {
     const call = (win, method, args) => win.webContents.executeJavaScript(`require(${JSON.stringify(method === "toolbox" ? path.resolve(__dirname, "toolbox-tests.js") : method === "palette" ? path.resolve(__dirname, "typing-palette-production-tests.js") : modulePath)})[${JSON.stringify(method)}](${JSON.stringify(args)})`);
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     const idle = win => win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`);
-    // Keep a clean ordinary window alive: Linux production quits when its final
-    // window closes. Every authentic document still uses genuine Close below.
-    const keeper = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); await idle(keeper);
+    // Keep an ordinary window alive: Linux production quits when its final
+    // window closes.
+    const packagedConfig = path.resolve("app/big5/data/private-slots-default-config.json");
+    assert.equal(path.resolve(process.env.MOEB5_LOCAL_CONFIG), packagedConfig, "Editing tests require the tracked packaged ANSI configuration");
+    const keeper = await main.new_document_window({configPath: packagedConfig, backend: "big5"}); await idle(keeper);
+    const alternate = JSON.parse(fs.readFileSync(packagedConfig));
+    for (const key of ["profilePath", "fontPath"]) alternate[key] = path.resolve(path.dirname(packagedConfig), alternate[key]);
+    for (const key of Object.keys(alternate.observedGlyphFonts)) alternate.observedGlyphFonts[key] = path.resolve(path.dirname(packagedConfig), alternate.observedGlyphFonts[key]);
+    const alternatePath = path.join(scratch, "same-resources-alternate-config.json");
+    fs.writeFileSync(alternatePath, JSON.stringify(alternate), {flag: "wx"});
+    const alternateWin = await main.new_document_window({configPath: alternatePath, backend: "big5"});
+    assert.ok(alternateWin, "A config file that names the same resources still reaches the production setup gate");
+    await idle(alternateWin);
+    assert.equal(await alternateWin.webContents.executeJavaScript(
+        `${controller}.ready.then(ui => ui.session.snapshot().state.profileHash)`), alternate.profileHash);
+    alternateWin.destroy();
+    const missingResource = {...alternate, fontPath: path.join(scratch, "missing-font.ttc")};
+    const missingPath = path.join(scratch, "missing-font-config.json");
+    fs.writeFileSync(missingPath, JSON.stringify(missingResource), {flag: "wx"});
+    const missingWin = await main.new_document_window({configPath: missingPath, backend: "big5"});
+    assert.ok(missingWin);
+    const missingError = await missingWin.webContents.executeJavaScript(`new Promise(resolve => {
+        const root = document.documentElement;
+        const check = () => {
+            const error = document.getElementById("big5-setup-error");
+            if (error?.textContent) { observer.disconnect(); resolve(error.textContent); }
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(root, {subtree: true, childList: true, characterData: true});
+        check();
+    })`);
+    assert.match(missingError, /ENOENT.*missing-font\.ttc/);
+    missingWin.destroy();
     for (const stage of stages.length ? stages.map(s => s.slice(2)) : ["toolbox", "palette", "panel", "input", "authentic"]) {
-        if (stage !== "authentic") {
-            const win = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: "big5"}); owned.add(win);
-            const result = await call(win, stage, {scratch});
-            assert.equal(result.marker, stage === "toolbox" ? "PASS: contextual toolbox production interactions" : stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
-            assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 8 : 10);
-            console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
-            win.destroy(); owned.delete(win); continue;
-        }
-        const original = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
-        const expanded = path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json");
-        const acceptancePath = path.resolve(".local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json");
-        const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-        function inventory() {
-            const result = new Map();
-            function walk(file) {
-                const stat = fs.statSync(file);
-                if (stat.isDirectory()) for (const name of fs.readdirSync(file).sort()) walk(path.join(file, name));
-                else if (stat.isFile()) result.set(file, hash(fs.readFileSync(file)));
+        if (stage === "authentic") {
+            const original = path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json");
+            const expanded = path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json");
+            const acceptancePath = path.resolve(".local-corpus/moebius-experiment/accepted-p1a-v1/acceptance.json");
+            const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+            function inventory() {
+                const result = new Map();
+                function walk(file) {
+                    const stat = fs.statSync(file);
+                    if (stat.isDirectory()) for (const name of fs.readdirSync(file).sort()) walk(path.join(file, name));
+                    else if (stat.isFile()) result.set(file, hash(fs.readFileSync(file)));
+                }
+                walk(path.resolve(".local-corpus"));
+                for (const configPath of [original, expanded, packagedConfig]) {
+                    const config = JSON.parse(fs.readFileSync(configPath));
+                    for (const key of ["profilePath", "fontPath"]) {
+                        const resource = path.resolve(path.dirname(configPath), config[key]);
+                        walk(resource);
+                        if (key === "fontPath") assert.equal(result.get(resource), config.fontHash, "Immutable configured font hash");
+                    }
+                    for (const resourcePath of Object.values(config.observedGlyphFonts || {})) walk(path.resolve(path.dirname(configPath), resourcePath));
+                }
+                return result;
             }
-            walk(path.resolve(".local-corpus"));
-            for (const configPath of [original, expanded]) {
-                const config = JSON.parse(fs.readFileSync(configPath));
-                const font = path.resolve(path.dirname(configPath), config.fontPath);
-                walk(font); assert.equal(result.get(font), config.fontHash, "Immutable configured font hash");
-                const profile = path.resolve(path.dirname(configPath), config.profilePath);
-                assert.ok(fs.existsSync(profile));
+            const preserved = inventory();
+            console.log("STAGE: mandatory accepted corpus/resource verification");
+            const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
+            assert.equal(verified, 31);
+            console.log("PASS: 31 immutable corpus identities; 28 frozen exact renders, 2 retained exclusions, B5-0022 newly supported Blink without a frozen-pixel approval claim");
+            const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
+            const packagedProfile = JSON.parse(fs.readFileSync(packagedConfig)).profileHash;
+            const projects = new Map(), markers = [];
+            async function close(win) {
+                console.log(`STAGE: genuine clean Close ${win.id}`);
+                assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot().dirty)`), false);
+                const ended = new Promise(resolve => win.once("closed", resolve)); win.close(); await ended; owned.delete(win);
+                console.log(`PASS: genuine closed event ${win.id}`);
             }
-            return result;
+            for (const id of ["B5-0021", "B5-0012", "B5-0030", "B5-0018"]) {
+                const supplemental = id === "B5-0018";
+                const record = manifest.files.find(r => r.sample_id === id); assert.ok(record);
+                const rawPath = path.resolve(".local-corpus/intake", record.relative_path);
+                assert.equal(hash(fs.readFileSync(rawPath)), record.sha256_before);
+                console.log(`STAGE: ${id} production Open with shipped config`);
+                const win = await main.open_file(rawPath); assert.ok(win); owned.add(win); await idle(win);
+                const file = path.join(scratch, `${id}.ans`);
+                const result = await call(win, supplemental ? "authenticTallSave" : "authentic", {id, rawPath, file, expectedProfile: packagedProfile});
+                await close(win);
+                const reopened = await main.open_file(file); assert.ok(reopened); owned.add(reopened); await idle(reopened);
+                const png = await call(reopened, "authenticReopen", {id, file, expected: result.state, scratch});
+                await close(reopened); projects.set(id, {file, state: result.state});
+                console.log(`COUNTS: ${id} ${supplemental ? "supplemental tall save" : result.transactions + " history transactions"}; ${png.chunks} PNG chunks; ${png.rgbaBytes} RGBA bytes`);
+                markers.push(supplemental ? `PASS: ${id} supplemental ANSI tall save/Close/reopen/native continuation/PNG` : `PASS: ${id} authentic ANSI editing/save/Close/reopen/native continuation/PNG`);
+            }
+            const old = projects.get("B5-0021"), next = projects.get("B5-0030");
+            const activationWin = await main.open_file(old.file); assert.ok(activationWin); owned.add(activationWin); await idle(activationWin);
+            const activation = await call(activationWin, "activation", {
+                original: old.file, expanded: next.file, originalState: old.state, expandedState: next.state
+            });
+            await close(activationWin); assert.equal(activation.groups, 3);
+            assert.deepEqual(inventory(), preserved, "All local resources, acceptance files and original raw sources remain byte-identical");
+            console.log(`PASS: preserved ${preserved.size} original source/resource files`);
+            for (const marker of markers) console.log(marker);
+            console.log("PASS: ANSI authentic workflows");
+            continue;
         }
-        const preserved = inventory();
-        // Reuse the established read-only verifier; no assets or candidates copied.
-        console.log("STAGE: mandatory accepted corpus/resource verification");
-        const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
-        assert.equal(verified, 31); console.log("PASS: 31 immutable corpus identities; 28 frozen exact renders, 2 retained exclusions, B5-0022 newly supported Blink without a frozen-pixel approval claim");
-        function registryConfig(name, root, auxiliary) {
-            const config = JSON.parse(fs.readFileSync(root));
-            for (const key of ["profilePath", "fontPath"]) config[key] = path.resolve(path.dirname(root), config[key]);
-            config.resourceConfigPaths = [auxiliary];
-            const file = path.join(scratch, name); fs.writeFileSync(file, JSON.stringify(config), {flag: "wx"}); return file;
-        }
-        const originalDefault = registryConfig("original-default.json", original, expanded);
-        const expandedDefault = registryConfig("expanded-default.json", expanded, original);
-        const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
-        const accepted = JSON.parse(fs.readFileSync(acceptancePath));
-        const projects = new Map(), markers = [];
-        async function close(win) {
-            console.log("STAGE: genuine clean Close", win.id);
-            assert.equal(await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot().dirty)`), false);
-            const ended = new Promise(resolve => win.once("closed", resolve)); win.close(); await ended; owned.delete(win);
-            console.log("PASS: genuine closed event", win.id);
-        }
-        // B5-0018 is supplemental storage/native-continuation/chunk coverage only,
-        // per controller ruling correcting the plan's B5-0030 height metadata.
-        for (const id of ["B5-0021", "B5-0012", "B5-0030", "B5-0018"]) {
-            const supplemental = id === "B5-0018", useExpanded = id === "B5-0030" || supplemental;
-            process.env.MOEB5_LOCAL_CONFIG = useExpanded ? expandedDefault : originalDefault;
-            const record = manifest.files.find(r => r.sample_id === id); assert.ok(record);
-            const rawPath = path.resolve(".local-corpus/intake", record.relative_path);
-            assert.equal(hash(fs.readFileSync(rawPath)), record.sha256_before);
-            console.log(`STAGE: ${id} production Open`);
-            const win = await main.open_file(rawPath); assert.ok(win); owned.add(win); await idle(win);
-            if (useExpanded) await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("test/electron/workflow-tests.js"))}).inspectAuthentic(${JSON.stringify({expected: accepted.fixtures.find(f => f.id === id), rawPath, tall: supplemental})})`);
-            const file = path.join(scratch, id + ".mb5");
-            const expectedProfile = JSON.parse(fs.readFileSync(useExpanded ? expanded : original)).profileHash;
-            const result = await call(win, supplemental ? "authenticTallSave" : "authentic", {id, rawPath, file, expectedProfile});
-            await close(win);
-            process.env.MOEB5_LOCAL_CONFIG = originalDefault;
-            const reopened = await main.open_file(file); assert.ok(reopened); owned.add(reopened); await idle(reopened);
-            const png = await call(reopened, "authenticReopen", {id, file, expected: result.state, scratch});
-            await close(reopened); projects.set(id, {file, state: result.state});
-            console.log(`COUNTS: ${id} ${supplemental ? "supplemental storage" : result.transactions + " history transactions"}; ${png.chunks} PNG chunks; ${png.rgbaBytes} RGBA bytes`);
-            markers.push(supplemental ? `PASS: ${id} supplemental authentic tall save/Close/reopen/native continuation/PNG` : `PASS: ${id} authentic P2b editing/save/Close/reopen/native continuation/PNG`);
-        }
-        const old = projects.get("B5-0021"), next = projects.get("B5-0030");
-        const win = await main.open_file(old.file); owned.add(win); await idle(win);
-        const activation = await call(win, "activation", {original: old.file, expanded: next.file, originalState: old.state, expandedState: next.state});
-        await close(win); assert.equal(activation.groups, 3);
-        assert.deepEqual(inventory(), preserved, "All local resources, acceptance files and original raw sources remain byte-identical");
-        console.log(`PASS: preserved ${preserved.size} original source/resource files`);
-        for (const marker of markers) console.log(marker);
-        console.log("PASS: P2b authentic workflows");
+        const win = await main.new_document_window({configPath: packagedConfig, backend: "big5"}); owned.add(win);
+        const result = await call(win, stage, {scratch});
+        assert.equal(result.marker, stage === "toolbox" ? "PASS: contextual toolbox production interactions" : stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
+        assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 7 : 10);
+        console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
+        win.destroy(); owned.delete(win);
     }
     completed = true; clearTimeout(watchdog);
-    if (!stages.length) console.log("PASS: P2b basic editing integration");
-    // Retain projects/userData and destroy only focused/keeper owned windows.
+    if (!stages.length) console.log("PASS: ANSI-only basic editing integration");
+    // Retain the test artifacts and destroy only harness-owned windows.
     for (const other of BrowserWindow.getAllWindows()) other.destroy();
     app.exit(0);
 }).catch(fatal);

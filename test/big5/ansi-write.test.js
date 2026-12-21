@@ -5,14 +5,13 @@ const path = require("node:path");
 const {createBlank} = require("../../app/big5/model");
 const {importAnsi} = require("../../app/big5/import");
 const {profile, rendering} = require("./helpers");
-const {createProjectIO} = require("../../app/big5/project-io");
+const {createAnsiIO} = require("../../app/big5/ansi-io");
 const {createSession} = require("../../app/big5/session");
 const {hash} = require("../../app/big5/util");
 const {readAnsiDimensions, withAnsiDimensions} = require("../../app/big5/ansi-sauce");
 const {assertAnsiGrid} = require("../ansi-grid.cjs");
 const {resizeState} = require("../../app/big5/resize-edit");
 const {applyOperation} = require("../../app/big5/operations");
-const {encodeProject, decodeProject} = require("../../app/big5/project");
 const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
 const {planBlockEdit} = require("../../app/big5/block-edit");
 const {decodeClipboard} = require("../../app/big5/clipboard-codec");
@@ -28,10 +27,9 @@ const encode = state => require("../../app/big5/ansi-write").encodeAnsi(state, d
 test("Save on a recovered ANSI requires a new destination and later Save updates that copy", async t => {
     const dir = await directory(t);
     const original = path.join(dir, "original.ans"), copy = path.join(dir, "copy.ans");
-    const project = path.join(dir, "retained.mb5");
     const raw = Buffer.from("A\xa4\r\nB\xa4\x1b[", "latin1");
     await fs.writeFile(original, raw);
-    const io = createProjectIO();
+    const io = createAnsiIO();
     const session = createSession({...defaults, ansiDefaults: defaults, io, renderer: {async render() { return {}; }}});
     const opened = await session.dispatch({type: "open", kind: "ansi", path: original});
     assert.equal(opened.ok, true, opened.error?.message);
@@ -53,9 +51,7 @@ test("Save on a recovered ANSI requires a new destination and later Save updates
     const updated = await session.dispatch({type: "save"});
     assert.equal(updated.ok, true, updated.error?.message);
     assert.equal(updated.path, copy);
-    assert.equal((await session.dispatch({type: "saveAsProject", destination: project})).ok, true);
-    const reopened = await io.open(project);
-    assert.deepEqual(Buffer.from(reopened.state.source.bytesBase64, "base64"), raw);
+    assert.deepEqual(Buffer.from(session.snapshot().state.source.bytesBase64, "base64"), raw);
     assert.deepEqual(await fs.readFile(original), raw);
 });
 
@@ -81,25 +77,28 @@ test("writes the stored aliases, per-half colours and blink through the right ed
 
 test("a queued ANSI save captures the requested path before a prior save releases", async t => {
     const dir = await directory(t);
-    const projectPath = path.join(dir, "checkpoint.mb5");
+    const checkpoint = path.join(dir, "checkpoint.ans");
+    await fs.writeFile(checkpoint, "A");
     const destination = path.join(dir, "copy.ans");
     const unexpected = path.join(dir, "other.ans");
     let release, entered;
     const gate = new Promise(resolve => { release = resolve; });
     const started = new Promise(resolve => { entered = resolve; });
-    const io = createProjectIO({fs: {...fs, async rename(...args) {
+    const io = createAnsiIO({fs: {...fs, async rename(...args) {
         entered();
         await gate;
         return fs.rename(...args);
     }}});
     const session = createSession({...defaults, ansiDefaults: defaults, io, renderer: {async render() { return {}; }}});
-    const projectSave = session.dispatch({type: "saveAs", destination: projectPath});
+    assert.ok((await session.dispatch({type: "open", path: checkpoint, kind: "ansi"})).ok);
+    assert.ok((await session.dispatch({type: "replace", x: 0, y: 0, bytes: [66]})).ok);
+    const pendingSave = session.dispatch({type: "save"});
     await started;
-    const command = {type: "saveAnsi", destination};
+    const command = {type: "saveAs", destination};
     const saving = session.dispatch(command);
     command.destination = unexpected;
     release();
-    assert.equal((await projectSave).ok, true);
+    assert.equal((await pendingSave).ok, true);
     assert.equal((await saving).path, destination);
     await assert.rejects(fs.stat(unexpected), {code: "ENOENT"});
 });
@@ -142,7 +141,7 @@ test("ANSI saves omit only automatic padding on the final row", () => {
 test("typing a default space at the end of a row can be saved, undone, and redone", async t => {
     const dir = await directory(t);
     const destination = path.join(dir, "art.ans");
-    const io = createProjectIO();
+    const io = createAnsiIO();
     const session = createSession({...defaults, ansiDefaults: defaults, io,
         renderer: {async render() { return {}; }}});
     assert.equal((await session.dispatch({type: "replace", x: 0, y: 22, bytes: [65]})).ok, true);
@@ -158,10 +157,8 @@ test("typing a default space at the end of a row can be saved, undone, and redon
     assert.equal((await session.dispatch({type: "save"})).ok, true);
     assert.equal(ansiRows(await fs.readFile(destination)).at(-1), "A ");
 
-    const project = path.join(dir, "art.mb5");
-    assert.equal((await session.dispatch({type: "saveAsProject", destination: project})).ok, true);
-    const reopened = (await io.open(project)).state;
-    assert.deepEqual(reopened.cells, session.snapshot().state.cells);
+    const reopened = importAnsi((await io.openAnsi(destination)).bytes, defaults.profile, defaults.rendering);
+    assertAnsiGrid(session.snapshot().state.cells, reopened.cells);
     assert.equal(ansiRows(encode(reopened)).at(-1), "A ");
 });
 
@@ -191,16 +188,28 @@ test("an explicit space created by an edit survives when its row becomes the las
     }
 });
 
-test("ANSI export from a legacy project keeps the original physical row width", () => {
+test("ANSI export keeps explicit trailing spaces on a wide last row after reopening", () => {
     const source = withAnsiDimensions(Buffer.from("A  "), 86, 1);
     const state = importAnsi(source, defaults.profile, defaults.rendering);
-    const savedProject = JSON.parse(encodeProject(state, defaults.profile));
-    delete savedProject.explicitSpaces;
-    const legacy = decodeProject(Buffer.from(JSON.stringify(savedProject))).state;
-    assert.deepEqual(ansiRows(encode(legacy)), ["A  "]);
-    assert.deepEqual(ansiRows(encode(decodeProject(encodeProject(legacy, defaults.profile)).state)), ["A  "]);
-    const edited = applyOperation(legacy, {type: "place", x: 3, y: 0, bytes: [32]}, defaults.profile).state;
-    assert.deepEqual(ansiRows(encode(decodeProject(encodeProject(edited, defaults.profile)).state)), ["A   "]);
+    const saved = encode(state);
+    assert.deepEqual(ansiRows(saved), ["A  "]);
+    const reopened = importAnsi(saved, defaults.profile, defaults.rendering);
+    assert.deepEqual(ansiRows(encode(reopened)), ["A  "]);
+    const edited = applyOperation(reopened, {type: "place", x: 3, y: 0, bytes: [32]}, defaults.profile).state;
+    const reopenedEdit = importAnsi(encode(edited), defaults.profile, defaults.rendering);
+    assert.deepEqual(ansiRows(encode(reopenedEdit)), ["A   "]);
+});
+
+test("a newly written space on a short row survives a wide ANSI save", () => {
+    const source = withAnsiDimensions(Buffer.from("A\r\nB"), 86, 2);
+    const state = importAnsi(source, defaults.profile, defaults.rendering);
+    const snapshot = createEditorSnapshot(state, {x: 1, y: 0}, defaults.profile);
+    const edited = planTextEdit(snapshot, {type: "paste", tokens: [{bytes: [67]}, {bytes: [32]}],
+        fg: 7, bg: 0}, defaults.profile).snapshot.state;
+    assert.equal(edited.cells[2].explicitSpace, true);
+    const saved = encode(edited);
+    assert.equal(ansiRows(saved)[0], "AC ");
+    assert.equal(importAnsi(saved, defaults.profile, defaults.rendering).cells[2].explicitSpace, true);
 });
 
 test("a paste keeps all its literal spaces when its edited row becomes the last row", () => {
@@ -316,15 +325,14 @@ test("a wide import with an unfinished ending keeps short physical rows on save"
     assert.deepEqual(encode(reopened), bytes);
 });
 
-test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and retains its source through .mb5", async t => {
+test("maximum colour-heavy ANSI saves to disk, reopens and saves in place", async t => {
     const state = blank(300, 1000);
     for (const [i, cell] of state.cells.entries()) {
         Object.assign(cell, {fg: 9 + i % 2, bg: 7, blink: true});
     }
     const dir = await directory(t);
     const ansi = path.join(dir, "wide.ans");
-    const project = path.join(dir, "wide.mb5");
-    const io = createProjectIO();
+    const io = createAnsiIO();
     await io.saveAnsi({state, defaults, destination: ansi});
     const bytes = await fs.readFile(ansi);
     assert.equal(bytes.length, 4_502_002);
@@ -346,8 +354,7 @@ test("maximum colour-heavy ANSI saves to disk, reopens, saves in place, and reta
     const reopened = session.snapshot().state;
     assert.deepEqual([reopened.columns, reopened.rows], [300, 1000]);
     assertAnsiGrid(edited.cells, reopened.cells);
-    await io.save({state: reopened, profile: defaults.profile, destination: project});
-    assert.deepEqual((await io.open(project)).state.source, reopened.source);
+    assert.deepEqual(Buffer.from(reopened.source.bytesBase64, "base64"), await fs.readFile(ansi));
 });
 
 async function directory(t) {
@@ -364,12 +371,12 @@ test("atomic ANSI save publishes no file on write failure and never replaces an 
     await fs.writeFile(source, "original");
     await fs.link(source, alias);
     const request = {state: blank(), defaults};
-    const io = createProjectIO();
+    const io = createAnsiIO();
     for (const destination of [source, alias]) {
         await assert.rejects(() => io.saveAnsi({...request, destination}), {code: "EEXIST"});
     }
     assert.equal(await fs.readFile(source, "utf8"), "original");
-    const failing = createProjectIO({fs: {...fs, async open(...args) {
+    const failing = createAnsiIO({fs: {...fs, async open(...args) {
         const handle = await fs.open(...args);
         return {
             async writeFile() { throw Object.assign(Error("injected write failure"), {code: "EIO"}); },
@@ -391,7 +398,7 @@ test("ANSI replacement saves edited cells and returns the new backing digest", a
     const original = encode(state);
     await fs.writeFile(destination, original);
     state.cells[0].bytes = [66];
-    const saved = await createProjectIO().saveAnsi({state, defaults, destination, expectedSha256: hash(original)});
+    const saved = await createAnsiIO().saveAnsi({state, defaults, destination, expectedSha256: hash(original)});
     const bytes = await fs.readFile(destination);
     assert.equal(saved.sha256, hash(bytes));
     assert.notDeepEqual(bytes, original);
@@ -409,7 +416,7 @@ for (const stage of ["writeFile", "sync", "close", "rename", "changed during syn
         await fs.writeFile(destination, original);
         const failure = Object.assign(Error(`injected ${stage} failure`), {code: "EIO"});
         let reads = 0;
-        const io = createProjectIO({fs: {...fs, async open(file, flags, mode) {
+        const io = createAnsiIO({fs: {...fs, async open(file, flags, mode) {
             const handle = await fs.open(file, flags, mode);
             if (flags !== "wx") {
                 if (stage !== "changed during recheck" || ++reads !== 2) return handle;
@@ -442,7 +449,7 @@ for (const stage of ["writeFile", "sync", "close", "rename", "changed during syn
         assert.deepEqual(await fs.readFile(destination), stage === "changed during recheck" ? Buffer.from("CC") : changed ? external : original);
         assert.deepEqual(await fs.readdir(dir), ["art.ans"]);
         if (changed) await fs.writeFile(destination, original);
-        await createProjectIO().saveAnsi(request);
+        await createAnsiIO().saveAnsi(request);
         assertAnsiGrid(state.cells, importAnsi(await fs.readFile(destination), defaults.profile, defaults.rendering).cells);
     });
 }
@@ -454,7 +461,7 @@ test("ANSI replacement refuses missing, stale, symlink and external SAUCE destin
     const state = blank(2, 1);
     const original = encode(state);
     const request = {state, defaults, destination, expectedSha256: hash(original)};
-    const io = createProjectIO();
+    const io = createAnsiIO();
     await assert.rejects(io.saveAnsi(request), {code: "ANSI_DESTINATION_CHANGED"});
     await fs.writeFile(destination, "stale");
     await assert.rejects(io.saveAnsi(request), {code: "ANSI_DESTINATION_CHANGED"});
@@ -473,13 +480,13 @@ test("ANSI replacement refuses missing, stale, symlink and external SAUCE destin
     assert.deepEqual(await fs.readFile(destination), titled);
 });
 
-test("session saves a new ANSI copy, leaves the project checkpoint alone, and reopens the copy", async t => {
+test("Save As adopts a new ANSI file, and the retired copy command cannot write it", async t => {
     const dir = await directory(t);
     const source = path.join(dir, "source.ans");
     const destination = path.join(dir, "copy.ANS");
     const bytes = Buffer.from("A\xa4\x51", "latin1");
     await fs.writeFile(source, bytes);
-    const config = {...defaults, ansiDefaults: defaults, io: createProjectIO(), renderer: {async render() { return {}; }}};
+    const config = {...defaults, ansiDefaults: defaults, io: createAnsiIO(), renderer: {async render() { return {}; }}};
     const session = createSession(config);
     const open = value => ({type: "open", path: value, kind: "ansi"});
     assert.equal((await session.dispatch(open(source))).ok, true);
@@ -487,12 +494,15 @@ test("session saves a new ANSI copy, leaves the project checkpoint alone, and re
     assert.equal(edit.ok, true, edit.error?.message);
     const before = session.snapshot();
     assert.equal(before.dirty, true);
-    assert.equal((await session.dispatch({type: "saveAnsi", destination: null})).canceled, true);
-    assert.equal((await session.dispatch({type: "saveAnsi", destination: source})).error.code, "EEXIST");
-    const saved = await session.dispatch({type: "saveAnsi", destination});
+    assert.equal((await session.dispatch({type: "saveAnsi", destination})).error?.code, "UNSUPPORTED_COMMAND");
+    assert.equal((await session.dispatch({type: "saveAs", destination: null})).canceled, true);
+    assert.equal((await session.dispatch({type: "saveAs", destination: source})).error.code, "EEXIST");
+    assert.deepEqual(session.snapshot(), before);
+    await assert.rejects(fs.stat(destination), {code: "ENOENT"});
+    const saved = await session.dispatch({type: "saveAs", destination});
     assert.equal(saved.ok, true, saved.error?.message);
     assert.equal(saved.path, destination);
-    assert.deepEqual(session.snapshot(), before);
+    assert.deepEqual(session.snapshot(), {...before, dirty: false, savePath: destination});
     assert.deepEqual(await fs.readFile(source), bytes);
     const reopened = createSession(config);
     assert.equal((await reopened.dispatch(open(destination))).ok, true);

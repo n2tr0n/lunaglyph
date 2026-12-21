@@ -1,13 +1,14 @@
 const test = require("node:test");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
 
 function setup() {
     const p = profile(), options = {};
-    const s = createSession({profile: p, rendering: rendering(), io: {async open() {
-        if (!options.openState) throw Error("No injected project read");
-        return {state: options.openState, blockedReasons: options.blockedReasons || []};
+    const s = createSession({profile: p, rendering: rendering(), ansiDefaults: {profile: p, rendering: rendering()}, io: {async openAnsi(file) {
+        if (!options.openState) throw Error("No injected ANSI read");
+        return {bytes: encodeAnsi(options.openState, {profile: p, rendering: rendering()}), canonicalPath: file};
     }}, renderer: {async render() {
         if (options.fail) throw Error("injected render failure");
         if (options.gate) { options.started(); await options.gate; }
@@ -24,7 +25,7 @@ test("retired private-use bytes cannot be authored through encoded typing or dir
     const data = require("./helpers").profileData();
     data.pairs["90fa"] = "\ue4e3";
     const p = createProfile(data);
-    const s = createSession({profile: p, rendering: rendering(), renderer: {async render() { return {canvases: []}; }}});
+    const s = createSession({profile: p, rendering: rendering(), ansiDefaults: {profile: p, rendering: rendering()}, renderer: {async render() { return {canvases: []}; }}});
     const before = context(s);
     for (const command of [
         {type: "typeEncoded", bytes: [0x90, 0xfa], profileHash: p.fingerprint, documentEpoch: s.snapshot().documentEpoch},
@@ -118,16 +119,9 @@ test("pending canceled Open refuses encoded receipt and retains the original doc
     let release, entered;
     options.gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
     const reached = new Promise(resolve => { entered = resolve; }); options.started = entered;
-    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "project", path: "/injected-project.mb5", confirm: async () => "cancel"});
+    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "ansi", path: "/injected-project.ans", confirm: async () => "cancel"});
     await reached;
     assert.equal((await s.dispatch(encoded([162, 204]))).error.code, "SESSION_BUSY");
     assert.deepEqual(s.snapshot(), before); release(); options.gate = null;
     assert.equal((await opening).canceled, true); assert.deepEqual(s.snapshot(), before);
-});
-
-test("blocked project refuses encoded input before resource recovery", async () => {
-    const {s, encoded, options} = setup(); options.openState = s.snapshot().state; options.blockedReasons = ["PROFILE_MISMATCH"];
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: "/injected-project.mb5"})).ok, true);
-    const before = s.snapshot();
-    assert.equal((await s.dispatch(encoded([65]))).error.code, "SESSION_BLOCKED"); assert.deepEqual(s.snapshot(), before);
 });

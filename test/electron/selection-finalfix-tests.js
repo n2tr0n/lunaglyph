@@ -6,11 +6,12 @@ async function run({scratch}) {
     const snap = () => ui.session.snapshot(), sink = document.getElementById("big5-text-input");
     const ok = async command => { const r = await ui.command(command); assert.equal(r.ok, true, JSON.stringify(r)); return r; };
     const native = action => ipcRenderer.invoke("p2c-native", action);
-    const file = path.join(scratch, "finalfix-ingress.mb5"); await ok({type: "saveAs", destination: file});
+    const artwork = state => ({...state, source: undefined});
+    const file = path.join(scratch, "finalfix-ingress.ans"); await ok({type: "saveAs", destination: file});
     const failures = [], check = (name, actual, expected) => {
         try { assert.deepEqual(actual, expected, name); } catch (error) { failures.push({name, actual, expected}); }
     };
-    const reset = async () => { await ok({type: "open", path: file, kind: "project", confirm: async () => "discard"}); sink.focus(); await ui.idle(); };
+    const reset = async () => { await ok({type: "open", path: file, kind: "ansi", confirm: async () => "discard"}); sink.focus(); await ui.idle(); };
     const originalRead = clipboard.readText; let reads = 0;
     clipboard.readText = function (...args) { reads++; return originalRead.apply(this, args); };
     try {
@@ -18,7 +19,7 @@ async function run({scratch}) {
             await reset();
             if (outcome === "cancel") await ok({type: "commitText", text: "A", documentEpoch: snap().documentEpoch});
             const before = snap(), gate = faults.gateNextOpen(); faults.takeCommands(); reads = 0;
-            await native({command: {type: "open", path: outcome === "failure" ? file + ".absent" : file, kind: "project"}, cancelOpen: outcome === "cancel"});
+            await native({command: {type: "open", path: outcome === "failure" ? file.replace(/\.ans$/, "-absent.ans") : file, kind: "ansi"}, cancelOpen: outcome === "cancel"});
             await gate.entered;
             clipboard.writeText("old-document paste");
             let received;
@@ -32,7 +33,7 @@ async function run({scratch}) {
             check(`${outcome}: no deferred Paste session dispatch`, trace, ["open"]);
             check(`${outcome}: no old native action creates preview`, snap().preview, null);
             check(`${outcome}: epoch`, snap().documentEpoch, before.documentEpoch + (outcome === "success" ? 1 : 0));
-            check(`${outcome}: artwork retained`, snap().state, before.state);
+            check(`${outcome}: artwork retained`, artwork(snap().state), artwork(before.state));
             if (outcome !== "success") {
                 for (const field of ["cursor", "selection", "rectangle", "dirty", "canUndo", "canRedo"]) check(`${outcome}: ${field}`, snap()[field], before[field]);
             }
@@ -65,7 +66,7 @@ async function run({scratch}) {
         let entered, release;
         const waiting = new Promise(resolve => { entered = resolve; }), released = new Promise(resolve => { release = resolve; });
         const receiptEpoch = snap().documentEpoch; reads = 0; faults.takeCommands();
-        faults.afterNextCommand("deselect", async () => { entered(); await released; await ok({type: "open", path: file, kind: "project"}); });
+        faults.afterNextCommand("deselect", async () => { entered(); await released; await ok({type: "open", path: file, kind: "ansi"}); });
         await native({command: {type: "deselect"}}); await waiting;
         let acceptReceipt;
         const accepted = new Promise(resolve => { acceptReceipt = (event, command) => { if (command.type === "beginPaste") resolve(); }; ipcRenderer.on("big5_command", acceptReceipt); });
@@ -78,14 +79,14 @@ async function run({scratch}) {
         if (snap().preview) await ok({type: "cancelPreview"});
         await reset();
         const orderedEpoch = snap().documentEpoch, orderedGate = faults.gateNextOpen(); faults.takeCommands();
-        await native({command: {type: "open", path: file, kind: "project"}}); await orderedGate.entered;
-        await native({command: {type: "open", path: file, kind: "project"}}); orderedGate.release(); await ui.idle();
+        await native({command: {type: "open", path: file, kind: "ansi"}}); await orderedGate.entered;
+        await native({command: {type: "open", path: file, kind: "ansi"}}); orderedGate.release(); await ui.idle();
         check("Legitimate native Open requests remain ordered", faults.takeCommands(), ["open", "open"]);
         check("Both ordered Opens activate", snap().documentEpoch, orderedEpoch + 2);
         await reset();
         await ok({type: "selectRectangle", anchor: {x: 0, y: 0}, focus: {x: 1, y: 0}});
         const epoch = snap().documentEpoch; faults.takeCommands();
-        faults.afterNextCommand("deselect", async result => { assert.equal(result.ok, true); await ok({type: "open", path: file, kind: "project"}); });
+        faults.afterNextCommand("deselect", async result => { assert.equal(result.ok, true); await ok({type: "open", path: file, kind: "ansi"}); });
         sink.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true})); await ui.idle();
         const arrowTrace = faults.takeCommands();
         console.log("FINALFIX_ARROW_ACTIVATION:", JSON.stringify({trace: arrowTrace, epoch: snap().documentEpoch, cursor: snap().cursor}));
@@ -95,7 +96,7 @@ async function run({scratch}) {
         await reset(); await ok({type: "selectAll"}); faults.takeCommands();
         const gate = faults.gateNextOpen(); let opening, deselected;
         const observed = new Promise(resolve => { deselected = resolve; });
-        faults.beforeNextCommand("deselect", async () => { opening = ui.command({type: "open", path: file, kind: "project"}); await gate.entered; });
+        faults.beforeNextCommand("deselect", async () => { opening = ui.command({type: "open", path: file, kind: "ansi"}); await gate.entered; });
         faults.afterNextCommand("deselect", result => { assert.equal(result.ok, false); assert.equal(result.error.code, "SESSION_BUSY"); deselected(); });
         sink.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
         await observed;

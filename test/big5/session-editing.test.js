@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {createSession} = require("../../app/big5/session");
-const {createProjectIO} = require("../../app/big5/project-io");
+const {createAnsiIO} = require("../../app/big5/ansi-io");
+const {importAnsi} = require("../../app/big5/import");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 const {createBlank} = require("../../app/big5/model");
 const {applyOperation} = require("../../app/big5/operations");
 const {createProfile} = require("../../app/big5/profile");
@@ -18,8 +20,7 @@ async function setup(t, options = {}) {
         if (options.renderGate) { options.renderStarted(); await options.renderGate; }
         return {canvases: []};
     }}};
-    const realIO = createProjectIO({fs, resolveResources: async () => ({profile: p,
-        font: {fontHash: r.fontHash, faceIndex: 0}, runtimeFingerprint: r.runtimeFingerprint})});
+    const realIO = createAnsiIO({fs});
     let state = createBlank({columns: 6, rows: 2, profile: p, rendering: r});
     for (const command of [
         {type: "place", x: 0, y: 0, bytes: [88], attrs: [{fg: 2, bg: 0, blink: false}]},
@@ -28,11 +29,10 @@ async function setup(t, options = {}) {
         {type: "place", x: 4, y: 0, bytes: [0xa4, 0x51], attrs: [{fg: 8, bg: 5, blink: false}, {fg: 9, bg: 6, blink: !!options.resizeBlink}]},
         {type: "place", x: 2, y: 1, bytes: [90], attrs: [{fg: 10, bg: 1, blink: false}]}
     ]) state = applyOperation(state, command, p).state;
-    const file = path.join(dir, "fixture.mb5");
-    await realIO.save({state, profile: p, destination: file});
-    const s = createSession({defaultBundle: bundle, io: options.io || realIO,
-        ...(options.resolveBundle ? {resolveBundle: options.resolveBundle} : {})});
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: file})).ok, true);
+    const file = path.join(dir, "fixture.ans");
+    await realIO.saveAnsi({state, defaults: bundle, destination: file});
+    const s = createSession({defaultBundle: bundle, ansiDefaults: bundle, io: realIO});
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: file})).ok, true);
     return {s, file, dir, options, bundle, realIO};
 }
 const context = s => { const {state, cursor, selection} = s.snapshot(); return {state, cursor, selection}; };
@@ -337,12 +337,12 @@ test("activation epoch/reset and cancellation/failure preserve settings, feedbac
     await point(s, 0, 1); await s.dispatch({type: "setTypingColors", fg: 6, bg: 3});
     await s.dispatch({type: "setEditMode", mode: "insert"}); await text(s, "🙂");
     const before = s.snapshot();
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: file, confirm: async () => "cancel"})).canceled, true);
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: file, confirm: async () => "cancel"})).canceled, true);
     assert.deepEqual(s.snapshot(), before);
     options.failRender = true;
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: file, confirm: async () => "discard"})).ok, false);
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: file, confirm: async () => "discard"})).ok, false);
     assert.deepEqual(s.snapshot(), before); options.failRender = false;
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: file, confirm: async () => "discard"})).ok, true);
+    assert.equal((await s.dispatch({type: "open", kind: "ansi", path: file, confirm: async () => "discard"})).ok, true);
     assert.equal(s.snapshot().documentEpoch, epoch + 1); assert.equal(s.snapshot().editMode, "overwrite");
     assert.deepEqual(s.snapshot().typingColors, {fg: 6, bg: 3}); assert.deepEqual(s.snapshot().inputFeedback, []);
     assert.deepEqual(s.snapshot().cursor, {x: 0, y: 0, preferredX: 0}); assert.equal(s.snapshot().canUndo, false);
@@ -352,49 +352,29 @@ test("activation epoch/reset and cancellation/failure preserve settings, feedbac
 });
 
 test("save captures written editor checkpoint during later typing, and undo reaches that checkpoint", async t => {
-    const {s, file, realIO} = await setup(t);
+    const {s, file, realIO, bundle} = await setup(t);
     let release, reached; const gate = new Promise(resolve => { release = resolve; }); t.after(() => release());
     const started = new Promise(resolve => { reached = resolve; });
-    const delayedIO = {...realIO, async save(command) { reached(); await gate; return realIO.save(command); }};
-    const other = createSession({profile: profile(), rendering: rendering(), renderer: {async render() { return {}; }}, io: delayedIO});
-    await other.dispatch({type: "open", kind: "project", path: file}); await point(other, 0, 1);
+    const delayedIO = {...realIO, async saveAnsi(command) { reached(); await gate; return realIO.saveAnsi(command); }};
+    const other = createSession({defaultBundle: bundle, ansiDefaults: bundle, io: delayedIO});
+    await other.dispatch({type: "open", kind: "ansi", path: file}); await point(other, 0, 1);
     await text(other, "A"); const written = context(other);
     const saving = other.dispatch({type: "save"}); await started;
     await text(other, "B"); const later = context(other); release();
     assert.equal((await saving).ok, true); assert.deepEqual(context(other), later); assert.equal(other.snapshot().dirty, true);
-    assert.deepEqual((await realIO.open(file)).state, written.state);
+    const {bytes} = await realIO.openAnsi(file);
+    assertAnsiGrid(written.state.cells, importAnsi(bytes, bundle.profile, bundle.rendering).cells);
     await other.dispatch({type: "undo"}); assert.deepEqual(context(other), written); assert.equal(other.snapshot().dirty, false);
     await other.dispatch({type: "redo"}); assert.equal(other.snapshot().dirty, true);
     assert.equal(s.snapshot().dirty, false);
 });
 
-test("blocked projects retain document and protect editing/settings until validated recovery", async t => {
-    const {file, bundle, realIO} = await setup(t);
-    const unresolved = createProjectIO({fs, resolveResources: async () => null});
-    const s = createSession({defaultBundle: bundle, io: unresolved});
-    assert.equal((await s.dispatch({type: "open", kind: "project", path: file})).ok, true);
-    const before = s.snapshot();
-    for (const command of [{type: "commitText", text: "A", documentEpoch: before.documentEpoch},
-        {type: "setTypingColors", fg: 6, bg: 3}, {type: "setEditMode", mode: "insert"},
-        {type: "deleteText"}, {type: "backspaceText"}, {type: "enterText"}]) {
-        assert.equal((await s.dispatch(command)).error.code, "SESSION_BLOCKED"); assert.deepEqual(s.snapshot(), before);
-    }
-    assert.equal((await s.dispatch({type: "resolveResources", bundle})).ok, true);
-    assert.deepEqual(s.snapshot().state, before.state); assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canUndo, false);
-    await text(s, "A"); assert.deepEqual(cells(s)[0], [[65], 7, 0]);
-    assert.deepEqual((await realIO.open(file)).state, before.state);
-});
-
-test("reverse lookup follows the activated profile rather than the default", async t => {
+test("reverse lookup follows the window's mapping after opening ANSI", async t => {
     const first = profile(); const data = profileData(); data.pairs.a440 = "乙"; data.pairs.a451 = "一";
     const second = createProfile({...data, id: "second"});
-    const {s, dir, bundle} = await setup(t, {profile: first});
-    const otherBundle = {...bundle, profile: second};
-    const file = path.join(dir, "second.mb5");
-    const io = createProjectIO({fs, resolveResources: async () => ({profile: second, font: {fontHash: bundle.rendering.fontHash, faceIndex: 0}, runtimeFingerprint: bundle.rendering.runtimeFingerprint})});
-    await io.save({state: createBlank({columns: 6, rows: 2, profile: second, rendering: bundle.rendering}), profile: second, destination: file});
-    const switched = createSession({defaultBundle: bundle, resolveBundle: async state => state.profileHash === first.fingerprint ? bundle : otherBundle, io});
-    await switched.dispatch({type: "open", kind: "project", path: file});
+    const {s, file, bundle} = await setup(t, {profile: first});
+    const switched = createSession({defaultBundle: {...bundle, profile: second}});
+    assert.ok((await switched.dispatch({type: "open", kind: "ansi", path: file})).ok);
     assert.equal((await text(switched, "一")).ok, true); assert.deepEqual(cells(switched)[0][0], [164, 81]);
     await point(s, 0, 1); await text(s, "一"); assert.deepEqual(cells(s)[6][0], [164, 64]);
 });
@@ -419,7 +399,7 @@ test("new commands obey destructive busy and closed gates without changing the a
     let release, reached;
     options.renderGate = new Promise(resolve => { release = resolve; }); t.after(() => release());
     const started = new Promise(resolve => { reached = resolve; }); options.renderStarted = reached;
-    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "project", path: file}); await started;
+    const before = s.snapshot(), opening = s.dispatch({type: "open", kind: "ansi", path: file}); await started;
     const commands = [{type: "moveCursor", action: {type: "home"}},
         {type: "commitText", text: "A", documentEpoch: before.documentEpoch},
         {type: "deleteText"}, {type: "backspaceText"}, {type: "enterText"},
@@ -450,7 +430,7 @@ test("failed save preserves complete editor context and history; saved checkpoin
     const {s, file, dir} = await setup(t); await point(s, 0, 1);
     await text(s, "A"); await text(s, "B"); await s.dispatch({type: "undo"});
     const before = s.snapshot();
-    assert.equal((await s.dispatch({type: "saveAs", destination: path.join(dir, "missing", "fail.mb5")})).ok, false);
+    assert.equal((await s.dispatch({type: "saveAs", destination: path.join(dir, "missing", "fail.ans")})).ok, false);
     assert.deepEqual(s.snapshot(), before);
     assert.equal((await s.dispatch({type: "save", destination: file})).ok, true);
     assert.deepEqual(context(s), context({snapshot: () => before})); assert.equal(s.snapshot().dirty, false); assert.equal(s.snapshot().canRedo, true);

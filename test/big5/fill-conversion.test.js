@@ -1,4 +1,5 @@
 const test = require("node:test"), assert = require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {existsSync} = require("node:fs"), path = require("node:path");
 const {profile, profileData, rendering} = require("./helpers");
 const {createProfile} = require("../../app/big5/profile");
@@ -125,8 +126,8 @@ test("missing full block is explicit, while existing full-block alias FG edits k
 
 test("one conversion transaction restores exact helper metadata and selected-half context through Undo Redo", async () => {
     const state=blank(2);state.cells[0].bg=4;state.cells[0].fg=15;state.cells[1].bg=2;state.cells[1].fg=9;
-    const s=createSession({profile:p,rendering:rendering(),io:{async open(){return {state,blockedReasons:[]};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
-    assert.equal((await s.dispatch({type:"open",kind:"project",path:"/test.mb5"})).ok,true);
+    const s=createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(state,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{async render(state){return {state};},glyphStatus:()=>({available:true})}});
+    assert.equal((await s.dispatch({type:"open",kind:"ansi",path:"/test.ans"})).ok,true);
     await s.dispatch({type:"moveCursor",action:{type:"point",x:1,y:0}});await s.dispatch({type:"select",x:1,y:0});
     const context=()=>{const {state,cursor,selection,rectangle}=s.snapshot();return {state,cursor,selection,rectangle};},before=context();
     const r=await s.fillArtwork(request(state,1,0,10,s.snapshot().documentEpoch),()=>true);

@@ -189,7 +189,7 @@ async function run({scratch}) {
         document.querySelector('[data-settings-close]').click();
     });
     await ui.idle(); ui.focusArtwork();
-    const file = require('node:path').join(scratch, 'menu-epoch.mb5');
+    const file = require('node:path').join(scratch, 'menu-epoch.ans');
     await ok({type: 'saveAs', destination: file});
     let finish, waiting;
     const held = new Promise(resolve => { finish = resolve; }), reached = new Promise(resolve => { waiting = resolve; });
@@ -197,7 +197,7 @@ async function run({scratch}) {
     await ipcRenderer.invoke('p2c-native', {command: {type: 'selectAll'}}); await reached;
     await ipcRenderer.invoke('p2c-native', {menuClick: 'copy_block'});
     const oldEpoch = snap().documentEpoch;
-    assert.equal((await ui.command({type: 'open', path: file, kind: 'project'})).ok, true);
+    assert.equal((await ui.command({type: 'open', path: file, kind: 'ansi'})).ok, true);
     assert.equal(snap().documentEpoch, oldEpoch + 1);
     assert.equal((await ui.command({type: 'selectRectangle', anchor: {x: 1, y: 0}, focus: {x: 2, y: 1}})).ok, true);
     faults.takeCommands(); finish(); await ui.idle();

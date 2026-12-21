@@ -8,6 +8,9 @@ const retiredPaths = [
     'app/legacy-controller.js', 'server.js', 'app/server.js', 'app/discord.js',
     'app/web_client/script.js', 'app/web_client/web_canvas.js', 'app/web_client/web_doc.js',
     'server/index.html', 'server/script.js', 'server/style.css',
+    'app/big5/project.js', 'app/big5/project-io.js', 'app/big5/resources.js',
+    'test/big5/project.test.js', 'test/big5/project-io.test.js',
+    'test/big5/project-save-failures.test.js', 'test/big5/resources.test.js',
     'test/electron/legacy-tests.js', 'test/electron/modal-tests.js'
 ];
 const removedPackages = ['browserify', 'express', 'ws', 'discord-rpc', 'discord.js', 'jquery', 'react', 'react-dom'];
@@ -88,8 +91,7 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         'app/big5/config-selection.js', 'app/big5/controller.js', 'app/big5/font-resource.js',
         'app/big5/geometry.js', 'app/big5/history.js', 'app/big5/import.js', 'app/big5/input.js',
         'app/big5/model.js', 'app/big5/operations.js', 'app/big5/panel.js', 'app/big5/preference-store.js',
-        'app/big5/profile-config.js', 'app/big5/profile.js', 'app/big5/project-io.js', 'app/big5/project.js',
-        'app/big5/renderer.js', 'app/big5/resource-bundle.js', 'app/big5/resources.js', 'app/big5/runtime.js',
+         'app/big5/profile-config.js', 'app/big5/profile.js', 'app/big5/renderer.js', 'app/big5/resource-bundle.js', 'app/big5/runtime.js',
         'app/big5/session.js', 'app/big5/util.js', 'app/controller.js', 'app/css/acknowledgements.css',
         'app/css/big5.css', 'app/css/changelog.css', 'app/css/cheatsheet.css', 'app/css/connecting.css',
         'app/css/controlcharacters.css', 'app/css/document.css', 'app/css/fkey_prefs.css', 'app/css/global.css',
@@ -168,8 +170,7 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         'test/big5/font-resource.test.js', 'test/big5/geometry.test.js', 'test/big5/helpers.js',
         'test/big5/history.test.js', 'test/big5/import.test.js', 'test/big5/local-import.test.js',
         'test/big5/local-profile.test.js', 'test/big5/model.test.js', 'test/big5/operations.test.js',
-        'test/big5/profile-config.test.js', 'test/big5/profile.test.js', 'test/big5/project-io.test.js',
-        'test/big5/project.test.js', 'test/big5/resources.test.js', 'test/big5/session.test.js',
+        'test/big5/profile-config.test.js', 'test/big5/profile.test.js', 'test/big5/session.test.js',
         'test/big5/workflow.test.js', 'test/electron/authentic-workflow-harness.js',
         'test/electron/config-child.js', 'test/electron/config-harness.js', 'test/electron/config-tests.js',
         'test/electron/corpus-harness.js', 'test/electron/corpus-tests.js', 'test/electron/renderer-harness.js',
@@ -179,7 +180,7 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         'test/electron/startup-process-tests.js', 'test/electron/startup-tests.js', 'test/electron/ui-harness.js',
         'test/electron/window-tests.js', 'test/electron/workflow-tests.js'
     ];
-    assert.equal(preservedPaths.length, 282, 'Reviewed public preservation inventory size');
+    assert.equal(preservedPaths.length, 276, 'Reviewed public preservation inventory size');
     for (const name of preservedPaths) assert.equal(fs.existsSync(path.resolve(root, name)), true, name);
     // These literal requires occur inside renderer JavaScript strings. Their
     // resolution base is app/html/document.html, or an absolute path is built
@@ -190,6 +191,7 @@ test('preserved_migration_and_attribution_sources_exist', () => {
         ['test/electron/setup-tests.js', new Set(['../big5/controller'])],
         ['test/electron/startup-child.js', new Set(['../big5/controller', '../big5/character-banks'])],
         ['test/electron/startup-tests.js', new Set(['../big5/controller'])],
+        ['test/electron/ui-harness.js', new Set(['../big5/controller'])],
         ['test/electron/corpus-harness.js', new Set(['../../scripts/big5-corpus.js'])],
         ['test/electron/renderer-harness.js', new Set(['../../scripts/big5-compare.js', '../../scripts/big5-renderer.js'])]
     ]);
@@ -217,5 +219,5 @@ test('application_source_has_no_inert_legacy_registrar', () => {
 test('builder_associations_match_supported_file_routes', () => {
     const yaml = fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
     const extensions = [...yaml.matchAll(/^\s+- ext:\s*\.?([a-z0-9]+)\s*$/gm)].map(match => match[1]);
-    assert.deepEqual(extensions.sort(), ['ans', 'mb5']);
+    assert.deepEqual(extensions.sort(), ['ans']);
 });

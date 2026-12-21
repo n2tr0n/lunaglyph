@@ -1,13 +1,16 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const {createSession} = require("../../app/big5/session");
 const {profile, rendering} = require("./helpers");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 function setup(family = "Line", fill = "outline") {
     const p = profile(), options = {}, notifications = [], renders = [], saved = [], exported = [];
-    const s = createSession({profile: p, rendering: rendering(), lineInputAllowed: () => !options.revoked,
+    const defaults = {profile: p, rendering: rendering()};
+    const s = createSession({...defaults, ansiDefaults: defaults, lineInputAllowed: () => !options.revoked,
         notify: n => notifications.push(n), io: {
-            async open() { return {state: options.openState, blockedReasons: options.blockedReasons || []}; },
-            async save({state, destination}) { saved.push(state); return {savedState: state, path: destination}; }
+            async openAnsi(file) { return {bytes: encodeAnsi(options.openState, defaults), canonicalPath: file}; },
+            async saveAnsi({state, destination}) { saved.push(state); return {path: destination, canonicalPath: destination}; }
         }, renderer: {
             glyphStatus() { throw Error("Replace must not inspect selected glyph"); },
             async render(state) {
@@ -57,7 +60,7 @@ for (const [family, fill] of variants) {
     test(`${family}/${fill} converts one space, protects mixed-Blink helper and restores exact context`, async () => {
         const {s, options, begin, update, end} = setup(family, fill);
         options.openState = structuredClone(s.snapshot().state); options.openState.cells[82].blink = true;
-        await ok(s, {type: "open", path: "/base.mb5", kind: "project"});
+        await ok(s, {type: "open", path: "/base.ans", kind: "ansi"});
         await ok(s, {type: "select", x: 3, y: 1});
         const before = context(s), want = structuredClone(before);
         want.state.cells[82] = {owner: 82, bytes: [0xa2, 0x69], fg: 0, bg: 0, blink: true};
@@ -74,7 +77,7 @@ for (const [family, fill] of variants) {
     test(`${family}/${fill} no matches/same source/darkened stored-BG noops preserve clean Redo`, async () => {
         const {s, begin, end} = setup(family, fill);
         await ok(s, {type: "place", x: 3, y: 1, bytes: [65], attrs: [{fg: 9, bg: 4}]});
-        await ok(s, {type: "save", destination: "/clean.mb5"});
+        await ok(s, {type: "save", destination: "/clean.ans"});
         await ok(s, {type: "place", x: 20, y: 0, bytes: [66]}); await ok(s, {type: "undo"});
         const before = context(s);
         for (const [i, colors] of [{from: 4, to: 12}, {from: 9, to: 9}, {from: 1, to: 2}].entries()) {
@@ -105,11 +108,11 @@ for (const [family, fill, origin, endpoint, indices] of geometry) test(`${family
     assert.deepEqual(context(s), want);
 });
 for (const family of ["Line", "Rectangle", "Ellipse"]) {
-    for (const action of ["cancel", "save", "saveAs", "exportPng", "undo", "redo", "setTypingColors", "open", "revert", "close", "prepareOpen", "resolveResources", "revoke"]) {
+    for (const action of ["cancel", "save", "saveAs", "exportPng", "undo", "redo", "setTypingColors", "open", "revert", "close", "prepareOpen", "revoke"]) {
         test(`${family} ${action} cancels held/released in-flight replacement without stale publication`, async t => {
             for (const released of [false, true]) {
                 const {s, options, begin, update, end, notifications, saved, exported} = setup(family);
-                await ok(s, {type: "save", destination: "/base.mb5"});
+                await ok(s, {type: "save", destination: "/base.ans"});
                 await ok(s, {type: "place", x: 20, y: 0, bytes: [66]}); const redone = context(s);
                 await ok(s, {type: "undo"}); const before = context(s); options.openState = before.state;
                 const initialFeedback = s.snapshot().inputFeedback, initialNotices = notifications.length, g = gate(t, options);
@@ -117,13 +120,17 @@ for (const family of ["Line", "Rectangle", "Ellipse"]) {
                 const u = s.dispatch(update({x: 6, y: 1})), c = released ? s.dispatch(end()) : Promise.resolve();
                 let work;
                 if (action === "cancel") work = s.dispatch(end(true));
-                else if (action === "prepareOpen") work = s.prepareOpen("/base.mb5", "project");
+                else if (action === "prepareOpen") work = s.prepareOpen("/base.ans", "ansi");
                 else if (action === "revoke") { options.revoked = true; work = Promise.resolve(); }
                 else work = s.dispatch({type: action, ...(action === "setTypingColors" ? {fg: 2, bg: 3} :
-                    ["save", "saveAs"].includes(action) ? {destination: "/base.mb5"} : action === "open" ? {path: "/base.mb5", kind: "project"} : {})});
+                    ["save", "saveAs"].includes(action) ? {destination: "/copy.ans"} : action === "open" ? {path: "/base.ans", kind: "ansi"} : {})});
                 g.release(); await Promise.all([b, u, c, work]);
                 assert.equal(s.snapshot().line, null);
-                assert.deepEqual(context(s), action === "redo" ? redone : before);
+                if (["open", "revert"].includes(action)) {
+                    const reopened = context(s);
+                    assertAnsiGrid(before.state.cells, reopened.state.cells);
+                    assert.deepEqual({...reopened, state: {...reopened.state, cells: before.state.cells, source: before.state.source}}, before);
+                } else assert.deepEqual(context(s), action === "redo" ? redone : before);
                 assert.deepEqual(s.snapshot().inputFeedback, initialFeedback, "cancellation publishes no darkening/failure notice");
                 assert.equal(notifications.slice(initialNotices).some(n => n.line?.render), false);
                 for (const state of [...saved, ...exported]) assert.deepEqual(state, before.state);
@@ -166,7 +173,7 @@ test("Replace full 80x300 filled candidate uses bounded batches and restores all
     const {s, options, begin, update, end} = setup("Rectangle", "filled");
     const {createBlank} = require("../../app/big5/model");
     options.openState = createBlank({columns: 80, rows: 300, profile: profile(), rendering: rendering()});
-    await ok(s, {type: "open", path: "/large.mb5", kind: "project"});
+    await ok(s, {type: "open", path: "/large.ans", kind: "ansi"});
     const before = context(s); await ok(s, begin({origin: {x: 0, y: 0}, from: 0}));
     await ok(s, update({x: 79, y: 299}));
     const full = s.snapshot().line.render.state;

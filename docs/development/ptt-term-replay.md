@@ -139,9 +139,7 @@ and live PTT posting remain separate.
 
 **File → Save** uses `.ans` for new artwork and updates the active `.ans`
 after you open it. **Save As…** writes to a new `.ans` path and makes it active.
-Use **Save a Big5 ANSI Copy…** to write an independent copy without changing
-the active file or saved checkpoint. Existing `.mb5` projects still save in
-place; **Save As Editable Project…** keeps the project format available.
+The original file stays unchanged when you use **Save As…**.
 
 The writer supports LunaGlyph's current canvas limits: 300 columns, 1,000 rows,
 and 300,000 cells, using the packaged default configuration and its resources.
@@ -180,9 +178,9 @@ change made outside LunaGlyph prevents overwrite and that restoring the last
 good file permits retry. File and session tests inject write, flush, close,
 and rename failures, including Save on Close, to check file and history
 retention. They also cover changes during the final file check, redirected
-destination folders, and recovery to a new `.mb5` if the original ANSI is
-missing. This is Linux automated editor evidence. Final PTT/BBS acceptance
-remains open.
+destination folders, and saving a new ANSI copy with a verified incomplete escape
+tail even if the original file is missing. This is Linux automated editor
+evidence. Live PTT validation remains deferred.
 
 To retain the edited `.ans` and the original/edited cell and PNG captures in
 the local evidence directory instead of the test's temporary directory:
@@ -196,8 +194,7 @@ capture --sample B5-0022 --corpus "$CORPUS" --edited "$OUT/edited.ans" \
 
 Dimensions outside the editor limits, non-default resources and source import
 diagnostics other than the verified incomplete escape ending are rejected
-before writing. The ANSI input limit is 5 MiB,
-including when the source is retained in an editable project. The
+before writing. The ANSI input limit is 5 MiB. The
 4,502,002-byte maximum-size colour test exceeds the former 4 MiB limit.
 Editable project reads and writes share a 26 MiB limit so a maximum grid
 can retain its ANSI source and diagnostics.

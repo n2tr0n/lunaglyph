@@ -5,8 +5,7 @@ const assert = require('node:assert/strict');
 const scratch = fs.mkdtempSync('/tmp/opencode/moeb5-startup-');
 const one = path.join(scratch, 'cli.ANS'), two = path.join(scratch, 'cli-two.ans');
 fs.writeFileSync(one, 'A'); fs.writeFileSync(two, 'B');
-const missing = path.join(scratch, 'missing.ans'), broken = path.join(scratch, 'broken.mb5');
-fs.writeFileSync(broken, 'not an editable project');
+const missing = path.join(scratch, 'missing.ans'), unsupported = path.join(scratch, 'unsupported.mb5');
 const digit = path.join(scratch, 'split-digit.ans');
 const digitHex = '1b5b33316d981b5b33326d41';
 fs.writeFileSync(digit, Buffer.from(digitHex, 'hex'));
@@ -65,16 +64,16 @@ const cases = [
             recoveryConfig: process.env.MOEB5_LOCAL_CONFIG}},
     {name: 'welcome-open-ansi', args: [],
         expected: {welcomeOpen: 'ansi', windows: 2, errors: 1, sources: [one, two], missing, errorPaths: ['missing.ans']}},
-    {name: 'welcome-open-project', args: [],
-        expected: {welcomeOpen: 'project', windows: 1, errors: 0, project: path.join(scratch, 'welcome.mb5')}},
+    {name: 'welcome-open-saved-ansi', args: [], environmentPath: undefined,
+        expected: {welcomeOpen: 'saved-ansi', windows: 1, errors: 0, savedAnsi: path.join(scratch, 'welcome.ans')}},
     {name: 'welcome-open-existing', args: [],
         expected: {welcomeOpen: 'existing', windows: 1, errors: 0, sources: [one]}},
     {name: 'welcome-open-continue-after-close', args: [],
         expected: {welcomeOpen: 'continue-after-close', windows: 1, errors: 0, firstPath: one, sources: [two]}},
     {name: 'welcome-open-renderer-exit', args: [],
         expected: {welcomeOpen: 'renderer-exit', crashPath: one}},
-    {name: 'welcome-open-invalid-project', args: [],
-        expected: {welcomeOpen: 'invalid-project', broken}},
+    {name: 'welcome-open-unsupported-format', args: [],
+        expected: {welcomeOpen: 'unsupported', unsupported}},
     ...['recover', 'close'].map(action => ({name: `welcome-open-setup-${action}`, args: [], environmentPath: '   ',
         preferences: {debug: false, sentinel: {preserve: true}},
         expected: {welcomeOpen: 'setup', windows: 1, errors: 0, sources: [one],
@@ -84,7 +83,7 @@ const cases = [
     {name: 'obsolete-backend', args: ['--backend', 'legacy'], expected: {windows: 1, errors: 0, welcome: true}},
     {name: 'pre-ready-os-linux-simulation', args: [], expected: {windows: 1, errors: 0, sources: [one], preReadyOS: one}},
     {name: 'cli-multiple', args: [one, two, one], expected: {windows: 2, errors: 0, sources: [one, two]}},
-    {name: 'cli-invalid', args: [path.join(scratch, 'stale.ans'), path.join(scratch, 'wrong.bin'), '123'], expected: {windows: 0, errors: 3, errorPaths: ['stale.ans', 'wrong.bin', '123']}},
+    {name: 'cli-invalid', args: [path.join(scratch, 'stale.ans'), path.join(scratch, 'wrong.bin'), path.join(scratch, 'unsupported.mb5'), '123'], expected: {windows: 0, errors: 4, errorPaths: ['stale.ans', 'wrong.bin', 'unsupported.mb5', '123']}},
 ];
 for (const item of cases) {
     if (process.env.MOEB5_STARTUP_CASE && !item.name.includes(process.env.MOEB5_STARTUP_CASE)) continue;

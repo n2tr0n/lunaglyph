@@ -1,8 +1,9 @@
 const test = require("node:test"), assert = require("node:assert/strict");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
 const {createSession} = require("../../app/big5/session"), {profile, rendering} = require("./helpers");
 function setup() {
     const p = profile(), options = {};
-    const s = createSession({profile:p,rendering:rendering(),io:{async open(){return {state:options.openState,blockedReasons:options.blockedReasons||[]};}},renderer:{glyphStatus:()=>({available:!options.missing}),async render(){if(options.gate){options.started();await options.gate;}return {};}}});
+    const s = createSession({profile:p,rendering:rendering(),ansiDefaults:{profile:p,rendering:rendering()},io:{async openAnsi(file){return {bytes:encodeAnsi(options.openState,{profile:p,rendering:rendering()}),canonicalPath:file};}},renderer:{glyphStatus:()=>({available:!options.missing}),async render(){if(options.gate){options.started();await options.gate;}return {};}}});
     const sample = (x, accept = () => true, extra = {}) => s.sampleArtwork({x,y:0,documentEpoch:s.snapshot().documentEpoch,profileHash:p.fingerprint,...extra},accept);
     return {s,sample,options};
 }
@@ -32,9 +33,6 @@ test("sampling captures requests and checks acceptance only after queued work; s
     const base=s.snapshot();for(const request of [{x:0,y:0,documentEpoch:0,profileHash:p.fingerprint,extra:1},{x:0,y:0,documentEpoch:0,get profileHash(){throw Error("must not invoke getter");}}]) {
         assert.equal((await s.sampleArtwork(request,()=>true)).error.code,"INVALID_COMMAND");assert.deepEqual(s.snapshot(),base);
     }
-    options.openState=base.state;options.blockedReasons=["missing-font"];
-    await s.dispatch({type:"open",path:"/blocked.mb5",kind:"project",confirm:async()=>"discard"});const blocked=s.snapshot();
-    assert.equal((await s.sampleArtwork({x:3,y:0,documentEpoch:blocked.documentEpoch,profileHash:p.fingerprint},()=>true)).error.code,"SESSION_BLOCKED");assert.deepEqual(s.snapshot(),blocked);
 });
 test("ASCII sampling carries its one physical colour pair, not an adjacent cell", async () => {
     const {s,sample}=setup();

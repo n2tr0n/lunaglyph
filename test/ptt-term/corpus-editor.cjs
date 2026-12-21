@@ -1,7 +1,7 @@
 const { join } = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
 const { importAnsi, MAX_ANSI_BYTES } = require("../../app/big5/import");
-const { createProjectIO } = require("../../app/big5/project-io");
+const { createAnsiIO } = require("../../app/big5/ansi-io");
 const { loadResourceBundle } = require("../../app/big5/resource-bundle");
 const { hash, readBounded } = require("../../app/big5/util");
 const { firstAnsiGridDifference } = require("../ansi-grid.cjs");
@@ -9,7 +9,7 @@ const { firstAnsiGridDifference } = require("../ansi-grid.cjs");
 async function openCorpusEditor() {
     const defaults = await loadResourceBundle(join(__dirname, "../../app/big5/data/private-slots-default-config.json"));
     const { profile, rendering } = defaults;
-    const io = createProjectIO();
+    const io = createAnsiIO();
     async function open(file) {
         return importAnsi(await readBounded(file, MAX_ANSI_BYTES), profile, rendering);
     }

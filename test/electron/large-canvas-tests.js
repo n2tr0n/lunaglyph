@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const UPNG = require("upng-js");
 
 const controller = JSON.stringify(require.resolve("../../app/big5/controller"));
-const projectIO = JSON.stringify(require.resolve("../../app/big5/project-io"));
+const ansiIO = JSON.stringify(require.resolve("../../app/big5/ansi-io"));
 const inEditor = (win, script) => win.webContents.executeJavaScript(`require(${controller}).ready.then(async ui => { ${script} })`);
 const command = (win, value) => inEditor(win, `const {ok, error, changed} = await ui.command(${JSON.stringify(value)});
     return {ok, error, changed};`);
@@ -14,20 +14,24 @@ async function dispatch(win, value) {
 }
 function tail(win) { return inEditor(win, "return ui.session.snapshot().state.cells.slice(-2);"); }
 
+const resizeSeed = win => dispatch(win, {type: "resizeCanvas", columns: 300, rows: 1000});
 async function prepare(win, denseFile) {
-    // Seed through the production resize command. Save an independent dense
-    // fixture using exactly the same profile, resources, and source metadata.
-    await dispatch(win, {type: "resizeCanvas", columns: 300, rows: 1000});
     return inEditor(win, `
         const {state} = ui.session.snapshot();
-        const {profile} = ui.session.activeResources();
+        const {profile, rendering} = ui.session.activeResources();
         if (state.columns !== 300 || state.rows !== 1000) throw Error("Resize did not reach the maximum");
         const cells = Array.from({length: 300_000}, (_, index) => ({
             owner: index - index % 2, bytes: index % 2 ? null : [162, 105],
             fg: index % 2 ? 10 : 9, bg: index % 2 ? 2 : 4, blink: index % 2 === 0
         }));
-        await require(${projectIO}).createProjectIO().save({state: {...state, cells}, profile, destination: ${JSON.stringify(denseFile)}});
-        return state.source.sha256;`);
+        const dense = {...state, cells};
+        const destination = ${JSON.stringify(denseFile)};
+        const saved = await require(${ansiIO}).createAnsiIO().saveAnsi({state: dense, defaults: {profile, rendering}, destination});
+        const bytes = await require("node:fs/promises").readFile(destination);
+        if (bytes.length > 5 * 1024 * 1024) throw Error("Dense ANSI fixture exceeds the 5 MiB import limit");
+        const sha256 = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+        if (saved.sha256 !== sha256) throw Error("ANSI I/O did not save the encoded dense fixture");
+        return {sha256, bytes: bytes.length};`);
 }
 
 async function run(win, savedFile) {
@@ -97,6 +101,7 @@ async function run(win, savedFile) {
     assert.deepEqual(await tail(win), after);
 
     await dispatch(win, {type: "saveAs", destination: savedFile});
+    const expectedState = await inEditor(win, "return ui.session.snapshot().state;");
     const start = performance.now();
     const bytes = await inEditor(win, `const result = await ui.command({type: "exportPng"});
         if (!result.ok) throw Error(JSON.stringify(result.error));
@@ -112,17 +117,19 @@ async function run(win, savedFile) {
     assert.deepEqual(pixel(2999, 19_999), [0, 255, 255, 255]);
     const rssMiB = await inEditor(win, "return Math.round(process.memoryUsage().rss / 1048576);");
     console.log(`300×1000 dense Blink: four renders ${samples.join("/")} ms; PNG ${pngMs} ms, ${bytes.length} bytes; renderer RSS after export ${rssMiB} MiB`);
-    return after;
+    return {after, expectedState};
 }
 
-async function verifyReopened(win, after, sourceHash) {
-    assert.deepEqual(await tail(win), after);
+async function verifyReopened(win, expected, sourceHash) {
+    const actual = await inEditor(win, "return ui.session.snapshot().state;");
+    require("../ansi-grid.cjs").assertAnsiGrid(expected.expectedState.cells, actual.cells);
+    assert.deepEqual(await tail(win), expected.after);
     assert.deepEqual(await inEditor(win, `const {state, blockedReasons, canUndo} = ui.session.snapshot();
         return [state.columns, state.rows, state.source.sha256, blockedReasons, canUndo];`), [300, 1000, sourceHash, [], false]);
     await dispatch(win, {type: "colors", x: 298, y: 999, target: "left", fg: 12, bg: 4});
-    assert.deepEqual(await tail(win), [{...after[0], fg: 12}, after[1]]);
+    assert.deepEqual(await tail(win), [{...expected.after[0], fg: 12, bg: 4}, expected.after[1]]);
     await dispatch(win, {type: "undo"});
-    assert.deepEqual(await tail(win), after);
+    assert.deepEqual(await tail(win), expected.after);
 }
 
 async function verifyMaximumHalfBlockShape(win) {
@@ -157,7 +164,7 @@ async function verifyMaximumHalfBlockShape(win) {
         for (const index of [299998, 299999]) cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false};
         const state = {...original, cells};
         const session = require(${sessionModule}).createSession({defaultBundle: ui.session.activeResources(),
-            io: {async open() { return {state, blockedReasons: []}; }},
+            io: {async openAnsi() { return {bytes: require(${encodeAnsi}).encodeAnsi(state, ui.session.activeResources()), canonicalPath: "/shape-probe.ans"}; }},
             notify(status) {
                 if (status.line?.mode === "half-block") view.show({...status.line, isCurrent: () => true});
                 else view.clear();
@@ -167,7 +174,7 @@ async function verifyMaximumHalfBlockShape(win) {
             assert.equal(response.ok, true, JSON.stringify(response.error));
         }
         try {
-            await send({type: "open", kind: "project", path: "/shape-probe.mb5"});
+            await send({type: "open", kind: "ansi", path: "/shape-probe.ans"});
             const settled = session.snapshot();
             const token = {lineId: 1, documentEpoch: settled.documentEpoch, profileHash: settled.state.profileHash};
             await send({type: "beginRectangle", ...token, mode: "half-block", fill: "filled", origin: {x: 0, hy: 0}, color: 3});
@@ -186,4 +193,4 @@ async function verifyMaximumHalfBlockShape(win) {
         return true;`);
 }
 
-module.exports = {prepare, run, verifyReopened, verifyMaximumHalfBlockShape};
+module.exports = {resizeSeed, prepare, run, verifyReopened, verifyMaximumHalfBlockShape};

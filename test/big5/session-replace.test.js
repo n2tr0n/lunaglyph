@@ -1,12 +1,14 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const {createSession} = require('../../app/big5/session');
+const {encodeAnsi} = require('../../app/big5/ansi-write');
 const {profile, rendering} = require('./helpers');
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 function setup() {
-    const p = profile(), options = {}, notifications = [], saved = [], exported = [];
-    const s = createSession({profile:p, rendering:rendering(), notify:n => notifications.push(n),
-        io:{async open() { return {state:options.openState, blockedReasons:options.blockedReasons || []}; },
-            async save({state,destination}) { saved.push(state); return {savedState:state,path:destination}; }},
+    const p = profile(), r = rendering(), options = {}, notifications = [], saved = [], exported = [];
+    const ansiDefaults = {profile:p, rendering:r};
+    const s = createSession({profile:p, rendering:r, ansiDefaults, notify:n => notifications.push(n),
+        io:{async openAnsi(file) { return {bytes:encodeAnsi(options.openState, ansiDefaults), canonicalPath:file}; },
+            async saveAnsi({state,destination}) { saved.push(state); return {path:destination,canonicalPath:destination,sha256:'0'.repeat(64)}; }},
         renderer:{glyphStatus() { throw Error('Replace must not require a selected glyph'); },
             async render(state) { if(options.gate) { options.started(); await options.gate; } if(options.fail) throw Error('injected raster failure'); return {state,canvases:[]}; },
             async exportPng(state) { exported.push(state); return Buffer.from('PNG'); }}});
@@ -35,7 +37,7 @@ test('Replace continuation stroke preserves exact bytes/Blink/context and has on
     const {s,options,begin,extend,end}=setup();
     await ok(s,{type:'place',x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:1,blink:true},{fg:1,bg:1,blink:true}]});
     options.openState=structuredClone(s.snapshot().state);options.openState.cells[2].blink=options.openState.cells[3].blink=true;
-    await ok(s,{type:'open',path:'/blink.mb5',kind:'project',confirm:()=> 'discard'});
+     await ok(s,{type:'open',path:'/blink.ans',kind:'ansi',confirm:()=> 'discard'});
     await ok(s,{type:'select',x:3,y:0}); const before=context(s);
     await ok(s,begin({from:1})); await ok(s,extend([{x:3,y:0},{x:4,y:0}]));
     const want=structuredClone(before); want.state.cells[3]={owner:2,bytes:null,fg:12,bg:4,blink:true};
@@ -47,7 +49,7 @@ test('Replace continuation stroke preserves exact bytes/Blink/context and has on
 test('Replace darkened-BG-only and no-match no-ops retain clean checkpoint and Redo',async()=>{
     const {s,begin,end}=setup();
     await ok(s,{type:'place',x:3,y:0,bytes:[65],attrs:[{fg:9,bg:4}]});
-    await ok(s,{type:'save',destination:'/base.mb5'});
+    await ok(s,{type:'save',destination:'/base.ans'});
     await ok(s,{type:'place',x:20,y:0,bytes:[66]}); await ok(s,{type:'undo'}); const before=context(s);
     for(const [i,settings] of [{from:4,to:12},{from:1,to:12},{from:4,to:4}].entries()) {
         await ok(s,begin(settings,i+1)); await ok(s,end(i+1)); assert.deepEqual(context(s),before);
@@ -86,10 +88,10 @@ test('Replace raster failure retains only rendered prefix and first failure chan
     options.fail=false;await ok(s,end(2));await ok(s,{type:'undo'});assert.deepEqual(context(s),before);
 });
 for(const type of ['save','saveAs','exportPng','undo','redo','open','revert','close','prepareOpen']) test(`Replace queued ${type} drains admitted points, rejects late movement`,async t=>{
-    const {s,options,begin,extend,saved,exported}=setup(); await ok(s,{type:'save',destination:'/base.mb5'});options.openState=s.snapshot().state;
+    const {s,options,begin,extend,saved,exported}=setup(); await ok(s,{type:'save',destination:'/base.ans'});options.openState=s.snapshot().state;
     const before=context(s),g=gate(t,options),b=s.dispatch(begin());await g.reached(b);
     const moving=s.dispatch(extend([{x:4,y:0},{x:4,y:1}]));
-    const action=type==='prepareOpen'?s.prepareOpen('/base.mb5','project'):s.dispatch({type,path:'/base.mb5',kind:'project',destination:'/next.mb5',confirm:()=> 'cancel'});
+    const action=type==='prepareOpen'?s.prepareOpen('/base.ans','ansi'):s.dispatch({type,path:'/base.ans',kind:'ansi',destination:'/next.ans',confirm:()=> 'cancel'});
     assert.equal((await s.dispatch(extend([{x:7,y:0}]))).ok,false);g.release();
     for(const work of [b,moving]) assert.equal((await work).ok,true);const result=await action;
     if(type!=='prepareOpen')assert.equal(result.ok,true,JSON.stringify(result));
@@ -101,32 +103,18 @@ for(const type of ['save','saveAs','exportPng','undo','redo','open','revert','cl
 });
 test('Replace successful document replacement and close cannot revive old tokens',async()=>{
     const {s,options,begin,extend}=setup();options.openState=s.snapshot().state;
-    const old=extend([{x:5,y:0}]);await ok(s,begin());await ok(s,{type:'open',path:'/new.mb5',kind:'project',confirm:()=> 'discard'});
+    const old=extend([{x:5,y:0}]);await ok(s,begin());await ok(s,{type:'open',path:'/new.ans',kind:'ansi',confirm:()=> 'discard'});
     const fresh=context(s);assert.equal((await s.dispatch(old)).ok,false);assert.deepEqual(context(s),fresh);
     await ok(s,begin());const close=await s.dispatch({type:'close',confirm:()=> 'discard'});assert.equal(close.closed,true);
     assert.equal((await s.dispatch(begin({},2))).ok,false);
 });
-test('Replace receipt rejects rectangle, floating selection, blocked resources and half-block ownership',async()=>{
+test('Replace receipt rejects rectangle, floating selection and half-block ownership',async()=>{
     const {s,options,begin,p,token}=setup();await ok(s,{type:'selectAll'});
     const deselect=s.dispatch({type:'deselect'}),blocked=s.dispatch(begin());await deselect;assert.equal((await blocked).error.code,'RECTANGLE_ACTIVE');
     await ok(s,{type:'selectAll'});await ok(s,{type:'beginCopyBlock'});assert.equal((await s.dispatch(begin())).ok,false);await ok(s,{type:'cancelPreview'});
     await ok(s,{type:'deselect'});
     await ok(s,{type:'beginHalfBlock',strokeId:1,documentEpoch:token().documentEpoch,profileHash:p.fingerprint,origin:{x:0,hy:0},color:1});
     assert.equal((await s.dispatch(begin())).error.code,'SESSION_BUSY');await ok(s,{type:'interruptHalfBlock',...token()});
-    options.openState=s.snapshot().state;options.blockedReasons=['FONT_MISSING'];await ok(s,{type:'open',path:'/blocked.mb5',kind:'project',confirm:()=> 'discard'});
-    assert.equal((await s.dispatch(begin({},2))).ok,false);
-});
-test('Replace remains blocked through delayed exact resource recovery, then edits with fresh identity',async t=>{
-    const {s,options,begin,extend,end}=setup(),bundle=s.activeResources();
-    const stale=extend([{x:5,y:0}]);await ok(s,begin());
-    options.openState=s.snapshot().state;options.blockedReasons=['FONT_MISSING'];
-    await ok(s,{type:'open',path:'/blocked.mb5',kind:'project',confirm:()=> 'discard'});const retained=context(s);
-    const g=gate(t,options),recovering=s.dispatch({type:'resolveResources',bundle});await g.reached(recovering);
-    assert.equal((await s.dispatch(begin({},2))).ok,false);assert.deepEqual(context(s),retained);
-    g.release();assert.equal((await recovering).ok,true);assert.deepEqual(context(s),retained);assert.deepEqual(s.snapshot().blockedReasons,[]);
-    assert.equal((await s.dispatch(stale)).ok,false);
-    await ok(s,begin({origin:{x:5,y:0}},2));await ok(s,end(2));const want=brightSpaces(retained,[5]);assert.deepEqual(context(s),want);
-    await ok(s,{type:'undo'});assert.deepEqual(context(s),retained);
 });
 test('Replace failed batch reports only retained darkened prefix, once, excluding failed targets',async()=>{
     const {s,options,begin,extend,end}=setup();

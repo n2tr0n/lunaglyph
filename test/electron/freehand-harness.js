@@ -3,7 +3,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 require("../../app/big5/runtime").configureSoftwareRuntime(app);
 app.setAppPath(path.resolve(__dirname, "../.."));
 app.setPath("userData", fs.mkdtempSync("/tmp/opencode/freehand-"));
-const at = process.argv.indexOf("--config"), configPath = path.resolve(at < 0 ? process.env.MOEB5_LOCAL_CONFIG : process.argv[at + 1]);
+const at = process.argv.indexOf("--config"), configPath = path.resolve(at < 0 ? process.env.MOEB5_LOCAL_CONFIG || "app/big5/data/private-slots-default-config.json" : process.argv[at + 1]);
 const watchdog = setTimeout(() => { console.error("Freehand timeout; STOP, no retry"); app.exit(1); }, 120000);
 app.whenReady().then(async () => {
     const Module = require("node:module"), load = Module._load;
@@ -41,7 +41,11 @@ app.whenReady().then(async () => {
     const close = async win => { const done = new Promise(resolve => win.once("closed", resolve)); win.close(); await done; owned.delete(win); };
     const keeper = await create();
     const identity = await keeper.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(ui=>{const s=ui.session.snapshot();return {profileHash:s.state.profileHash,rendering:s.state.rendering}})`);
+    const hash = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+    const shippedConfig = path.resolve("app/big5/data/private-slots-default-config.json");
+    assert.equal(hash(configPath), hash(shippedConfig), "Production test must use the shipped mapping/font configuration (an identical copy is allowed)");
     console.log(`PASS: Freehand resource identity ${JSON.stringify(identity)}`);
+    console.log(`PASS: Freehand config ${configPath} SHA256 ${hash(configPath)}`);
     if (process.argv.includes("--input")) {
         await keeper.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, "freehand-input-tests.js"))}).run()`);
         keeper.destroy(); clearTimeout(watchdog); app.quit(); return;
@@ -49,16 +53,16 @@ app.whenReady().then(async () => {
     if (!process.argv.includes("--authentic")) await invoke(keeper, "interactions");
     else {
         const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
-        const hash = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
         for (const id of ["B5-0021", "B5-0012"]) {
             const record = manifest.files.find(r => r.sample_id === id), rawPath = path.resolve(".local-corpus/intake", record.relative_path);
             assert.equal(hash(rawPath), record.sha256_before);
-            const file = path.join(app.getPath("userData"), `${id}.mb5`);
+            const file = path.join(app.getPath("userData"), `${id}.ans`), continuedFile = path.join(app.getPath("userData"), `${id}-continued.ans`);
             const expectSplit = id === "B5-0012";
             const first = await create(), expected = await invoke(first, "authentic", {rawPath, file, expectSplit}); await close(first);
-            const next = await create(), saved = await invoke(next, "authentic", {rawPath, file, expectSplit, expected, continued: true}); await close(next);
+            const next = await create(), saved = await invoke(next, "authentic", {rawPath, inputPath: file, file: continuedFile, expectSplit, expected, continued: true}); await close(next);
             const last = await create();
-            await last.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(async ui=>{await ui.idle();const r=await ui.command({type:'open',kind:'project',path:${JSON.stringify(file)}});require('node:assert/strict').equal(r.ok,true);require('node:assert/strict').deepEqual(ui.session.snapshot().state,${JSON.stringify(saved)});return true})`);
+            const reopened = await last.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(async ui=>{await ui.idle();const r=await ui.command({type:'open',kind:'ansi',path:${JSON.stringify(continuedFile)}});require('node:assert/strict').equal(r.ok,true);return ui.session.snapshot().state})`);
+            require("../ansi-grid.cjs").assertAnsiGrid(saved.cells, reopened.cells);
             await close(last); assert.equal(hash(rawPath), record.sha256_before);
             console.log(`PASS: Freehand ${id} two genuine Close/reopens and unchanged source ${record.sha256_before}`);
         }

@@ -89,7 +89,7 @@ async function run({scratch}) {
     const original = dialog.showSaveDialog;
     const modulePath = path.resolve(__filename);
     const win = await require("../../app/moebius").new_document_window({backend: "big5",
-        configPath: path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json")});
+        configPath: path.resolve("app/big5/data/private-slots-default-config.json")});
     async function exercise(mode, name) {
         const destination = path.join(directory, name);
         dialog.showSaveDialog = async () => ({canceled: mode === "cancel", filePath: destination});
