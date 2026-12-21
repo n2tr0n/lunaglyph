@@ -45,6 +45,12 @@ fileAssociations:
 mac:
   artifactName: ${productName}.dmg
   category: public.app-category.graphics-design
+  # Keep the original runtime notices inside the .app in the DMG.
+  extraResources:
+    - from: node_modules/electron/dist/LICENSE
+      to: LICENSE.electron.txt
+    - from: node_modules/electron/dist/LICENSES.chromium.html
+      to: LICENSES.chromium.html
   target:
   - target: dmg
     arch: [universal]
@@ -64,3 +70,6 @@ linux:
   - target: appImage
   description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing, editable projects, and PNG export.
   category: Graphics
+  extraResources:
+    - from: third-party/appimage/notices
+      to: third-party/appimage

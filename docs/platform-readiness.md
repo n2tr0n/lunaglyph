@@ -39,9 +39,10 @@ to reuse local assets.
   under MPL 2.0. The four raw UAO reference tables are excluded from desktop
   packages; their public source-repository disposition remains open.
   Acknowledgements now displays bundled credits in one document. The rebuilt
-  Linux AppImage and Snap exclude the inherited splash, audio, unused ANSI art,
-  bitmap fonts and development files. Snap runtime notices, wrapper obligations
-  and final configured Windows/macOS package inspection remain open.
+  Linux AppImage excludes the inherited splash, audio, unused ANSI art, bitmap
+  fonts and development files. Snap is deferred from first release. The Windows
+  and macOS hosts reported successful builds and artifact inspection; the
+  notices and source-sharing work remains open.
   See the [P6.4 package evidence and open obligations](architecture/release-package-compliance.md).
 - [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
@@ -73,6 +74,16 @@ to reuse local assets.
   verify a fresh clone builds and runs without private or ignored resources.
   Preserve required notices and agree cleanup scope first. This does not
   authorize publication.
+
+## Post-beta follow-ups
+
+- [ ] **Unsigned macOS website downloads:** Validate the download-and-launch
+  flow on Apple Silicon and Intel. Gatekeeper rejected the inspected unsigned
+  DMG's app. Document a launch route only after testing it. No signing change
+  is approved.
+- [ ] **Dependency advisories:** Triage GitHub dependency alerts when available.
+  The macOS host reported 27 advisories from `npm ci`; applicability to the
+  shipped app has not been assessed.
 
 ## macOS testing host option
 

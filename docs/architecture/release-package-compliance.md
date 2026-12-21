@@ -243,6 +243,75 @@ pages. Full log: `/tmp/opencode/lunaglyph-assets-final-suite-8ueHNr.log`.
 The packaged script also regenerated all 19,782 mapping pairs byte for byte
 from the bundled Mozilla source.
 
+### Windows and macOS host handoffs
+
+The user reported these results for `f27e2751ad5ebd3e2334c682bc040a53391fc950`;
+the artifacts were inspected on the respective hosts and were not transferred
+to the Linux checkout.
+
+- **Windows 11 x64:** The configured build produced the NSIS installer
+  (`284225fd4f2d7a429ff8eac84de25b1c71f861b66c38ffdd1b6fd825aa46b9bb`)
+  and portable executable
+  (`de1948933d65e0167dcf816b084997eddcf9cfa07d3824fdbd1007a96384a282`).
+  Both extracted successfully and contained byte-identical x64 and ia32 app
+  payloads across the two targets. Both runtime notices were present. Resolve
+  StdUtils and nsis7z notice and source obligations, SpiderBanner and WinShell
+  redistribution terms, and exact source/license provenance for `elevate.exe`.
+  Both EXEs are unsigned; install, uninstall, and portable launch are untested.
+- **macOS Apple Silicon:** The verified and mounted DMG
+  (`912410296cc910ca851e244fc91f716b64409bfe39773eff54d1c72a4879baab`)
+  contained 15 universal Mach-O files, including the app executable. Both
+  runtime notices were absent even though the original runtime archives
+  contained them. Native inventory includes Squirrel/ShipIt, ReactiveObjC,
+  Mantle (including the Proton notice), ANGLE, SwiftShader, Crashpad, and FFmpeg.
+  The inspected app was unsigned and Gatekeeper rejected it. No desktop launch
+  or workflow was tested.
+- **Both hosts:** The shipped fonts and their license files, icon, credits, and
+  Mozilla mapping source/notices were checked. Confirm the required inherited
+  font credits remain available in the package after removal of the standalone
+  font index. This is distinct from maintaining one user-facing credits page.
+
+### Packaging changes awaiting artifact verification
+
+- **macOS:** The package configuration copies `LICENSE` (as
+  `LICENSE.electron.txt`) and `LICENSES.chromium.html` from the installed
+  Electron distribution into `Contents/Resources`. Both files matched
+  byte-for-byte between the checksum-verified official Electron 28.0.0
+  Darwin x64 and arm64 archives. Their respective SHA-256 values are
+  `5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d`
+  and `91ca1acb281e9af814eabaa322ec6dec72349af022089c9b28bf2c4d73e1ec7a`.
+- **AppImage:** The package configuration includes the six matching Ubuntu
+  copyright notices and their referenced common-license texts under
+  `resources/third-party/appimage`. [Provenance and source descriptors](../../third-party/appimage/notices/README.md)
+  record the exact package versions and matching library hashes. Verify
+  source delivery for the applicable libraries and finish the separate
+  `AppRun` and outer-runtime review.
+
+No artifacts were rebuilt for these changes; inspect the actual AppImage and
+mounted universal DMG before closing either notice item.
+
+### FFmpeg provenance and open obligations
+
+The Linux AppImage's `libffmpeg.so` matches the installed Electron 28.0.0
+binary by SHA-256:
+`7f20972a03c016b6011aa13e556108ede0bb51ee60b5f888fe7417baa5b106f8`.
+Its embedded library license strings report LGPL 2.1 or later; both macOS
+slices reportedly do as well. Electron's [pinned dependencies][electron-deps]
+identify Chromium `120.0.6099.56`, which [pins FFmpeg][chromium-deps] to
+`e1ca3f06adec15150a171bc38f550058b4bbb23b`. Electron applies a [macOS FFmpeg
+loader-path patch][ffmpeg-patch] to that tree.
+
+This identifies a source baseline. Before distribution, match every shipped
+FFmpeg binary to the applicable build inputs, collect the corresponding source
+and required build materials, and verify the LGPL replacement or relinking
+path. Check for any required notices for libraries included in that build.
+The [FFmpeg project checklist](https://ffmpeg.org/legal.html) recommends
+offering the matching source alongside the binary downloads.
+
+[electron-deps]: https://github.com/electron/electron/blob/v28.0.0/DEPS
+[chromium-deps]: https://chromium.googlesource.com/chromium/src/+/120.0.6099.56/DEPS
+[ffmpeg-patch]: https://github.com/electron/electron/blob/v28.0.0/patches/ffmpeg/link_with_loader_path.patch
+
 ### Baseline findings and remaining obligations
 
 - **New artwork:** `app/img/welcome-art.png` is the original LunaGlyph
@@ -269,14 +338,14 @@ from the bundled Mozilla source.
   payloads, diagnostic Windows portable executable, and AppImage contain
   `LICENSE.electron.txt` and `LICENSES.chromium.html`. Neither runtime notice
   is present in the extracted Snap, even though its runtime executable matches
-  `linux-unpacked`. Restore them or omit the Snap target from public
-  distribution. Inventory and review
+  `linux-unpacked`. Snap was removed from the first-release configuration;
+  restore the notices before distributing a future Snap. Inventory and review
   notices and any corresponding-source obligations for the extra native
   libraries and launchers added by each wrapper, separate from Electron's
   own notices. Examples are the AppImage's `libappindicator`, `libgconf` and X11
   libraries, the Snap's NSS, indicator and desktop-helper components, and the
   Windows portable wrapper's NSIS plug-ins and `resources/elevate.exe`.
-- **Final candidates:** inspect the exact final AppImage/Snap,
+- **Final candidates:** inspect the exact final AppImage,
   Windows NSIS/portable and universal macOS DMG artifacts for supported
   targets, with actual extraction, hashes and notice checks. Keep P6 installer
   and desktop workflow validation separate from this audit. Re-run the audit
