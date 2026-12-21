@@ -2,17 +2,21 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const {BrowserWindow, ipcMain} = require("electron");
+const {BrowserWindow, dialog, ipcMain} = require("electron");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
 const context = snapshot => ({state: snapshot.state, cursor: snapshot.cursor, selection: snapshot.selection, rectangle: snapshot.rectangle});
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 
 async function bankInput(ui, bytes) {
-    const entries = ui.session.activeResources().profile.entries();
-    const position = entries.findIndex(entry => entry.bytes.length === bytes.length && entry.bytes.every((byte, i) => byte === bytes[i]));
-    assert.ok(position >= 0);
-    await require("./chooser-controls").chooseCollection("all", document, Buffer.from(bytes).toString("hex"));
-    const page = document.querySelector("[data-bank-page-input]"); page.value = String(Math.floor(position / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
-    document.getElementById("big5-text-input").focus();
-    await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${position % 12 + 1}`); await ui.idle();
+    const key = Buffer.from(bytes).toString("hex");
+    await require("./chooser-controls").chooseCollection("all", document, key);
+    await ui.idle();
+    const glyph = document.querySelector(`#big5-bank-host [data-glyph][data-key="${key}"]`);
+    const slot = glyph?.closest("[data-bank-slot]");
+    assert.ok(slot && !glyph.disabled, `Chooser must assign ${key} to an enabled F-key slot`);
+    ui.focusArtwork();
+    await require("electron").ipcRenderer.invoke("bank_authentic_key", `F${Number(slot.dataset.bankSlot) + 1}`);
+    await ui.idle();
 }
 
 async function combinedShape({id, bytes, ui, ok, calibration}) {
@@ -102,7 +106,8 @@ async function exercise({id, combined, calibration, rawPath, file, expectedProfi
     assert.equal(initial.profileHash, expectedProfile);
     const raw = require("node:fs").readFileSync(rawPath);
     assert.equal(initial.source.bytesBase64, raw.toString("base64"));
-    assert.equal(initial.source.sha256, require("node:crypto").createHash("sha256").update(raw).digest("hex"));
+    assert.equal(initial.source.sha256, hash(raw));
+    if (id === "B5-0030") assert.ok(initial.source.diagnostics.length, "The original retains its incomplete-control warning");
     const index = initial.cells.findIndex((cell, i) => cell.bytes?.length === 2 && i % initial.columns < initial.columns - 5 && (!combined || Math.floor(i / initial.columns) >= 4));
     assert.ok(index >= 0);
     const x = index % initial.columns, y = Math.floor(index / initial.columns);
@@ -133,30 +138,52 @@ async function exercise({id, combined, calibration, rawPath, file, expectedProfi
     await ok({type: "cancelPreview"}); await ok({type: "deselect"});
     assert.deepEqual(ui.session.snapshot().state, split);
     if (combined) await combinedShape({id, bytes, ui, ok, calibration});
-    await ok({type: "saveAs", destination: file});
-    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, ui.session.snapshot().state);
-    assert.deepEqual(ui.session.snapshot().state.source, initial.source);
-    assert.deepEqual(ui.session.snapshot().state.rendering, initial.rendering);
-    return ui.session.snapshot().state;
+    const state = ui.session.snapshot().state;
+    const png = await ok({type: "exportPng"});
+    await ok({type: "saveAs"});
+    const saved = ui.session.snapshot();
+    assert.equal(saved.savePath, file);
+    assert.equal(saved.dirty, false);
+    assertAnsiGrid(state.cells, saved.state.cells);
+    assert.deepEqual(saved.state.rendering, initial.rendering);
+    return {state, pngHash: hash(png.bytes)};
 }
 
 async function reopen({file, expected, bytes, combined, calibration, verifyOnly = false}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
-    const result = await ui.command({type: "open", kind: "project", path: file}); assert.equal(result.ok, true);
-    assert.deepEqual(ui.session.snapshot().state, expected); assert.equal(ui.session.snapshot().dirty, false);
+    const result = await ui.command({type: "open", kind: "ansi", path: file});
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const reopened = ui.session.snapshot();
+    const state = reopened.state, wanted = expected.state;
+    assert.deepEqual([state.columns, state.rows], [wanted.columns, wanted.rows]);
+    assertAnsiGrid(wanted.cells, state.cells);
+    const savedBytes = fs.readFileSync(file);
+    assert.equal(state.source.sha256, hash(savedBytes));
+    if (wanted.source.diagnostics.length) {
+        assert.deepEqual(savedBytes.subarray(-2), Buffer.from([0x1b, 0x5b]), "Save preserves the incomplete final escape bytes");
+        assert.equal(state.source.diagnostics.length, 1);
+        assert.match(state.source.diagnostics[0], /^INCOMPLETE_ESCAPE_TAIL /);
+        require("./source-warning-assertions").assertSourceArrival(document, state.source.diagnostics);
+    } else {
+        assert.deepEqual(state.source.diagnostics, []);
+    }
+    assert.equal(reopened.dirty, false);
     assert.equal(ui.session.snapshot().canUndo, false); assert.equal(ui.session.snapshot().canRedo, false);
     assert.equal(ui.session.snapshot().rectangle, null); assert.equal(ui.session.snapshot().preview, null);
-    assert.equal(ui.session.activeResources().profile.fingerprint, expected.profileHash);
-    assert.deepEqual(ui.session.activeResources().rendering, expected.rendering);
-    let continuedState = expected;
+    assert.equal(ui.session.activeResources().profile.fingerprint, wanted.profileHash);
+    assert.deepEqual(ui.session.activeResources().rendering, wanted.rendering);
+    const reopenedPng = await ui.command({type: "exportPng"});
+    assert.equal(reopenedPng.ok, true);
+    assert.equal(hash(reopenedPng.bytes), expected.pngHash, "Reopened ANSI renders the same PNG");
+    let continuedState = state;
     if (combined && !verifyOnly) {
         const ok = async command => { const result = await ui.command(command); assert.equal(result.ok, true, JSON.stringify(result)); return result; };
-        const index = expected.cells.findIndex((cell, i) => cell.bytes?.length === 2 && Math.floor(i / expected.columns) >= 4);
+        const index = state.cells.findIndex((cell, i) => cell.bytes?.length === 2 && Math.floor(i / state.columns) >= 4);
         assert.ok(index >= 0);
         await ok({type: "setTypingColors", fg: 6, bg: 3});
-        await ok({type: "moveCursor", action: {type: "point", x: index % expected.columns, y: Math.floor(index / expected.columns)}});
+        await ok({type: "moveCursor", action: {type: "point", x: index % state.columns, y: Math.floor(index / state.columns)}});
         const before = context(ui.session.snapshot());
-        continuedState = structuredClone(expected);
+        continuedState = structuredClone(state);
         continuedState.cells[index] = {blink: false, owner: index, bytes: [...bytes], fg: 6, bg: 3};
         continuedState.cells[index + 1] = {blink: false, owner: index, bytes: null, fg: 6, bg: 3};
         await bankInput(ui, bytes);
@@ -165,10 +192,10 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); assert.equal(ui.session.snapshot().dirty, false);
         await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), after); assert.equal(ui.session.snapshot().dirty, true);
         if (calibration !== "continued-save") await ok({type: "save"});
-        assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, continuedState, "Continued bank edit must persist in a second editable save");
+        assert.equal(ui.session.snapshot().dirty, false, "Continued bank edit must be saved in place");
     } else if (!verifyOnly) {
-        const continued = await ui.command({type: "typeEncoded", bytes: [65], profileHash: expected.profileHash, documentEpoch: ui.session.snapshot().documentEpoch});
-        assert.equal(continued.ok, true); await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, expected);
+        const continued = await ui.command({type: "typeEncoded", bytes: [65], profileHash: state.profileHash, documentEpoch: ui.session.snapshot().documentEpoch});
+        assert.equal(continued.ok, true); await ui.command({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, state);
     }
     const pngResult = await ui.command({type: "exportPng"}); assert.equal(pngResult.ok, true);
     const UPNG = require("upng-js"), pngBytes = pngResult.bytes;
@@ -180,7 +207,7 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         pixels.set(part, offset); offset += part.length;
     }
     assert.equal(offset, rgba.length); assert.deepEqual(rgba, pixels);
-    assert.equal(png.width, expected.columns * 10); assert.equal(png.height, expected.rows * 20);
+    assert.equal(png.width, state.columns * 10); assert.equal(png.height, state.rows * 20);
     if (combined) {
         const snapshot = ui.session.snapshot();
         assert.equal((await ui.command({type: "selectRectangle", anchor: {x: 0, y: 0}, focus: {x: 3, y: 1}})).ok, true);
@@ -190,7 +217,7 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         assert.ok(parseFloat(getComputedStyle(outline).borderTopWidth) > 0, "Visible selection has a painted border at the current zoom");
         const selectedPng = await ui.command({type: "exportPng"}); assert.equal(selectedPng.ok, true);
         const selectedImage = UPNG.decode(selectedPng.bytes.buffer.slice(selectedPng.bytes.byteOffset, selectedPng.bytes.byteOffset + selectedPng.bytes.byteLength));
-        assert.equal(selectedImage.width, expected.columns * 10); assert.equal(selectedImage.height, expected.rows * 20);
+        assert.equal(selectedImage.width, state.columns * 10); assert.equal(selectedImage.height, state.rows * 20);
         assert.deepEqual(new Uint8Array(UPNG.toRGBA8(selectedImage)[0]), pixels, "Combined PNG excludes the visible rectangle selection before floating preview hides it");
         assert.equal((await ui.command({type: "beginCopyBlock"})).ok, true);
         assert.equal((await ui.command({type: "positionPreview", x: 5, y: 5})).ok, true);
@@ -209,18 +236,18 @@ async function reopen({file, expected, bytes, combined, calibration, verifyOnly 
         document.getElementById("reference_image").style.opacity = "1";
         const overlay = await ui.command({type: "exportPng"}); assert.equal(overlay.ok, true);
         const image = UPNG.decode(overlay.bytes.buffer.slice(overlay.bytes.byteOffset, overlay.bytes.byteOffset + overlay.bytes.byteLength));
-        assert.equal(image.width, expected.columns * 10); assert.equal(image.height, expected.rows * 20);
+        assert.equal(image.width, state.columns * 10); assert.equal(image.height, state.rows * 20);
         assert.deepEqual(new Uint8Array(UPNG.toRGBA8(image)[0]), pixels, "Combined PNG excludes selection/floating/banks/zoom/guides/reference overlays");
         await ui.command({type: "cancelPreview"}); await ui.command({type: "deselect"});
         assert.deepEqual(ui.session.snapshot().state, snapshot.state); assert.equal(ui.session.snapshot().dirty, snapshot.dirty);
         console.log("PASS: P2e genuine reopen/resources/continued bank edit/history/second save/exact artwork-only PNG");
     }
-    return {count: rgba.length, state: continuedState};
+    return {count: rgba.length, state: continuedState, pngHash: hash(pngBytes)};
 }
 
 async function run({main, configPath, scratch}) {
     const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
-    const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+    const expectedProfile = JSON.parse(fs.readFileSync(configPath)).profileHash;
     const modulePath = JSON.stringify(__filename), owned = new Set();
     ipcMain.handle("bank_authentic_key", async (event, keyCode) => {
         const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win)); assert.equal(event.senderFrame, event.sender.mainFrame);
@@ -228,33 +255,42 @@ async function run({main, configPath, scratch}) {
         await event.sender.executeJavaScript("void 0");
     });
     const close = async win => { const closed = new Promise(resolve => win.once("closed", resolve)); win.close(); await closed; owned.delete(win); };
-    for (const profileMode of ["original", "uao"]) for (const id of ["B5-0021", "B5-0012", "B5-0030"]) {
-        const combined = profileMode === "uao" && id !== "B5-0030", calibration = process.env.MOEB5_P2E_CALIBRATION;
-        const bytes = profileMode === "uao" ? [162, 204] : [162, 98];
-        const config = profileMode === "uao" ? configPath : path.resolve(`.local-corpus/moebius-experiment/${id === "B5-0030" ? "profile-p1a-v1" : "profile-v1"}/config.json`);
-        const expectedProfile = JSON.parse(fs.readFileSync(config)).profileHash;
+    for (const id of ["B5-0021", "B5-0012", "B5-0030"]) {
+        const combined = id !== "B5-0030", calibration = process.env.MOEB5_P2E_CALIBRATION;
+        const bytes = [162, 204];
         const entry = manifest.files.find(record => record.sample_id === id), rawPath = path.resolve(".local-corpus/intake", entry.relative_path);
         assert.equal(hash(fs.readFileSync(rawPath)), entry.sha256_before);
-        const file = path.join(scratch, `${id}-${profileMode}.mb5`);
-        const win = await main.new_document_window({backend: "big5", configPath: config}); owned.add(win); win.focus();
-        const expected = await win.webContents.executeJavaScript(`require(${modulePath}).exercise(${JSON.stringify({id, combined, calibration, rawPath, file, expectedProfile, bytes})})`);
-        assert.equal(expected.profileHash, expectedProfile);
-        if (id === "B5-0030") assert.ok(expected.source.diagnostics.length);
+        const file = path.join(scratch, `${id}-bank.ans`);
+        const win = await main.new_document_window({backend: "big5", configPath}); owned.add(win); win.focus();
+        const previousDialog = dialog.showSaveDialog;
+        let saves = 0;
+        dialog.showSaveDialog = async (owner, options) => {
+            assert.equal(owner, win);
+            assert.deepEqual(options.filters[0].extensions, ["ans"]);
+            assert.equal(++saves, 1, "Save As must ask for one ANSI destination");
+            return {canceled: false, filePath: file};
+        };
+        let expected;
+        try {
+            expected = await win.webContents.executeJavaScript(`require(${modulePath}).exercise(${JSON.stringify({id, combined, calibration, rawPath, file, expectedProfile, bytes})})`);
+        } finally {
+            dialog.showSaveDialog = previousDialog;
+        }
+        assert.equal(saves, 1);
         await close(win);
-        // Full config's auxiliary resources reopen exact old profiles without upgrade.
         const next = await main.new_document_window({backend: "big5", configPath}); owned.add(next); next.focus();
         const reopened = await next.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected, combined, calibration, bytes})})`);
         await close(next);
         if (combined) {
             const last = await main.new_document_window({backend: "big5", configPath}); owned.add(last); last.focus();
-            await last.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected: reopened.state, combined, verifyOnly: true})})`);
+            await last.webContents.executeJavaScript(`require(${modulePath}).reopen(${JSON.stringify({file, expected: reopened, combined, verifyOnly: true})})`);
             await close(last);
             console.log(`PASS: ${id} P2e second genuine Close/reopen preserves continued bank edit`);
         }
         assert.equal(hash(fs.readFileSync(rawPath)), entry.sha256_before);
-        console.log(`PASS: character-bank authentic ${id} ${profileMode} exact F-key/history/split/clipped preview/move/save/Close/reopen/PNG ${reopened.count} RGBA bytes`);
+        console.log(`PASS: character-bank authentic ${id} exact F-key/history/split/clipped preview/move/ANSI save/Close/reopen/PNG ${reopened.count} RGBA bytes`);
     }
     ipcMain.removeHandler("bank_authentic_key");
-    return "PASS: character-bank authentic six original/UAO workflows";
+    return "PASS: character-bank authentic ANSI workflows on the packaged Big5-UAO profile";
 }
 module.exports = {run, exercise, reopen};
