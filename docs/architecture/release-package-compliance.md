@@ -1,9 +1,19 @@
 # P6.4 release-package compliance
 
-**Open.** The inspected packages carry the five original font binaries and
-their notices. The package contents, runtime font handling, and rights evidence
-below do not yet support public redistribution. This is a technical audit.
-Public release requires separate explicit approval after the planned milestones.
+**P6.4 workstream closed by user decision; not license clearance.** The user
+permanently closed the macOS native-notice follow-up, Windows installer-helper
+review, FFmpeg source work, and separate font-notice recheck. This decision does
+not establish clearance for any unverified material or authorize redistribution.
+Retain the evidence and limitations below as historical audit records. No ZIP
+switch, configuration change, rebuild, or renewed attribution work is part of
+this phase.
+
+Final artifact inspection, including configured macOS Electron/Chromium notice
+copies, and offering verified Ubuntu sources alongside the AppImage are later
+beta packaging/publication activities, not P6.4 work now. The Ubuntu source
+archive evidence below remains; no offering or upload is approved here. Snap is
+deferred. Public source-repository rights disposition remains separate and
+open. Public release still requires separate explicit approval.
 
 ## Artifact evidence
 
@@ -307,7 +317,7 @@ bundled Ubuntu libraries**. No upload was made. Keep the archive separately
 available or regenerate it from the descriptors and reverify it before
 publication. This archive does not supply FFmpeg corresponding source.
 
-### FFmpeg provenance and open obligations
+### FFmpeg provenance and historical unverified limits
 
 The Linux AppImage's `libffmpeg.so` matches the installed Electron 28.0.0
 binary by SHA-256:
@@ -318,12 +328,15 @@ identify Chromium `120.0.6099.56`, which [pins FFmpeg][chromium-deps] to
 `e1ca3f06adec15150a171bc38f550058b4bbb23b`. Electron applies a [macOS FFmpeg
 loader-path patch][ffmpeg-patch] to that tree.
 
-This identifies a source baseline. Before distribution, match every shipped
-FFmpeg binary to the applicable build inputs, collect the corresponding source
-and required build materials, and verify the LGPL replacement or relinking
-path. Check for any required notices for libraries included in that build.
-The [FFmpeg project checklist](https://ffmpeg.org/legal.html) recommends
-offering the matching source alongside the binary downloads.
+This identifies a source baseline only. Matching every shipped FFmpeg binary to
+build inputs, collecting corresponding source/build materials, and verifying
+replacement or relinking conditions were not completed. The user permanently
+closed this source work in P6.4; do not treat it as an active or post-beta task.
+The exact upstream source reference is
+[`e1ca3f06adec15150a171bc38f550058b4bbb23b`](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/e1ca3f06adec15150a171bc38f550058b4bbb23b).
+It is retained as a reference only; no FFmpeg source bundle or matching build
+materials were prepared. The [FFmpeg project checklist](https://ffmpeg.org/legal.html)
+recommends offering the matching source alongside binary downloads.
 
 [electron-deps]: https://github.com/electron/electron/blob/v28.0.0/DEPS
 [chromium-deps]: https://chromium.googlesource.com/chromium/src/+/120.0.6099.56/DEPS

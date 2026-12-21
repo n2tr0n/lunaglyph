@@ -31,19 +31,19 @@ to reuse local assets.
   Linux x64 Xvfb checks covered the unpacked build and extracted AppImage with no
   pinned fonts installed; a checkout-created split-colour project reopened with
   the same state and PNG output, then saved and reopened after an edit.
-- [ ] **P4. Release-package compliance:** Carry forward the exact-file audit for
-  unchanged fonts and verify the actual distributed assets and notices. The
-  project closed its UMing runtime question for the unchanged TTC and local
-  in-memory rendering, and accepted unchanged WenKai bundling with its
-  inherited notices. The app mapping now uses the identical Mozilla table
-  under MPL 2.0. The four raw UAO reference tables are excluded from desktop
-  packages; their public source-repository disposition remains open.
-  Acknowledgements now displays bundled credits in one document. The rebuilt
-  Linux AppImage excludes the inherited splash, audio, unused ANSI art, bitmap
-  fonts and development files. Snap is deferred from first release. The Windows
-  and macOS hosts reported successful builds and artifact inspection; the
-  notices and source-sharing work remains open.
-  See the [P6.4 package evidence and open obligations](architecture/release-package-compliance.md).
+- [x] **P4. P6.4 package/source workstream — closed by user decision, not
+  license clearance:** Preserve the historical audit and its unverified limits.
+  No ZIP switch, configuration change, rebuild, attribution work, or source
+  bundle is authorized in this phase. Permanently closed follow-ups include the
+  macOS native-notice follow-up, Windows installer-helper review, FFmpeg source
+  work, and separate font-notice recheck. The FFmpeg upstream source reference
+  remains in the audit; it is not a corresponding-source bundle.
+  Final-artifact inspection (including configured macOS Electron/Chromium
+  notice copies) and offering verified Ubuntu sources alongside the AppImage
+  are later beta packaging/publication activities, not P6.4 work now. Snap is
+  deferred. Public source-repository rights disposition remains separate and
+  open; no publication is approved.
+  See the [P6.4 package evidence and user closure](architecture/release-package-compliance.md).
 - [ ] **P5. `.mb5` portability:** Resolve the `RUNTIME_MISMATCH` block for
   supported moves between Linux, Windows, and macOS and across supported
   Electron/Chromium upgrades, even when the exact fonts already match. Define
