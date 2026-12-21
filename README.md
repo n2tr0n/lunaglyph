@@ -22,7 +22,6 @@ as editable ANSI (`.ans`) or share it as a PNG image.
   Undo and redo as you refine the composition.
 - **Big5 ANSI and PNG export.** Open and save editable Big5 ANSI (`.ans`).
   Export a PNG to share a still image of your work.
-- **PTT-compatible output.** Save artwork in Big5 ANSI format.
 
 ## What is Big5-UAO?
 
