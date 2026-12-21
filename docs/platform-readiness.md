@@ -73,8 +73,10 @@ to reuse local assets.
   Keep the existing Paul Lopez and Andy Herbert credits, upstream copyright
   and licence notices, and third-party notices. The proposed credit rewrite
   and metadata changes are permanently dropped.
-- [ ] **P9. Support limits:** Document supported profiles and distinguish
-  PNG-first support from unverified BBS behavior.
+- [x] **P9 (P6.9). Support limits — closed by user decision:** Removed the
+  “PTT-compatible output” claim from the README. No direct-support statement
+  was added. [PTT compatibility](v2-features.md#ptt-compatibility) remains
+  unverified and is a v2 target.
 - [ ] **P10. Public links:** Once the final public URL is known, audit Help
   links, README, metadata, and acknowledgements for stale project links. Keep
   genuine upstream credit links distinct. No repository publication or
