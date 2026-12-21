@@ -113,6 +113,9 @@ to reuse local assets.
   builds, betas, and the first public release. Apply the agreed scheme to
   LunaGlyph's version metadata and verify that builds report the expected
   version before final platform and installer validation.
+- [ ] **P14. Final application icon:** Develop and approve the final LunaGlyph
+  icon, then update the packaging artwork before final platform and installer
+  validation.
 
 ## Post-beta follow-ups
 
