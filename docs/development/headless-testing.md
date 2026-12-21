@@ -16,9 +16,7 @@ that fallback root only (the selected root contains `usr/bin`); an installed
 pair remains preferred.
 `xauth` is required for authenticated display startup. Missing prerequisites
 are reported as errors; the wrapper never installs software or accesses the
-network. The compatibility path
-`.superpowers/sdd/2026-10-06-p1a-corpus-implementation/task-2-headless-run.sh`
-forwards to the tracked wrapper.
+network.
 
 The established Linux configuration is an automatically selected authenticated
 virtual display, screen `1280x1024x24`, TCP listening disabled with
@@ -34,48 +32,6 @@ identities. The application/harness owns the pinned software-rendering settings.
 It does not modify the user's desktop display or persistent shell environment.
 Do not run Electron suites concurrently.
 
-## Restoring the approved local Xvfb tooling
-
-`/tmp` is ephemeral (on this host it is a tmpfs cleared at reboot); do not treat
-the old `/tmp/opencode/moeb5-xvfb` location as durable. On Ubuntu, the approved
-user-owned extraction can be restored without installing packages or running
-package scripts. First inspect the configured signed apt metadata and download
-the exact version it offers:
-
-```sh
-mkdir -p "$HOME/.local/share/moeb5ius/headless/debs"
-cd "$HOME/.local/share/moeb5ius/headless/debs"
-apt-cache show xvfb xserver-common
-apt download xvfb=2:21.1.22-1ubuntu1.2 xserver-common=2:21.1.22-1ubuntu1.2
-sha256sum xvfb_2%3a21.1.22-1ubuntu1.2_amd64.deb \
-  xserver-common_2%3a21.1.22-1ubuntu1.2_all.deb
-# Compare with SHA256 in apt-cache show before extraction:
-# xvfb:         fac5e03c7a40668d475178efb85dc63b4b391b020e0e9f499a729d2b62466fe8
-# xserver-common: b8c4c5c7d10d3662dd9e1bf65191c35e057adcd4d0d8ed6d76653dbc064eef0e
-dpkg-deb -x xvfb_2%3a21.1.22-1ubuntu1.2_amd64.deb \
-  "$HOME/.local/share/moeb5ius/headless"
-dpkg-deb -x xserver-common_2%3a21.1.22-1ubuntu1.2_all.deb \
-  "$HOME/.local/share/moeb5ius/headless"
-ldd "$HOME/.local/share/moeb5ius/headless/usr/bin/Xvfb"
-```
-
-The hashes above are from the host's configured Ubuntu 26.04 (resolute)
-`amd64` apt metadata for version `2:21.1.22-1ubuntu1.2`; the archive paths
-were `pool/universe/x/xorg-server/xvfb_21.1.22-1ubuntu1.2_amd64.deb` and
-`pool/main/x/xorg-server/xserver-common_21.1.22-1ubuntu1.2_all.deb` on
-`http://ca.archive.ubuntu.com/ubuntu`. Recheck candidate version, architecture,
-repository, and hashes against the local apt metadata before using these
-commands on another system. `xauth`, `libxfont2`, and the Xvfb runtime libraries
-were already present on the restoration host; this setup did not download or
-install them. If `ldd` reports a missing dependency elsewhere, do not change
-the host loader or install packages as a workaround: investigate and explicitly
-extract only the required dependency with its verified provenance.
-
-The downloaded `.deb` files and extraction are user-owned local tooling, not
-project assets. `/tmp` temporary files and logs are not durable. A clone or
-another machine must arrange its own compatible tooling and authentic local
-profile; this wrapper does not acquire either automatically. Xvfb tests are not
-real desktop IME/interaction tests and do not establish Windows/macOS readiness.
 # Aggregate scheduling
 
 `npm run test:big5-all` runs three sequential, fail-fast groups: the configured Node
