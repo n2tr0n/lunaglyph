@@ -187,6 +187,7 @@
       same "printed page" as the copyright notice for easier
       identification within third-party archives.
 
+   LunaGlyph — Copyright 2026 Paul Lopez
    Copyright 2022 Andrew Herbert
 
    Licensed under the Apache License, Version 2.0 (the "License");
