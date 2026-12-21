@@ -6,8 +6,6 @@ as editable ANSI (`.ans`) or share it as a PNG image.
 
 [Read the artist’s guide](docs/user-guide.md)
 
-![LunaGlyph showing a moon rising over mountains and water](docs/lunaglyph.png)
-
 ## Features
 
 - **Drawing tools.** Draw scenes, patterns and lettering with a freehand brush,

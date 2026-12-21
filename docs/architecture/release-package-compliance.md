@@ -189,6 +189,12 @@ and package paths are recorded under
 
 ## Artwork, other assets, and outstanding package work
 
+The artwork inventory below records the earlier package audit. The subsequent
+[P6.7–8 closeout](../platform-readiness.md#readiness-checklist) removes the
+obsolete inherited media, retired bitmap font binaries, and optional reference
+images from the current source tree. The historical inventory and credits
+remain evidence of what was inspected; removal does not establish a grant.
+
 ### Bundled-assets cleanup
 
 **Credits:** Help → Acknowledgements displays one bundled, scrollable document

@@ -63,12 +63,16 @@ to reuse local assets.
   records the scoped checks separately from that acceptance.
   The [P8 format direction](architecture/project-spec.md#p6-editable-project-portability-follow-up-screen-constraints-early-in-p5)
   now calls for `.ans`.
-- [ ] **P7. Acknowledgements and artwork:** Prepare LunaGlyph materials and
-  verify rights and required credits, preserving upstream and third-party
-  notices.
-- [ ] **P8. Authorship and copyright:** Credit Paul Lopez for LunaGlyph while
-  preserving required upstream and third-party notices, including Andy/Moebius
-  copyright and licence notices for inherited work.
+- [x] **P7 (P6.7). Acknowledgements and artwork — closed by user decision:**
+  Keep the text acknowledgements, current LunaGlyph welcome artwork and icon.
+  The source-tree cleanup removes obsolete Moebius media and their exclusive
+  viewers, the README landscape, and the P4d reference image. New credits artwork
+  and further rights work for the removed assets are permanently dropped.
+  Removal does not establish redistribution rights or change Git history.
+- [x] **P8 (P6.8). Authorship and copyright — closed by user decision:**
+  Keep the existing Paul Lopez and Andy Herbert credits, upstream copyright
+  and licence notices, and third-party notices. The proposed credit rewrite
+  and metadata changes are permanently dropped.
 - [ ] **P9. Support limits:** Document supported profiles and distinguish
   PNG-first support from unverified BBS behavior.
 - [ ] **P10. Public links:** Once the final public URL is known, audit Help

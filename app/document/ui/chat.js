@@ -1,6 +1,5 @@
 const events = require("events");
 let visible = false;
-const statuses = {ACTIVE: 0, IDLE: 1, AWAY: 2, WEB: 3};
 const electron = require("electron");
 const {send} = require("../../senders");
 const linkify_string = require("linkify-string");
@@ -150,12 +149,7 @@ class ChatUI extends events.EventEmitter {
     }
 
     status(id, status) {
-        switch (status) {
-            case statuses.ACTIVE: this.users[id].element.style.backgroundImage = "url(\"../img/active_indicator.png\")"; break;
-            case statuses.IDLE: this.users[id].element.style.backgroundImage = "url(\"../img/idle_indicator.png\")"; break;
-            case statuses.AWAY: this.users[id].element.style.backgroundImage = "url(\"../img/away_indicator.png\")"; break;
-            case statuses.WEB: this.users[id].element.style.backgroundImage = "url(\"../img/web_indicator.png\")"; break;
-        }
+        this.users[id].status = status;
     }
 
     join(id, nick, group, status, show_join = true) {

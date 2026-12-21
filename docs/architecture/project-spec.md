@@ -514,18 +514,19 @@ idea; it is now a P5 refinement backlog item under the revised sequence.
 
 Release-preparation work is tracked in the [P6 readiness checklist](../platform-readiness.md#readiness-checklist):
 
-- [ ] Create a new LunaGlyph acknowledgements presentation/artwork for the release,
-  preserving required upstream credits, copyright/licence notices and third-party
-  font/artwork attribution. Verify rights for any new or reused assets.
+- [x] P6.7 closed by user decision: keep the text acknowledgements and existing
+  LunaGlyph welcome art and icon. Remove obsolete inherited media and their
+  viewers. New acknowledgements artwork and further review of the removed
+  assets are permanently dropped; their rights were not cleared.
 - [ ] Update the public project URL and release-facing links/metadata to the final
   release GitHub repository, once the user supplies its address. This current
   repository will become the private maintenance GitHub repository, not the public
   release destination. Repoint Help → Source Code and audit other Help links,
   README, package/build metadata and acknowledgements for links that need
   updating; keep genuine upstream credit links distinct from the LunaGlyph project link.
-- [ ] Credit Paul Lopez as the author of LunaGlyph. Audit project-facing
-  copyright notices for LunaGlyph's own work and preserve required Andy/Moebius
-  and third-party notices for inherited work.
+- [x] P6.8 closed by user decision: retain the existing Paul Lopez and Andy
+  Herbert credits and required upstream and third-party notices. Further
+  credit wording and authorship-metadata changes are permanently dropped.
 
 The final public repository URL is not yet specified. These P6 readiness
 follow-ups do not authorize repository creation, publication, or visibility changes.

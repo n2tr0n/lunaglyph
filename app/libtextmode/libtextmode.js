@@ -29,27 +29,6 @@ async function read_file(file) {
     });
 }
 
-async function next_frame() {
-    return new Promise((resolve) => window.requestAnimationFrame(resolve));
-}
-
-async function animate({file, ctx}) {
-    const doc = await read_file(file);
-    const font = new Font(doc.palette);
-    await font.load({name: doc.font_name, bytes: doc.font_bytes, use_9px_font: doc.use_9px_font});
-    for (let y = 0, py = 0, i = 0; y < doc.rows; y++, py += font.height) {
-        for (let x = 0, px = 0; x < doc.columns; x++, px += font.width, i++) {
-            const block = doc.data[i];
-            if (block.bg >= 8 && !doc.ice_colors) {
-                font.draw(ctx, {fg: block.fg, bg: block.bg - 8, code: block.code, fg_rgb: block.fg_rgb, bg_rgb: block.bg_rgb}, px, py);
-            } else {
-                font.draw(ctx, block, px, py);
-            }
-            if (i % 30 == 0) await next_frame();
-        }
-    }
-}
-
 function write_file(doc, file, {utf8 = false, save_without_sauce = false} = {}) {
     let bytes;
     switch (path.extname(file).toLowerCase()) {
@@ -695,4 +674,4 @@ function remove_ice_colors(doc) {
     return new_doc;
 }
 
-module.exports = {Font, read_bytes, read_file, write_file, animate, render, render_split, render_at, render_insert_column, render_delete_column, render_insert_row, render_delete_row, new_document, clone_document, resize_canvas, cp437_to_unicode, cp437_to_unicode_bytes, unicode_to_cp437, render_blocks, merge_blocks, flip_code_x, flip_x, flip_y, rotate, insert_column, insert_row, delete_column, delete_row, scroll_canvas_up, scroll_canvas_down, scroll_canvas_left, scroll_canvas_right, render_scroll_canvas_up, render_scroll_canvas_down, render_scroll_canvas_left, render_scroll_canvas_right, get_data_url, ega, c64, convert_ega_to_style, compress, uncompress, get_blocks, get_all_blocks, export_as_png, export_as_apng, has_ansi_palette, has_c64_palette, encode_as_bin, encode_as_xbin, encode_as_ansi, remove_ice_colors};
+module.exports = {Font, read_bytes, read_file, write_file, render, render_split, render_at, render_insert_column, render_delete_column, render_insert_row, render_delete_row, new_document, clone_document, resize_canvas, cp437_to_unicode, cp437_to_unicode_bytes, unicode_to_cp437, render_blocks, merge_blocks, flip_code_x, flip_x, flip_y, rotate, insert_column, insert_row, delete_column, delete_row, scroll_canvas_up, scroll_canvas_down, scroll_canvas_left, scroll_canvas_right, render_scroll_canvas_up, render_scroll_canvas_down, render_scroll_canvas_left, render_scroll_canvas_right, get_data_url, ega, c64, convert_ega_to_style, compress, uncompress, get_blocks, get_all_blocks, export_as_png, export_as_apng, has_ansi_palette, has_c64_palette, encode_as_bin, encode_as_xbin, encode_as_ansi, remove_ice_colors};

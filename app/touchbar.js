@@ -87,32 +87,6 @@ function new_connection(win) {
     win.setTouchBar(simple_touch_bar(win, "Connect"));
 }
 
-function splash_screen(win, {preferences, new_document, open}) {
-    win.setTouchBar(new electron.TouchBar({
-        items: [
-            new electron.TouchBar.TouchBarButton({
-                label: "New",
-                click() {
-                    new_document();
-                }
-            }),
-            new electron.TouchBar.TouchBarButton({
-                label: "Open",
-                click() {
-                    open();
-                }
-            }),
-            new electron.TouchBar.TouchBarSpacer({size: "flexible"}),
-        ],
-        escapeItem: new electron.TouchBar.TouchBarButton({
-            label: "Preferences",
-            click() {
-                preferences();
-            }
-        })
-    }));
-}
-
 function select_attribute(win) {
     win.setTouchBar(new electron.TouchBar({
         items: [
@@ -132,4 +106,4 @@ electron.ipcMain.on("show_selection_touchbar", (event, {id}) => touchbars[id].wi
 electron.ipcMain.on("show_operation_touchbar", (event, {id}) => touchbars[id].win.setTouchBar(touchbars[id].touchbar.operation));
 electron.ipcMain.on("show_brush_touchbar", (event, {id}) => touchbars[id].win.setTouchBar(touchbars[id].touchbar.brush));
 
-module.exports = {create_touch_bars, get_sauce_info, get_canvas_size, select_attribute, new_connection, splash_screen};
+module.exports = {create_touch_bars, get_sauce_info, get_canvas_size, select_attribute, new_connection};
