@@ -5,7 +5,7 @@
   "description": "A Big5-family ANSI art editor for Taiwanese text art",
   "repository": {
     "type": "git",
-    "url": "https://github.com/n2tr0n/moeB5ius.git"
+    "url": "https://github.com/n2tr0n/lunaglyph.git"
   },
   "main": "app/moebius.js",
   "scripts": {

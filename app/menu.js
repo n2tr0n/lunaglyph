@@ -30,7 +30,7 @@ const supported_help = {label: "Help", submenu: [
     }},
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
     {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
-    {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/moeB5ius");}},
+    {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/lunaglyph");}},
 ]};
 const application = electron.Menu.buildFromTemplate([
     ...(darwin ? [supported_app] : []),
