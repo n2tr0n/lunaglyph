@@ -97,9 +97,10 @@ to reuse local assets.
   Logs: `/tmp/opencode/lunaglyph-p611-sHiMRN/`.
 - [ ] **P12. New logo screen:** Agree on the design and placement, then add
   the new LunaGlyph logo screen.
-- [ ] **P13. Versioning strategy:** Review how to number pre-alpha builds,
-  betas, and the first public release before final platform and installer
-  validation. Record the decision before changing version numbers.
+- [ ] **P13. Basic versioning:** Decide and document how to number pre-alpha
+  builds, betas, and the first public release. Apply the agreed scheme to
+  LunaGlyph's version metadata and verify that builds report the expected
+  version before final platform and installer validation.
 
 ## Post-beta follow-ups
 
