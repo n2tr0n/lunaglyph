@@ -7,6 +7,12 @@ constraints early; revalidate relevant checks for changes made in P7 or P8.
 
 ## Readiness checklist
 
+Run the remaining P6.2–3 platform and installer checks as the **last P6
+step**, after the other readiness work. Use the existing Windows EXEs for
+the install, launch, uninstall, and portable smoke checks, and the existing
+Linux AppImage for a normal desktop launch. macOS website-download launch
+validation stays in the post-beta follow-ups below.
+
 For exact-file font/mapping redistribution, notices, and acknowledgements,
 consult the task-scoped [AAC and ansi.azure supplied handoff references](architecture/aac-azure-handoff-references.md)
 and read the full relevant available local documents before the review. Their
