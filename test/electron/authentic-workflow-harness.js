@@ -214,12 +214,13 @@ app.whenReady().then(async () => {
     const readHelp = expression => shortcuts.webContents.executeJavaScript(expression);
     assert.equal(shortcuts.getParentWindow(), null, "The reference is independent of the editor");
     const shortcutRows = await shortcuts.webContents.executeJavaScript(`
-        Array.from(document.querySelectorAll("dl > div"), row => ({
+        [...document.querySelectorAll("dl > div")].filter(row => !row.closest("[hidden]")).map(row => ({
             keys: row.querySelector("dt").textContent.trim(),
             action: row.querySelector("dd").textContent.trim()
         }))
     `);
-    const headings = await readHelp(`Array.from(document.querySelectorAll("h1, h2"), heading => heading.textContent)`);
+    const headings = await readHelp(`Array.from(document.querySelectorAll("h1, h2"))
+        .filter(heading => !heading.closest("[hidden]")).map(heading => heading.textContent)`);
     const text = [...headings, ...shortcutRows.map(row => row.keys)].join("\n");
     const mac = process.platform === "darwin";
     for (const [keys, action] of [

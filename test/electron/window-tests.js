@@ -17,7 +17,7 @@ async function run({win, scratch}) {
         for (const parent of [foreign, undefined, win]) {
             menu.emit("open", parent);
             assert.deepEqual(options.filters, [
-                {name: "ANSI artwork", extensions: ["ans"]},
+                {name: "Big5 artwork", extensions: ["ans"]},
             ], "Every Open uses the same supported classifier formats");
             assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
         }
@@ -59,6 +59,12 @@ async function run({win, scratch}) {
         win.close();
         await new Promise(resolve => setTimeout(resolve, 100));
         assert.equal(win.isDestroyed(), false, "Canceled close retains the actual window");
+        const restored = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui => {
+            if (!ui.session.snapshot().dirty) return false;
+            const result = await ui.command({type:'undo'});
+            return result.ok && !ui.session.snapshot().dirty;
+        })`);
+        assert.equal(restored, true, "Canceled Close retains the edit; Undo restores the shared window's saved state");
         dialog.showMessageBox = async () => ({response: 0});
         dialog.showSaveDialog = async () => ({canceled: true});
         // Use a second window with the packaged ANSI resources to exercise
@@ -68,7 +74,9 @@ async function run({win, scratch}) {
         other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
         dialog.showSaveDialog = async () => ({canceled: false, filePath: path.join(scratch, "missing", "fail.ans")});
         other.close(); await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(other.isDestroyed(), false);
-        const failure = await other.webContents.executeJavaScript("document.getElementById('big5-error').textContent"); assert.match(failure, /ENOENT/);
+        await require("./setup-tests").wait(other, `
+            [...document.querySelectorAll('#big5-notification-list [data-severity="error"]')]
+                .some(notice => /ENOENT/.test(notice.textContent))`);
         const destination = path.join(scratch, "closed.ans");
         dialog.showSaveDialog = async () => ({canceled: false, filePath: destination});
         const closed = new Promise(resolve => other.once("closed", resolve)); other.close(); await closed;

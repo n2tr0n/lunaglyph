@@ -18,12 +18,12 @@ function isolatedFixture(t, {installed = [], fallback = []} = {}) {
     fs.mkdirSync(scripts, {recursive: true});
     fs.mkdirSync(pathBin, {recursive: true});
     fs.mkdirSync(fallbackBin, {recursive: true});
-    const config = path.join(repo, ".local-corpus/moebius-experiment/profile-v1/config.json");
+    const config = path.join(repo, "app/big5/data/private-slots-default-config.json");
     fs.mkdirSync(path.dirname(config), {recursive: true});
     fs.writeFileSync(config, "{}\n");
     fs.copyFileSync(sourceWrapper, path.join(scripts, "headless-run.sh"));
     fs.chmodSync(path.join(scripts, "headless-run.sh"), 0o755);
-    for (const tool of ["bash", "dirname", "env", "mkdir"]) {
+    for (const tool of ["bash", "dirname", "env", "mkdir", "realpath"]) {
         fs.symlinkSync(fs.realpathSync(`/usr/bin/${tool}`), path.join(pathBin, tool));
     }
     const record = path.join(dir, "record.json");
@@ -51,6 +51,7 @@ function invoke(f, {args = ["command", "arg with spaces", "$literal"], pathBins 
         DISPLAY: ":77", XAUTHORITY: "/desktop/auth", ELECTRON_RUN_AS_NODE: "1",
         MOEB5_LOCAL_CONFIG: "/private/config.json"};
     delete env.MOEB5_HEADLESS_TOOLS;
+    delete env.MOEB5_HEADLESS_CONFIG;
     Object.assign(env, extraEnv);
     return spawnSync(path.join(f.repo, "scripts/headless-run.sh"), args, {cwd: "/", env, encoding: "utf8"});
 }

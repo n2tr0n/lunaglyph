@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const {ipcRenderer} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const {firstAnsiGridDifference} = require('../ansi-grid.cjs');
 const {selectTool} = require('./tool-controls');
 const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 exports.run = async ({scratch}) => {
@@ -11,7 +12,8 @@ exports.run = async ({scratch}) => {
     // Catches missing/misplaced status, false Saved on new documents and retained help text.
     const strip = $('big5-selection-status'); assert.ok(strip, 'read-only selection belongs in the bottom status strip');
     const save = $('big5-save-status'); assert.ok(save); assert.equal(save.textContent, 'Unsaved');
-    await ui.handleCommand({type: 'save'}); assert.equal(save.textContent, 'Unsaved'); assert.equal(snap().projectPath, null, 'canceled initial native Save is not an editable checkpoint');
+    assert.equal((await ui.handleCommand({type: 'save'})).canceled, true);
+    assert.equal(save.textContent, 'Unsaved'); assert.equal(snap().savePath, null, 'canceled initial native Save is not an editable checkpoint');
     assert.ok($('statusbar').contains(strip)); assert.ok($('statusbar').contains(save));
     const graphic = $('big5-selection-graphic');
     assert.equal(graphic.getAttribute('role'), 'img'); assert.equal(graphic.querySelector('button, input'), null);
@@ -207,37 +209,83 @@ exports.run = async ({scratch}) => {
     assert.equal(graphic.getBoundingClientRect().width, 18, 'return to character pictogram clears range width');
     console.log('PASS character width independent of half focus / ASCII selected plus dark neighbor / two-cell solid graphic / physical-cell ranges / copy-paste-move-cancel Undo Redo');
     await ok({type: 'deselect'});
-    const file = path.join(scratch, 'status.mb5');
-    await ok({type: 'saveAs', destination: file}); assert.equal(save.textContent, 'Saved');
+    const file = path.join(scratch, 'status.ans');
+    assert.equal(fs.existsSync(file), false);
+    await ok({type: 'saveAs'}); assert.equal(save.textContent, 'Saved');
+    assert.equal(snap().savePath, file); assert.equal(snap().dirty, false);
     const saved = snap().state;
     await ok({type: 'place', x: 0, y: 0, bytes: [65]}); assert.equal(save.textContent, 'Unsaved');
     await ok({type: 'undo'}); assert.equal(save.textContent, 'Saved'); assert.deepEqual(snap().state, saved);
     await ok({type: 'redo'}); assert.equal(save.textContent, 'Unsaved');
-    assert.equal((await ui.command({type: 'saveAs', destination: path.join(scratch, 'missing', 'fail.mb5')})).ok, false); assert.equal(save.textContent, 'Unsaved');
-    await ui.handleCommand({type: 'saveAs'}); assert.equal(save.textContent, 'Unsaved');
-    // Hold actual filesystem persistence, not a fake session or status publication.
+    const pendingSave = snap(), oldBytes = fs.readFileSync(file);
+    const missing = path.join(scratch, 'missing', 'fail.ans');
+    const failedSave = await ui.command({type: 'saveAs', destination: missing});
+    assert.equal(failedSave.ok, false); assert.equal(failedSave.error.code, 'ENOENT');
+    assert.equal(fs.existsSync(missing), false); assert.deepEqual(snap(), pendingSave);
+    assert.equal(save.textContent, 'Unsaved');
+    assert.equal((await ui.handleCommand({type: 'saveAs'})).canceled, true);
+    assert.equal(save.textContent, 'Unsaved'); assert.deepEqual(snap(), pendingSave);
+    assert.deepEqual(fs.readFileSync(file), oldBytes);
+    // Hold the atomic rename in the real in-place ANSI Save.
     const promises = require('node:fs/promises'), original = promises.rename;
     let entered, release; const reached = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
-    promises.rename = async (...args) => { entered(); await gate; return original(...args); };
-    await ipcRenderer.invoke('compact-status-native-save');
-    try { await reached; assert.equal(save.textContent, 'Saving…'); assert.equal(snap().saving, true); } finally { release(); await ui.idle(); promises.rename = original; }
-    assert.equal(save.textContent, 'Saved');
+    promises.rename = async (from, to) => {
+        if (to === file) { entered(); await gate; }
+        return original(from, to);
+    };
+    try {
+        await ipcRenderer.invoke('compact-status-native-save');
+        await reached;
+        assert.equal(save.textContent, 'Saving…'); assert.equal(snap().saving, true);
+        assert.deepEqual(fs.readFileSync(file), oldBytes, 'backing file remains unchanged during Saving');
+    } finally {
+        release();
+        try { await ui.idle(); } finally { promises.rename = original; }
+    }
+    assert.equal(save.textContent, 'Saved'); assert.equal(snap().dirty, false);
+    assert.notDeepEqual(fs.readFileSync(file), oldBytes);
     await ok({type: 'place', x: 1, y: 0, bytes: [66]}); const beforePng = snap();
     const png = await ok({type: 'exportPng'}); assert.ok(png.bytes.length > 8); assert.equal(save.textContent, 'Unsaved'); assert.deepEqual(snap().state, beforePng.state);
     await ok({type: 'save'}); const finalState = snap().state;
-    await ok({type: 'open', path: file, kind: 'project'}); assert.equal(save.textContent, 'Saved'); assert.deepEqual(snap().state, finalState);
+    await ok({type: 'open', path: file, kind: 'ansi'});
+    assert.equal(save.textContent, 'Saved'); assert.equal(snap().savePath, file);
+    assert.equal(snap().dirty, false); assert.equal(snap().canUndo, false);
+    const reopened = snap().state;
+    assert.deepEqual([reopened.columns, reopened.rows], [finalState.columns, finalState.rows]);
+    assert.equal(firstAnsiGridDifference(finalState.cells, reopened.cells, finalState.columns), -1, 'in-place Save reopens with the same ANSI grid');
+    assert.deepEqual(reopened.rendering, finalState.rendering);
     await ok({type: 'place', x: 2, y: 0, bytes: [67]}); assert.equal(save.textContent, 'Unsaved'); await ok({type: 'undo'}); assert.equal(save.textContent, 'Saved');
     const source = path.resolve('.local-corpus/intake/ANS/503.ans');
+    const originalBytes = fs.readFileSync(source);
     await ok({type: 'open', path: source, kind: 'ansi'});
-    assert.equal(save.textContent, 'Saved'); assert.equal(snap().savePath, source); assert.equal(snap().projectPath, null);
+    assert.equal(save.textContent, 'Saved'); assert.equal(snap().savePath, source);
+    const authentic = snap().state, copy = path.join(scratch, 'authentic.ans');
+    await ok({type: 'saveAs'});
+    assert.equal(save.textContent, 'Saved'); assert.equal(snap().savePath, copy);
+    assert.deepEqual(snap().state, authentic);
+    assert.deepEqual(fs.readFileSync(source), originalBytes);
+    await ok({type: 'open', path: copy, kind: 'ansi'});
+    assert.deepEqual([snap().state.columns, snap().state.rows], [authentic.columns, authentic.rows]);
+    assert.equal(firstAnsiGridDifference(authentic.cells, snap().state.cells, authentic.columns), -1, 'authentic ANSI copy reopens with the same grid');
     console.log('PASS initial Unsaved / opened ANSI and editable checkpoints / failure cancellation actual Saving / PNG / reopen continued editing');
-    await ok({type: 'saveAs', destination: path.join(scratch, 'authentic.mb5')});
-    const identity = strip, project = JSON.parse(fs.readFileSync(path.join(scratch, 'authentic.mb5'))); project.state.rendering.fontHash = 'f'.repeat(64);
-    const blocked = path.join(scratch, 'blocked.mb5'); fs.writeFileSync(blocked, JSON.stringify(project));
-    await ok({type: 'open', path: blocked, kind: 'project'}); assert.match($('big5-info').textContent, /^Blocked:/); assert.equal($('big5-info').hidden, false);
-    assert.equal($('big5-selection-status'), identity); assert.equal(document.querySelectorAll('#big5-selection-status').length, 1);
-    await ok({type: 'open', path: file, kind: 'project'}); assert.equal($('big5-info').textContent, ''); assert.equal($('big5-info').hidden, true);
-    await ok({type: 'place', x: 3, y: 0, bytes: [68]}); assert.equal((await ui.handleCommand({type: 'close'})).closed, false); assert.equal(strip.isConnected, true); assert.equal(save.textContent, 'Unsaved');
-    console.log('PASS resource replacement single window-owned strip / blocker recovery / canceled Close');
+    await ok({type: 'open', path: file, kind: 'ansi'});
+    assert.equal($('big5-selection-status'), strip); assert.equal(document.querySelectorAll('#big5-selection-status').length, 1);
+    assert.equal($('big5-save-status'), save); assert.equal(document.querySelectorAll('#big5-save-status').length, 1);
+    await ok({type: 'place', x: 3, y: 0, bytes: [68]});
+    const beforeConflict = snap(), goodBytes = fs.readFileSync(file), external = Buffer.from('External ANSI edit');
+    fs.writeFileSync(file, external);
+    try {
+        const conflict = await ui.handleCommand({type: 'save'});
+        assert.equal(conflict.ok, false); assert.equal(conflict.error.code, 'ANSI_DESTINATION_CHANGED');
+        assert.deepEqual(fs.readFileSync(file), external);
+        assert.deepEqual(snap(), beforeConflict);
+        assert.equal(save.textContent, 'Unsaved');
+        assert.match($('big5-notification-list').textContent, /ANSI_DESTINATION_CHANGED/);
+    } finally { fs.writeFileSync(file, goodBytes); }
+    assert.equal((await ui.handleCommand({type: 'close'})).closed, false);
+    await ui.idle();
+    assert.equal(strip.isConnected, true); assert.equal(save.textContent, 'Unsaved');
+    assert.deepEqual(snap(), beforeConflict);
+    console.log('PASS single window-owned status strip across ANSI activations / disk-conflict refusal / canceled Close');
     return 'PASS compact status production';
 };

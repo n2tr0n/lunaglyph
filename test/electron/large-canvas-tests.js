@@ -136,6 +136,7 @@ async function verifyMaximumHalfBlockShape(win) {
     const d = await require("./half-block-driver").createDriver(win);
     const sessionModule = JSON.stringify(require.resolve("../../app/big5/session"));
     const viewModule = JSON.stringify(require.resolve("../../app/big5/half-block-shape-view"));
+    const ansiWriter = JSON.stringify(require.resolve("../../app/big5/ansi-write"));
     win.focus();
     await d.click("#big5-tool-rectangle");
     await d.click("#big5-rectangle-half-block");
@@ -164,7 +165,7 @@ async function verifyMaximumHalfBlockShape(win) {
         for (const index of [299998, 299999]) cells[index] = {owner: index, bytes: [65], fg: 7, bg: 0, blink: false};
         const state = {...original, cells};
         const session = require(${sessionModule}).createSession({defaultBundle: ui.session.activeResources(),
-            io: {async openAnsi() { return {bytes: require(${encodeAnsi}).encodeAnsi(state, ui.session.activeResources()), canonicalPath: "/shape-probe.ans"}; }},
+            io: {async openAnsi() { return {bytes: require(${ansiWriter}).encodeAnsi(state, ui.session.activeResources()), canonicalPath: "/shape-probe.ans"}; }},
             notify(status) {
                 if (status.line?.mode === "half-block") view.show({...status.line, isCurrent: () => true});
                 else view.clear();

@@ -30,12 +30,21 @@ app.whenReady().then(async () => {
     });
     dialog.showMessageBox = async () => ({response: 1}); // scoped canceled dirty Close
     fs.writeFileSync(path.join(scratch, 'warning.ans'), Buffer.from([65, 27, 91]));
+    fs.writeFileSync(path.join(scratch, 'unsupported.ans'), Buffer.from([65, 27, 91, 50, 74]));
+    const savedPath = path.join(scratch, 'close.ans');
+    let saves = 0;
+    dialog.showSaveDialog = async (owner, options) => {
+        assert.equal(owner, win);
+        assert.deepEqual(options.filters[0].extensions, ['ans']);
+        assert.equal(++saves, 1, 'Save As must ask for one ANSI destination');
+        return {canceled: false, filePath: savedPath};
+    };
     console.log(JSON.stringify({scratch, config: process.env.MOEB5_LOCAL_CONFIG, runtime: require('../../app/big5/runtime').runtimeFingerprint(process.versions, process.platform), software: app.commandLine.hasSwitch('disable-gpu')}));
-    const result = await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, 'notifications-tests.js'))}).run(${JSON.stringify({scratch})})`);
+    const result = await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve(__dirname, 'notifications-tests.js'))}).run(${JSON.stringify({scratch, savedPath})})`);
     assert.equal(result, 'PASS bottom notifications production'); console.log(result);
+    assert.equal(saves, 1);
     const keeper = await main.new_document_window({configPath: process.env.MOEB5_LOCAL_CONFIG, backend: 'big5'});
     await keeper.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready.then(ui=>ui.idle())`);
-    await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready.then(ui=>ui.command({type:'saveAs',destination:${JSON.stringify(path.join(scratch, 'close.mb5'))}}))`);
     const closed = new Promise(resolve => win.once('closed', resolve)); win.close(); await closed;
     console.log('PASS genuine clean production Close after canceled Close / modal');
     clearTimeout(watchdog); app.exit(0);

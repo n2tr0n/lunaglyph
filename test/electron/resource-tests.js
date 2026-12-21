@@ -22,8 +22,11 @@ async function run({win, scratch}) {
     const source = path.join(scratch, "resource-check.ans");
     await fs.writeFile(source, Buffer.from([0xa2, 0x62]));
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
-    const opened = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.command({type:"open",path:${JSON.stringify(source)},kind:"ansi"}))`);
-    assert.equal(opened.ok, true);
+    const opened = await win.webContents.executeJavaScript(`${controller}.ready.then(async ui=>{
+        const {ok, error} = await ui.command({type:"open",path:${JSON.stringify(source)},kind:"ansi"});
+        return {ok, error};
+    })`);
+    assert.equal(opened.ok, true, JSON.stringify(opened.error));
     const beforeFailure = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.session.snapshot())`);
     const bad = path.join(scratch, "malformed-resource-check.ans");
     await fs.writeFile(bad, Buffer.from([32, 32, 0x7f]));

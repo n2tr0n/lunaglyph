@@ -27,17 +27,13 @@ async function recolourPair(ui, x, y) {
     await require('./tool-controls').selectTool('select');
 }
 async function drawA269At(ui, x, y) {
-    const key = "a269", entries = ui.session.activeResources().profile.entries();
-    const index = entries.findIndex(entry => Buffer.from(entry.bytes).toString("hex") === key);
-    assert.ok(index >= 0, "a269 is present in the active profile");
+    const key = "a269";
     await ui.command({type: "select", x, y});
     await ui.idle();
     await require("./chooser-controls").chooseCollection("all", document, key);
-    const page = document.querySelector("[data-bank-page-input]");
-    page.value = String(Math.floor(index / 12) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
     await ui.idle();
     const glyph = document.querySelector(`[data-bank-slot] [data-glyph][data-key="${key}"]`);
-    assert.ok(glyph, "a269 is available in the lower character bank");
+    assert.ok(glyph && !glyph.disabled, "The chooser assigns a269 to an enabled character-bank slot");
     glyph.click(); await ui.idle();
     const after = ui.session.snapshot();
     assert.deepEqual(after.state.cells[y * 80 + x].bytes, [0xa2, 0x69]);
