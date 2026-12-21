@@ -81,10 +81,15 @@ to reuse local assets.
   links, README, metadata, and acknowledgements for stale project links. Keep
   genuine upstream credit links distinct. No repository publication or
   visibility change is authorized.
-- [ ] **P11. Clean release repository:** Review and remove unneeded files, then
-  verify a fresh clone builds and runs without private or ignored resources.
-  Preserve required notices and agree cleanup scope first. This does not
-  authorize publication.
+- [ ] **P11. Clean release repository and artifacts:** Agree on which unneeded
+  repository files and stale build or release artifacts to remove. Preserve
+  required notices and verify that a fresh clone builds and runs without
+  private or ignored resources.
+- [ ] **P12. New logo screen:** Agree on the design and placement, then add
+  the new LunaGlyph logo screen.
+- [ ] **P13. Versioning strategy:** Review how to number pre-alpha builds,
+  betas, and the first public release before final platform and installer
+  validation. Record the decision before changing version numbers.
 
 ## Post-beta follow-ups
 
