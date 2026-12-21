@@ -44,7 +44,7 @@ require('../big5/controller').ready.then(ui => {
 
 Do not dump the config or preferences. A trace may contain paths, script names and timing metadata: keep it local and outside Git; share privately only if desired. If upload is unavailable, open the trace in a compatible viewer, select the active typing/Move portion and provide its top five entries (function, self time, total time) plus the selected time range. Keep subjective sluggishness separate from measured timings. CPU traces and frame events are not proof of input-to-visible latency or native compositor presentation; instrumentation adds measurement overhead. CPU/memory and native latency baselines remain separate work, not established by this first capture.
 
-Linux exploratory command timings of roughly 53–60 ms for typing and 43–48 ms for Move positions are command completion times, not native interaction latency or budgets. This guide does not claim Windows verification. See the [P4.5 milestone plan](../superpowers/plans/2026-10-17-p4-5-performance-plan.md) for scope and acceptance gates.
+Linux exploratory command timings of roughly 53–60 ms for typing and 43–48 ms for Move positions are command completion times, not native interaction latency or budgets. This guide does not claim Windows verification. The historical P4.5 milestone plan records scope and acceptance gates.
 
 ## Verification evidence and launcher regression check (Linux)
 

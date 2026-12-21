@@ -158,9 +158,8 @@ replacement beside the active file. If the target changed on disk or contains
 external SAUCE metadata the writer cannot preserve, use Save As to keep both
 versions. A failed write leaves the active path and unsaved edits intact.
 
-New `.mb5` saves record the distinction between explicit spaces and unused
-canvas blanks. Older `.mb5` files stored them identically and keep their
-previous ANSI padding behavior on export.
+Historical `.mb5` behavior is not part of the supported workflow; Big5-UAO
+`.ans` is the editable artwork format.
 
 The configured replay tests open B5-0022 in the normal app, replace one Big5
 character, recolour one half of a blinking star, cancel the first save dialog
@@ -480,9 +479,8 @@ reject rather than losing content. Local evidence:
 The dense 300×800 desktop workflow passed under Linux/Xvfb: far-edge
 scrolling and drawing, Undo/Redo, oversized Cut refusal, exact `.mb5`
 reopen, and a 3,000×16,000 PNG. The recorded run took 935 ms to export,
-with renderer RSS of 395 MiB after export. See the
-[implementation plan](../superpowers/plans/2026-12-11-wide-canvas-300x800.md)
-for the resource bounds and command. This is headless evidence, not
+with renderer RSS of 395 MiB after export. The historical wide-canvas implementation record documents the resource
+bounds and command. This is headless evidence, not
 desktop or cross-platform acceptance.
 
 The two extreme widths occur only on the final physical row. All other
@@ -573,9 +571,8 @@ saved and reopened exact grids in `.ans` and `.mb5`, and exported full
 800×17,180 and 800×19,200 PNGs. The originals were unchanged. Unedited
 saves had the same PTT cells and scroll counts as the originals; only
 their final cursor positions differed. Evidence:
-`.local-corpus/p511-1000-authentic.4SNZ1t/`. See the
-[implementation plan](../superpowers/plans/2026-12-11-canvas-height-1000.md)
-for the bounded file limits and maximum-canvas verification.
+`.local-corpus/p511-1000-authentic.4SNZ1t/`. Historical implementation records document the bounded file limits and
+maximum-canvas verification.
 
 ### Full rerun after incomplete Big5 recovery
 

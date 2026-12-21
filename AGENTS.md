@@ -43,10 +43,14 @@ requires the user's explicit approval after P6.
   need separate permission merely because they are in the repository.
 - Respect active harness restrictions such as Plan mode and keep changes within
   the requested scope. Preserve unrelated user work.
-- Keep project plans in the repository under `docs/superpowers/plans/`.
-  If Plan mode requires a temporary external plan location, move the plan into
-  the repository once file edits are permitted; do not leave the authoritative
-  plan outside the repository.
+- Save Superpowers plans and handoffs under `.local-docs/superpowers/plans/`
+  and design specs under `.local-docs/superpowers/specs/`. These paths are
+  ignored by Git. If Plan mode requires a temporary external location, move
+  the authoritative copy into `.local-docs/` when file edits are permitted.
+- Keep user documentation and public contributor runbooks in `docs/`.
+  Clean clones do not contain the private archive; normal builds and public
+  tests must work without it. If a planning decision requires a missing
+  record, ask for that record instead of assuming its contents.
 - The user manages commits through VS Code.
 - Do not stage changes, create or amend commits, or push changes unless the user
   explicitly requests the specific Git action. Approval to edit files is not approval
@@ -58,11 +62,11 @@ requires the user's explicit approval after P6.
 - Completion summaries should identify changed files and verification results;
   leave committing to the user.
 - For a request to add an idea to final polish, append a short faithful description
-  directly to [the P5 backlog](docs/final-polish.md), without extra approval,
+  directly to [the P5 backlog](.local-docs/final-polish.md), without extra approval,
   brainstorming, or planning just to record it. Respect Plan-mode edit restrictions;
   recording an idea does not authorize implementation or change release requirements.
-- Before reporting all remaining P5 work, reconcile the [P5 backlog](docs/final-polish.md)
-  with the [living project specification](docs/architecture/project-spec.md), linked
+- Before reporting all remaining P5 work, reconcile the [P5 backlog](.local-docs/final-polish.md)
+  with the [living project specification](.local-docs/architecture/project-spec.md), linked
   follow-ups, and explicit user closures. Track each open P5 roadmap obligation in
   the backlog as a linked checklist item, not only in prose or a handoff. Include
   those obligations in the main list, label deferred or dependent items, and keep
@@ -95,8 +99,8 @@ requires the user's explicit approval after P6.
 
 ## Agent efficiency pilot
 
-This project-local workflow pilot links the [reusable task brief](docs/superpowers/plans/2026-10-10-agent-efficiency-task-brief-template.md)
-and [six-task pilot ledger](docs/superpowers/plans/2026-10-10-agent-efficiency-pilot.md).
+This project-local workflow pilot links the [reusable task brief](.local-docs/superpowers/plans/2026-10-10-agent-efficiency-task-brief-template.md)
+and [six-task pilot ledger](.local-docs/superpowers/plans/2026-10-10-agent-efficiency-pilot.md).
 These explicit preferences override conflicting generic skill-process defaults,
 but never higher-priority harness restrictions, authorization, product invariants,
 provenance, or required verification. Architectural work still needs an approved
@@ -131,7 +135,7 @@ savings are claimed.
 ## Session handoffs
 
 - Before a planned fresh session, leave a concise handoff under
-  `docs/superpowers/plans/` and provide its path to the user.
+  `.local-docs/superpowers/plans/` and provide its path to the user.
 - Include accepted outcomes, verification results, pending work, constraints,
   essential documents and local resources, and the next action. Distinguish
   user acceptance from automated verification and approved work from proposals.
@@ -143,34 +147,35 @@ savings are claimed.
 
 ## Required reading and document status
 
-Before architectural work, read:
+Before architectural work, consult these local records when available:
 
-- [Living project specification](docs/architecture/project-spec.md): product scope,
+- [Living project specification](.local-docs/architecture/project-spec.md): product scope,
   foundation tasks, milestones, and acceptance gates. Approved by the user as the
   initial living roadmap, with PNG-first priorities subsequently agreed; its document
   status still says draft. Roadmap approval
   does not approve every future implementation or settle provisional designs.
-- [Big5 architecture research](docs/architecture/big5-design.md): detailed rationale,
+- [Big5 architecture research](.local-docs/architecture/big5-design.md): detailed rationale,
   candidate designs, and open questions. Draft proposals are not settled APIs.
 
-Also read the [PNG-first handoff](docs/superpowers/plans/2026-10-04-png-first-handoff.md),
-[completed intake](docs/architecture/test-corpus.md), and
-[converter research](docs/architecture/converter-research.md) for the next task.
-For P4 work, read the [P4 gap audit and P4a handoff](docs/superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md)
+When present in a full checkout, also read the [PNG-first handoff](.local-docs/superpowers/plans/2026-10-04-png-first-handoff.md),
+[completed intake](.local-docs/architecture/test-corpus.md), and
+[converter research](.local-docs/architecture/converter-research.md) for the next task.
+For P4 work, when the local archive is available, read the [P4 gap audit and P4a handoff](.local-docs/superpowers/plans/2026-10-11-p4a-fresh-session-handoff.md)
 before starting research; its inventory is authoritative context, not implementation
 or test evidence.
 
-Use the completed supplementary intakes when relevant; do not repeat acquisition:
+When the local archive is available, use the completed supplementary intakes
+when relevant; do not repeat acquisition:
 
 - Character picker and split-colour workflow:
-  [web-drawer research](docs/architecture/web-drawer-research.md).
+  [web-drawer research](.local-docs/architecture/web-drawer-research.md).
 - Symbol/byte identities, mapping conflicts, palettes and font/rights evidence:
-  [AAC data research](docs/architecture/aac-data-research.md).
+  [AAC data research](.local-docs/architecture/aac-data-research.md).
 - Big5 variant differences, list-versus-grid interpretation and byte aliases:
-  [FileFormat.Info research](docs/architecture/fileformat-big5-research.md).
+  [FileFormat.Info research](.local-docs/architecture/fileformat-big5-research.md).
 - For later font/rendering, split-colour clipping, or exact-file rights and
   attribution work, follow the task-scoped reading order and limits in the
-  [AAC and ansi.azure supplied handoff references](docs/architecture/aac-azure-handoff-references.md).
+  [AAC and ansi.azure supplied handoff references](.local-docs/architecture/aac-azure-handoff-references.md).
 
 These reports are research observations, not approved mapping/rendering profiles
 or proven BBS behavior. Original materials and detailed analysis remain ignored
@@ -178,7 +183,7 @@ under `.local-corpus/` and are absent from clones; consult report provenance and
 rights limits before acquiring or reusing assets. Read by task, not all by default.
 
 Read relevant subsystem specifications and compatibility evidence when available.
-`docs/architecture/big5-compatibility.md` remains planned, not an existing authority.
+`.local-docs/architecture/big5-compatibility.md` remains planned, not an existing authority.
 The intake records observations, not settled encoding or terminal rules.
 Do not treat code, unchecked tasks, or illustrative object shapes as validation.
 If documents conflict, surface the conflict rather than silently choosing a rule.

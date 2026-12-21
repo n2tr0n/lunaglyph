@@ -6,6 +6,9 @@ appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
 copyright: Copyright © 2022 Andy Herbert
 icon: icon.png
+extraResources:
+  - from: docs/user-guide.md
+    to: docs/user-guide.md
 files:
   - app/**/*
   - "!app/fonts/roboto/README.md"

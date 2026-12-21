@@ -1,5 +1,6 @@
 const electron = require("electron");
 const events = require("events");
+const path = require("path");
 const {drawingGridPresets} = require("./drawing-grid-presets");
 const floatingSelectionControls = require("./floating-selection-controls");
 const {productName} = require("../package.json");
@@ -21,6 +22,12 @@ const supported_app = {label: productName, submenu: [
 ]};
 const window_menu_items = {label: "Window", submenu: [{role: "minimize"}, {role: "zoom"}, {type: "separator"}, {role: "front"}]};
 const supported_help = {label: "Help", submenu: [
+    {label: "Artist’s Guide", id: "artist_guide", async click() {
+        const root = electron.app.isPackaged ? process.resourcesPath : electron.app.getAppPath();
+        const guide = path.join(root, "docs", "user-guide.md");
+        const error = await electron.shell.openPath(guide);
+        if (error) electron.dialog.showErrorBox("Cannot open Artist’s Guide", `${error}\n\n${guide}`);
+    }},
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
     {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
     {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/moeB5ius");}},

@@ -1,6 +1,5 @@
 # LunaGlyph artist’s guide
 
-[Start LunaGlyph on Linux](../README.md#get-started-on-linux) ·
 [First drawing](#make-your-first-drawing) · [Characters and colours](#characters-and-colours) ·
 [Drawing tools](#drawing-tools) · [Split colours](#split-colours) ·
 [Editing](#edit-text-and-selections) · [Colour tools](#colour-tools) ·

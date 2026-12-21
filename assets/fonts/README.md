@@ -16,12 +16,11 @@ is not loaded. Installing the fonts into the OS is not needed. With the app's
 dependencies installed, run `winstart.bat` on Windows or `npm start` from the
 checkout root with `MOEB5_LOCAL_CONFIG` unset. The 129 UMing HK glyphs are
 retired. The 151 other blank private-use slots remain placeable;
-retired HK glyphs are unavailable and are not part of that group. Existing
-`.mb5` files that depend on the retired HK repertoire have no supported migration
-or reopen path.
+retired HK glyphs are unavailable and are not part of that group. Big5-UAO
+`.ans` is the only editable artwork format.
 
 Desktop builds include the same five binaries at the default configuration's
 paths, with the notices and license texts readable in the packaged resources.
 Editable `.mb5` files record the required font identities without embedding the
 binaries. Clean-install validation and public-package compliance are tracked in
-[P6 platform and distribution readiness](../../docs/platform-readiness.md).
+P6 platform and distribution readiness.

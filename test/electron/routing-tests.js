@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
-const {app, BrowserWindow, ipcMain, dialog} = require('electron');
+const {app, BrowserWindow, ipcMain, dialog, shell} = require('electron');
 const controller = `require(${JSON.stringify(path.resolve(__dirname, '../../app/big5/controller'))})`;
 const {wait} = require('./setup-tests');
 async function idle(win) { await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>ui.idle())`); }
@@ -52,6 +52,19 @@ async function run({win, scratch}) {
     const errors = [];
     dialog.showErrorBox = (title, message) => errors.push(message);
     try {
+        const guide = supported.getMenuItemById('artist_guide');
+        assert.ok(guide, 'Help must offer the offline artist’s guide');
+        const originalOpenPath = shell.openPath;
+        const opened = [];
+        shell.openPath = async file => { opened.push(file); return ''; };
+        try {
+            await guide.click(guide);
+            const guideRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
+            assert.deepEqual(opened, [path.join(guideRoot, 'docs', 'user-guide.md')]);
+            assert.match(fs.readFileSync(opened[0], 'utf8'), /LunaGlyph artist’s guide/);
+        } finally {
+            shell.openPath = originalOpenPath;
+        }
         const obsoleteMenu = menu.document_menu(win, false, 'legacy');
         assert.ok(supported.getMenuItemById('new_document'), 'Every document menu needs supported New');
         assert.ok(supported.getMenuItemById('open_in_current_window'));
