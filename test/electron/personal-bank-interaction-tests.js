@@ -145,6 +145,18 @@ async function run({configPath}) {
         assert.ok(constrainedManager.scrollable, `short/narrow dialog exposes overflow by scrolling: ${JSON.stringify(constrainedManager)}`);
         assert.ok(constrainedManager.close[1] >= 0 && constrainedManager.close[1] + constrainedManager.close[3] <= constrainedManager.viewport[1],
             `Footer remains reachable by scrolling: ${JSON.stringify(constrainedManager)}`);
+        for (const source of [`[data-personal-select-bank="${bankId}"]`, "[data-personal-show-favourites]"]) {
+            await click(source);
+            const positions = await js(`(() => {
+                const whole = document.querySelector("[data-personal-push-whole]").getBoundingClientRect();
+                const one = document.querySelector("[data-personal-push-selected]").getBoundingClientRect();
+                return [whole.width, one.width, whole.top, one.top, whole.right, one.left, one.right, innerWidth];
+            })()`);
+            const [wholeWidth, oneWidth, wholeTop, oneTop, wholeRight, oneLeft, oneRight, viewportWidth] = positions;
+            assert.ok(wholeWidth > 0 && oneWidth > 0 && wholeTop === oneTop && wholeRight <= oneLeft && oneRight <= viewportWidth,
+                `Push actions stay side by side within the narrow viewport: ${JSON.stringify(positions)}`);
+        }
+        await click(`[data-personal-select-bank="${bankId}"]`);
         await win.webContents.debugger.sendCommand("Emulation.clearDeviceMetricsOverride");
         win.webContents.debugger.detach();
         await click("[data-personal-choose]");

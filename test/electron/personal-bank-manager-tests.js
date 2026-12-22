@@ -542,6 +542,44 @@ async function pushOverrides({profile, renderer, rendering}) {
         assert.equal(whole.disabled, false, "An empty Favorites bank can replace the active row");
         whole.click();
         assert.deepEqual(row(), Array(12).fill(null));
+
+        const assertPushRow = () => {
+            const left = whole.getBoundingClientRect(), right = selected.getBoundingClientRect();
+            assert.ok(left.width > 0 && right.width > 0, "Both Push buttons are visible");
+            assert.equal(left.top, right.top, "Both Push buttons are on the same row");
+            assert.ok(left.right <= right.left && right.right <= managerRoot.getBoundingClientRect().right);
+        };
+        for (const width of ["700px", "340px"]) {
+            managerRoot.style.width = width;
+            assertPushRow();
+        }
+        updateBank(["41", null, "42", ...Array(9).fill(null)]);
+        managerRoot.querySelector(`[data-personal-select-bank="${bankId}"]`).click();
+        assertPushRow();
+        managerRoot.style.width = "700px";
+        assertPushRow();
+        whole.click();
+        assert.deepEqual(row().slice(0, 4), ["41", null, "42", null], "Whole named favorite preserves exact slots");
+        managerRoot.querySelector('[data-personal-slot-select="1"]').click();
+        assert.equal(selected.disabled, true, "An empty source slot cannot be pushed as a character");
+        managerRoot.querySelector('[data-personal-slot-select="2"]').click();
+        selected.click();
+        assert.deepEqual(row().slice(0, 4), ["41", "42", "42", null], "Single push uses the manager's selected source slot and the editor's last target slot");
+        assert.deepEqual(state.banks[0].slots.slice(0, 4), ["41", null, "42", null]);
+
+        view.requestChooser();
+        const close = managerRoot.querySelector("[data-personal-close]");
+        const pickerClose = bankRoot.querySelector("[data-chooser-cancel]");
+        for (const dark of [false, true]) {
+            document.body.classList.toggle("dark", dark);
+            for (const property of ["backgroundColor", "borderColor", "borderWidth", "fontSize", "padding"]) {
+                assert.equal(getComputedStyle(close)[property], getComputedStyle(pickerClose)[property], `Close buttons share ${property}`);
+            }
+        }
+        document.body.classList.remove("dark");
+        const dialog = managerRoot.getBoundingClientRect(), button = close.getBoundingClientRect();
+        assert.ok(dialog.right - button.right <= 18, "Close aligns with the right edge");
+        assert.ok(dialog.bottom - button.bottom <= 12, "Close has a compact bottom inset");
     } finally {
         manager.dispose();
         view.dispose();
