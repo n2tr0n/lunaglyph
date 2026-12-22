@@ -1,0 +1,16 @@
+# Releasing LunaGlyph
+
+Set the version in `package.json` and `package-lock.json` together. For example:
+
+```sh
+npm version 0.1.0-beta.1 --no-git-tag-version
+```
+
+Commit both files, then build and test the installers from that commit.
+
+Once the build passes testing, create a Git tag for the tested commit with the
+matching version, such as `v0.1.0-beta.1`. Create a GitHub release for that tag.
+Attach the tested installers and summarize the changes and known limits. Mark
+alpha and beta builds as pre-releases.
+
+Use a new version and tag for each update. Keep published release files unchanged.
