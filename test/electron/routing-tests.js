@@ -41,6 +41,39 @@ async function menuCompatibility() {
         if (failures.length) throw new AggregateError(failures, 'Menu obsolete-argument construction/click compatibility');
     } finally { receiver.destroy(); }
 }
+async function aboutWindow(documentMenu, applicationMenu, modalMenu) {
+    for (const menu of [documentMenu, applicationMenu, modalMenu]) {
+        const help = menu.items.find(item => item.label === 'Help').submenu;
+        assert.equal(help.getMenuItemById('about')?.label, 'About', 'Help must contain About');
+        const appMenu = menu.items.find(item => item.label === 'LunaGlyph')?.submenu;
+        assert.ok(!appMenu?.items.some(item => item.role === 'about' || item.label.startsWith('About')),
+            'About belongs only in Help');
+    }
+    const created = new Promise(resolve => app.once('browser-window-created', (_event, child) =>
+        child.webContents.once('did-finish-load', () => resolve(child))));
+    documentMenu.getMenuItemById('about').click();
+    const win = await created;
+    const originalOpenExternal = shell.openExternal;
+    const opened = [];
+    shell.openExternal = async url => { opened.push(url); };
+    try {
+        assert.match(win.webContents.getURL(), /\/about\.html$/);
+        const text = await win.webContents.executeJavaScript('document.body.innerText');
+        assert.ok(text.includes(`Version ${app.getVersion()}`));
+        assert.match(text, /© 2026 Paul Lopez/);
+        assert.match(text, /Homepage: github\.com\/n2tr0n\/lunaglyph/);
+        assert.equal(await win.webContents.executeJavaScript("document.querySelector('a#about-homepage')?.href"),
+            'https://github.com/n2tr0n/lunaglyph');
+        assert.equal(await win.webContents.executeJavaScript("document.querySelector('button') === null"), true,
+            'About uses the system close control');
+        await win.webContents.executeJavaScript("document.getElementById('about-homepage').click()");
+        assert.deepEqual(opened, ['https://github.com/n2tr0n/lunaglyph']);
+        assert.match(win.webContents.getURL(), /\/about\.html$/);
+    } finally {
+        shell.openExternal = originalOpenExternal;
+        win.destroy();
+    }
+}
 async function run({win, scratch}) {
     const main = require('../../app/moebius'), menu = require('../../app/menu');
     let supported;
@@ -52,6 +85,7 @@ async function run({win, scratch}) {
     const errors = [];
     dialog.showErrorBox = (title, message) => errors.push(message);
     try {
+        await aboutWindow(supported, menu.application_menu, menu.modal_menu);
         const guide = supported.getMenuItemById('artist_guide');
         assert.ok(guide, 'Help must offer the offline artist’s guide');
         const originalOpenPath = shell.openPath;

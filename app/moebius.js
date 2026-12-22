@@ -483,6 +483,19 @@ for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (ev
 });
 // Modified for LunaGlyph: keep native title-bar controls outside the credits page.
 menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688}));
+let aboutPending;
+menu.on("show_about", () => {
+    if (aboutPending) return;
+    aboutPending = window.static("app/html/about.html", {
+        width: 440, height: 220, backgroundColor: "#292c33", autoHideMenuBar: true,
+        onCreated(win) {
+            win.webContents.on("will-navigate", event => event.preventDefault());
+            win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+        }
+    })
+        .catch(error => console.error(error))
+        .finally(() => { aboutPending = undefined; });
+});
 let keyboardShortcutsPending;
 menu.on("show_keyboard_shortcuts", () => {
     if (keyboardShortcutsPending) return;

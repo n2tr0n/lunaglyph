@@ -9,9 +9,6 @@ const menus = [];
 const drawingGridStates = new WeakMap();
 const selectionModes = new WeakMap();
 const supported_app = {label: productName, submenu: [
-    {role: "about", label: `About ${productName}`},
-    {type: "separator"},
-    {type: "separator"},
     {role: "services"},
     {type: "separator"},
     {role: "hide", label: `Hide ${productName}`},
@@ -31,6 +28,7 @@ const supported_help = {label: "Help", submenu: [
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
     {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
     {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/lunaglyph");}},
+    {label: "About", id: "about", click() {event.emit("show_about");}},
 ]};
 const application = electron.Menu.buildFromTemplate([
     ...(darwin ? [supported_app] : []),

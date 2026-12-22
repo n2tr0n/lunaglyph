@@ -48,12 +48,12 @@ async function new_modal(file, window_opts, touchbar, touchbar_opts) {
     return win;
 }
 
-async function static(file, window_opts, touchbar, touchbar_opts) {
+async function static(file, {onCreated, ...window_opts} = {}, touchbar, touchbar_opts) {
     if (static_wins[file] && !static_wins[file].isDestroyed()) {
         if (static_wins[file].isMinimized()) static_wins[file].restore();
         static_wins[file].focus();
     } else {
-        static_wins[file] = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts);
+        static_wins[file] = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts, undefined, onCreated);
         if (!darwin) static_wins[file].setMenuBarVisibility(false);
         static_wins[file].on("focus", (event) => menu.set_application_menu());
         static_wins[file].on("close", () => delete static_wins[file]);
