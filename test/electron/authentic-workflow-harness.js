@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
     assert.match(help.webContents.getURL(), /acknowledgements\.html$/);
     const notices = await help.webContents.executeJavaScript("document.querySelector('main')?.innerText ?? ''");
     assert.match(notices, /LunaGlyph \(© 2026 Paul Lopez\) — licensed under Apache 2\.0/);
-    assert.match(notices, /Based on Moebius\. Copyright 2022 Andrew Herbert\./,
+    assert.match(notices, /Based on Moebius\. © 2022 Andrew Herbert\./,
         "Acknowledgements retains the upstream Moebius copyright notice");
     assert.match(notices, /Google Material Icons/, "Acknowledgements includes the modified icon attribution");
     assert.match(notices, /Arphic Technology/, "Acknowledgements includes the font attribution");
