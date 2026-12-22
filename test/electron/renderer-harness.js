@@ -1,6 +1,6 @@
 const {app, BrowserWindow} = require("electron");
 const path = require("node:path");
-app.disableHardwareAcceleration(); // Reproducible software Canvas on Xvfb, not GPU parity.
+app.disableHardwareAcceleration(); // Keep pixel comparisons on the software baseline.
 const timeout = setTimeout(() => { console.error("Renderer test timeout"); app.exit(1); }, 120000);
 app.whenReady().then(async () => {
     const win = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false, sandbox: false}});

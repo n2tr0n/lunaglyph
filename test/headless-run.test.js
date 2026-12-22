@@ -58,7 +58,7 @@ function invoke(f, {args = ["command", "arg with spaces", "$literal"], pathBins 
 
 test("isolated wrapper prefers installed pair and forwards exact args and scoped environment", t => {
     const f = isolatedFixture(t, {installed: ["xvfb-run", "Xvfb", "xauth"], fallback: ["xvfb-run", "Xvfb", "xauth"]});
-    const result = invoke(f, {extraEnv: {MOEB5_HEADLESS_TOOLS: path.join(f.dir, "fallback")}});
+    const result = invoke(f, {extraEnv: {MOEB5_HEADLESS_TOOLS: path.join(f.dir, "fallback"), MOEB5_ENABLE_GPU: "1"}});
     assert.equal(result.status, 0, result.stderr);
     const seen = JSON.parse(fs.readFileSync(f.record, "utf8"));
     assert.equal(seen.args[0], "installed-xvfb-run");
@@ -70,6 +70,7 @@ test("isolated wrapper prefers installed pair and forwards exact args and scoped
     assert.equal(seen.env.ELECTRON_RUN_AS_NODE, undefined);
     assert.equal(seen.env.TMPDIR, "/tmp/opencode");
     assert.equal(seen.env.MOEB5_LOCAL_CONFIG, f.config);
+    assert.equal(seen.env.MOEB5_ENABLE_GPU, "0");
 });
 
 test("isolated wrapper uses explicit extraction only when installed pair is unavailable", t => {

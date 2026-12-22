@@ -33,11 +33,13 @@ virtual display, screen `1280x1024x24`, TCP listening disabled with
 `DISPLAY`, `XAUTHORITY`, and `ELECTRON_RUN_AS_NODE` only for its command,
 sets `TMPDIR=/tmp/opencode`, and supplies the packaged ANSI editor configuration
 at `app/big5/data/private-slots-default-config.json` via absolute
-`MOEB5_LOCAL_CONFIG`. Tests of the historical converter profile can explicitly
+`MOEB5_LOCAL_CONFIG`. It sets `MOEB5_ENABLE_GPU=0` so the tests use software
+rendering even though normal launches allow GPU acceleration.
+Tests of the historical converter profile can explicitly
 set `MOEB5_HEADLESS_CONFIG=.local-corpus/moebius-experiment/profile-v1/config.json`
 before calling the wrapper. Normal editing still requires the packaged resource
-identities. The application/harness owns the pinned software-rendering settings.
-It does not modify the user's desktop display or persistent shell environment.
+identities. The wrapper does not modify the user's desktop display or persistent
+shell environment.
 Do not run Electron suites concurrently.
 
 # Aggregate scheduling

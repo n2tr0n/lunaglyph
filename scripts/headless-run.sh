@@ -43,6 +43,7 @@ mkdir -p /tmp/opencode "$root/.superpowers/sdd"
 exec env -u DISPLAY -u XAUTHORITY -u ELECTRON_RUN_AS_NODE \
     PATH="$test_path" TMPDIR=/tmp/opencode \
     MOEB5_LOCAL_CONFIG="$config" \
+    MOEB5_ENABLE_GPU=0 \
     "$runner" --auto-servernum --server-num=99 \
     --server-args='-screen 0 1280x1024x24 -nolisten tcp' \
     --error-file="$root/.superpowers/sdd/headless-xvfb-server.log" \

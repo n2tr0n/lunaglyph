@@ -1,6 +1,7 @@
 const {app, BrowserWindow} = require("electron");
 const path = require("node:path");
 const {configureSoftwareRuntime} = require("../../app/big5/runtime");
+process.env.MOEB5_ENABLE_GPU = "0"; // Corpus rendering baselines are software-only.
 configureSoftwareRuntime(app);
 const {parseArgs} = require("../../scripts/big5-corpus-cli");
 const timeout = setTimeout(() => { console.error("Corpus assessment timeout"); app.exit(1); }, 120000);
