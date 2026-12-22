@@ -166,15 +166,15 @@ app.whenReady().then(async () => {
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(image,0,0);
                     const ink = (x,y,w,h) => ctx.getImageData(x,y,w,h).data.some((v,i) => i % 4 === 0 && v > 0);
-                    resolve({size:[canvas.width,canvas.height], border:[ink(0,0,640,20),ink(0,460,640,20),ink(0,20,10,440),ink(630,20,10,440)],
-                        title:ink(230,220,180,20), blank:!ink(10,20,220,440), noNode:typeof require === 'undefined',
+                    resolve({size:[canvas.width,canvas.height], topMargin:!ink(0,0,640,20), moon:ink(100,140,110,120),
+                        reflection:ink(100,280,120,120), title:ink(390,180,100,20), noNode:typeof require === 'undefined',
                         drag:getComputedStyle(document.querySelector('main')).getPropertyValue('-webkit-app-region'),
                         reveal: getComputedStyle(image).animationTimingFunction,
                         buttons:[...document.querySelectorAll('button,input')].map(node=>[node.id,node.disabled])});
                 }
                 sample();
             })`);
-            assert.deepEqual(view, {size:[640,480],border:[true,true,true,true],title:true,blank:true,noNode:true,drag:'drag',reveal:'steps(24)',
+            assert.deepEqual(view, {size:[640,480],topMargin:true,moon:true,reflection:true,title:true,noNode:true,drag:'drag',reveal:'steps(24)',
                 buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',false],
                     ['welcome-server',true],['welcome-password',true],['welcome-connect',true],['welcome-close',false]]});
             welcome.webContents.debugger.attach('1.3');
