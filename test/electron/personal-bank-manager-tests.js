@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const {emptyPersonalProfile, reducePersonalBanks, resolvePersonalEntry, captureFavouriteSlots} = require("../../app/big5/personal-banks");
 const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createPersonalBankClient} = require("../../app/big5/personal-bank-client");
+const {createCharacterCatalog} = require("../../app/big5/character-banks");
+const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 let createPersonalBankManager = null;
 try { ({createPersonalBankManager} = require("../../app/big5/personal-bank-manager")); } catch (error) {
     if (error.code !== "MODULE_NOT_FOUND") throw error;
@@ -492,6 +494,62 @@ async function favouriteTransferManager(catalog) {
     manager.dispose(); root.remove();
 }
 
+async function pushOverrides({profile, renderer, rendering}) {
+    const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
+    const bankId = "1".repeat(32);
+    const bank = {id: bankId, name: "Test row", slots: ["41", "42", ...Array(10).fill(null)]};
+    let state = {...emptyPersonalProfile(), favourites: ["43"], banks: [bank]};
+    const bankRoot = document.body.appendChild(document.createElement("div"));
+    const managerRoot = document.body.appendChild(document.createElement("div"));
+    const view = createCharacterBankView({root: bankRoot, catalog, renderGlyph: renderer.renderGlyph, rendering, personalState: state});
+    const manager = createPersonalBankManager({root: managerRoot, catalog, renderGlyph: renderer.renderGlyph, rendering,
+        getState: () => state, mutate: () => assert.fail("Push must not save"), getLastBankSlot: view.getLastBankSlot, pushFavourites: view.pushFavourites});
+    const updateBank = slots => {
+        state = {...state, banks: [{...bank, slots}]};
+        view.updatePersonal(state);
+        manager.update();
+    };
+    const row = () => [...bankRoot.querySelectorAll("[data-bank-slot]")].map(slot => slot.querySelector("[data-glyph]")?.dataset.key ?? null);
+    try {
+        view.restorePersonalNavigation({kind: "custom", bankId, page: 0});
+        const selected = managerRoot.querySelector("[data-personal-push-selected]");
+        manager.open();
+        assert.equal(selected.disabled, true, "No single-character push before selecting a slot");
+        manager.close();
+        bankRoot.querySelector('[data-bank-slot="1"] [data-glyph]').click();
+        manager.open();
+        const tile = managerRoot.querySelector('[data-personal-favourite="43"]');
+        tile.focus();
+        tile.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        assert.equal(tile.getAttribute("aria-pressed"), "true", "Keyboard selects a Favorite");
+        selected.click();
+        selected.focus();
+        updateBank(["44", "42", ...Array(10).fill(null)]);
+        assert.equal(document.activeElement, selected, "A live update preserves push button focus");
+        assert.deepEqual(row().slice(0, 2), ["44", "43"], "Saved updates remain visible in slots outside the override");
+        updateBank(Array(12).fill(null));
+        manager.close();
+        view.requestChooser();
+        const restore = bankRoot.querySelector("[data-bank-restore-row]");
+        assert.equal(restore?.hidden, false, "An empty original row remains restorable in the picker");
+        restore.click();
+        assert.deepEqual(row(), Array(12).fill(null));
+
+        updateBank(["41", "42", ...Array(10).fill(null)]);
+        state = {...state, favourites: []};
+        manager.open();
+        const whole = managerRoot.querySelector("[data-personal-push-whole]");
+        assert.equal(whole.disabled, false, "An empty Favorites bank can replace the active row");
+        whole.click();
+        assert.deepEqual(row(), Array(12).fill(null));
+    } finally {
+        manager.dispose();
+        view.dispose();
+        managerRoot.remove();
+        bankRoot.remove();
+    }
+}
+
 async function run() {
     assert.equal(typeof createPersonalBankManager, "function", "manager must export createPersonalBankManager before DOM behavior can run");
     console.log("manager test entered");
@@ -501,6 +559,7 @@ async function run() {
         {key: "a440", bytes: [0xa4, 0x40], width: 2, unicode: "中", available: true}
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
+    await pushOverrides(resources);
     await initialEmptyManagerLayout(catalog);
     await stableFavoritesManagerLayout(catalog);
     await renamePublications(catalog);

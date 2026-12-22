@@ -12,6 +12,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     let pages = Object.fromEntries(groupIds.map(id => [id, 0])), gridPages = Object.fromEntries(groupIds.map(id => [id, 0]));
     let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
     let personal = personalState ? capturePersonalProfile(personalState) : null, personalSource = null, favouritePage = 0, assignment = null;
+    let bankOverride = null, lastBankSlot = null;
     const renderFailures = new Map();
     const pendingFavourites = new Set();
     let previewGeneration = 0, previewKey = null, personalRevision = 0;
@@ -54,7 +55,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const gridNext = el("button", "›", paging); gridNext.type = "button"; gridNext.dataset.gridNext = ""; gridNext.dataset.focusKey = "grid-next"; gridNext.setAttribute("aria-label", "Next grid page");
     const counts = el("span", undefined, paging); counts.dataset.gridCounts = "";
     const footer = el("div", undefined, chooser); footer.className = "big5-character-footer";
-    const cancel = el("button", "Cancel", footer); cancel.type = "button"; cancel.dataset.chooserCancel = ""; cancel.dataset.focusKey = "chooser-cancel";
+    const restoreRow = el("button", "Restore active row", footer); restoreRow.type = "button"; restoreRow.dataset.bankRestoreRow = ""; restoreRow.dataset.focusKey = "restore-row"; restoreRow.hidden = true;
+    const cancel = el("button", "Close", footer); cancel.type = "button"; cancel.dataset.chooserCancel = ""; cancel.dataset.focusKey = "chooser-cancel";
     const personalEntry = key => {
         if (key === null) return null;
         const item = resolvePersonalEntry(key, catalog);
@@ -75,6 +77,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
     const totalBanks = () => Math.ceil(entries().length / 12);
     const activePage = () => personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
+    const activeSource = () => personalSource || group;
+    const currentOverride = () => bankOverride?.source === activeSource() && bankOverride.page === activePage() ? bankOverride.entries : null;
+    function activeRowEntries() {
+        const baseRow = bankPage(entries(), activePage()).entries;
+        const overrides = currentOverride();
+        if (!overrides) return baseRow;
+        return Array.from({length: 12}, (_, slot) => overrides[slot] === undefined ? baseRow[slot] : overrides[slot]);
+    }
     function setActivePage(value) { if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
     const personalNavigation = () => ({kind: !personalSource ? "fixed" : personalSource === "personal:favourites" ? "favourites" : "custom",
         bankId: personalSource?.startsWith("personal:bank:") ? personalSource.slice(14) : null, page: personalSource === "personal:favourites" ? favouritePage : 0});
@@ -96,6 +106,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
+        restoreRow.hidden = !currentOverride();
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
         scriptFilter = personalSource ? "all" : group;
         if (key) {
@@ -136,6 +147,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         if (!personalSource) group = scriptFilter;
         const loc = locateEntry(entries(), entry.key);
         if (!loc) return;
+        bankOverride = null;
+        lastBankSlot = loc.slot;
         setActivePage(loc.bankPage); selectedKey = entry.key; if (group === "all") scriptFilter = "all";
         gridPages[scriptFilter] = locateEntry(gridEntries(),entry.key)?.gridPage ?? 0;
         render();
@@ -172,9 +185,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function renderSlots(token) {
         slots.replaceChildren();
-        const page = bankPage(entries(), activePage());
+        const row = activeRowEntries();
         for (let i = 0; i < 12; i++) {
-            const entry = page.entries[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
+            const entry = row[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
             if (!entry) {
                 const label = el("button", `F${i + 1}:`, item); label.type = "button"; label.dataset.slotLabel = ""; label.dataset.focusKey = `slot-label-${i}`; label.setAttribute("aria-label", `Choose character — F${i + 1} empty`);
                 label.onclick = () => { if (label.isConnected) requestOpen(); };
@@ -187,6 +200,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             if (entry.key === selectedKey) glyph.classList.add("chosen");
             glyph.onclick = () => {
                 if (!glyph.isConnected || !entry.available || placementBlocked() || chooserOpen || renderFailures.has(entry.key)) return;
+                lastBankSlot = i;
                 selectedKey = entry.key;
                 slots.querySelectorAll("[data-glyph]").forEach(button => button.classList.toggle("chosen", button.dataset.key === selectedKey));
                 const choice = {bytes: [...entry.bytes], profileHash: catalog.profileHash};
@@ -275,10 +289,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function applyControlState() {
         const blocked = isBlocked();
+        const row = activeRowEntries();
         bankControls.querySelectorAll("button, input").forEach(control => { control.disabled = blocked || chooserOpen; });
         slots.querySelectorAll("[data-glyph]").forEach(control => {
             control.disabled = blocked || chooserOpen || status.selectionMode === "rectangle" || status.selectionMode === "preview" ||
-                !entries().some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
+                !row.some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
         slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen; });
         chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control === typeSelect && !!personalSource) ||
@@ -319,6 +334,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     next.onclick = () => stepBank(1);
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
     bankInput.oninput = updateBankInputWidth;
+    restoreRow.onclick = () => {
+        if (!chooserOpen || restoreRow.hidden || isBlocked()) return;
+        bankOverride = null;
+        close(true);
+    };
     cancel.onclick = () => close(true);
     const gridPageCount = () => Math.ceil(gridEntries().length / 96);
     gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[scriptFilter] = stepPage(gridPages[scriptFilter], -1, gridPageCount()); render(); };
@@ -369,7 +389,17 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             render(); return true;
         },
         snapshot: () => ({...navigation(), chooserOpen}),
-        getActiveSource: () => personalSource || group,
+        getActiveSource: activeSource,
+        getLastBankSlot: () => lastBankSlot,
+        pushFavourites(keys, slot = null) {
+            if (isBlocked() || chooserOpen || keys.length !== (slot === null ? 12 : 1)) return false;
+            if (slot !== null && slot !== lastBankSlot) return false;
+            const overrides = slot === null ? keys.map(personalEntry) : (currentOverride()?.slice() || Array(12));
+            if (slot !== null) overrides[slot] = personalEntry(keys[0]);
+            bankOverride = {source: activeSource(), page: activePage(), entries: overrides};
+            render();
+            return true;
+        },
         updatePersonal(state) {
             if (disposed) return;
             personal = capturePersonalProfile(state);
@@ -390,6 +420,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             open(initialKey);
             if (!chooserOpen) return false;
             assignment = {onChoose, onCancel};
+            restoreRow.hidden = true;
             personalSource = null;
             scriptFilter = catalog.privateSlots?.some(entry => entry.key === initialKey) ? "private-slots" : "all";
             const location = initialKey && locateEntry(gridEntries(), initialKey);
@@ -400,7 +431,8 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         },
         getBankSlot(index) {
             if (!Number.isSafeInteger(index) || index < 0 || index >= 12 || disposed || isBlocked() || placementBlocked() || chooserOpen) return null;
-            const entry = entries()[activePage() * 12 + index];
+            lastBankSlot = index;
+            const entry = activeRowEntries()[index];
             if (!entry || !entry.available || renderFailures.has(entry.key)) return null;
             return {bytes: [...entry.bytes], profileHash: catalog.profileHash};
         },

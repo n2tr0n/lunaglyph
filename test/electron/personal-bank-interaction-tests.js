@@ -232,6 +232,55 @@ async function run({configPath}) {
         await js(`require(${JSON.stringify(path.resolve(__dirname, 'personal-bank-workflow.js'))}).toggleFavourite('41')`); await idle();
         await assertNoBrushFavourite();
         assert.deepEqual(await context(), placed, "Chooser favourite must not edit artwork/history/colours");
+        {
+            const workflow = path.resolve(__dirname, "personal-bank-workflow.js");
+            const toggle = key => js(`require(${JSON.stringify(workflow)}).toggleFavourite(${JSON.stringify(key)})`);
+            const openManager = async () => {
+                await js(`require(${JSON.stringify(chooserControls)}).openManager()`);
+                await idle();
+            };
+            const row = () => js("[...document.querySelectorAll('[data-bank-slot]')].map(slot=>slot.querySelector('[data-glyph]')?.dataset.key ?? null)");
+            const savedProfile = () => require("json5").parse(fs.readFileSync(path.join(app.getPath("userData"), "preferences.json"), "utf8"))
+                .big5_personal_character_banks.profiles[assignedProfile];
+            const customSource = `personal:bank:${bankId}`;
+            await toggle("43"); await toggle("44"); await idle();
+            const saved = savedProfile();
+            await openManager();
+            await trustedClick('[data-personal-favourite="44"]');
+            await click("[data-personal-push-selected]");
+            await click("[data-personal-close]");
+            assert.deepEqual((await row()).slice(0, 4), ["41", null, "44", null], "Push selected replaces the last used F3 slot only");
+            assert.deepEqual(savedProfile(), saved, "Push selected must not save any preferences");
+            assert.deepEqual(await context(), placed, "Pushing a character does not draw it");
+            await js(`require(${JSON.stringify(chooserControls)}).openChooserReady().then(() => true)`);
+            assert.equal(await js("document.querySelector('[data-chooser-cancel]').textContent"), "Close");
+            await click("[data-chooser-cancel]");
+            assert.equal((await row())[2], "44", "Dismissing the picker preserves the override");
+            await change("[data-bank-group]", customSource); await idle();
+            assert.equal((await row())[2], "42", "Reselecting the custom row restores its saved slots");
+
+            await change("[data-bank-group]", "ascii"); await idle();
+            const builtIn = await row();
+            const savedBuiltIn = savedProfile();
+            await openManager();
+            await click("[data-personal-push-whole]");
+            await click("[data-personal-close]");
+            assert.deepEqual(await row(), [...saved.favourites, ...Array(12 - saved.favourites.length).fill(null)],
+                "Push whole replaces the built-in row and clears its unused slots");
+            assert.deepEqual(savedProfile(), savedBuiltIn, "Push whole must not save any preferences");
+            await js("document.getElementById('big5-text-input').focus();void 0");
+            await sendInput(win.webContents, {type: "keyDown", keyCode: "F1"});
+            await sendInput(win.webContents, {type: "keyUp", keyCode: "F1"});
+            await idle();
+            assert.deepEqual((await context()).state.cells[2].bytes, [Number.parseInt(saved.favourites[0], 16)],
+                "F1 places the pushed glyph shown in the row");
+            await js(`require(${JSON.stringify(chooserControls)}).chooseCollection("ascii", document, ${JSON.stringify(builtIn[0])})`);
+            await idle();
+            assert.deepEqual(await row(), builtIn, "Reselecting the built-in row restores it");
+            await toggle("43"); await toggle("44"); await idle();
+            await change("[data-bank-group]", customSource); await idle();
+            console.log("PASS: Favorites push overrides built-in and custom rows without saving; picker reset and F-key placement work");
+        }
         const peer = await create();
         assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), `personal:bank:${bankId}`);
         const disk = require('json5').parse(fs.readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));

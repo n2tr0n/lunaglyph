@@ -370,6 +370,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
                 getTransferStatus: () => personalClient.snapshot(),
+                getLastBankSlot: banks.getLastBankSlot, pushFavourites: banks.pushFavourites,
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },

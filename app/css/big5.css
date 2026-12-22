@@ -187,7 +187,7 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 .big5-character-paging input { box-sizing: content-box; width: 3ch; min-width: 3ch; padding: 5px 0 5px 5px !important; text-align: right; appearance: textfield; }
 .big5-character-paging [data-grid-page-label] { color: #a7b0bd; font-variant-numeric: tabular-nums; }
 .big5-character-paging [data-grid-counts] { margin-left: auto; color: #8f98a5; }
-.big5-character-footer { display: flex; justify-content: end; margin-top: 12px; border-top: 1px solid #3b4049; padding-top: 8px; }
+.big5-character-footer { display: flex; justify-content: end; gap: 5px; margin-top: 12px; border-top: 1px solid #3b4049; padding-top: 8px; }
 body:not(.dark) .big5-bank-view [data-chooser] { background: #eee; color: #25282e; }
 body:not(.dark) .big5-bank-view [data-chooser] :is(select, input) { background: #fff; }
 body:not(.dark) .big5-bank-view [data-chooser] button:not([data-grid-entry]) { background: #fff; border-color: #b9c0ca; }
@@ -226,7 +226,10 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-name-field] { display: grid; gap: 5px; margin-top: auto; color: var(--personal-muted); font-size: 12px; }
 [data-personal-manager] [data-personal-create] { margin-top: 6px; }
 [data-personal-manager] [data-personal-favourite]:focus-visible { outline: 2px solid #83c6e9; outline-offset: 2px; }
+[data-personal-manager] [data-personal-favourite][role="button"] { cursor: pointer; }
+[data-personal-manager] [data-personal-favourite][aria-pressed="true"] { box-shadow: inset 0 0 0 2px #287192; }
 [data-personal-manager] [data-personal-transfer-actions] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+[data-personal-push-hint] { flex-basis: 100%; color: var(--personal-muted); }
 [data-personal-manager] [data-personal-transfer-form] { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 7px; margin: 0 0 10px; }
 [data-personal-manager] [data-personal-transfer-form] label { display: grid; min-width: 0; gap: 5px; color: var(--personal-muted); font-size: 12px; }
 [data-personal-manager] [data-personal-transfer-name] { box-sizing: border-box; width: 100%; min-width: 0; }
