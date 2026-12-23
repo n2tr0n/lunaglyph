@@ -1,14 +1,23 @@
 const assert = require("node:assert/strict");
 const {spawn, execFileSync} = require("node:child_process");
+const {once} = require("node:events");
 const {mkdtempSync, readFileSync, rmSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {createInterface} = require("node:readline");
 const path = require("node:path");
 const {test} = require("node:test");
 
-test("stdio launches an editor whose artwork is readable and has shared undo history", {timeout: 30000}, async t => {
+function clientLauncher(t) {
+    const configHome = mkdtempSync(path.join(tmpdir(), "lunaglyph-mcp-config-"));
+    t.after(() => rmSync(configHome, {recursive: true, force: true}));
+    return (...args) => launchClient(t, configHome, ...args);
+}
+
+function launchClient(t, configHome, ...args) {
     const cwd = path.resolve(__dirname, "../..");
-    const child = spawn(require("electron"), [".", "--mcp"], {cwd, stdio: ["pipe", "pipe", "pipe"]});
+    const child = spawn(require("electron"), [".", ...args], {cwd, stdio: ["pipe", "pipe", "pipe"],
+        env: {...process.env, XDG_CONFIG_HOME: configHome}});
+    child.stdin.on("error", () => {});
     const lines = createInterface({input: child.stdout});
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
@@ -35,10 +44,18 @@ test("stdio launches an editor whose artwork is readable and has shared undo his
         else assert.equal(reply.isError, undefined, JSON.stringify(reply));
         return reply.structuredContent;
     }
-    const hello = await request("initialize", {protocolVersion: "2025-11-25", capabilities: {},
-        clientInfo: {name: "lunaglyph-test", version: "1"}});
-    assert.equal(hello.serverInfo.name, "lunaglyph");
-    child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    async function initialize() {
+        const hello = await request("initialize", {protocolVersion: "2025-11-25", capabilities: {},
+            clientInfo: {name: "lunaglyph-test", version: "1"}});
+        assert.equal(hello.serverInfo.name, "lunaglyph");
+        child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    }
+    return {child, initialize, request, call, stderr: () => stderr};
+}
+
+test("stdio launches an editor whose artwork is readable and has shared undo history", {timeout: 30000}, async t => {
+    const {initialize, request, call} = clientLauncher(t)("--mcp");
+    await initialize();
     const listing = await request("tools/list");
     assert.ok(listing.tools.some(tool => tool.name === "draw"));
     const region = {x: 0, y: 0, width: 3, height: 1};
@@ -129,4 +146,46 @@ x.XSync(d, 0)
     assert.ok(cancel);
     await call("controls", {id: cancel.id});
     assert.equal((await call("editor", {action: "close"})).closed, true);
+});
+
+test("a new stdio client can attach after EOF and undo work from the original client", {timeout: 30000}, async t => {
+    const launch = clientLauncher(t);
+    const original = launch("--mcp");
+    await original.initialize();
+    const region = {x: 0, y: 0, width: 2, height: 1};
+    await original.call("draw", {actions: [{type: "text", x: 0, y: 0, text: "A"}]});
+    const identified = await original.call("canvas", region);
+    assert.match(identified.sessionId, /^\d+-\d+$/);
+    const busy = launch(`--mcp-attach=${identified.sessionId}`);
+    assert.equal((await once(busy.child, "close"))[0], 1);
+    assert.match(busy.stderr(), /already has a client/);
+    const disconnected = once(original.child.stdout, "end");
+    original.child.stdin.end();
+    await disconnected;
+
+    const attached = launch("--mcp-attach");
+    await attached.initialize();
+    const canvas = await attached.call("canvas", region);
+    assert.equal(canvas.sessionId, identified.sessionId);
+    assert.equal(canvas.dirty, true);
+    assert.equal(canvas.savePath, null);
+    assert.deepEqual(canvas.units.map(unit => unit.bytes), [[65], [32]]);
+    await attached.call("draw", {actions: [{type: "text", x: 1, y: 0, text: "B"}]});
+    await attached.call("editor", {action: "undo"});
+    assert.deepEqual((await attached.call("canvas", region)).units, canvas.units);
+    await attached.call("editor", {action: "undo"});
+    assert.deepEqual((await attached.call("canvas", region)).units.map(unit => unit.bytes), [[32], [32]]);
+    const proxyExited = once(attached.child, "exit");
+    attached.child.stdin.end();
+    assert.equal((await proxyExited)[0], 0);
+
+    const byId = launch(`--mcp-attach=${identified.sessionId}`);
+    await byId.initialize();
+    assert.equal((await byId.call("canvas", region)).canRedo, true);
+    const exited = once(original.child, "exit");
+    assert.equal((await byId.call("editor", {action: "close"})).closed, true);
+    assert.equal((await exited)[0], 0);
+    const missing = launch(`--mcp-attach=${identified.sessionId}`);
+    assert.equal((await once(missing.child, "close"))[0], 1);
+    assert.match(missing.stderr(), /No matching LunaGlyph MCP window is open/);
 });

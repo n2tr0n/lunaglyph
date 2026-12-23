@@ -39,7 +39,7 @@ function matches(value, schema) {
             matches(item, schema.properties[key]) : schema.additionalProperties);
 }
 
-function startLocalDrawingServer(invoke, {stdin = process.stdin, stdout = process.stdout} = {}) {
+function startLocalDrawingServer(invoke, {stdin = process.stdin, stdout = process.stdout, onClose = () => {}} = {}) {
     const lines = createInterface({input: stdin, crlfDelay: Infinity});
     const pending = new Map();
     let phase = "new", closed = false;
@@ -51,6 +51,7 @@ function startLocalDrawingServer(invoke, {stdin = process.stdin, stdout = proces
         lines.close();
         for (const controller of pending.values()) controller.abort();
         pending.clear();
+        onClose();
     }
     async function receive(line) {
         if (line.length > 2_000_000) return error(null, -32600, "Request exceeds the editor message limit");

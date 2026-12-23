@@ -17,6 +17,8 @@ your MCP client to launch one of these commands over stdio:
 Use a graphical desktop session. The client opens a shared editor window.
 Verify the connection by calling `canvas` with `{}`. See the
 [local drawing API guide](docs/local-drawing-api.md) for setup examples and tools.
+On Unix, use `--mcp-attach` instead of `--mcp` to reconnect to a window left open
+after the previous connection ends.
 
 ## Tests
 

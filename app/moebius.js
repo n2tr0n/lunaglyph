@@ -13,8 +13,10 @@ if (win32) electron.app.setAppUserModelId("io.github.n2tr0n.lunaglyph");
 let skipWelcomeAtStartup = false;
 let welcome;
 const fs = require("fs");
-const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1), {boolean: ["diagnose-selection", "mcp"]});
-if (argv.mcp) {
+const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1),
+    {boolean: ["diagnose-selection", "mcp"], string: ["mcp-attach"]});
+const attachingMcp = Object.hasOwn(argv, "mcp-attach");
+if (argv.mcp || attachingMcp) {
     console.log = console.info = console.debug = (...args) => console.error(...args);
 }
 const diagnoseSelection = argv["diagnose-selection"] === true;
@@ -535,20 +537,42 @@ menu.on("show_keyboard_shortcuts", () => {
 function has_documents_open() { return Object.keys(docs).length > 0; }
 electron.app.on("open-file", (event, file) => {
     event.preventDefault(); skipWelcomeAtStartup = true;
+    if (attachingMcp) return;
     if (welcome?.settingsOpen) {
         (welcome.deferredFiles ??= new Set()).add(file);
         return;
     }
     if (electron.app.isReady()) open_file(file); else electron.app.whenReady().then(() => open_file(file));
 });
-if (darwin) electron.app.on("activate", () => { if (!argv.mcp && !has_documents_open() && !pendingFiles.size) showWelcome(); });
+if (darwin) electron.app.on("activate", () => { if (!argv.mcp && !attachingMcp && !has_documents_open() && !pendingFiles.size) showWelcome(); });
 electron.app.on("ready", () => {
+    if (attachingMcp) {
+        if (win32 || argv.mcp) {
+            console.error(win32 ? "--mcp-attach is currently available on Unix desktops only" : "Use --mcp or --mcp-attach, not both");
+            electron.app.exit(1);
+            return;
+        }
+        require("./local-drawing-attach").attachDrawing(electron.app.getPath("userData"), argv["mcp-attach"])
+            .then(() => electron.app.exit(0), error => { console.error(error.message); electron.app.exit(1); });
+        return;
+    }
     if (argv.mcp) {
         const {connectDrawingWindow} = require("./local-drawing-window");
-        const {startLocalDrawingServer} = require("./local-drawing-server");
-        const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({mcp: true, onDrawingWindow}));
-        const server = startLocalDrawingServer(bridge.invoke);
-        electron.app.once("will-quit", () => { bridge.dispose(); server.close(); });
+        let server, quitting = false;
+        const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({
+            mcp: true,
+            onDrawingWindow(win, menu, close, setBusy) {
+                win.once("closed", () => server?.close());
+                onDrawingWindow(win, menu, close, setBusy);
+            }
+        }));
+        const start = win32 ? require("./local-drawing-server").startLocalDrawingServer(bridge.invoke) :
+            require("./local-drawing-attach").startAttachableDrawing(electron.app.getPath("userData"), bridge.invoke);
+        Promise.resolve(start).then(transport => {
+            server = transport;
+            if (quitting) server.close();
+        }).catch(error => { console.error(error.message); electron.app.quit(); });
+        electron.app.once("will-quit", () => { quitting = true; bridge.dispose(); server?.close(); });
         return;
     }
     const files = argv._;

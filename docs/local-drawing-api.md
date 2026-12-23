@@ -49,6 +49,18 @@ LunaGlyph, then call `canvas` with `{}` to check the connection. API calls
 always target the window started for this connection. Prefer absolute file
 paths; relative paths use the launched process’s working directory.
 
+### Reconnect to an open window
+
+On Unix desktops, closing the MCP client's stdin releases the connection while
+the drawing window stays open. Launch the same executable with `--mcp-attach`
+instead of `--mcp` to reconnect. From source, keep the checkout path as the
+first argument. If more than one MCP drawing window is open, pass
+`--mcp-attach=<sessionId>` using the `sessionId` returned by `canvas`.
+
+Only one client can be connected to a window at a time. Attach keeps the same
+unsaved drawing and undo history, and fails if the window is closed or still
+has a client. It does not create a new window.
+
 ## Tools
 
 ### `canvas`
