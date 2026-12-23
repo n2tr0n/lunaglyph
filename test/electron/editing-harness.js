@@ -55,7 +55,11 @@ app.whenReady().then(async () => {
         const win = BrowserWindow.fromWebContents(event.sender); assert.ok(owned.has(win));
         assert.equal(event.senderFrame, event.sender.mainFrame);
         if (action.text !== undefined) await event.sender.insertText(action.text);
-        else for (const input of action.events) event.sender.sendInputEvent(input);
+        else for (const input of action.events) {
+            if (input.type === "keyDown" && input.modifiers?.includes("isAutoRepeat") && action.repeatInterval)
+                await new Promise(resolve => setTimeout(resolve, action.repeatInterval));
+            event.sender.sendInputEvent(input);
+        }
         await event.sender.executeJavaScript("void 0");
     });
     ipcMain.handle("p2b-test-toggle-insert-menu", (event, click = true) => {
@@ -190,7 +194,7 @@ app.whenReady().then(async () => {
         const win = await main.new_document_window({configPath: packagedConfig, backend: "big5"}); owned.add(win);
         const result = await call(win, stage, {scratch});
         assert.equal(result.marker, stage === "toolbox" ? "PASS: contextual toolbox production interactions" : stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
-        assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 7 : 10);
+        assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 7 : 11);
         console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
         win.destroy(); owned.delete(win);
     }

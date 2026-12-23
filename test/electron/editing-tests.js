@@ -179,7 +179,7 @@ async function input({scratch}) {
     const traces = [];
     for (const type of ["keydown", "keyup", "beforeinput", "input", "compositionstart", "compositionupdate", "compositionend", "focusin", "focusout"]) {
         document.addEventListener(type, e => {
-            const trace = {type, inputType: e.inputType, data: e.data, isComposing: e.isComposing, key: e.key, keyCode: e.keyCode,
+        const trace = {type, inputType: e.inputType, data: e.data, isComposing: e.isComposing, key: e.key, keyCode: e.keyCode, repeat: e.repeat,
                 focus: document.activeElement?.id, epoch: snap().documentEpoch, cancelable: e.cancelable};
             traces.push(trace); console.log(`INPUT_TRACE: ${JSON.stringify(trace)}`);
         }, true);
@@ -386,6 +386,50 @@ async function input({scratch}) {
     key("Home"); await ui.idle(); key("Enter"); await ui.idle(); assert.deepEqual(snap().cursor, {x: 0, y: 1, preferredX: 0});
     assert.deepEqual(snap().state, splitBefore, "Enter moves only within existing rows");
     pass("whole-unit pointer navigation mode and cursor outline");
+
+    const layers = () => ["ice_color_container", "blink_off_container", "preview"].map(id => [...$(id).querySelectorAll("canvas")]);
+    const pixels = canvases => canvases.map(layer => layer.map(canvas =>
+        Buffer.from(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data)));
+    for (const rows of [60, 320]) {
+        const row = rows === 60 ? 2 : 3, offset = row * 80;
+        await ok({type: "resizeCanvas", columns: 80, rows});
+        await ok({type: "setEditMode", mode: "overwrite"});
+        await ok({type: "place", x: 18, y: row, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 1, blink: true}, {fg: 15, bg: 3, blink: true}]});
+        await ok({type: "place", x: 30, y: row, bytes: [0xa4, 0x40], attrs: [{fg: 7, bg: 1, blink: true}, {fg: 15, bg: 3, blink: true}]});
+        await ok({type: "moveCursor", action: {type: "point", x: 0, y: row}});
+        $("big5-text-input").focus();
+        const mounted = layers();
+        assert.ok(mounted.every(layer => layer.length), "Artwork, blink and preview must be mounted");
+        const start = traces.length;
+        const events = Array.from({length: 24}, (_, i) => [
+            {type: "keyDown", keyCode: "-", modifiers: i ? ["isAutoRepeat"] : []}, {type: "char", keyCode: "-"}
+        ]).flat();
+        await native({events: [...events, {type: "keyUp", keyCode: "-"}], repeatInterval: 12});
+        assert.equal(traces.slice(start).filter(t => t.type === "keydown" && t.key === "-" && t.repeat).length, 23);
+        assert.equal(traces.slice(start).filter(t => t.type === "input" && t.data === "-").length, 24);
+        assert.deepEqual(snap().state.cells.slice(offset, offset + 24).map(cell => cell.bytes), Array.from({length: 24}, () => [45]));
+        assert.equal(snap().cursor.x, 24);
+        await ok({type: "setEditMode", mode: "insert"});
+        await ok({type: "commitText", text: "-", documentEpoch: snap().documentEpoch});
+        assert.deepEqual(snap().state.cells[offset + 31].bytes, [0xa4, 0x40], "Insert shifts the next Big5 glyph as a complete unit");
+        assert.ok(layers().every((layer, i) => layer.length === mounted[i].length &&
+            layer.every((canvas, j) => canvas === mounted[i][j])), `Typing must keep canvases mounted (${rows} rows)`);
+        const patched = pixels(layers());
+        if (rows === 320) {
+            const viewport = $("viewport");
+            const top = viewport.scrollTop;
+            const scrollTo = y => { viewport.scrollTop = y; viewport.dispatchEvent(new Event("scroll")); };
+            scrollTo(3200);
+            assert.ok(layers()[0].every(canvas => !mounted[0].includes(canvas)), "Scrolling away unmounts the edited band");
+            scrollTo(top);
+            assert.deepEqual(pixels(layers()), patched, "Scrolling back paints the edited state");
+        }
+        await ok({type: "undo"});
+        assert.deepEqual(snap().state.cells[offset + 30].bytes, [0xa4, 0x40]);
+        await ok({type: "redo"});
+        assert.deepEqual(pixels(layers()), patched, `Incremental pixels must match a full redraw (${rows} rows)`);
+    }
+    pass("native repeat stays in order and repaints mounted artwork, blink and preview in place");
     return {groups, marker: "PASS: P2b input completion"};
 }
 // Fail if native editing loses a split half, encoded alias, full history context,

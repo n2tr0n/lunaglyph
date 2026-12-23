@@ -6,7 +6,7 @@ const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sam
 const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, PRIVATE_SLOTS_POLICY_ID, isPrivateSlot, isRetiredPrivatePair} = require("./supplement-policy");
 
 const palette = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"];
-const EAGER_CELLS = 24_000, BAND_ROWS = 16;
+const EAGER_CELLS = 24_000, BAND_ROWS = 16, EAGER_BAND_ROWS = 100;
 
 function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFactory = () => document.createElement("canvas")}) {
     const policy=observedGlyphFonts ? observedPolicy(observedGlyphFonts.policyId) : null;
@@ -91,11 +91,11 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
             image.data[pos + 3] = 255;
         }
     }
-    function rasterRows(state, data, rowStart, rowCount, colors) {
-        const width = state.columns * 10;
+    function rasterRows(state, data, rowStart, rowCount, colors, left = 0, right = state.columns) {
+        const width = (right - left) * 10;
         const tiles = new Map();
         for (let y = rowStart; y < rowStart + rowCount; y++) {
-            for (let x = 0; x < state.columns; x++) {
+            for (let x = left; x < right; x++) {
                 const owner = y * state.columns + x, cell = state.cells[owner];
                 if (cell.owner !== owner) continue;
                 const trail = cell.bytes.length === 2 ? state.cells[owner + 1] : null;
@@ -111,54 +111,62 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
                     tiles.set(key, lines);
                 }
                 for (let py = 0; py < 20; py++) {
-                    const dest = (((y - rowStart) * 20 + py) * width + x * 10) * 4;
+                    const dest = (((y - rowStart) * 20 + py) * width + (x - left) * 10) * 4;
                     data.data.set(lines[py], dest);
                 }
             }
         }
     }
-    function paintBand(state, rowStart, rowCount, colors, hasBlink) {
-        const width = state.columns * 10;
+    function paintBand(state, rowStart, rowCount, colors, hasBlink, left = 0, right = state.columns) {
+        const width = (right - left) * 10;
         const visible = canvas(width, rowCount * 20), ctx = visible.getContext("2d");
         const image = ctx.createImageData(width, rowCount * 20);
-        rasterRows(state, image, rowStart, rowCount, colors);
+        rasterRows(state, image, rowStart, rowCount, colors, left, right);
         ctx.putImageData(image, 0, 0);
         if (!hasBlink) return {visible, hidden: null};
         const hidden = canvas(width, rowCount * 20);
-        for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = 0; x < state.columns; x++) {
+        for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = left; x < right; x++) {
             const cell = state.cells[y * state.columns + x];
             if (!cell.blink) continue;
             const bg = colors[cell.bg];
             for (let py = 0; py < 20; py++) for (let px = 0; px < 10; px++) {
-                const offset = (((y - rowStart) * 20 + py) * width + x * 10 + px) * 4;
+                const offset = (((y - rowStart) * 20 + py) * width + (x - left) * 10 + px) * 4;
                 for (let channel = 0; channel < 3; channel++) image.data[offset + channel] = bg[channel];
             }
         }
         hidden.getContext("2d").putImageData(image, 0, 0);
         return {visible, hidden};
     }
-    function thumbnail(state, scale, colors, glyphMasks) {
-        const width = Math.max(1, Math.round(state.columns * 10 / scale));
-        const height = Math.max(1, Math.round(state.rows * 20 / scale));
-        const preview = canvas(width, height), ctx = preview.getContext("2d");
-        const image = ctx.createImageData(width, height);
-        for (let y = 0; y < height; y++) {
+    function thumbnailRegion(state, scale, colors, glyphMasks, ctx, left, top, right, bottom) {
+        if (right <= left || bottom <= top) return;
+        const width = right - left, image = ctx.createImageData(width, bottom - top);
+        for (let y = top; y < bottom; y++) {
             const py = Math.min(state.rows * 20 - 1, Math.floor((y + 0.5) * scale));
             const row = Math.floor(py / 20) * state.columns;
-            for (let x = 0; x < width; x++) {
+            for (let x = left; x < right; x++) {
                 const px = Math.min(state.columns * 10 - 1, Math.floor((x + 0.5) * scale));
                 const cell = state.cells[row + Math.floor(px / 10)];
-                const bytes = state.cells[cell.owner].bytes;
-                const mask = glyphMasks.get(bytes[0] * 256 + (bytes[1] ?? 0));
+                const bytes = state.cells[cell.owner].bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
+                let mask = glyphMasks.get(key);
+                if (!mask) {
+                    mask = maskFor(profile.lookup(bytes), state.rendering, bytes);
+                    glyphMasks.set(key, mask);
+                }
                 const alpha = mask[(py % 20) * bytes.length * 10 + px - (cell.owner % state.columns) * 10];
-                const fg = colors[cell.fg], bg = colors[cell.bg], offset = (y * width + x) * 4;
+                const fg = colors[cell.fg], bg = colors[cell.bg], offset = ((y - top) * width + x - left) * 4;
                 for (let channel = 0; channel < 3; channel++) {
                     image.data[offset + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
                 }
                 image.data[offset + 3] = 255;
             }
         }
-        ctx.putImageData(image, 0, 0);
+        ctx.putImageData(image, left, top);
+    }
+    function thumbnail(state, scale, colors, glyphMasks) {
+        const width = Math.max(1, Math.round(state.columns * 10 / scale));
+        const height = Math.max(1, Math.round(state.rows * 20 / scale));
+        const preview = canvas(width, height), ctx = preview.getContext("2d");
+        thumbnailRegion(state, scale, colors, glyphMasks, ctx, 0, 0, width, height);
         preview.style.width = `${state.columns * 10 / scale}px`;
         preview.style.height = `${state.rows * 20 / scale}px`;
         return preview;
@@ -186,7 +194,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         ctx.putImageData(image, 0, 0);
         return {canvas: c, width, height: 20};
     }
-    async function render(state) {
+    async function render(state, textBase) {
         const requested = ++revision;
         state = captureState(state, profile);
         validateRendering(state.rendering);
@@ -196,8 +204,22 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         const r = state.rendering, width = state.columns * 10, height = state.rows * 20;
         const colors = colorsFor(r);
         const hasBlink = state.cells.some(cell => cell.blink);
-        const canvases = [], hiddenCanvases = hasBlink ? [] : null;
-        if (state.cells.length > EAGER_CELLS || (state.rows > 300 && height * 260 / width > 2600)) {
+        const lazy = state.cells.length > EAGER_CELLS || (state.rows > 300 && height * 260 / width > 2600);
+        const artwork = {revision: requested, state, width, height, hasBlink, bandRows: lazy ? BAND_ROWS : EAGER_BAND_ROWS};
+        if (lazy) {
+            artwork.previewScale = Math.max(width / 260, height / 2600);
+            artwork.paintBand = row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink);
+        }
+        function full() {
+            const canvases = [], hiddenCanvases = hasBlink ? [] : null;
+            if (!lazy) {
+                for (let row = 0; row < state.rows; row += EAGER_BAND_ROWS) {
+                    const {visible, hidden} = paintBand(state, row, Math.min(EAGER_BAND_ROWS, state.rows - row), colors, hasBlink);
+                    canvases.push(visible);
+                    if (hidden) hiddenCanvases.push(hidden);
+                }
+                return {...artwork, canvases, hiddenCanvases};
+            }
             // Validate every used glyph before a session commits, including
             // glyphs outside the viewport. Pixel buffers are built on demand.
             const glyphMasks = new Map();
@@ -206,19 +228,35 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
                 const bytes = cell.bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
                 if (!glyphMasks.has(key)) glyphMasks.set(key, maskFor(profile.lookup(bytes), r, bytes));
             }
-            const previewScale = Math.max(width / 260, height / 2600);
-            return {revision: requested, canvases, hiddenCanvases, hasBlink, width, height, previewScale,
-                bandRows: BAND_ROWS,
-                paintBand: row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink),
-                paintThumbnail: () => thumbnail(state, previewScale, colors, glyphMasks)};
+            return {...artwork, canvases, hiddenCanvases,
+                paintThumbnail: () => thumbnail(state, artwork.previewScale, colors, glyphMasks)};
         }
-        for (let rowStart = 0; rowStart < state.rows; rowStart += 100) {
-            const rowCount = Math.min(100, state.rows - rowStart);
-            const {visible, hidden} = paintBand(state, rowStart, rowCount, colors, hasBlink);
-            canvases.push(visible);
-            if (hidden) hiddenCanvases.push(hidden);
+        if (!textBase) return full();
+        // A single typed token can change only its original row. Compare the
+        // sealed cells, then expand to complete glyphs before rasterizing.
+        const {state: before, cursor: {y: row}} = textBase, start = row * state.columns;
+        let left = 0, right = state.columns;
+        while (left < right && before.cells[start + left] === state.cells[start + left]) left++;
+        if (left === right) return full();
+        while (before.cells[start + right - 1] === state.cells[start + right - 1]) right--;
+        left = Math.min(before.cells[start + left].owner, state.cells[start + left].owner) - start;
+        for (const {cells} of [before, state]) {
+            const owner = cells[start + right - 1].owner;
+            right = Math.max(right, owner - start + cells[owner].bytes.length);
         }
-        return {revision: requested, canvases, hiddenCanvases, hasBlink, width, height};
+        const {visible, hidden} = paintBand(state, row, 1, colors, hasBlink, left, right);
+        const patch = {base: before, row, left, visible, hidden};
+        if (lazy) {
+            const scale = artwork.previewScale;
+            const sampleBoundary = pixel => Math.ceil(pixel / scale - 0.5);
+            // Pad by one sample: the inverse and forward transforms can round
+            // in different directions at an exact cell boundary.
+            patch.paintThumbnail = preview => thumbnailRegion(state, scale, colors, new Map(), preview.getContext("2d"),
+                Math.max(0, sampleBoundary(left * 10) - 1), Math.max(0, sampleBoundary(row * 20) - 1),
+                right === state.columns ? preview.width : Math.min(preview.width, sampleBoundary(right * 10) + 1),
+                row + 1 === state.rows ? preview.height : Math.min(preview.height, sampleBoundary((row + 1) * 20) + 1));
+        }
+        return {...artwork, patch, full};
     }
     async function exportPng(state) {
         const requested = ++revision;

@@ -427,7 +427,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         input?.refreshHover();
     }
     const {createViewportBands, mountBandCanvas} = require("./viewport-bands");
-    let displayedArtwork = null, phaseVisible = true, updateArtworkBands;
+    let displayedArtwork = null, artworkPreviews = [], phaseVisible = true, updateArtworkBands;
     function showPhase(visible) {
         phaseVisible = visible;
         // A temporary last-flag removal has no hidden canvases, but must not
@@ -454,11 +454,43 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         window.removeEventListener("focus", updateBlinkClock); window.removeEventListener("blur", updateBlinkClock);
         document.removeEventListener("visibilitychange", updateBlinkClock);
     }
+    function patchArtwork(render) {
+        const {row, left, visible, hidden, paintThumbnail} = render.patch;
+        const band = Math.floor(row / render.bandRows), offset = band * render.bandRows * 20;
+        const x = left * 10, y = row * 20 - offset;
+        const [canvas, blinkCanvas] = updateArtworkBands ? updateArtworkBands.at(offset) || [] :
+            [displayedArtwork.canvases[band], displayedArtwork.hiddenCanvases?.[band]];
+        canvas?.getContext("2d").drawImage(visible, x, y);
+        blinkCanvas?.getContext("2d").drawImage(hidden || visible, x, y);
+        if (paintThumbnail) paintThumbnail(artworkPreviews[0]);
+        else {
+            const preview = artworkPreviews[band], ctx = preview.getContext("2d");
+            const sx = preview.width / canvas.width, sy = preview.height / canvas.height;
+            // Include the pixels just outside the edit that downscaling can
+            // blend with it. Keep the same transform as the initial thumbnail.
+            const padX = Math.ceil(sx), padY = Math.ceil(sy);
+            const l = Math.floor(x * sx) - padX, t = Math.floor(y * sy) - padY;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(l, t, Math.ceil((x + visible.width) * sx) + padX - l, Math.ceil((y + visible.height) * sy) + padY - t);
+            ctx.clip();
+            ctx.drawImage(canvas, 0, 0, preview.width, preview.height);
+            ctx.restore();
+        }
+        // Existing bands stay mounted; newly scrolled-in bands use this state.
+        displayedArtwork = {...displayedArtwork, state: render.state, hasBlink: render.hasBlink, paintBand: render.paintBand};
+        updateBlinkClock(); showPhase(phaseVisible);
+    }
     function showArtwork(render) {
+        if (render?.patch) {
+            if (render.patch.base === displayedArtwork?.state) { patchArtwork(render); return; }
+            render = render.full();
+        }
         displayedArtwork = render;
         updateArtworkBands?.(0, 0);
         updateArtworkBands = null;
         if (!render) {
+            artworkPreviews = [];
             const state = session.snapshot().state;
             const width = state.columns * rendering.cellWidth, height = state.rows * rendering.cellHeight;
             view.setArtwork({width, height, ice_color_collection: [], blink_off_collection: [], blink_on_collection: [], preview_collection: []});
@@ -467,20 +499,20 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             outline.hidden = true; return;
         }
         if (render.paintBand) {
-            updateArtworkBands = createViewportBands(render, ({visible, hidden}, offset) => {
+            updateArtworkBands = createViewportBands({...render, paintBand: row => displayedArtwork.paintBand(row)}, ({visible, hidden}, offset) => {
                 const mounted = [mountBandCanvas(visible, elements.ice_color_container, offset)];
                 if (hidden) mounted.push(mountBandCanvas(hidden, elements.blink_off_container, offset));
                 return mounted;
             });
         }
-        const previews = render.paintThumbnail ? [render.paintThumbnail()] : render.canvases.map(c => {
+        artworkPreviews = render.paintThumbnail ? [render.paintThumbnail()] : render.canvases.map(c => {
             const p = document.createElement("canvas");
             p.width = 260; p.height = Math.round(c.height * 260 / render.width);
             p.getContext("2d").drawImage(c, 0, 0, p.width, p.height);
             return p;
         });
         view.setArtwork({...render, ice_color_collection: render.canvases, blink_off_collection: render.hiddenCanvases || [],
-            blink_on_collection: [], preview_collection: previews, refreshViewport(top, bottom) {
+            blink_on_collection: [], preview_collection: artworkPreviews, refreshViewport(top, bottom) {
                 updateArtworkBands?.(top, bottom);
                 previewView.refreshViewport(top, bottom);
                 halfBlockShapeView?.refreshViewport(top, bottom);
@@ -510,13 +542,15 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         } catch { clearHalfBlockPreview(); }
     }
     const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(require("electron").clipboard),
+        canPatchText: before => displayedArtwork?.state === before,
         halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
-        lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status) {
+        lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status, textPatch) {
         if (!alive()) return;
         trace?.publication(status);
         statusView.update(status);
         if (panel) refreshPanel(status);
-        previewView.update(status);
+        if (textPatch) previewView.commit(textPatch, status);
+        else previewView.update(status);
         if (status.line?.mode === 'half-block') {
             clearHalfBlockPreview();
             if (!halfBlockShapeView || halfBlockShapeColumns !== status.state.columns) {
@@ -703,7 +737,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             // but a diagnostic-bearing input result is already fully reported.
             else if (!result.ok && !diagnostics.length) panel.error(`${requested}${result.error.code}: ${result.error.message}${result.error.offset === undefined ? "" : ` (byte offset ${result.error.offset})`}`);
             if (result.ok && !result.canceled) reportAnsiSave(result.confirmationSave || result);
-            if (result.ok && Object.hasOwn(result, "render")) previewView.commit(result.render, session.snapshot());
+            if (result.ok && Object.hasOwn(result, "render") && !result.render?.patch) previewView.commit(result.render, session.snapshot());
             return result;
         });
         pending = Promise.all([pending, task]).then(() => undefined);

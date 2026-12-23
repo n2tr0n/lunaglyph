@@ -23,7 +23,7 @@ const {captureFillInput, planFill} = require("./fill-edit");
 const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
 const {createHalfBlockCoordinator} = require("./session-half-block");
 
-function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true}) {
+function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true, canPatchText = () => false}) {
     if (defaultBundle) ({profile, rendering, renderer} = defaultBundle);
     const resources = Object.freeze({profile, rendering, renderer});
     let revision = 0;
@@ -65,7 +65,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         line: lineCoordinator.snapshot(),
         blockedReasons, saving, closed, dirty: dirtyStatus(), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
-    const publish = () => { revision++; notify(snapshot()); };
+    const publish = (textPatch) => { revision++; notify(snapshot(), textPatch); };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
         getRendering: () => rendering, getRenderer: () => renderer, getEpoch: () => documentEpoch,
         getTypingColors: () => typingColors, clipboard, publish, feedback});
@@ -256,7 +256,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             publish();
             return {ok: true, changed: next !== before, render: painted};
         }
-        let result, originalText;
+        let result, originalText, textBase;
         if (command.type === "resizeCanvas") {
             if (saving || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Finish the active operation before resizing");
             const before = history.snapshot().state;
@@ -284,6 +284,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
                     {type: "paste", tokens: prepared.tokens, originalText, mode: editMode, ...typingColors};
             } else planned = {type: {deleteText: "delete", backspaceText: "backspace", enterText: "enter"}[command.type], ...typingColors};
             result = planTextEdit(history.snapshot(), planned, profile);
+            if (planned.type === "type" && result.transaction && canPatchText(result.transaction.before.state)) textBase = result.transaction.before;
         } else {
             let operationCommand = command;
             if (command.type === "stampEncoded") {
@@ -299,9 +300,10 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             result = wrapOperation(operation.state);
         }
         validateEditorSnapshot(result.snapshot, profile);
-        const painted = result.transaction ? await renderer.render(result.snapshot.state) : undefined;
+        const painted = result.transaction ? await renderer.render(result.snapshot.state, textBase) : undefined;
         history.commit(result);
-        feedback(result.diagnostics, originalText); publish();
+        // Install a dependent patch before the next queued edit can prepare one.
+        feedback(result.diagnostics, originalText); publish(painted?.patch ? painted : undefined);
         return {ok: true, changed: !!result.transaction, ...(painted !== undefined ? {render: painted} : {}),
             diagnostics: result.diagnostics, ...(originalText !== undefined ? {originalText} : {})};
     }

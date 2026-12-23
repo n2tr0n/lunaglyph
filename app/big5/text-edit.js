@@ -3,7 +3,7 @@ const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
 const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
 const {buildRow} = require("./row-edit");
-const {captureState, sealState} = require("./model");
+const {captureState, sealState, replaceCapturedRow} = require("./model");
 const {characterAttrs} = require("./colour-selection");
 const {isRetiredPrivatePair} = require("./supplement-policy");
 
@@ -61,12 +61,15 @@ function planTextEdit(snapshot, command, profile) {
     const state = {...base, cells: base.cells};
     const diagnostics = [];
     const typedSpaces = [];
-    let x = snapshot.cursor.x, y = snapshot.cursor.y;
+    let x = snapshot.cursor.x, y = snapshot.cursor.y, typedRow = null;
     const apply = (op, px, py, bytes) => {
         const {fresh, start} = buildRow(state, {type: op, x: px, y: py, ...(bytes ? {bytes} : {}), ...colors}, profile);
         if (!fresh) return;
-        if (state.cells === base.cells) state.cells = [...base.cells];
-        state.cells.splice(start, columns, ...fresh);
+        if (command.type === "type") typedRow = fresh;
+        else {
+            if (state.cells === base.cells) state.cells = [...base.cells];
+            state.cells.splice(start, columns, ...fresh);
+        }
         if (bytes?.[0] === 32 && !fresh[px].explicitSpace) typedSpaces.push(start + px);
     };
     if (command.type === "type" || command.type === "paste") {
@@ -102,14 +105,20 @@ function planTextEdit(snapshot, command, profile) {
         }
     }
     let finalX = Math.min(x, columns - 1);
-    finalX = state.cells[y * columns + finalX].owner - y * columns;
-    const changed = state.cells !== base.cells && !isDeepStrictEqual(base.cells, state.cells);
+    const rowStart = y * columns;
+    finalX = (typedRow?.[finalX] ?? state.cells[rowStart + finalX]).owner - rowStart;
+    const changed = typedRow ? typedRow.some((cell, i) => cell !== base.cells[rowStart + i]) :
+        state.cells !== base.cells && !isDeepStrictEqual(base.cells, state.cells);
     // A same-space overwrite on an earlier row is a no-op on its own. If the
     // input did change the artwork, keep all the literal spaces in that input.
     if (changed) {
-        for (const index of typedSpaces) state.cells[index] = {...state.cells[index], explicitSpace: true};
+        const cells = typedRow || state.cells;
+        for (const index of typedSpaces) {
+            const i = typedRow ? index - rowStart : index;
+            cells[i] = {...cells[i], explicitSpace: true};
+        }
     }
-    const edited = changed ? sealState(state, profile, base) : base;
+    const edited = !changed ? base : typedRow ? replaceCapturedRow(base, profile, y, typedRow) : sealState(state, profile, base);
     let next = freeze({state: edited, cursor: {x: finalX, y, preferredX: finalX}, selection: {x: finalX, y, half: 0}, rectangle: null});
     if (!changed) next = freeze({...next, rectangle: snapshot.rectangle == null ? null : structuredClone(snapshot.rectangle)});
     const before = changed ? freeze(copyEditorContext(snapshot, base)) : null;

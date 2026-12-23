@@ -5,7 +5,7 @@
 function createViewportBands(render, mount) {
     const mounted = new Map();
     const bandHeight = render.bandRows * 20;
-    return (top, bottom) => {
+    const update = (top, bottom) => {
         const first = Math.floor(Math.max(0, top) / bandHeight) * bandHeight;
         const end = Math.min(bottom, render.height);
         for (const [offset, canvases] of mounted) {
@@ -21,6 +21,8 @@ function createViewportBands(render, mount) {
             if (!mounted.has(offset)) mounted.set(offset, mount(render.paintBand(offset / 20), offset));
         }
     };
+    update.at = offset => mounted.get(offset);
+    return update;
 }
 
 function mountBandCanvas(canvas, layer, offset) {

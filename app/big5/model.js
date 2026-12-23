@@ -30,14 +30,14 @@ function validateState(state, profile, revalidate = false) {
     validateCells(state, profile);
 }
 
-function validateCells(state, profile, previous = null) {
+function validateCells(state, profile, previous = null, start = 0, end = state?.cells?.length) {
     if (!state || typeof state !== "object") fail("INVALID_STATE", "Invalid state");
     validateDimensions(state.columns, state.rows);
     if (!Array.isArray(state.cells) || state.cells.length !== state.columns * state.rows) fail("INVALID_STATE", "Incomplete cell grid");
     if (profile && (state.profileId !== profile.id || state.profileHash !== profile.fingerprint)) fail("RESOURCE_MISMATCH", "State mapping profile differs");
     const keys = ["owner", "bytes", "fg", "bg", "blink"];
     const spaceKeys = [...keys, "explicitSpace"];
-    for (let i = 0; i < state.cells.length; i++) {
+    for (let i = start; i < end; i++) {
         const cell = state.cells[i];
         if (previous && cell === previous[i] && state.cells[i - 1] === previous[i - 1] &&
             state.cells[i + 1] === previous[i + 1]) continue;
@@ -104,6 +104,27 @@ function sealState(state, profile, base) {
     return state;
 }
 
+// A captured grid is already validated. Construct the new array ourselves
+// so only the replaced row needs to be inspected.
+function replaceCapturedRow(base, profile, y, row) {
+    if (!capturedStates.has(base) || capturedStates.get(base) !== profile ||
+        !Number.isInteger(y) || y < 0 || y >= base.rows || isProxy(row) ||
+        !Array.isArray(row) || Object.getPrototypeOf(row) !== Array.prototype ||
+        row.length !== base.columns || Reflect.ownKeys(row).length !== row.length + 1) fail("INVALID_STATE", "Invalid replacement row");
+    const cells = [...base.cells], start = y * base.columns, seen = new WeakSet();
+    for (let x = 0; x < base.columns; x++) {
+        const cell = propertyValue(row, x);
+        if (cell !== cells[start + x]) freezeData(cell, seen);
+        cells[start + x] = cell;
+    }
+    const state = {...base, cells};
+    validateCells(state, profile, base.cells, start, start + base.columns);
+    Object.freeze(cells);
+    Object.freeze(state);
+    capturedStates.set(state, profile);
+    return state;
+}
+
 function captureState(state, profile) {
     if (capturedStates.has(state) && (!profile || capturedStates.get(state) === profile)) return state;
     const copy = structuredClone(state);
@@ -133,4 +154,4 @@ function unitAt(state, x, y) {
         bytes: [...cell.bytes], attrs: state.cells.slice(i, i + cell.bytes.length).map(c => ({fg: c.fg, bg: c.bg, blink: c.blink}))});
 }
 
-module.exports = {GRID_LIMITS, gridContains, validateDimensions, blankCell, writtenSpace, sameCellContent, createBlank, validateState, captureState, sealState, unitAt};
+module.exports = {GRID_LIMITS, gridContains, validateDimensions, blankCell, writtenSpace, sameCellContent, createBlank, validateState, captureState, sealState, replaceCapturedRow, unitAt};

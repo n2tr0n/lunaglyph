@@ -64,3 +64,23 @@ test("sealing an editor draft cannot cache mutable descendants of frozen records
         assert.doesNotThrow(() => validateState(state, mapping));
     }
 });
+
+test("replacing a captured row preserves its neighbours and enforces Big5 row boundaries", () => {
+    const {replaceCapturedRow} = require("../../app/big5/model");
+    const p = profile();
+    const base = createBlank({columns: 3, rows: 3, profile: p, rendering: rendering()});
+    const bytes = [0xa2, 0x69];
+    const lead = {...base.cells[4], bytes}, trail = {...base.cells[5], owner: 4, bytes: null};
+    const row = [base.cells[3], lead, trail];
+    const next = replaceCapturedRow(base, p, 1, row);
+    assert.deepEqual(unitAt(next, 2, 1).bytes, [0xa2, 0x69]);
+    assert.equal(next.cells[3], base.cells[3]);
+    assert.equal(next.cells[6], base.cells[6]);
+    assert.deepEqual(base.cells[4].bytes, [32]);
+    row[1] = base.cells[4];
+    assert.equal(next.cells[4], lead);
+    assert.throws(() => { bytes[0] = 0; }, TypeError);
+    assert.throws(() => replaceCapturedRow(base, p, 1, [row[0], row[1], trail]), {code: "INVALID_STATE"});
+    assert.throws(() => replaceCapturedRow(base, p, 1, [row[0], row[1], {...lead, owner: 5}]), {code: "INVALID_STATE"});
+    assert.throws(() => replaceCapturedRow(structuredClone(base), p, 1, row), {code: "INVALID_STATE"});
+});

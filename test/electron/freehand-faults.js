@@ -15,10 +15,10 @@ function install() {
                 if (glyphGate) { const gate = glyphGate; glyphGate = null; gate.enter(); await gate.wait; if (gate.error) throw gate.error; }
                 if (glyphFailure) { glyphFailure = false; throw Error("Injected glyph preview failure"); }
                 return original.renderGlyph(request);
-            }, async render(state) {
+            }, async render(...args) {
                 if (renderGate) { const gate = renderGate; renderGate = null; gate.enter(); await gate.wait; }
                 if (failure) { failure = false; throw Object.assign(Error("Injected freehand render failure"), {code: "INJECTED_FREEHAND_RENDER"}); }
-                return original.render(state);
+                return original.render(...args);
             }});
             bundles.set(bundle, Object.freeze({...bundle, renderer}));
         }
