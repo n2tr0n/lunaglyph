@@ -54,6 +54,10 @@ npm start
 The fonts are included. Choose **File → New** to start drawing or **File → Open…**
 to edit existing artwork.
 
+For MCP, use the packaged LunaGlyph executable with `--mcp` (recommended).
+From a source checkout, pass the checkout path and `--mcp` to the local Electron
+executable. See the [MCP setup examples](docs/local-drawing-api.md#connect).
+
 ## Project status
 
 Development and testing focus on Linux. Windows and macOS still need testing.

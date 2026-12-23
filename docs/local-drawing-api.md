@@ -7,10 +7,31 @@ files with your normal permissions.
 
 ## Connect
 
-Point your MCP client at the LunaGlyph executable with `--mcp` as its only
-argument. From a source checkout with dependencies installed, use the absolute
-path to `node_modules/.bin/electron` as the command and pass the checkout path
-before `--mcp`. For example, in a client that uses `mcpServers`:
+### Packaged release (recommended)
+
+Configure your MCP client to launch the packaged LunaGlyph executable over
+stdio with `--mcp` as its only argument. For example, with the Linux AppImage
+and a client that uses `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "lunaglyph": {
+      "command": "/absolute/path/to/LunaGlyph.AppImage",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+For an installed release, use the absolute path to the installed executable
+instead. The packaged release does not need a source checkout or `npm ci`.
+
+### Source checkout
+
+Run `npm ci` in the checkout to install dependencies. Use the absolute path to
+`node_modules/.bin/electron` as the command and pass the checkout path before
+`--mcp`:
 
 ```json
 {
@@ -23,9 +44,10 @@ before `--mcp`. For example, in a client that uses `mcpServers`:
 }
 ```
 
-Use a graphical desktop session. API calls always target the window started for
-this connection. Prefer absolute file paths; relative paths use the launched
-process’s working directory.
+Both methods require a graphical desktop session. Let the MCP client launch
+LunaGlyph, then call `canvas` with `{}` to check the connection. API calls
+always target the window started for this connection. Prefer absolute file
+paths; relative paths use the launched process’s working directory.
 
 ## Tools
 
