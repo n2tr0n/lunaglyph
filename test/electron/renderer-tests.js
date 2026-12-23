@@ -4,6 +4,7 @@ const UPNG = require("upng-js");
 const {createRenderer} = require("../../app/big5/renderer");
 const {loadFontResource} = require("../../app/big5/font-resource");
 const {loadLocalConfig} = require("../../app/big5/profile-config");
+const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createBlank} = require("../../app/big5/model");
 const {applyOperation} = require("../../app/big5/operations");
 const {profile, rendering} = require("../big5/helpers");
@@ -11,7 +12,47 @@ const {profile, rendering} = require("../big5/helpers");
 function pixels(canvas) { return canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data; }
 const at = (bytes, x, y, width) => Array.from(bytes.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
 
+async function verifySharpDrawing() {
+    const {profile, rendering, renderer} = await loadResourceBundle(path.resolve("app/big5/data/private-slots-default-config.json"));
+    const attrs = [{fg: 15, bg: 0}, {fg: 10, bg: 4}];
+    const splitAt = (ink, x) => x < 10 ? (ink ? [255, 255, 255, 255] : [0, 0, 0, 255]) :
+        (ink ? [0, 255, 0, 255] : [0, 0, 128, 255]);
+    const shapes = [
+        ["─", (x, y) => y === 9], ["│", x => x === 10],
+        ["┌", (x, y) => y === 9 && x >= 10 || x === 10 && y >= 9],
+        ["┐", (x, y) => y === 9 && x <= 10 || x === 10 && y >= 9],
+        ["└", (x, y) => y === 9 && x >= 10 || x === 10 && y <= 9],
+        ["┘", (x, y) => y === 9 && x <= 10 || x === 10 && y <= 9],
+        ["├", (x, y) => x === 10 || y === 9 && x >= 10],
+        ["┤", (x, y) => x === 10 || y === 9 && x <= 10],
+        ["┬", (x, y) => y === 9 || x === 10 && y >= 9],
+        ["┴", (x, y) => y === 9 || x === 10 && y <= 9],
+        ["┼", (x, y) => x === 10 || y === 9],
+        ["╱", (x, y) => x + y === 19], ["╲", (x, y) => x === y],
+        ["╳", (x, y) => x === y || x + y === 19]
+    ];
+    for (const [glyph, covers] of shapes) {
+        const {bytes} = profile.entries().find(entry => entry.unicode === glyph);
+        const preview = pixels((await renderer.renderGlyph({bytes, rendering, attrs})).canvas);
+        for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) {
+            assert.deepEqual(at(preview, x, y, 20), splitAt(covers(x, y), x), `${glyph} at ${x},${y}`);
+        }
+        const state = applyOperation(createBlank({columns: 2, rows: 1, profile, rendering}),
+            {type: "place", x: 0, y: 0, bytes, attrs}, profile).state;
+        assert.deepEqual(pixels((await renderer.render(state)).canvases[0]), preview);
+        const png = UPNG.decode(Uint8Array.from(await renderer.exportPng(state)).buffer);
+        assert.deepEqual(new Uint8Array(UPNG.toRGBA8(png)[0]), Uint8Array.from(preview));
+    }
+    for (const glyph of ["═", "╔", "╭", "中"]) {
+        const {bytes} = profile.entries().find(entry => entry.unicode === glyph);
+        const white = [{fg: 15, bg: 0}, {fg: 15, bg: 0}];
+        const preview = pixels((await renderer.renderGlyph({bytes, rendering, attrs: white})).canvas);
+        assert.ok(preview.some((value, i) => i % 4 === 0 && value > 0 && value < 255), `${glyph} retains blended edges`);
+    }
+}
+
 async function run() {
+    await verifySharpDrawing();
     const config = await loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG || path.resolve(".local-corpus/moebius-experiment/profile-v1/config.json"));
     const font = await loadFontResource(config);
     assert.equal(font.faceName, "AR PL UMing CN");

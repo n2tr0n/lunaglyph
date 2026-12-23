@@ -1,5 +1,12 @@
 const {fail} = require("./util");
 
+const CONVERTER_GEOMETRY = "converter-shapes-v1";
+const SHARP_DRAWING_GEOMETRY = "sharp-drawing-v1";
+const lightBoxArms = new Map([
+    ["─", "LR"], ["│", "UD"], ["┌", "RD"], ["┐", "LD"], ["└", "RU"], ["┘", "LU"],
+    ["├", "URD"], ["┤", "ULD"], ["┬", "LRD"], ["┴", "LRU"], ["┼", "LRUD"]
+]);
+
 // Independently expressed pixel coverage for converter-shapes-v1. Coordinates
 // describe inclusive integer edges, not idealized Unicode fractional coverage.
 function geometricMask(unicode, width = 20, height = 20) {
@@ -20,4 +27,21 @@ function geometricMask(unicode, width = 20, height = 20) {
     else return null;
     return Uint8Array.from({length: width * height}, (_, i) => covers(i % width, Math.floor(i / width)) ? 255 : 0);
 }
-module.exports = {geometricMask};
+function sharpDrawingMask(unicode, width, height) {
+    if (width !== 20 || height !== 20) return null;
+    const arms = lightBoxArms.get(unicode);
+    let covers;
+    if (arms) {
+        // Match the native straight-line centres and extend each arm to its tile edge.
+        const left = arms.includes("L"), right = arms.includes("R");
+        const up = arms.includes("U"), down = arms.includes("D");
+        covers = (x, y) => y === 9 && (left && x <= 10 || right && x >= 10) ||
+            x === 10 && (up && y <= 9 || down && y >= 9);
+    } else if (unicode === "╱") covers = (x, y) => x + y === 19;
+    else if (unicode === "╲") covers = (x, y) => x === y;
+    else if (unicode === "╳") covers = (x, y) => x === y || x + y === 19;
+    else return null;
+    return Uint8Array.from({length: 400}, (_, i) => covers(i % 20, Math.floor(i / 20)) ? 255 : 0);
+}
+
+module.exports = {geometricMask, sharpDrawingMask, CONVERTER_GEOMETRY, SHARP_DRAWING_GEOMETRY};

@@ -99,7 +99,9 @@ app.whenReady().then(async () => {
         assert.equal(identity.profileHash, configurationIdentity.profileHash);
         assert.equal(identity.rendering.fontHash, 'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
         assert.equal(identity.rendering.faceIndex, 0); assert.equal(identity.rendering.cellWidth, 10); assert.equal(identity.rendering.cellHeight, 20);
-        assert.equal(identity.rendering.baselinePx, 17); assert.equal(identity.rendering.geometryVersion, 'converter-shapes-v1');
+        const geometryVersion = configurationIdentity.observedGlyphPolicy === 'observed-ptt-digits-defined-private-slots-v1' ?
+            'sharp-drawing-v1' : 'converter-shapes-v1';
+        assert.equal(identity.rendering.baselinePx, 17); assert.equal(identity.rendering.geometryVersion, geometryVersion);
         assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-28.0.0-chrome-120.0.6099.56-software');
         assert.deepEqual(identity.rendering.palette, require('../big5/helpers').palette);
         console.log('RESOURCE:', JSON.stringify(identity));

@@ -1,5 +1,5 @@
 const {captureState} = require("./model");
-const {geometricMask} = require("./geometry");
+const {geometricMask, sharpDrawingMask, CONVERTER_GEOMETRY, SHARP_DRAWING_GEOMETRY} = require("./geometry");
 const {fail} = require("./util");
 const {encodePng} = require("./png-encode");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
@@ -8,7 +8,7 @@ const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFo
 const palette = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"];
 const EAGER_CELLS = 24_000, BAND_ROWS = 16, EAGER_BAND_ROWS = 100;
 
-function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFactory = () => document.createElement("canvas")}) {
+function createRenderer({profile, font, supplement, observedGlyphFonts, geometryVersion = CONVERTER_GEOMETRY, canvasFactory = () => document.createElement("canvas")}) {
     const policy=observedGlyphFonts ? observedPolicy(observedGlyphFonts.policyId) : null;
     if(!compatibleMapping(policy?.policyId,profile.id,profile.fingerprint)) fail("RESOURCE_MISMATCH","Incompatible observed glyph mapping");
     if(usesPttDigitMapping(policy?.policyId)&&!candidateBaseMatches(font.fontHash,font.faceIndex))
@@ -36,7 +36,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         if (!r || r.fontHash !== font.fontHash || r.faceIndex !== font.faceIndex) fail("RESOURCE_MISMATCH", "Rendering requires a different pinned font face");
         if (r.id !== renderingId || !sameSupplement(r.supplement, descriptor)) fail("RESOURCE_MISMATCH", "Rendering requires an exact supplement configuration");
         if (r.cellWidth !== 10 || r.cellHeight !== 20 || r.fontSize !== 20 ||
-            r.geometryVersion !== "converter-shapes-v1" || !Number.isFinite(r.baselinePx) || r.baselinePx < 0 || r.baselinePx > 20 ||
+            r.geometryVersion !== geometryVersion || !Number.isFinite(r.baselinePx) || r.baselinePx < 0 || r.baselinePx > 20 ||
             !Array.isArray(r.palette) || r.palette.length !== 16 || r.palette.some((color, i) => typeof color !== "string" || color.toLowerCase() !== palette[i])) fail("INVALID_RENDERING", "Unsupported rendering profile");
     }
     function eligibleGlyph(entry,bytes) {
@@ -47,11 +47,16 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         if (supplement && supplementIdentityFor(bytes) === entry.unicode) return {face:supplement,baselinePx:descriptor.baselinePx};
         return null;
     }
+    function drawingMask(entry) {
+        const width = entry.width * 10;
+        return geometricMask(entry.unicode, width, 20) ??
+            (geometryVersion === SHARP_DRAWING_GEOMETRY ? sharpDrawingMask(entry.unicode, width, 20) : null);
+    }
     function glyphStatus(bytes) {
         const entry = profile.lookup(bytes);
         if (!entry) fail("INVALID_INPUT", "Character is outside the active profile");
         const available = !isRetiredPrivatePair(entry) &&
-            (isPrivateSlot(policy?.policyId,entry) || !!geometricMask(entry.unicode, entry.width * 10, 20) || font.hasGlyph(entry.unicode) || !!eligibleGlyph(entry, bytes));
+            (isPrivateSlot(policy?.policyId,entry) || !!drawingMask(entry) || font.hasGlyph(entry.unicode) || !!eligibleGlyph(entry, bytes));
         return Object.freeze({available, reason: available ? null : "MISSING_GLYPH"});
     }
     const blankPrivateMask = new Uint8Array(20 * 20);
@@ -65,7 +70,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, canvasFa
         const key = `${r.baselinePx}:${glyphWidth}:${eligible?.face.family ?? ""}:${eligible?.baselinePx ?? ""}:${eligible?.fontSize ?? 20}:${entry.unicode}`;
         let mask = masks.get(key);
         if (!mask) {
-            mask = geometricMask(entry.unicode, glyphWidth, 20);
+            mask = drawingMask(entry);
             if (!mask) {
                 const face = font.hasGlyph(entry.unicode) ? font : eligible?.face;
                 if (!face) fail("MISSING_GLYPH", "Pinned face lacks a supported character");
