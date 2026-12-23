@@ -527,7 +527,10 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     }
     function showArtwork(render) {
         if (render?.patch) {
-            if (render.patch.base === displayedArtwork?.state) { patchArtwork(render); return; }
+            // A row patch cannot add or remove the hidden phase's canvas bands.
+            if (render.patch.base === displayedArtwork?.state && render.hasBlink === displayedArtwork.hasBlink) {
+                patchArtwork(render); return;
+            }
             render = render.full();
         }
         displayedArtwork = render;
