@@ -20,7 +20,7 @@ function createControlAccess(document) {
     }
     return ({id, operation = "click", value}) => {
         const visible = [...document.querySelectorAll(selector)].filter(element =>
-            !element.closest('[hidden],[inert],[data-big5-input-owned]') && element.getClientRects().length &&
+            !element.closest('[hidden],[inert],[data-big5-input-owned],[data-drawing-client-local]') && element.getClientRects().length &&
             document.defaultView.getComputedStyle(element).visibility === "visible");
         if (id === undefined) return {ok: true, controls: visible.map(describe)};
         const element = visible.find(item => describe(item).id === id);

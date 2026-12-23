@@ -76,19 +76,23 @@ separately. It closes a fresh test window after a successful check.
 
 ### Attach to an open window
 
-On Unix desktops, choose **File → Connect Drawing Client** in the document
-you want to share. The File menu shows its session ID and connection state.
-For a window originally created with `--mcp`, closing the client's stdin
-already leaves the window available. Reconnect with `--mcp-attach` instead of
-`--mcp`; from source, keep the checkout path as the first argument. If several
-windows are available, use `--mcp-attach=<sessionId>`. Call `canvas` to confirm
-the target before editing.
+On Unix desktops, choose **File → Connect Drawing Client…** in the drawing
+you want to share. In the dialog, choose **Copy connection settings** and use
+the copied `command` and `args` for the `lunaglyph` entry in your MCP client.
+The settings point to that drawing, even if other drawings are open. The
+dialog shows **Waiting for a client** or **Connected**. Expand **Connection
+details** if you need to see the **Session ID**.
 
-Only one client can be connected to a window at a time. Attach keeps the same
-unsaved drawing and undo history, and fails if the window is closed or still
-has a client. It does not create a new window. **File → Disconnect Drawing
-Client** stops sharing a regular desktop window. Opening another file or
-reverting in that window also stops sharing. Opt in again for the new session.
+**Close** dismisses the dialog and keeps sharing. Select **Sharing** in the
+status bar or **File → Drawing Client…** to reopen it. **Stop sharing**
+disconnects the client and keeps the drawing and undo history. Opening
+another file or reverting in that window also stops sharing.
+
+For a window originally created with `--mcp`, closing the client's stdin
+leaves the window available. Reconnect with `--mcp-attach` instead of `--mcp`;
+from source, keep the checkout path as the first argument. To pick a specific
+window, use `--mcp-attach=<sessionId>`. Only one client can be connected to a
+window at a time. Call `canvas` to confirm the target before editing.
 
 On Windows, continue in the open editor to keep its undo history. You can save a
 copy and reopen it in a working MCP session, but that starts a separate window

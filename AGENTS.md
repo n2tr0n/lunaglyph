@@ -15,9 +15,9 @@ your MCP client to launch one of these commands over stdio:
   Replace `<repo>` with the absolute checkout path.
 
 Call `canvas` with `{}` to confirm the target. On Unix, use **File → Connect
-Drawing Client** and `--mcp-attach` to work on an existing window. Use `--mcp`
-for new artwork. Windows attach is unavailable; report connection errors
-before editing. See the [local drawing API guide](docs/local-drawing-api.md)
+Drawing Client… → Copy connection settings** to work on an existing window.
+Use `--mcp` for new artwork. Windows attach is unavailable; report connection
+errors before editing. See the [local drawing API guide](docs/local-drawing-api.md)
 for the smoke command, compact block drawing, and scoped recolour.
 
 ## Tests

@@ -3,7 +3,7 @@ const {spawn} = require("node:child_process");
 const {once} = require("node:events");
 const path = require("node:path");
 const {createInterface} = require("node:readline");
-const {app} = require("electron");
+const {app, clipboard} = require("electron");
 app.setName(require("../../package.json").productName);
 const {new_document_window} = require("../../app/moebius");
 const menu = require("../../app/menu");
@@ -14,11 +14,29 @@ const runInEditor = (win, script) => win.webContents.executeJavaScript(`require(
 
 app.whenReady().then(async () => {
     const target = await new_document_window(), other = await new_document_window();
-    const toggleClient = win => Promise.all(menu.listeners("toggle_drawing_client").map(listener => listener(win)));
+    const showClient = win => Promise.all(menu.listeners("show_drawing_client").map(listener => listener(win)));
     await runInEditor(target, `await ui.command({type:"place", x:0, y:0, bytes:[65], attrs:[{fg:1,bg:0}]});`);
     await runInEditor(other, `await ui.command({type:"place", x:0, y:0, bytes:[66], attrs:[{fg:1,bg:0}]});`);
-    await toggleClient(target);
-    const client = spawn(process.execPath, [root, "--mcp-attach"], {cwd: root, stdio: ["pipe", "pipe", "pipe"]});
+    const attach = require("../../app/local-drawing-attach");
+    const start = attach.startAttachableDrawing;
+    try {
+        attach.startAttachableDrawing = async () => { throw Error("The connection folder is unavailable."); };
+        await showClient(other);
+        assert.deepEqual(await runInEditor(other, `
+            return [document.querySelector("#drawing-client-status").textContent,
+                document.querySelector("#drawing-client-feedback").textContent,
+                document.querySelector("#drawing-client-copy").disabled];
+        `), ["Could not start sharing", "The connection folder is unavailable.", true]);
+    } finally { attach.startAttachableDrawing = start; }
+    await showClient(other);
+    await showClient(target);
+    assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-dialog")?.open ?? false;`), true);
+    assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-status").textContent;`), "Waiting for a client");
+    await runInEditor(target, `document.querySelector("#drawing-client-copy").click(); document.querySelector("#drawing-client-close").click();`);
+    const setup = JSON.parse(clipboard.readText());
+    assert.match(setup.args.at(-1), /^--mcp-attach=\d+-\d+$/);
+    assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-indicator").hidden;`), false);
+    const client = spawn(setup.command, setup.args, {cwd: root, stdio: ["pipe", "pipe", "pipe"]});
     const lines = createInterface({input: client.stdout});
     let stderr = "";
     client.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
@@ -44,6 +62,12 @@ app.whenReady().then(async () => {
         send({method: "notifications/initialized"});
         const canvas = await call("canvas", {x: 0, y: 0, width: 1, height: 1});
         assert.equal(canvas.windowId, target.id);
+        await runInEditor(target, `document.querySelector("#drawing-client-indicator").click();`);
+        assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-status").textContent;`), "Connected");
+        assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-session-id").textContent;`), canvas.sessionId);
+        const inventory = await call("controls", {});
+        assert.equal(inventory.controls.some(control => control.name === "drawing-client-stop"), false);
+        await runInEditor(target, `document.querySelector("#drawing-client-close").click();`);
         assert.equal(canvas.dirty, true);
         assert.deepEqual(canvas.units[0].bytes, [65]);
         const replacement = await request("tools/call", {name: "editor", arguments: {action: "new", discard: true}});
@@ -51,9 +75,10 @@ app.whenReady().then(async () => {
         const {previewId} = await call("editor", {action: "previewRecolor", mask: [{x: 0, y: 0, length: 1}], replacements: {fg: {"1": 2}}});
         assert.equal((await call("editor", {action: "applyRecolor", previewId})).affectedCells, 1);
         const exited = once(client, "exit");
-        client.stdin.end();
+        await runInEditor(target, `document.querySelector("#drawing-client-indicator").click(); document.querySelector("#drawing-client-stop").click();`);
         assert.equal((await exited)[0], 0);
-        await toggleClient(target);
+        assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-indicator").hidden;`), true);
+        await runInEditor(other, `document.querySelector("#drawing-client-stop").click();`);
         target.focus();
         await runInEditor(target, `ui.focusArtwork();`);
         const modifiers = [process.platform === "darwin" ? "meta" : "control"];

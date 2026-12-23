@@ -308,6 +308,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     doc.win.setTitle(`${status.dirty ? "* " : ""}${name} — ${productName}`);
     try { doc.drawingClient?.setName(name); }
     catch (error) { console.error(`Could not update drawing session name: ${error.message}`); }
+    if (doc.drawingClient && doc.drawingClientName !== name) publishDrawingClient(doc);
     menu.update_state(doc);
 });
 electron.ipcMain.on("big5_reference_state", (event, payload) => {
@@ -337,12 +338,41 @@ electron.ipcMain.on("lunaglyph_mcp_document_changed", (event, payload) => {
     big5Window(event, payload.id)?.stopDrawingClient?.();
 });
 
-menu.on("toggle_drawing_client", async win => {
+function publishDrawingClient(doc, {show = false, error} = {}) {
+    const win = doc.win;
+    if (docs[win.id] !== doc || win.isDestroyed()) return;
+    const file = doc.file || doc.sourcePath;
+    const name = file ? path.basename(file) : "Untitled";
+    const sessionId = doc.drawingClient?.sessionId;
+    const phase = error ? "error" : sessionId ? (doc.drawingClientConnected ? "connected" : "waiting") :
+        doc.drawingClientStarting ? "starting" : "stopped";
+    doc.drawingClientName = name;
+    const args = process.defaultApp ? [path.resolve(__dirname, "..")] : [];
+    const command = !process.defaultApp && path.isAbsolute(process.env.APPIMAGE || "") ? process.env.APPIMAGE : process.execPath;
+    win.send("lunaglyph_drawing_client_state", {name, phase, show, error, sessionId,
+        canStop: !!sessionId && !doc.mcpBusy,
+        ...(sessionId && {settings: {command, args: [...args, `--mcp-attach=${sessionId}`]}})
+    });
+}
+
+electron.ipcMain.handle("lunaglyph_stop_drawing_client", (event, payload) => {
+    if (!payloadKeys(payload, ["id", "sessionId"])) return {ok: false, message: "Cannot stop this sharing session."};
+    const doc = big5Window(event, payload.id);
+    if (!doc?.drawingClient || doc.drawingClient.sessionId !== payload.sessionId) {
+        return {ok: false, message: "This drawing is no longer shared."};
+    }
+    if (doc.mcpBusy) return {ok: false, message: "An edit is in progress. Try again when it finishes."};
+    doc.stopDrawingClient();
+    return {ok: true};
+});
+
+menu.on("show_drawing_client", async win => {
     const doc = docs[win.id];
     if (win32 || !doc?.ready || doc.mcp || doc.mcpBusy || doc.closeRequested || doc.drawingClientStarting) return;
-    if (doc.stopDrawingClient) return doc.stopDrawingClient();
+    if (doc.drawingClient) return publishDrawingClient(doc, {show: true});
     doc.drawingClientStarting = true;
     menu.update_state(doc);
+    publishDrawingClient(doc, {show: true});
     const {connectDrawingWindow} = require("./local-drawing-window");
     const {startAttachableDrawing} = require("./local-drawing-attach");
     const bridge = connectDrawingWindow(electron.ipcMain, async bind => {
@@ -353,9 +383,10 @@ menu.on("toggle_drawing_client", async win => {
         }, busy => {
             doc.mcpBusy = busy;
             if (!win.isDestroyed()) menu.update_state(doc);
+            if (doc.drawingClient) publishDrawingClient(doc);
         }, true);
     }, {onDisconnected() { if (doc.stopDrawingClient === stop) stop(); }});
-    function stop() {
+    function stop(error) {
         const transport = doc.drawingClient;
         doc.drawingClient = null;
         doc.stopDrawingClient = null;
@@ -364,6 +395,7 @@ menu.on("toggle_drawing_client", async win => {
         transport?.close();
         doc.drawingClientConnected = false;
         if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);
+        publishDrawingClient(doc, {error});
     }
     doc.stopDrawingClient = stop;
     try {
@@ -377,14 +409,16 @@ menu.on("toggle_drawing_client", async win => {
             name: doc.file || doc.sourcePath ? path.basename(doc.file || doc.sourcePath) : "Untitled",
             onConnectionChange(connected) {
                 doc.drawingClientConnected = connected;
-                if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);
+                if (doc.drawingClient) publishDrawingClient(doc);
             }
         });
         if (doc.stopDrawingClient !== stop) transport.close();
-        else doc.drawingClient = transport;
+        else {
+            doc.drawingClient = transport;
+            publishDrawingClient(doc);
+        }
     } catch (error) {
-        stop();
-        if (!win.isDestroyed()) void electron.dialog.showMessageBox(win, {type: "error", message: "Cannot connect a drawing client", detail: error.message});
+        stop(error.message);
     } finally {
         doc.drawingClientStarting = false;
         if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);

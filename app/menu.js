@@ -90,13 +90,10 @@ class MenuEvent extends events.EventEmitter {
         for (const [id, enabled] of Object.entries(values)) {
             const item = doc.menu.getMenuItemById(id); if (item) item.enabled = enabled;
         }
-        const drawingClient = doc.menu.getMenuItemById("toggle_drawing_client");
+        const drawingClient = doc.menu.getMenuItemById("show_drawing_client");
         if (drawingClient) {
             drawingClient.enabled = editable && !doc.mcp && !doc.mcpBusy && !doc.drawingClientStarting && !doc.closeRequested;
-            drawingClient.label = doc.drawingClient ? `Disconnect Drawing Client (${doc.drawingClientConnected ? "connected" : "waiting"})` : "Connect Drawing Client";
-            const session = doc.menu.getMenuItemById("drawing_client_session");
-            session.visible = !!doc.drawingClient;
-            if (doc.drawingClient) session.label = `Drawing session: ${doc.drawingClient.sessionId}`;
+            drawingClient.label = doc.drawingClient ? "Drawing Client…" : "Connect Drawing Client…";
         }
         const insert = doc.menu.getMenuItemById("toggle_insert_mode");
         if (insert) insert.checked = doc.editMode === "insert";
@@ -138,8 +135,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
                 {label: "Export PNG…", id: "export_png", accelerator: "CmdorCtrl+Shift+E", enabled: false, click: command("exportPng")},
                 ...(process.platform === "win32" ? [] : [
-                    {label: "Connect Drawing Client", id: "toggle_drawing_client", enabled: false, click() {event.emit("toggle_drawing_client", win);}},
-                    {label: "Drawing session", id: "drawing_client_session", enabled: false, visible: false}
+                    {label: "Connect Drawing Client…", id: "show_drawing_client", enabled: false, click() {event.emit("show_drawing_client", win);}}
                 ]),
                 {label: "Close", id: "close_document", accelerator: "CmdorCtrl+W", click() {win.close();}},
             ]},
