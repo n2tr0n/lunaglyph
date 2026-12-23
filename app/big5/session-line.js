@@ -78,9 +78,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                 const version = line.version, halfBlock = line.command.mode === "half-block", replace = line.command.mode === "replace", brush = line.command.mode === "character" ?
                     {bytes: line.command.bytes, ...(line.command.attrs ? {attrs: line.command.attrs} : {fg: line.command.fg, bg: line.command.bg})} :
                     line.command.mode === "blink" || replace ? null : {paintFg: line.command.paintFg, paintBg: line.command.paintBg, fg: line.command.fg, bg: line.command.bg,
-                        // Shapes always target whole owners. OFF supplies uniform Right;
-                        // Draw/standalone Colorize retain their absent-Right cell semantics.
-                        right: line.command.right || {fg: line.command.fg, bg: line.command.bg}};
+                        ...(line.command.right ? {right: line.command.right} : {})};
                 const shape = family(line.command);
                 const targets = halfBlock ? [] : (shape === "Ellipse" ? createEllipseTargets : shape === "Rectangle" ? createRectangleTargets : createLineTargets)({...line.base.state,
                     width: line.command.mode === "character" ? brush.bytes.length : 1, origin: line.command.origin, endpoint: line.endpoint, fill: line.command.fill});
@@ -90,7 +88,8 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                 for (let i = 0; i < targets.length; i += 128) {
                     const batch = targets.slice(i, i + 128);
                     const result = replace ? planReplaceWorkBatch(replaceWork, batch) : line.command.mode === "blink" ? planBlinkBatch(working, {blink: line.command.blink, targets: batch}, line.profile) :
-                        (line.command.mode === "character" ? planFreehandBatch : planColorizeBatch)(working, {brush, targets: batch}, line.profile);
+                        line.command.mode === "character" ? planFreehandBatch(working, {brush, targets: batch}, line.profile) :
+                            planColorizeBatch(working, {brush, targets: batch}, line.profile, {wholeCharacter: true});
                     if (replace) { replaceWork = result.work; replaceResult = result; }
                     working = result.snapshot; skipped.push(...result.skipped);
                 }

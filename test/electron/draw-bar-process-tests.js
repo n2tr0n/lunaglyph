@@ -8,7 +8,7 @@ app.setPath('userData', fs.mkdtempSync('/tmp/opencode/draw-bar-user-'));
 const watchdog = setTimeout(() => { console.error('Draw bar timeout'); app.exit(1); }, 115000);
 app.whenReady().then(async () => {
     const main = require('../../app/moebius');
-    const win = await main.new_document_window({backend: 'big5', configPath: path.resolve('app/big5/data/default-config.json')});
+    const win = await main.new_document_window({backend: 'big5', configPath: path.resolve(process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/private-slots-default-config.json')});
     const controller = `require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready`;
     const js = source => win.webContents.executeJavaScript(source);
     const idle = () => js(`${controller}.then(ui=>ui.idle())`);
@@ -34,9 +34,10 @@ app.whenReady().then(async () => {
     await click('#big5-drawing-right-fg'); await click('[data-draw-color="3"]');
     await click('#big5-drawing-right-bg');
     await command({type:'setTypingColors',fg:12,bg:1}); await idle();
-    assert.deepEqual(await js("[...document.querySelectorAll('[data-draw-color]')].filter(n=>n.disabled).map(n=>Number(n.dataset.drawColor))"), [], 'Right BG accepts all sixteen selections; consumers resolve stored attributes');
+    assert.deepEqual(await js("[...document.querySelectorAll('[data-draw-color]:not([disabled])')].map(n=>Number(n.dataset.drawColor)).sort((a,b)=>a-b)"), [0,1,2,3,4,5,6,7], 'Right BG offers only the eight background colors');
     await click('[data-draw-color="6"]');
     await click('#big5-drawing-right-fg');
+    assert.equal(await js("document.querySelectorAll('[data-draw-color]:not([disabled])').length"),16,'Right FG offers all sixteen foreground colors');
     assert.equal(await js("document.getElementById('big5-tool-select').disabled"),true,'palette owns modal input; sidebar cannot steal it');
     const blocked = await state();
     win.webContents.sendInputEvent({type:'keyDown',keyCode:'A'}); win.webContents.sendInputEvent({type:'char',keyCode:'a'}); await idle();
@@ -48,6 +49,7 @@ app.whenReady().then(async () => {
         win.webContents.sendInputEvent({type, ...point, button:'left', clickCount:1, ...(type==='mouseMove'?{modifiers:['leftButtonDown']}:{})});
         await frame(); await idle();
     };
+    await command({type:'setTypingColors',fg:12,bg:9}); await idle();
     await pointer('mouseDown', 3); await pointer('mouseMove', 7); await pointer('mouseUp', 7);
     let painted = await state();
     for (const x of [3,5,7]) assert.deepEqual(painted.cells.slice(80+x,82+x), [{blink: false, owner:80+x,bytes:[162,204],fg:12,bg:1},{blink: false, owner:80+x,bytes:null,fg:3,bg:6}], 'sidebar owns LEFT, independent palette owns RIGHT');
@@ -55,6 +57,7 @@ app.whenReady().then(async () => {
     await command({type:'undo'}); assert.deepEqual(await state(),before,'one Undo removes entire gesture');
     await command({type:'redo'}); assert.deepEqual(await state(),painted);
     await click('#big5-drawing-split');
+    await command({type:'setTypingColors',fg:12,bg:1}); await idle();
     await pointer('mouseDown',3); await pointer('mouseUp',3);
     assert.deepEqual((await state()).cells.slice(83,85),[{blink: false, owner:83,bytes:[162,204],fg:12,bg:1},{blink: false, owner:83,bytes:null,fg:12,bg:1}], 'click overwrites existing artwork with uniform sidebar colours');
     const chosen = await js("document.getElementById('big5-draw-glyph').getAttribute('aria-label')");

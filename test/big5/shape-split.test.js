@@ -25,12 +25,15 @@ for (const family of ['Line','Rectangle','Ellipse']) {
     });
     for (const split of [false,true]) for (const [paintFg,paintBg] of [[true,false],[false,true],[true,true],[false,false]]) {
         test(`${family} Colorize owner from continuation split=${split} masks=${paintFg}/${paintBg}`, async () => {
-            const {s,begin,end} = setup(family,'colorize',{x:3,y:0},{paintFg,paintBg,...(split ? {right:{fg:12,bg:1}} : {})});
+            const {s,begin,end} = setup(family,'colorize',{x:3,y:0},{bg:11,paintFg,paintBg,...(split ? {right:{fg:12,bg:9}} : {})});
             await s.dispatch({type:'place',x:2,y:0,bytes:[162,204],attrs:[{fg:9,bg:4, blink: false},{fg:14,bg:2, blink: false}]});
             await s.dispatch({type:'place',x:20,y:0,bytes:[65]}); await s.dispatch({type:'undo'});
             const before = context(s), want = structuredClone(before);
             if(paintFg){want.state.cells[2].fg=6;want.state.cells[3].fg=split?12:6;}
-            if(paintBg){want.state.cells[2].bg=3;want.state.cells[3].bg=split?1:3;}
+            if(paintBg){
+                want.state.cells[2].bg=3;want.state.cells[3].bg=split?1:3;
+                want.state.cells[2].blink=want.state.cells[3].blink=!split;
+            }
             assert.equal((await s.dispatch(begin)).ok,true); await s.dispatch(end); assert.deepEqual(context(s),want);
             if(paintFg||paintBg){await s.dispatch({type:'undo'});assert.deepEqual(context(s),before);await s.dispatch({type:'redo'});assert.deepEqual(context(s),want);}
             else assert.equal(s.snapshot().canRedo,true);

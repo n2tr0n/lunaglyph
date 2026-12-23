@@ -83,6 +83,8 @@ For example, make a star look as if light falls on it from the left:
 You can also give the two halves different backgrounds. Turn off **Split
 color** to use the sidebar colours across the whole character. One-cell
 characters always use the sidebar colours.
+Split colour uses the eight normal backgrounds and does not add blinking.
+Split Colorize preserves any Blink already on the character.
 
 ## Edit text and selections
 

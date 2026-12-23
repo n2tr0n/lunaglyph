@@ -77,8 +77,30 @@ test('all sixteen raw BG choices and split Right pass colour command ingress, ca
 test('split Colorize resolves each physical half while retaining original bytes and separate flags',()=>{
     const s=base(),state=applyOperation(s.state,{type:'place',x:0,y:0,bytes:[0xa2,0xcc],attrs:[{fg:9,bg:1,blink:false},{fg:3,bg:2,blink:true}]},p).state;
     const before=createEditorSnapshot(state,{},p),r=planColorizeBatch(before,{brush:{fg:14,bg:12,paintFg:false,paintBg:true,right:{fg:2,bg:4}},targets:[{x:1,y:0}]},p);
-    assert.deepEqual(r.snapshot.state.cells.slice(0,2),[{owner:0,bytes:[0xa2,0xcc],fg:9,bg:4,blink:true},{owner:0,bytes:null,fg:3,bg:4,blink:true}]);
+    assert.deepEqual(r.snapshot.state.cells.slice(0,2),[{owner:0,bytes:[0xa2,0xcc],fg:9,bg:4,blink:false},{owner:0,bytes:null,fg:3,bg:4,blink:true}]);
     assert.deepEqual(r.transaction.before,before);
+});
+test('split Colorize saves steady yellow on dark red between Big5 bytes', () => {
+    const {createProfile} = require('../../app/big5/profile');
+    const {profileData} = require('./helpers');
+    const {importAnsi} = require('../../app/big5/import');
+    const {encodeAnsi} = require('../../app/big5/ansi-write');
+    const data = profileData();
+    const profile = createProfile({...data, pairs: {...data.pairs, a4eb: '月', afbe: '紋'}});
+    const settings = rendering();
+    const source = Buffer.from('\xa4\xeb\r\n\xaf\xbe', 'latin1');
+    const before = createEditorSnapshot(importAnsi(source, profile, settings), {}, profile);
+    const {snapshot} = planColorizeBatch(before, {
+        brush: {fg: 0, bg: 1, paintFg: true, paintBg: true, right: {fg: 11, bg: 9}},
+        targets: [{x: 0, y: 0}, {x: 1, y: 1}]
+    }, profile);
+    const saved = encodeAnsi(snapshot.state, {profile, rendering: settings});
+    assert.ok(saved.includes(Buffer.from('\xa4\x1b[0;1;33;41m\xeb', 'latin1')));
+    assert.ok(saved.includes(Buffer.from('\xaf\x1b[0;1;33;41m\xbe', 'latin1')));
+    const reopened = importAnsi(saved, profile, settings);
+    for (const owner of [0, reopened.columns]) {
+        assert.deepEqual(reopened.cells[owner + 1], {owner, bytes: null, fg: 11, bg: 1, blink: false});
+    }
 });
 test('bright insert keeps shifted flags and leaves an edge-split cleanup space nonblinking',()=>{
     const s=base(),state=applyOperation(s.state,{type:'place',x:4,y:0,bytes:[0xa2,0xcc],attrs:[{fg:9,bg:1,blink:true},{fg:3,bg:2,blink:true}]},p).state;

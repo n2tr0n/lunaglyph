@@ -2,7 +2,7 @@ const {createCharacterCatalog, builtInBank} = require("./character-banks");
 const {BANK_GROUP_IDS} = require("./bank-preferences");
 const {createCharacterBankView} = require("./character-bank-view");
 const {captureDrawingAttrs} = require("./drawing-attributes");
-const {characterAttrs, previewColours, stepColour} = require("./colour-selection");
+const {characterAttrs, cleanupAttrs, previewColours, stepColour} = require("./colour-selection");
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createAttributePicker} = require("./attribute-picker-view");
@@ -286,8 +286,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const rectangleTool = () => ["rectangle-character", "rectangle-colorize", "rectangle-blink", "rectangle-half-block", "rectangle-replace"].includes(getTool());
     const ellipseTool = () => ["ellipse-character", "ellipse-colorize", "ellipse-blink", "ellipse-half-block", "ellipse-replace"].includes(getTool());
     function drawingAttrs(entry) {
-        const selections = drawingSplit ? [typingColors(), drawingRight].slice(0, entry.width) : Array.from({length:entry.width}, () => typingColors());
-        return captureDrawingAttrs(selections.map(characterAttrs), entry.width);
+        if (drawingSplit && entry.width === 2) {
+            return captureDrawingAttrs([typingColors(), drawingRight].map(cleanupAttrs), entry.width);
+        }
+        return captureDrawingAttrs(Array.from({length:entry.width}, () => characterAttrs(typingColors())), entry.width);
     }
     const previewAttrs = entry => drawingTool() || lineTool() || rectangleTool() || ellipseTool() ? drawingAttrs(entry) : Array.from({length:entry.width}, () => characterAttrs(typingColors()));
     const brushKey = entry => `${getTool()}:${JSON.stringify(previewAttrs(entry))}`;

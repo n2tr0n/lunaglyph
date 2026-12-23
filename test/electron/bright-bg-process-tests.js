@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const {app}=require('electron');require('../../app/big5/runtime').configureSoftwareRuntime(app);
 app.setAppPath(path.resolve(__dirname,'../..'));
-const dir=fs.mkdtempSync('/tmp/opencode/replace-bright-bg-2026-11-14/bright-bg-');app.setPath('userData',path.join(dir,'user'));
+const dir=fs.mkdtempSync('/tmp/opencode/bright-bg-');app.setPath('userData',path.join(dir,'user'));
 const watchdog=setTimeout(()=>{console.error('Bright BG timeout');app.exit(1);},115000);
 app.whenReady().then(async()=>{
     const configPath=path.resolve(process.env.MOEB5_LOCAL_CONFIG),win=await require('../../app/moebius').new_document_window({backend:'big5',configPath});
@@ -22,9 +22,9 @@ app.whenReady().then(async()=>{
     const cell=(owner,bytes,fg,bg,blink)=>({owner,bytes,fg,bg,blink});
     const choose=async(hex,family='draw')=>{await click(`#big5-${family}-glyph`);await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).commitCollection('all',document,${JSON.stringify(hex)})`);await idle();};
     await choose('a269');await click('#big5-drawing-split');await click('#big5-drawing-right-fg');await click('[data-draw-color="3"]');
-    await click('#big5-drawing-right-bg');await click('[data-draw-color="10"]');
-    await stroke([10,6]);let actual=await state();assert.deepEqual(actual.cells.slice(250,252),[cell(250,[0xa2,0x69],14,4,true),cell(250,null,3,2,true)],'Right bright BG resolves independently');
-    await palette(4,true);await stroke([14,6]);actual=await state();assert.deepEqual(actual.cells.slice(254,256),[cell(254,[0xa2,0x69],14,4,false),cell(254,null,3,2,true)],'normal left BG clears only newly authored left Blink');
+    await click('#big5-drawing-right-bg');await click('[data-draw-color="2"]');
+    await stroke([10,6]);let actual=await state();assert.deepEqual(actual.cells.slice(250,252),[cell(250,[0xa2,0x69],14,4,false),cell(250,null,3,2,false)],'Split drawing does not inherit Blink from the shared palette');
+    await palette(4,true);await stroke([14,6]);actual=await state();assert.deepEqual(actual.cells.slice(254,256),[cell(254,[0xa2,0x69],14,4,false),cell(254,null,3,2,false)],'Split BG colors remain independent');
     const expected=structuredClone(actual);await command({type:'undo'});await command({type:'redo'});assert.deepEqual(await state(),expected);
     // A colour-only edit never takes Blink from FG-only selection; BG-enabled
     // normal selection preserves flags, bright selection sets them.
@@ -32,6 +32,17 @@ app.whenReady().then(async()=>{
     const fgOnly=await state();await stroke([6,6]);assert.deepEqual(await state(),fgOnly,'FG-only retains existing BG/Blink');
     await click('#big5-draw-paint-bg');await stroke([14,6]);assert.equal((await state()).cells[254].blink,true);
     await palette(2,true);await stroke([14,6]);assert.deepEqual((await state()).cells[254],cell(254,[0xa2,0x69],14,2,true),'normal BG retains Blink');
+    await command({type:'place',x:16,y:3,bytes:[0xa4,0xeb]});
+    await command({type:'place',x:18,y:3,bytes:[0xaf,0xbe]});
+    await click('#big5-drawing-split');await palette(0);await palette(9,true);
+    await click('#big5-drawing-right-fg');await click('[data-draw-color="11"]');
+    await click('#big5-drawing-right-bg');await click('[data-draw-color="1"]');
+    await stroke([17,6],[19,6]);actual=await state();
+    assert.deepEqual(actual.cells.slice(256,260),[
+        cell(256,[0xa4,0xeb],0,1,false),cell(256,null,11,1,false),
+        cell(258,[0xaf,0xbe],0,1,false),cell(258,null,11,1,false)
+    ],'Split Colorize leaves both halves steady even with a bright sidebar BG selected');
+    await click('#big5-drawing-split');
     // Replace reads raw bright source12 and never matches a blinking dark4 BG.
     await command({type:'place',x:20,y:3,bytes:[65],attrs:[{fg:12,bg:4,blink:true}]});
     await palette(2);await palette(12,true);await click('#big5-draw-replace');await stroke([20,6]);

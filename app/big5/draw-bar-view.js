@@ -74,10 +74,11 @@ function createDrawBarView({root, palette, renderGlyph, rendering, isAllowed, on
         closePalette();
         popup = make('section', 'big5-draw-palette'); popup.dataset.channel = channel; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', `Right ${channel === 'fg' ? 'foreground' : 'background'} palette`);
         const order = [0,4,2,6,1,5,3,7,8,12,10,14,9,13,11,15];
-        order.forEach((index, position) => {
+        const choices = channel === 'bg' ? order.slice(0, 8) : order;
+        choices.forEach((index, position) => {
             const node = button(null, '', popup); node.dataset.drawColor = String(index); node.style.backgroundColor = `#${palette[index]}`;
             node.style.gridColumn = position < 8 ? '1' : '2'; node.style.gridRow = String(position % 8 + 1);
-            node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}${channel === 'bg' && index > 7 ? ' (dark BG + Blink for characters/BG Colorize)' : ''}`;
+            node.title = `Right ${channel === 'fg' ? 'foreground' : 'background'} ${index}`;
             node.setAttribute('aria-label', node.title);
             node.onclick = () => { if (!node.disabled && isAllowed()) { closePalette(); onRight(channel, index); } };
         });

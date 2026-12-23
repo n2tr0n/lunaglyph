@@ -34,22 +34,25 @@ function captureBrush(brush) {
     }
     return value;
 }
-function planColorizeBatch(before, plan, profile) {
+function planColorizeBatch(before, plan, profile, {wholeCharacter = false} = {}) {
     validateEditorSnapshot(before, profile);
     const value = dataRecord(plan, ["brush", "targets"]);
     const brush = captureBrush(value.brush), targets = captureTargets(value.targets);
+    const targetOwner = wholeCharacter || !!brush.right;
     const base = captureState(before.state, profile), state = {...base, cells: [...base.cells]};
     for (const {x, y} of targets) {
         if (x < 0 || x >= state.columns || y < 0 || y >= state.rows) fail("INVALID_COMMAND", "Target outside drawing grid");
     }
     if (brush.paintFg || brush.paintBg) for (const {x, y} of targets) {
         const index = y * state.columns + x;
-        const owner = brush.right ? state.cells[index].owner : index;
-        const width = brush.right ? state.cells[owner].bytes.length : 1;
+        const owner = targetOwner ? state.cells[index].owner : index;
+        const width = targetOwner ? state.cells[owner].bytes.length : 1;
         for (let half = 0; half < width; half++) {
-            const cell = {...state.cells[owner + half]}, colors = half ? brush.right : brush;
+            const cell = {...state.cells[owner + half]}, colors = half && brush.right ? brush.right : brush;
             if (brush.paintFg) cell.fg = colors.fg;
-            if (brush.paintBg) {
+            if (brush.paintBg && brush.right) {
+                cell.bg = colors.bg % 8;
+            } else if (brush.paintBg) {
                 const attrs = colorizeAttrs({fg:colors.fg,bg:colors.bg}, cell.blink);
                 cell.bg = attrs.bg; cell.blink = attrs.blink;
             }
