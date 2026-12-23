@@ -26,6 +26,10 @@ the wrapper supplies the packaged profile, but those inputs are separate.
 Headless runs do not replace native desktop interaction checks or Windows/macOS
 validation.
 
+Run `npm run test:local-drawing-api` to check the stdio connection and native
+Undo in the shared window. This test also uses `xwininfo`, Python 3, and
+the X11/XTest libraries to send the desktop shortcut.
+
 The established Linux configuration is an automatically selected authenticated
 virtual display, screen `1280x1024x24`, TCP listening disabled with
 `-nolisten tcp`, and an Xvfb error log at

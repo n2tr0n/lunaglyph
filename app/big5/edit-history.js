@@ -73,6 +73,15 @@ function createEditHistory(initial, profile) {
         },
         canUndo: () => undos.length > 0,
         canRedo: () => redos.length > 0,
+        beginGroup() {
+            const start = undos.length;
+            const before = current;
+            return () => {
+                if (undos.length > start) {
+                    undos.splice(start, undos.length - start, {before, after: current});
+                }
+            };
+        },
         move(snapshot) {
             const next = admit(snapshot);
             if (!sameDocument(next, current)) fail("INVALID_TRANSACTION", "Cannot move to a different document");

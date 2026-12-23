@@ -13,7 +13,10 @@ if (win32) electron.app.setAppUserModelId("io.github.n2tr0n.lunaglyph");
 let skipWelcomeAtStartup = false;
 let welcome;
 const fs = require("fs");
-const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1), {boolean: ["diagnose-selection"]});
+const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1), {boolean: ["diagnose-selection", "mcp"]});
+if (argv.mcp) {
+    console.log = console.info = console.debug = (...args) => console.error(...args);
+}
 const diagnoseSelection = argv["diagnose-selection"] === true;
 const {classifyFile} = require("./file-routing");
 const pendingFiles = new Map();
@@ -52,7 +55,7 @@ async function new_document_window(options = {}) {
         catch { /* The existing renderer setup owns resource-error feedback and recovery. */ }
     }
     if (options.canCreate && !options.canCreate()) return null;
-    const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
+    const win = await window.new_doc({configPath, configError, diagnoseSelection, mcp: !!options.mcp, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
     function register(win) {
@@ -68,6 +71,13 @@ async function new_document_window(options = {}) {
         const doc = docs[win.id] = {win, backend: "big5", diagnoseSelection, settingsOpen: false, settingsSaving: false, glyphBorderSettings: settingsSnapshot,
             menu: menu.document_menu(win, prefs.get("debug"), settingsSnapshot, prefs.readGlyphBorderSettings), edited: false,
             saving: false, ready: false, closeRequested: false, win_pos, destroyed: false};
+        if (options.mcp) {
+            doc.mcp = true;
+            options.onDrawingWindow(win, doc.menu, () => {
+                if (win.isDestroyed()) return;
+                doc.destroyed = true; win.close();
+            }, busy => { doc.mcpBusy = busy; });
+        }
         // One main-owned accelerator route. preventDefault also suppresses the
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
@@ -311,6 +321,11 @@ electron.ipcMain.on("big5_drawing_grid_state", (event, payload) => {
     const doc = big5Window(event, payload.id);
     if (doc?.ready) menu.confirmDrawingGrid(doc.menu, payload.requestId, payload.presetId);
 });
+electron.ipcMain.on("lunaglyph_mcp_grid", (event, payload) => {
+    if (!payloadKeys(payload, ["id", "presetId"])) return;
+    const doc = big5Window(event, payload.id);
+    if (doc?.mcp && doc.ready) menu.setDrawingGridFromApi(doc.menu, payload.presetId);
+});
 electron.ipcMain.on("big5_open_complete", (event, payload) => {
     event.returnValue = false;
     if (!payloadKeys(payload, ["id", "requestId"]) || !Number.isSafeInteger(payload.requestId) || payload.requestId < 1) return;
@@ -398,9 +413,11 @@ electron.ipcMain.handle("big5_pick_reference_image", async (event, payload) => {
     }
 });
 async function startNew(win) {
+    if (argv.mcp && !win) win = Object.values(docs).find(doc => doc.mcp)?.win;
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, startWelcomeNew);
     const doc = win && docs[win.id];
-    if (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen || doc.nativeActionPending)) return;
+    if ((argv.mcp && !doc?.mcp) || (win && (!doc || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen || doc.nativeActionPending || doc.mcpBusy))) return;
+    if (doc?.mcp) { win.send("big5_command", {type: "new"}); return win; }
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try { return await new_document_window(); }
     finally { if (doc) settleNativeAction(doc); }
@@ -420,6 +437,12 @@ async function open_file(file) {
         selected = classifyFile(file);
         if (!fs.statSync(selected.path).isFile()) throw Object.assign(Error("Requested path is not a file"), {code: "INVALID_PATH"});
     } catch (error) { show_open_error(file, error); return null; }
+    if (argv.mcp) {
+        const doc = Object.values(docs).find(item => item.mcp);
+        if (!doc || doc.mcpBusy || doc.win.isDestroyed()) return null;
+        doc.win.send("big5_command", {type: "open", ...selected});
+        return doc.win;
+    }
     const key = canonical(selected.path);
     if (pendingFiles.has(key)) return pendingFiles.get(key);
     const existing = check_if_file_is_already_open(key); if (existing) return existing;
@@ -453,13 +476,16 @@ function show_open_error(file, error) {
     else electron.app.whenReady().then(() => electron.dialog.showErrorBox("Cannot open file", message));
 }
 async function open(win, current = false) {
+    if (argv.mcp && !win) win = Object.values(docs).find(doc => doc.mcp)?.win;
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, openFromWelcome);
     if (win && (!docs[win.id] || win.isDestroyed())) return;
     if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].resizeOpen || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
+    if (argv.mcp && (!doc?.mcp || doc.mcpBusy)) return;
+    current ||= !!doc?.mcp;
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try {
-        const files = electron.dialog.showOpenDialogSync(win, openDialogOptions);
+        const files = electron.dialog.showOpenDialogSync(win, doc?.mcp ? {...openDialogOptions, properties: ["openFile"]} : openDialogOptions);
         if (!files) return;
         const seen = new Set();
         for (const file of files) {
@@ -515,17 +541,25 @@ electron.app.on("open-file", (event, file) => {
     }
     if (electron.app.isReady()) open_file(file); else electron.app.whenReady().then(() => open_file(file));
 });
-if (darwin) electron.app.on("activate", () => { if (!has_documents_open() && !pendingFiles.size) showWelcome(); });
+if (darwin) electron.app.on("activate", () => { if (!argv.mcp && !has_documents_open() && !pendingFiles.size) showWelcome(); });
 electron.app.on("ready", () => {
+    if (argv.mcp) {
+        const {connectDrawingWindow} = require("./local-drawing-window");
+        const {startLocalDrawingServer} = require("./local-drawing-server");
+        const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({mcp: true, onDrawingWindow}));
+        const server = startLocalDrawingServer(bridge.invoke);
+        electron.app.once("will-quit", () => { bridge.dispose(); server.close(); });
+        return;
+    }
     const files = argv._;
     if (files.length > 0) files.forEach(file => open_file(file));
     else if (!skipWelcomeAtStartup) showWelcome();
     if (darwin) electron.app.dock.setMenu(menu.dock_menu);
 });
 function quitIfWindowless() {
-    if (!darwin && !welcomeFileLaunches && electron.BrowserWindow.getAllWindows().length === 0) electron.app.quit();
+    if ((!darwin || argv.mcp) && !welcomeFileLaunches && electron.BrowserWindow.getAllWindows().length === 0) electron.app.quit();
 }
-electron.app.on("window-all-closed", () => { if (darwin) menu.set_application_menu(); else quitIfWindowless(); });
+electron.app.on("window-all-closed", () => { if (darwin && !argv.mcp) menu.set_application_menu(); else quitIfWindowless(); });
 if (win32 && prefs.get("ignore_hdpi")) {
     electron.app.commandLine.appendSwitch("high-dpi-support", "true");
     electron.app.commandLine.appendSwitch("force-device-scale-factor", "1");

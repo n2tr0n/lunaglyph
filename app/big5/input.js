@@ -18,7 +18,7 @@ function fillPointFromPointer(event, element, state) {
     if (nativeX < 0 || nativeX >= state.columns * 10 || nativeY < 0 || nativeY >= state.rows * 20) return null;
     return {x: Math.floor(nativeX / 10), y: Math.floor(nativeY / 20), pixelX: nativeX % 10, pixelY: nativeY % 20};
 }
-function bindInput({element, snapshot, command, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
+function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
 }, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, onDrawingShortcut = () => {}, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
@@ -37,6 +37,12 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
     let sampleGeneration = 0, sampleGesture = null, pendingSample = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
     let hover = null;
+    let drawingResults;
+    const track = result => {
+        if (drawingResults) drawingResults.push(result);
+        return result;
+    };
+    const command = (request, owner) => track(dispatchCommand(request, owner));
     function hoverAllowed(status) {
         return !disposed && !artworkInputBlocked() && !compositionActive && !quarantined &&
             ["fill", "eyedropper"].includes(getTool()) && !status.closed && !status.blockedReasons.length &&
@@ -321,7 +327,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         clear(); release(); sink.focus({preventScroll: true});
         run(async () => {
             await finishFreehand();
-            return sample(cell, () => !disposed && generation === sampleGeneration && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "eyedropper" && status.documentEpoch === snapshot().documentEpoch);
+            return track(sample(cell, () => !disposed && generation === sampleGeneration && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "eyedropper" && status.documentEpoch === snapshot().documentEpoch));
         }).finally(() => { if (pendingSample === generation) pendingSample = null; });
     };
     const fillAt = (event, cell, status) => {
@@ -332,7 +338,7 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         fillBusy = true; fillGesture = event.pointerId; suppressFillMouse = true;
         clear(); release(); shiftContext = null; sink.focus({preventScroll: true});
         const admitted = () => !disposed && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "fill" && snapshot().documentEpoch === status.documentEpoch && snapshot().state === status.state;
-        run(() => fill(point, admitted)).finally(() => { fillBusy = false; });
+        run(() => track(fill(point, admitted))).finally(() => { fillBusy = false; });
     };
     const point = async cell => {
         const epoch = snapshot().documentEpoch;
@@ -650,13 +656,50 @@ function bindInput({element, snapshot, command, getBankSlot = () => null, getToo
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
         [sink, "blur", blur], [window, "blur", windowBlur], [sink, "paste", paste], [sink, "drop", disabled]];
     for (const [target, type, listener, capture] of listeners) target.addEventListener(type, listener, capture);
-    return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover,
+    async function idle() { await interactions; await freehandPending; await linePending; await halfBlock.idle(); }
+    async function drawGesture({points, button = "primary", shift = false}) {
+        const {fail} = require("./util");
+        const {gridContains} = require("./model");
+        if (interactionBusy() || artworkInputBlocked()) fail("EDITOR_BUSY", "Finish the active gesture and retry");
+        if (!Array.isArray(points) || !points.length || points.length > 4096 || !["primary", "secondary"].includes(button) ||
+            typeof shift !== "boolean") fail("INVALID_ACTION", "Supply 1–4096 points and a valid button");
+        const {state, preview} = snapshot();
+        const bounds = element.getBoundingClientRect();
+        const pointerId = -1, code = button === "primary" ? 0 : 2, buttons = code || 1;
+        if (code && !blinkTool() && !shapeHalfTool() && getTool() !== "draw-half-block") {
+            fail("INVALID_ACTION", "The active tool does not use a secondary button");
+        }
+        const events = points.map(({x, y, pixelX = 5, pixelY = 10}) => {
+            if (!gridContains(x, y, state.columns, state.rows) || !gridContains(pixelX, pixelY, 10, 20)) {
+                fail("OUT_OF_BOUNDS", "Gesture points and in-cell pixels must be inside the artwork");
+            }
+            return {pointerId, pointerType: "mouse", button: code, buttons, shiftKey: shift, preventDefault() {},
+                clientX: bounds.left + (x + (pixelX + 0.5) / 10) * bounds.width / state.columns,
+                clientY: bounds.top + (y + (pixelY + 0.5) / 20) * bounds.height / state.rows};
+        });
+        const before = snapshot().state;
+        const results = drawingResults = [];
+        try {
+            pointerDown(events[0]);
+            if (!preview) for (const event of events.slice(1)) pointerMove(event);
+            pointerUp({...events[preview ? 0 : events.length - 1], buttons: 0});
+            await idle();
+            const completed = (await Promise.all(results)).filter(Boolean);
+            if (!completed.length) fail("GESTURE_NOT_APPLIED", "The current tool or selection could not use this gesture");
+            const failed = completed.find(result => !result.ok || result.refused);
+            if (failed) return failed;
+            return {ok: true, changed: snapshot().state !== before, diagnostics: completed.flatMap(result => result.diagnostics ?? [])};
+        } finally {
+            drawingResults = undefined;
+        }
+    }
+    return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover, drawGesture,
         suppressKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
         interactionBusy,
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
         freehandBusy: () => halfBlock.busy() || line?.mode === 'half-block' || !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,
-        idle: async () => { await interactions; await freehandPending; await linePending; await halfBlock.idle(); },
+         idle,
         resetForDocument() { blur(); }, resetForShortcut() { resetInput(); }, dispose() {
         if (disposed) return;
         windowBlur(); halfBlock.dispose(); disposed = true;

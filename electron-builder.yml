@@ -9,6 +9,8 @@ icon: icon.png
 extraResources:
   - from: docs/user-guide.md
     to: docs/user-guide.md
+  - from: docs/local-drawing-api.md
+    to: docs/local-drawing-api.md
 files:
   - app/**/*
   - "!app/fonts/roboto/README.md"

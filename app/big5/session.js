@@ -41,7 +41,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     const cancelFill = () => { fillGeneration++; };
     const candidates = new WeakMap();
     const saveCommands = ["save", "saveAs"];
-    const allowed = new Set(["open", "revert", ...saveCommands, "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate",
+    const allowed = new Set(["new", "open", "revert", ...saveCommands, "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
@@ -177,6 +177,15 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             case "save": case "saveAs":
                 if (admittedEpoch !== documentEpoch) fail("INVALID_LIFECYCLE", "The document changed before Save.");
                 return saveActive(command);
+            case "new": {
+                const state = createBlank({columns: command.columns ?? ANSI_DEFAULT_COLUMNS,
+                    rows: command.rows ?? ANSI_DEFAULT_ROWS, profile, rendering});
+                const candidate = {state, sourcePath: null, render: await renderer.render(state)};
+                const confirmation = await confirmWork(command);
+                if (!confirmation.proceed) return {ok: true, changed: false, canceled: true};
+                candidates.set(candidate, {revision, canonicalPath: null});
+                return activateCandidate(candidate);
+            }
             case "open": case "revert": {
                 const file = command.type === "revert" ? savePath() : command.path;
                 if (!file) fail("NO_PROJECT", "No saved ANSI artwork to revert");
@@ -385,7 +394,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             freehandCoordinator.stopAdmission();
             edits = edits.then(() => freehandCoordinator.finish());
         }
-        const destructive = ["open", "revert", "close", "exportPng"].includes(command.type);
+        const destructive = ["new", "open", "revert", "close", "exportPng"].includes(command.type);
         if (destructive || saveCommands.includes(command.type)) {
             const priorEdits = edits;
             const admittedEpoch = documentEpoch;
@@ -503,7 +512,9 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
     function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
-    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources, async activate(candidate) {
+    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources,
+        beginArtworkGroup: () => history.beginGroup(),
+        async activate(candidate) {
         cancelFill();
         lineCoordinator.cancel();
         if (closed || history.isDirty() || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || saving || destructivePending) fail("INVALID_LIFECYCLE", "Direct activation is allowed only for an idle clean session");

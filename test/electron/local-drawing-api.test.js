@@ -1,0 +1,132 @@
+const assert = require("node:assert/strict");
+const {spawn, execFileSync} = require("node:child_process");
+const {mkdtempSync, readFileSync, rmSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {createInterface} = require("node:readline");
+const path = require("node:path");
+const {test} = require("node:test");
+
+test("stdio launches an editor whose artwork is readable and has shared undo history", {timeout: 30000}, async t => {
+    const cwd = path.resolve(__dirname, "../..");
+    const child = spawn(require("electron"), [".", "--mcp"], {cwd, stdio: ["pipe", "pipe", "pipe"]});
+    const lines = createInterface({input: child.stdout});
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    t.after(() => { lines.close(); child.kill("SIGKILL"); });
+    const messages = lines[Symbol.asyncIterator]();
+    let id = 0;
+    async function request(method, params) {
+        child.stdin.write(`${JSON.stringify({jsonrpc: "2.0", id: ++id, method, params})}\n`);
+        let timer;
+        try {
+            const next = await Promise.race([messages.next(), new Promise((_, reject) => {
+                timer = setTimeout(() => reject(Error(`No reply to ${method}: ${stderr}`)), 12000);
+            })]);
+            assert.equal(next.done, false, stderr);
+            const response = JSON.parse(next.value);
+            assert.equal(response.id, id);
+            assert.equal(response.error, undefined, JSON.stringify(response.error));
+            return response.result;
+        } finally { clearTimeout(timer); }
+    }
+    async function call(name, args = {}, expectedError) {
+        const reply = await request("tools/call", {name, arguments: args});
+        if (expectedError) assert.equal(reply.structuredContent.error?.code, expectedError, JSON.stringify(reply));
+        else assert.equal(reply.isError, undefined, JSON.stringify(reply));
+        return reply.structuredContent;
+    }
+    const hello = await request("initialize", {protocolVersion: "2025-11-25", capabilities: {},
+        clientInfo: {name: "lunaglyph-test", version: "1"}});
+    assert.equal(hello.serverInfo.name, "lunaglyph");
+    child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    const listing = await request("tools/list");
+    assert.ok(listing.tools.some(tool => tool.name === "draw"));
+    const region = {x: 0, y: 0, width: 3, height: 1};
+    const before = await call("canvas", region);
+    const inventory = await call("controls");
+    assert.ok(inventory.menus.some(item => item.id === "save_as" && item.action === "saveAs"));
+    assert.deepEqual(inventory.menus.filter(item => item.unmapped), []);
+    const drawTool = inventory.controls.find(control => control.name === "big5-tool-draw");
+    assert.ok(drawTool);
+    await call("controls", {id: drawTool.id});
+    assert.equal((await call("canvas")).tool, "freehand");
+    await call("draw", {actions: [{type: "gesture", points: [{x: 4, y: 0}, {x: 6, y: 0}]}]});
+    assert.ok((await call("canvas", {x: 4, y: 0, width: 3, height: 1})).units.some(unit => unit.bytes[0] !== 32));
+    await call("editor", {action: "undo"});
+    const select = inventory.controls.find(control => control.name === "big5-tool-select");
+    await call("controls", {id: select.id});
+    await call("draw", {actions: [{type: "text", x: 0, y: 0, text: "A"}, {type: "text", x: 2, y: 0, text: "B"}]});
+    const drawn = await call("canvas", region);
+    assert.deepEqual(drawn.units.map(unit => unit.bytes), [[65], [32], [66]]);
+    const fillTool = inventory.controls.find(control => control.name === "big5-tool-fill");
+    await call("controls", {id: fillTool.id});
+    const refused = await request("tools/call", {name: "draw", arguments: {actions: [
+        {type: "gesture", points: [{x: 0, y: 0}]},
+        {type: "text", x: 1, y: 0, text: "C"}
+    ]}});
+    assert.equal(refused.isError, true, JSON.stringify(refused));
+    assert.equal(refused.structuredContent.failedAt, 0);
+    assert.equal(refused.structuredContent.results[0].refused, true);
+    assert.deepEqual((await call("canvas", region)).units, drawn.units);
+    await call("controls", {id: select.id});
+    // This uses the OS keyboard, not an editor API call. The Ctrl+Z
+    // accelerator must reverse both MCP edits in the same window.
+    const windows = execFileSync("xwininfo", ["-root", "-tree"], {encoding: "utf8"});
+    const match = windows.match(/(0x[\da-f]+) "\* Untitled — LunaGlyph"/i);
+    assert.ok(match, windows);
+    execFileSync("python3", ["-c", `
+import ctypes as c
+x = c.CDLL('libX11.so.6')
+t = c.CDLL('libXtst.so.6')
+x.XOpenDisplay.restype = c.c_void_p
+d = c.c_void_p(x.XOpenDisplay(None))
+assert d.value
+x.XSetInputFocus(d, c.c_ulong(${match[1]}), 1, 0)
+ctrl = x.XKeysymToKeycode(d, 0xffe3)
+z = x.XKeysymToKeycode(d, ord('z'))
+for key, down in [(ctrl, 1), (z, 1), (z, 0), (ctrl, 0)]:
+    assert t.XTestFakeKeyEvent(d, key, down, 0)
+x.XSync(d, 0)
+`]);
+    for (let attempt = 0; attempt < 30 && (await call("canvas")).canUndo; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    assert.deepEqual((await call("canvas", region)).units, before.units);
+    await call("editor", {action: "redo"});
+    const partial = await request("tools/call", {name: "draw", arguments: {actions: [
+        {type: "text", x: 1, y: 0, text: "C"}, {type: "text", x: 999, y: 0, text: "D"}
+    ]}});
+    assert.equal(partial.structuredContent.failedAt, 1);
+    assert.equal(partial.structuredContent.results[1].error.code, "OUT_OF_BOUNDS");
+    assert.deepEqual((await call("canvas", region)).units.map(unit => unit.bytes), [[65], [67], [66]]);
+    await call("editor", {action: "undo"});
+    assert.deepEqual((await call("canvas", region)).units, drawn.units);
+    await call("editor", {action: "new", columns: 10, rows: 5}, "UNSAVED_WORK");
+    const folder = mkdtempSync(path.join(tmpdir(), "lunaglyph-mcp-"));
+    t.after(() => rmSync(folder, {recursive: true, force: true}));
+    const file = path.join(folder, "art.ans"), png = path.join(folder, "art.png");
+    await call("editor", {action: "saveAs", path: file});
+    await call("editor", {action: "saveAs", path: file}, "EEXIST");
+    const saved = readFileSync(file);
+    await call("draw", {actions: [{type: "text", x: 4, y: 0, text: "D"}]});
+    await call("editor", {action: "save"}, "OVERWRITE_REQUIRED");
+    assert.deepEqual(readFileSync(file), saved);
+    await call("editor", {action: "save", overwrite: true});
+    assert.notDeepEqual(readFileSync(file), saved);
+    await call("editor", {action: "exportPng", path: png});
+    assert.deepEqual([...readFileSync(png).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    await call("editor", {action: "new", columns: 10, rows: 5});
+    assert.equal((await call("canvas")).columns, 10);
+    await call("editor", {action: "open", path: file});
+    assert.deepEqual((await call("canvas", region)).units, drawn.units);
+    await call("editor", {action: "moveCursor", to: {type: "point", x: 5, y: 2}});
+    assert.equal((await call("canvas")).cursor.x, 5);
+    await call("editor", {action: "setDrawingGrid", presetId: "8x4"});
+    assert.equal((await call("controls")).menus.find(item => item.id === "8x4").checked, true);
+    await call("editor", {action: "showSettings"});
+    assert.ok((await call("controls")).controls.some(item => /glyph preview borders/i.test(item.label)));
+    const cancel = (await call("controls")).controls.find(item => item.label === "Close");
+    assert.ok(cancel);
+    await call("controls", {id: cancel.id});
+    assert.equal((await call("editor", {action: "close"})).closed, true);
+});

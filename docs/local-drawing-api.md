@@ -1,0 +1,115 @@
+# LunaGlyph local drawing API
+
+LunaGlyph can run as a local MCP server. The client starts a visible editor over
+stdio. You and the LLM edit the same drawing, with the same tools and undo
+history. There is no network listener or sign-in. The app reads and writes local
+files with your normal permissions.
+
+## Connect
+
+Point your MCP client at the LunaGlyph executable with `--mcp` as its only
+argument. From a source checkout with dependencies installed, use the absolute
+path to `node_modules/.bin/electron` as the command and pass the checkout path
+before `--mcp`. For example, in a client that uses `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "lunaglyph": {
+      "command": "/home/me/src/lunaglyph/node_modules/.bin/electron",
+      "args": ["/home/me/src/lunaglyph", "--mcp"]
+    }
+  }
+}
+```
+
+Use a graphical desktop session. API calls always target the window started for
+this connection. Prefer absolute file paths; relative paths use the launched
+process’s working directory.
+
+## Tools
+
+### `canvas`
+
+Call with `{}` for dimensions, cursor, selection, current brush and tool, grid,
+reference image, document paths, unsaved state, undo/redo availability, and recent
+input feedback. Supply `{x, y, width, height}` to include the glyphs in a rectangle of
+up to 4,096 cells. Each unit contains its start position, Big5 bytes, display text,
+and an `attrs` entry (`fg`, `bg`, `blink`) for each cell it spans. A read that
+starts or ends on half of a two-cell glyph includes the whole glyph.
+
+Coordinates are zero-based from the top left, with `x` in physical columns and
+`y` increasing downward. One Big5 glyph occupies one or two cells. Use `bytes`
+to preserve the exact Big5-UAO code; Unicode input follows the editor’s normal
+mapping. Foreground indices are 0–15; stored background indices are 0–7, with
+blink stored separately for each half. The typing palette accepts 0–15 for
+background: 8–15 selects a dark background plus blink when the tool supports it.
+
+### `draw`
+
+Send `{actions: [...]}` with 1–64 ordered artwork actions. The completed edits
+form one undo step. If an action fails or is refused, the tool returns its
+zero-based `failedAt` index and the results up to that point. Earlier edits stay
+in place and can be undone together. Actions:
+
+| `type` | Fields and effect |
+| --- | --- |
+| `text` | `x`, `y`, `text`. Move the cursor and commit Unicode text using the current colours and insert/overwrite mode. |
+| `gesture` | `points` (1–4,096 `{x,y}` records), optional `button` (`primary` or `secondary`), optional `shift` (boolean). Run a complete gesture with the active tool, from click to release. Includes Draw, Half Block, Line, Rectangle, Ellipse, Fill, Eyedropper, colour tools, and selection. A floating block is placed at the first point. For pixel-sensitive tools, add `pixelX` (0–9) and `pixelY` (0–19) within each cell; the defaults are 5 and 10. |
+| `stampEncoded` | `x`, `y`, `bytes`, plus `fg` and `bg` or `attrs` (one `{fg,bg,blink?}` per cell). Stamp into empty cells. |
+| `replace` | `x`, `y`, `bytes`. Replace a glyph with another of the same width. For colour replacement, use a gesture with Replace active. |
+| `colors` | `x`, `y`, `target` (`whole`, `left`, `right`, `split`). Supply `fg` and/or `bg`, or for `split`, two `attrs` records with the desired colours. |
+| `deleteText`, `backspaceText`, `enterText` | No additional fields. Apply the corresponding text-edit command. |
+| `clearSelection`, `placePreview`, `stampPreview` | No additional fields. Clear a selection or place/stamp the floating block. |
+
+### `editor`
+
+Every call takes `action` plus the fields below. The native menu list from
+`controls` shows which call corresponds to each editor menu item.
+
+| Actions | Fields |
+| --- | --- |
+| `new`, `open`, `revert`, `close` | `new` accepts optional `columns` and `rows`; `open` requires an `.ans` `path`. Set `discard: true` only to replace or close unsaved work. |
+| `save`, `saveAs` | `path` is required for Save As and for an unnamed drawing. To replace the current backing file with `save`, set `overwrite: true`. A changed external file is refused. Save As never replaces an existing file. |
+| `exportPng`, `preview` | `exportPng` takes a new `.png` `path`; `preview` returns a PNG image in the MCP response. Place or cancel a floating block first. |
+| `undo`, `redo` | No additional fields. The keys and menus in the desktop use the same history. |
+| `resizeCanvas`, `setEditMode`, `setTypingColors` | `columns` and `rows`; `mode` (`insert`/`overwrite`); `fg` and `bg`, respectively. |
+| `moveCursor` | `type` inside the `to` record is `left`, `right`, `up`, `down`, `home`, `end`, or `point`; `point` also takes `x`, `y`. |
+| `selectRectangle`, `selectAll`, `deselect`, `copySelection`, `cutSelection`, `clearSelection`, `beginCopyBlock`, `beginMoveBlock`, `beginPaste` | `selectRectangle` requires `anchor` and `focus` points (`{x,y}`); the others take no fields. Copy, Cut, and Paste use the local clipboard. |
+| `positionPreview`, `transformPreview`, `setPreviewPlacementMode`, `placePreview`, `stampPreview`, `centerPreview`, `cancelPreview` | `positionPreview` takes `x`, `y`; `transformPreview` takes `direction` (`x` or `y`); placement takes `mode` (`over`, `underneath`, `transparent`). The remaining actions take no fields. |
+| `zoomIn`, `zoomOut`, `actualSize`, `setDrawingGrid` | The grid takes `presetId` (`4x2`, `6x3`, `8x4`, `12x6`, `16x8`, or `null` to hide). Zoom actions take no fields. |
+| `referenceOpen`, `referenceVisible`, `referenceOpacity`, `increaseReferenceOpacity`, `decreaseReferenceOpacity` | `path` (PNG or JPEG), `shown` (boolean), `opacity` (0–100), or no fields for the incremental actions. |
+| `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. Artist’s Guide and Source Code return a local path and a URL, respectively. |
+
+### `controls`
+
+Call with `{}` to list visible toolbar and dialog controls and the document’s
+native menus. The results show labels, current values, and whether each control
+is disabled. This is how to select tool modes, set brush width, change split
+colours, browse and edit character banks, and operate pickers and settings.
+
+Call with `{id, operation, value?}` using a returned control ID. `click` is the
+default; `context` performs a right-click; `set` changes a field, selection, or
+checkbox to `value`. List controls again after opening a popup or changing
+tools, since controls may be replaced. For menus, use the returned `action` with
+`editor` and supply any required arguments. Platform window-management roles
+and developer tools are marked `desktopOnly`.
+
+## Example
+
+1. Call `editor` with `{"action":"new","columns":40,"rows":12}`.
+2. Call `draw` with `{"actions":[{"type":"text","x":2,"y":2,"text":"月紋"}]}`.
+3. Edit the drawing in the shared window, then call `canvas` with
+   `{"x":0,"y":0,"width":12,"height":5}` to inspect the updated region.
+4. Call `editor` with `{"action":"saveAs","path":"/home/me/art/moon.ans"}` or
+   `{"action":"preview"}` to view the artwork.
+
+## Errors
+
+Read `structuredContent` for `ok`, an `error.code` and `error.message` when
+available, and any per-action diagnostics. `EDITOR_BUSY` means a gesture or
+dialog owns the editor; finish it and retry. `UNSAVED_WORK`, `OVERWRITE_REQUIRED`,
+and `EEXIST` ask for a save, a decision about replacement, or a different file
+name. `UNKNOWN_CONTROL` means to list the current controls again. Read the
+current canvas before retrying a failed batch; some earlier actions may have
+succeeded.

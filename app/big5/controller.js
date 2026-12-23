@@ -41,7 +41,7 @@ const {floatingActions} = require("./session-selection");
 const documentActions = new Set(["undo", "redo", "copySelection", "cutSelection", "beginPaste", "selectAll", "selectRectangle", "deselect",
     "clearSelection", "beginCopyBlock", "beginMoveBlock", "positionPreview", "placePreview", "cancelPreview", "select", "navigate", "moveCursor",
     "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "place", "replace", "colors", "showResizeCanvas", ...floatingActions]);
-const documentChanges = new Set(["open", "revert", "close"]);
+const documentChanges = new Set(["new", "open", "revert", "close"]);
 const saveActions = new Set(["save", "saveAs"]);
 const selectionStarts = new Set(["beginCopyBlock", "beginMoveBlock"]);
 const referenceActions = new Set(["openReferenceImage", "toggleReferenceImage", "increaseReferenceOpacity", "decreaseReferenceOpacity"]);
@@ -53,10 +53,46 @@ const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-comma
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
+const drawingApi = new URLSearchParams(location.search).get("mcp") === "1";
+let apiBusy = false, setupFailure, finishInitialSetup;
+const initialSetup = drawingApi ? new Promise(resolve => { finishInitialSetup = resolve; }) : null;
+if (drawingApi) {
+    // Only the dedicated window receives these calls. Prevent a new manual
+    // gesture while the current request owns the editor; normal input resumes
+    // as soon as its command and redraw finish.
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointerleave", "pointercancel",
+        "mousedown", "mousemove", "mouseup", "mouseleave", "click", "dblclick", "contextmenu", "wheel",
+        "keydown", "beforeinput", "paste", "cut", "drop"]) {
+        window.addEventListener(type, event => {
+            if (!apiBusy || !event.isTrusted) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, {capture: true, passive: false});
+    }
+    ipcRenderer.on("lunaglyph_mcp_call", async (event, id, tool, args) => {
+        let result;
+        try {
+            await initialSetup;
+            if (setupFailure) throw Object.assign(Error(setupFailure), {code: "SETUP_REQUIRED"});
+            const editor = await ready;
+            if (!alive()) throw Object.assign(Error("Shared window closed"), {code: "WINDOW_CLOSED"});
+            result = await editor.localDrawing(tool, args);
+        } catch (error) {
+            result = {ok: false, error: {code: error.code || "EDITOR_ERROR", message: error.message}};
+        }
+        ipcRenderer.send("lunaglyph_mcp_reply", id, result);
+    });
+}
 function alive() { try { return !stopped && !win.isDestroyed(); } catch { return false; } }
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (apiBusy) {
+        if (cmd.type === "close") send("big5_close_canceled");
+        if (cmd.type === "open" && cmd.requestId) send("big5_open_complete", {requestId: cmd.requestId});
+        if (cmd.type === "setDrawingGrid") ui?.setDrawingGrid(null, cmd.requestId, false);
+        return;
+    }
     if (cmd.type === "setDrawingGrid") {
         if (!ui || !Object.hasOwn(cmd, "presetId") || !Object.hasOwn(cmd, "requestId") || Object.keys(cmd).length !== 3 ||
             !Number.isSafeInteger(cmd.requestId) || cmd.requestId < 1) return;
@@ -133,6 +169,8 @@ ipcRenderer.on("big5_initialize", (event, candidate) => {
 });
 
 function showSetupError(message) {
+    setupFailure = message;
+    finishInitialSetup?.();
     const error = $("big5-setup-error");
     if (!alive() || !error) return;
     $("big5-loading").hidden = true;
@@ -210,9 +248,9 @@ async function boot() {
                 }
             }
             if (!alive()) return;
-            ui = candidate.activate(); setup.hidden = true;
+            ui = candidate.activate(); setup.hidden = true; setupFailure = null;
             loading.hidden = true;
-            send("big5_ready"); drain(); resolveReady(ui);
+            send("big5_ready"); drain(); resolveReady(ui); finishInitialSetup?.();
         } catch (failure) {
             showSetupError(`${configPath || "Configuration"}: ${failure.message}`);
         } finally { setupChoosing = false; attempting = false; if (alive()) { choose.disabled = false; ui?.refreshToolControls(); } }
@@ -256,9 +294,9 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     window.addEventListener("blur", invalidateLeave);
     const ordinaryFormFocused = target => !!resizeOwner || !!nativeDialogPending || settingsShell.isOpen() || !!panel?.chooserOpen() ||
         !!target?.closest?.('#big5-notifications') || (formFocused(target) && !input?.ownsFocus(target));
-    function setDrawingGrid(preset, requestId) {
+    function setDrawingGrid(preset, requestId, apply = true) {
         const status = session.snapshot();
-        if (!status.closed && !status.saving && !leavePending && !pendingDocumentChanges &&
+        if (apply && !status.closed && !status.saving && !leavePending && !pendingDocumentChanges &&
             !ordinaryFormFocused(document.activeElement) && !panel?.attributePickerOpen()) {
             drawingGrid.setPreset(preset);
             activeGrid = preset;
@@ -280,6 +318,15 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         referenceOpacity = Math.max(0, Math.min(100, percent));
         referenceImage.style.opacity = referenceOpacity / 100;
     }
+    function loadReference(file) {
+        if (!file || !/\.(png|jpe?g)$/i.test(file)) throw new Error("Choose a PNG or JPEG image.");
+        const image = nativeImage.createFromPath(file);
+        if (image.isEmpty()) throw new Error("The selected PNG or JPEG could not be read.");
+        referenceImage.style.backgroundImage = `url("${image.toDataURL()}")`;
+        setReferenceOpacity(defaultReferenceOpacity);
+        referenceLoaded = referenceShown = true;
+        publishReferenceState();
+    }
     async function handleReferenceAction(type) {
         if (!referenceActionAllowed()) {
             if (type === "toggleReferenceImage" && alive()) publishReferenceState();
@@ -290,14 +337,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             try {
                 const result = await nativeDialog(() => ipcRenderer.invoke("big5_pick_reference_image", {id: win.id}));
                 if (!result || result.canceled || !referenceActionAllowed() || epoch !== session.snapshot().documentEpoch) return;
-                const file = result.filePaths[0];
-                if (!file || !/\.(png|jpe?g)$/i.test(file)) throw new Error("Choose a PNG or JPEG image.");
-                const image = nativeImage.createFromPath(file);
-                if (image.isEmpty()) throw new Error("The selected PNG or JPEG could not be read.");
-                referenceImage.style.backgroundImage = `url("${image.toDataURL()}")`;
-                setReferenceOpacity(defaultReferenceOpacity);
-                referenceLoaded = referenceShown = true;
-                publishReferenceState();
+                loadReference(result.filePaths[0]);
             } catch (error) {
                 if (referenceActionAllowed()) notifier.push({message: `Could not open reference image: ${error.message}`, severity: "error"});
             }
@@ -700,13 +740,13 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const feedbackBefore = session.snapshot().inputFeedback.at(-1)?.id || 0;
         const ownedPanel = panel, ownedResources = session.activeResources();
         // Exact selection command fields are part of the session trust boundary.
-        const routed = ["open", "revert", "close"].includes(cmd.type) ? {confirm, chooseDestination, ...cmd} :
+        const routed = documentChanges.has(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             saveActions.has(cmd.type) ? {chooseDestination, ...cmd} : cmd;
         const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
         const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type) || cmd.type === 'setTypingColors'}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
-            if (["open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
+            if (["new", "open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
             // Diagnostic publications already produce their own messages. Never
             // infer command ownership from the latest global feedback record:
@@ -743,7 +783,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         pending = Promise.all([pending, task]).then(() => undefined);
         return task;
     }
-    async function handleCommand(cmd) {
+    async function handleCommand(cmd, fromApi = false) {
         if (!cmd || typeof cmd.type !== "string") return;
         if (resizeOwner) {
             if (cmd.type !== "close") return;
@@ -792,7 +832,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             await personalLifecycle?.idle(); personalLifecycle?.retire();
             notificationView.dispose();
             statusView.dispose();
-            stopped = true; queued.length = 0; send("big5_close_ready");
+            stopped = true; queued.length = 0;
+            if (!fromApi) send("big5_close_ready");
         }
         else if (cmd.type === 'close') send('big5_close_canceled');
         return result;
@@ -877,7 +918,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
              elements.canvas_container.removeEventListener("wheel", referenceWheel);
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid,
+        const localDrawing = drawingApi ? createDrawingApi() : undefined;
+        return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
@@ -892,6 +934,62 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             },
              idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
+
+    function createDrawingApi() {
+        const {createLocalDrawing, localPath} = require("./local-drawing");
+        const {createControlAccess} = require("./local-drawing-controls");
+        const {fail} = require("./util");
+        const invoke = createLocalDrawing({
+            session, command, lifecycle: cmd => handleCommand(cmd, true),
+            stateOfControls: () => ({tool: panel?.getTool(), brushSize: drawBrushSize,
+                drawing: panel?.getDrawingChoice(), rectangleFill: panel?.getRectangleFill(), ellipseFill: panel?.getEllipseFill(),
+                drawingGrid: activeGrid?.id ?? null, reference: {loaded: referenceLoaded, shown: referenceShown, opacity: referenceOpacity}}),
+            operateControls: createControlAccess(document),
+            gesture: args => input.drawGesture(args),
+            async viewAction(action, args) {
+                if (["zoomIn", "zoomOut", "actualSize"].includes(action)) await controls[action]();
+                else if (action === "setDrawingGrid") {
+                    const preset = drawingGridPresets.find(entry => entry.id === args.presetId);
+                    if (!preset && args.presetId !== null) fail("INVALID_ACTION", "Unknown drawing grid preset");
+                    drawingGrid.setPreset(preset ?? null); activeGrid = preset ?? null;
+                    send("lunaglyph_mcp_grid", {presetId: activeGrid?.id ?? null});
+                } else if (action === "referenceOpen") loadReference(localPath(args.path));
+                else if (action === "referenceVisible") {
+                    if (typeof args.shown !== "boolean") fail("INVALID_ACTION", "Supply shown as a boolean");
+                    referenceShown = referenceLoaded && args.shown; publishReferenceState();
+                } else if (action === "referenceOpacity") {
+                    if (!Number.isInteger(args.opacity) || args.opacity < 0 || args.opacity > 100) fail("INVALID_ACTION", "Opacity is an integer from 0 to 100");
+                    setReferenceOpacity(args.opacity);
+                } else if (["increaseReferenceOpacity", "decreaseReferenceOpacity"].includes(action)) await handleReferenceAction(action);
+                else if (action === "showSettings") return {ok: await settingsShell.open()};
+                else if (action === "sourceCode") return {ok: true, url: "https://github.com/n2tr0n/lunaglyph"};
+                else if (action === "artistGuide") return {ok: true, path: path.join(remote.app.isPackaged ? process.resourcesPath : remote.app.getAppPath(), "docs", "user-guide.md")};
+                else fail("INVALID_ACTION", "Unknown editor action");
+                return {ok: true};
+            }
+        });
+        return async (tool, args) => {
+            if (tool === "canvas") return invoke(tool, args);
+            const status = session.snapshot();
+            const control = tool === "controls";
+            if (control && !args.id) return invoke(tool, args);
+            if (apiBusy || input.interactionBusy() || input.quarantined() || nativeDialogPending || status.saving ||
+                leavePending || pendingDocumentChanges || panel?.toolChangeBusy() ||
+                (!control && (resizeOwner || settingsShell.isOpen() || panel?.chooserOpen() || panel?.attributePickerOpen()))) {
+                fail("EDITOR_BUSY", "Finish the current gesture or dialog and retry");
+            }
+            apiBusy = true;
+            try {
+                await pending;
+                const result = await invoke(tool, args);
+                await input.idle();
+                await panel?.idle();
+                await settingsShell.idle();
+                await pending;
+                return result;
+            } finally { apiBusy = false; }
+        };
+    }
 }
 window.addEventListener("DOMContentLoaded", () => boot().catch(error => showSetupError(error.message)), {once: true});
 module.exports = {ready};

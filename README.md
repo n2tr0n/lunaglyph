@@ -25,6 +25,8 @@ and the [offline ptt-term replay guide](docs/development/ptt-term-replay.md).
   Undo and redo as you refine the composition.
 - **Big5 ANSI and PNG export.** Open and save editable Big5 ANSI (`.ans`).
   Export a PNG to share a still image of your work.
+- **Draw with an LLM** in a shared editor window using the
+  [local drawing API](docs/local-drawing-api.md).
 
 ## What is Big5-UAO?
 

@@ -27,7 +27,7 @@ const supported_help = {label: "Help", submenu: [
     }},
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
     {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
-    {label: "Source Code", click() {electron.shell.openExternal("https://github.com/n2tr0n/lunaglyph");}},
+    {label: "Source Code", id: "source_code", click() {electron.shell.openExternal("https://github.com/n2tr0n/lunaglyph");}},
     {label: "About", id: "about", click() {event.emit("show_about");}},
 ]};
 const application = electron.Menu.buildFromTemplate([
@@ -42,7 +42,7 @@ const application = electron.Menu.buildFromTemplate([
 ]);
 
 function debug_menu_template(win) {
-    return {label: "Debug", submenu: [{label: "Open Dev Tools", click() {win.openDevTools({mode: "detach"});}}]};
+    return {label: "Debug", submenu: [{label: "Open Dev Tools", id: "open_dev_tools", click() {win.openDevTools({mode: "detach"});}}]};
 }
 
 function checkDrawingGrid(grids, presetId) {
@@ -59,6 +59,10 @@ class MenuEvent extends events.EventEmitter {
             (presetId !== null && !drawingGridPresets.some(preset => preset.id === presetId))) return;
         state.presetId = presetId;
         checkDrawingGrid(menu.getMenuItemById("drawing_grids"), presetId);
+    }
+    setDrawingGridFromApi(menu, presetId) {
+        const state = drawingGridStates.get(menu);
+        if (state) this.confirmDrawingGrid(menu, ++state.requestId, presetId);
     }
     update_state(doc) {
         const locked = doc.settingsOpen || doc.settingsSaving || doc.resizeOpen;
@@ -125,7 +129,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", enabled: false, click: command("saveAs")},
                 {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
                 {label: "Export PNG…", id: "export_png", accelerator: "CmdorCtrl+Shift+E", enabled: false, click: command("exportPng")},
-                {label: "Close", accelerator: "CmdorCtrl+W", click() {win.close();}},
+                {label: "Close", id: "close_document", accelerator: "CmdorCtrl+W", click() {win.close();}},
             ]},
             {label: "&Edit", submenu: [
                 {label: "Undo", id: "undo", accelerator: "CmdorCtrl+Z", enabled: false, click: command("undo")},
@@ -160,9 +164,9 @@ class MenuEvent extends events.EventEmitter {
                     }})),
             ]},
             {label: "&View", submenu: [
-                {label: "Zoom In", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
-                {label: "Zoom Out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
-                {label: "Actual Size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
+                {label: "Zoom In", id: "zoom_in", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
+                {label: "Zoom Out", id: "zoom_out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
+                {label: "Actual Size", id: "actual_size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
                 {label: "Drawing Grids", id: "drawing_grids", enabled: false, submenu: drawingGridPresets.map(({id, columns, rows}) => ({
                     id, label: `${columns}×${rows}`, type: "checkbox", checked: false, click: () => toggleDrawingGrid(id)
                 }))},
