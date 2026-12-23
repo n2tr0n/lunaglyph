@@ -3,6 +3,7 @@ const {unitAt, gridContains} = require("./model");
 const {fail} = require("./util");
 const {writePng} = require("./png-io");
 const {selectionCommands} = require("./session-selection");
+const {drawingCapabilities} = require("./local-drawing-edit");
 
 const artwork = new Set(["stampEncoded", "colors", "replace", "deleteText", "backspaceText", "enterText",
     "clearSelection", "placePreview", "stampPreview"]);
@@ -56,6 +57,7 @@ function localPath(value) {
 }
 
 function createLocalDrawing({session, command, lifecycle, stateOfControls, viewAction, operateControls, gesture}) {
+    let recolorPreview, nextPreviewId = 0;
     function identities() {
         const {documentEpoch, state} = session.snapshot();
         return {documentEpoch, profileHash: state.profileHash};
@@ -72,6 +74,7 @@ function createLocalDrawing({session, command, lifecycle, stateOfControls, viewA
             return command({type: "commitText", text, documentEpoch: identities().documentEpoch});
         }
         if (action.type === "gesture") return gesture(action);
+        if (action.type === "blockRuns") return command(action);
         if (!artwork.has(action.type)) fail("INVALID_ACTION", "Unknown artwork action");
         return command(action.type === "stampEncoded" ? {...action, ...identities()} : action);
     }
@@ -116,6 +119,24 @@ function createLocalDrawing({session, command, lifecycle, stateOfControls, viewA
             return {ok: true, ...await writePng({bytes: result.bytes, destination: localPath(args.path)})};
         }
         if (action === "moveCursor") return cleanResult(await command({type: action, action: args.to}));
+        if (action === "drawingCapabilities") return drawingCapabilities(session.activeResources());
+        if (action === "previewRecolor") {
+            const request = {mask: args.mask, selection: args.selection, replacements: args.replacements};
+            recolorPreview = undefined;
+            const revision = session.revision();
+            const result = await command({...request, type: "recolor", preview: true});
+            if (!result.ok) return result;
+            if (session.revision() !== revision) fail("STALE_RECOLOR", "The editor changed during preview");
+            const previewId = ++nextPreviewId;
+            recolorPreview = {previewId, revision, request};
+            return {...result, previewId};
+        }
+        if (action === "applyRecolor") {
+            if (!recolorPreview || args.previewId !== recolorPreview.previewId) fail("STALE_RECOLOR", "Preview the recolour before applying it");
+            const {revision, request} = recolorPreview;
+            recolorPreview = undefined;
+            return cleanResult(await command({...request, type: "recolor", revision}));
+        }
         if (edits.has(action)) return cleanResult(await command({...args, type: action}));
         return viewAction(action, args);
     }

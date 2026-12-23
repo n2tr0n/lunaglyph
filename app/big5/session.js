@@ -22,6 +22,7 @@ const {createLineCoordinator} = require("./session-line");
 const {captureFillInput, planFill} = require("./fill-edit");
 const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = require("./half-block-command");
 const {createHalfBlockCoordinator} = require("./session-half-block");
+const {planBlockRuns, planRecolor} = require("./local-drawing-edit");
 
 function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true, canPatchText = () => false}) {
     if (defaultBundle) ({profile, rendering, renderer} = defaultBundle);
@@ -42,7 +43,8 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     const candidates = new WeakMap();
     const saveCommands = ["save", "saveAs"];
     const allowed = new Set(["new", "open", "revert", ...saveCommands, "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback",
+        "blockRuns", "recolor", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
     let liveDirty = null;
@@ -265,8 +267,21 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             publish();
             return {ok: true, changed: next !== before, render: painted};
         }
-        let result, originalText, textBase;
-        if (command.type === "resizeCanvas") {
+        let result, originalText, textBase, summary;
+        if (command.type === "blockRuns" || command.type === "recolor") {
+            const before = history.snapshot();
+            if (command.type === "recolor" && !command.preview && command.revision !== revision) {
+                fail("STALE_RECOLOR", "The editor changed after preview; preview the recolour again");
+            }
+            const plan = command.type === "blockRuns" ? planBlockRuns(before, command, resources) : planRecolor(before, command, profile);
+            summary = plan.summary;
+            if (command.preview || plan.state === before.state) return {ok: true, changed: false, ...summary};
+            if (command.type === "blockRuns") result = wrapOperation(plan.state);
+            else {
+                const after = {...before, state: plan.state};
+                result = {snapshot: after, transaction: {before, after}, diagnostics: []};
+            }
+        } else if (command.type === "resizeCanvas") {
             if (saving || freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Finish the active operation before resizing");
             const before = history.snapshot().state;
             if (resizeBase.epoch !== documentEpoch || resizeBase.state !== before) fail("STALE_RESIZE", "Artwork changed. Close Set Canvas Size and try again.");
@@ -314,7 +329,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         // Install a dependent patch before the next queued edit can prepare one.
         feedback(result.diagnostics, originalText); publish(painted?.patch ? painted : undefined);
         return {ok: true, changed: !!result.transaction, ...(painted !== undefined ? {render: painted} : {}),
-            diagnostics: result.diagnostics, ...(originalText !== undefined ? {originalText} : {})};
+            diagnostics: result.diagnostics, ...summary, ...(originalText !== undefined ? {originalText} : {})};
     }
     function resultError(error) {
         return {ok: false, changed: false, closed: false, error: {code: error.code || "SESSION_ERROR", message: error.message,
@@ -327,6 +342,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             const type = command && Object.getOwnPropertyDescriptor(command, "type");
             if (!type || !type.enumerable || !Object.hasOwn(type, "value")) fail("INVALID_COMMAND", "Command type must be an own data field");
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
+            if (type.value === "blockRuns" || type.value === "recolor") command = structuredClone(command);
             if (saveCommands.includes(type.value)) {
                 const {destination, chooseDestination} = command;
                 command = {type: type.value, destination, chooseDestination};
@@ -513,7 +529,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     }
     function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
     return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources,
-        beginArtworkGroup: () => history.beginGroup(),
+        beginArtworkGroup: () => history.beginGroup(), revision: () => revision,
         async activate(candidate) {
         cancelFill();
         lineCoordinator.cancel();

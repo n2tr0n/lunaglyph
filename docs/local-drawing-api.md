@@ -5,6 +5,10 @@ stdio. You and the LLM edit the same drawing, with the same tools and undo
 history. There is no network listener or sign-in. The app reads and writes local
 files with your normal permissions.
 
+**Platform status:** The shared-window workflow is tested on Linux. On Windows,
+piped stdio can time out and attach is unavailable. On macOS, the packaged
+workflow still needs testing.
+
 ## Connect
 
 ### Packaged release (recommended)
@@ -45,21 +49,50 @@ Run `npm ci` in the checkout to install dependencies. Use the absolute path to
 ```
 
 Both methods require a graphical desktop session. Let the MCP client launch
-LunaGlyph, then call `canvas` with `{}` to check the connection. API calls
-always target the window started for this connection. Prefer absolute file
-paths; relative paths use the launched process’s working directory.
+LunaGlyph, then call `canvas` with `{}` to check the connection and identify the
+window. Prefer absolute artwork paths; relative paths use the editor process’s
+working directory.
 
-### Reconnect to an open window
+### Check the connection without an MCP client
 
-On Unix desktops, closing the MCP client's stdin releases the connection while
-the drawing window stays open. Launch the same executable with `--mcp-attach`
-instead of `--mcp` to reconnect. From source, keep the checkout path as the
-first argument. If more than one MCP drawing window is open, pass
-`--mcp-attach=<sessionId>` using the `sessionId` returned by `canvas`.
+From a checkout, run the smoke command with the absolute executable path and
+working directory. Give the app arguments after `--`:
+
+```sh
+node scripts/smoke-local-drawing.js --exe "/path/to/LunaGlyph.AppImage" --cwd "$PWD" -- --mcp
+```
+
+In Windows PowerShell, use one of these commands to check the installed or
+source build:
+
+```powershell
+node scripts/smoke-local-drawing.js --exe 'C:\Apps\LunaGlyph\LunaGlyph.exe' --cwd 'C:\Users\me' -- --mcp
+node scripts/smoke-local-drawing.js --exe 'C:\src\LunaGlyph\node_modules\electron\dist\electron.exe' --cwd 'C:\Users\me' -- 'C:\src\LunaGlyph' --mcp
+```
+
+The command prints the session ID, window ID, canvas size, and time to the
+first canvas read. It reports transport, editor readiness, and asset errors
+separately. It closes a fresh test window after a successful check.
+
+### Attach to an open window
+
+On Unix desktops, choose **File → Connect Drawing Client** in the document
+you want to share. The File menu shows its session ID and connection state.
+For a window originally created with `--mcp`, closing the client's stdin
+already leaves the window available. Reconnect with `--mcp-attach` instead of
+`--mcp`; from source, keep the checkout path as the first argument. If several
+windows are available, use `--mcp-attach=<sessionId>`. Call `canvas` to confirm
+the target before editing.
 
 Only one client can be connected to a window at a time. Attach keeps the same
 unsaved drawing and undo history, and fails if the window is closed or still
-has a client. It does not create a new window.
+has a client. It does not create a new window. **File → Disconnect Drawing
+Client** stops sharing a regular desktop window. Opening another file or
+reverting in that window also stops sharing. Opt in again for the new session.
+
+On Windows, continue in the open editor to keep its undo history. You can save a
+copy and reopen it in a working MCP session, but that starts a separate window
+and undo history.
 
 ## Tools
 
@@ -91,6 +124,7 @@ in place and can be undone together. Actions:
 | `text` | `x`, `y`, `text`. Move the cursor and commit Unicode text using the current colours and insert/overwrite mode. |
 | `gesture` | `points` (1–4,096 `{x,y}` records), optional `button` (`primary` or `secondary`), optional `shift` (boolean). Run a complete gesture with the active tool, from click to release. Includes Draw, Half Block, Line, Rectangle, Ellipse, Fill, Eyedropper, colour tools, and selection. A floating block is placed at the first point. For pixel-sensitive tools, add `pixelX` (0–9) and `pixelY` (0–19) within each cell; the defaults are 5 and 10. |
 | `stampEncoded` | `x`, `y`, `bytes`, plus `fg` and `bg` or `attrs` (one `{fg,bg,blink?}` per cell). Stamp into empty cells. |
+| `blockRuns` | `runs` (1–4,096 `{x,y,count,block,attrs}` records). Draw compact horizontal runs into empty cells. `count` is the number of two-cell glyphs; `attrs` is one `{fg,bg,blink?}` for both halves or an array with one entry per half. Use `preview: true` to validate without editing. Pass `allowApproximate: true` to use an approximate block. Returns run, glyph, and cell counts. An invalid run leaves the entire action unchanged. |
 | `replace` | `x`, `y`, `bytes`. Replace a glyph with another of the same width. For colour replacement, use a gesture with Replace active. |
 | `colors` | `x`, `y`, `target` (`whole`, `left`, `right`, `split`). Supply `fg` and/or `bg`, or for `split`, two `attrs` records with the desired colours. |
 | `deleteText`, `backspaceText`, `enterText` | No additional fields. Apply the corresponding text-edit command. |
@@ -100,6 +134,8 @@ in place and can be undone together. Actions:
 
 Every call takes `action` plus the fields below. The native menu list from
 `controls` shows which call corresponds to each editor menu item.
+When you attach to a regular desktop document, `new`, `open`, and `revert`
+are disabled for the client so it cannot replace the document you shared.
 
 | Actions | Fields |
 | --- | --- |
@@ -107,6 +143,8 @@ Every call takes `action` plus the fields below. The native menu list from
 | `save`, `saveAs` | `path` is required for Save As and for an unnamed drawing. To replace the current backing file with `save`, set `overwrite: true`. A changed external file is refused. Save As never replaces an existing file. |
 | `exportPng`, `preview` | `exportPng` takes a new `.png` `path`; `preview` returns a PNG image in the MCP response. Place or cancel a floating block first. |
 | `undo`, `redo` | No additional fields. The keys and menus in the desktop use the same history. |
+| `drawingCapabilities` | Returns the active 16-colour palette, channel limits, and available `blockRuns` names. `exact` describes the shape; `inverted` means the requested foreground is stored as background, so it must be 0–7 and blink is unavailable. |
+| `previewRecolor`, `applyRecolor` | Preview takes either `selection: true` or `mask` (1–4,096 horizontal `{x,y,length}` runs) and `replacements` such as `{"fg":{"1":2,"9":10}}`. Apply takes the returned `previewId`; preview again if the editor changed. Mappings read the original colours and apply only to the named channels and cells. Each half of a Big5 glyph can be targeted separately. Glyph bytes and blink stay unchanged. |
 | `resizeCanvas`, `setEditMode`, `setTypingColors` | `columns` and `rows`; `mode` (`insert`/`overwrite`); `fg` and `bg`, respectively. |
 | `moveCursor` | `type` inside the `to` record is `left`, `right`, `up`, `down`, `home`, `end`, or `point`; `point` also takes `x`, `y`. |
 | `selectRectangle`, `selectAll`, `deselect`, `copySelection`, `cutSelection`, `clearSelection`, `beginCopyBlock`, `beginMoveBlock`, `beginPaste` | `selectRectangle` requires `anchor` and `focus` points (`{x,y}`); the others take no fields. Copy, Cut, and Paste use the local clipboard. |
@@ -131,12 +169,16 @@ and developer tools are marked `desktopOnly`.
 
 ## Example
 
-1. Call `editor` with `{"action":"new","columns":40,"rows":12}`.
-2. Call `draw` with `{"actions":[{"type":"text","x":2,"y":2,"text":"月紋"}]}`.
-3. Edit the drawing in the shared window, then call `canvas` with
-   `{"x":0,"y":0,"width":12,"height":5}` to inspect the updated region.
-4. Call `editor` with `{"action":"saveAs","path":"/home/me/art/moon.ans"}` or
-   `{"action":"preview"}` to view the artwork.
+1. Call `canvas` with `{}` to confirm the open window. Call `editor` with
+   `{"action":"drawingCapabilities"}` to check which blocks it supports.
+2. In an empty area, call `draw` with
+   `{"actions":[{"type":"blockRuns","runs":[{"x":2,"y":2,"count":4,"block":"full","attrs":{"fg":9,"bg":0}}]}]}`.
+3. Call `editor` with
+   `{"action":"previewRecolor","mask":[{"x":2,"y":2,"length":4}],"replacements":{"fg":{"9":10}}}`.
+   Check `affectedCells`, then call `editor` with `{"action":"applyRecolor","previewId":1}`,
+   using the actual ID from the preview. The other four cells stay blue.
+4. Call `editor` with `{"action":"preview"}` to view the result, or use
+   `exportPng` with a new `.png` path.
 
 ## Errors
 

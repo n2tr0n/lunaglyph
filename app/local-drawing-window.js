@@ -1,21 +1,31 @@
 const {fail} = require("./big5/util");
 const {listDrawingMenus} = require("./local-drawing-menu");
+let nextRequestId = 0;
 
-function connectDrawingWindow(ipcMain, openWindow) {
-    let target, menu, close, setBusy, disconnectError, active, sequence = 0, queue = Promise.resolve();
-    const opened = openWindow((win, documentMenu, closeWindow, setWindowBusy) => {
+function connectDrawingWindow(ipcMain, openWindow, {onDisconnected = () => {}} = {}) {
+    let target, menu, close, setBusy, disconnectError, active, queue = Promise.resolve();
+    let disconnect, stopWatching;
+    const opened = openWindow((win, documentMenu, closeWindow, setWindowBusy, alreadyLoaded = false) => {
         target = win; menu = documentMenu; close = closeWindow; setBusy = setWindowBusy;
-        const disconnected = () => {
-            disconnectError ??= Object.assign(Error("The shared window disconnected"), {code: "WINDOW_CLOSED"});
+        disconnect = () => {
+            if (disconnectError) return;
+            disconnectError = Object.assign(Error("The shared window disconnected"), {code: "WINDOW_CLOSED"});
             active?.reject(disconnectError);
+            onDisconnected();
         };
-        win.once("closed", disconnected);
-        win.webContents.on("render-process-gone", disconnected);
-        win.webContents.once("did-finish-load", () => {
-            win.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
-                if (mainFrame && !inPlace) disconnected();
-            });
-        });
+        const contents = win.webContents;
+        const navigation = (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) disconnect(); };
+        const watchNavigation = () => contents.on("did-start-navigation", navigation);
+        win.once("closed", disconnect);
+        contents.on("render-process-gone", disconnect);
+        if (alreadyLoaded) watchNavigation();
+        else contents.once("did-finish-load", watchNavigation);
+        stopWatching = () => {
+            win.removeListener("closed", disconnect);
+            contents.removeListener("render-process-gone", disconnect);
+            contents.removeListener("did-finish-load", watchNavigation);
+            contents.removeListener("did-start-navigation", navigation);
+        };
     });
     // Also observe startup failure when a client never calls a tool.
     opened.catch(error => console.error(error.message));
@@ -38,7 +48,7 @@ function connectDrawingWindow(ipcMain, openWindow) {
                     item.click();
                     return {ok: true};
                 }
-                const id = ++sequence;
+                const id = ++nextRequestId;
                 // Keep the queue owned until the renderer replies, including
                 // after client cancellation, so edits cannot cross requests.
                 const mutating = tool !== "canvas" && (tool !== "controls" || !!args.id);
@@ -48,7 +58,8 @@ function connectDrawingWindow(ipcMain, openWindow) {
                         active = {id, resolve, reject};
                         target.webContents.send("lunaglyph_mcp_call", id, tool, args);
                     });
-                    return tool === "controls" && !args.id && result.ok ? {...result, menus: listDrawingMenus(menu)} : result;
+                    if (tool === "controls" && !args.id && result.ok) return {...result, menus: listDrawingMenus(menu)};
+                    return tool === "canvas" && result.ok ? {...result, windowId: target.id} : result;
                 } finally {
                     active = undefined;
                     if (mutating) setBusy?.(false);
@@ -57,7 +68,11 @@ function connectDrawingWindow(ipcMain, openWindow) {
             queue = task.catch(() => {});
             return task;
         },
-        dispose() { ipcMain.removeListener("lunaglyph_mcp_reply", reply); }
+        dispose() {
+            ipcMain.removeListener("lunaglyph_mcp_reply", reply);
+            disconnect?.();
+            stopWatching?.();
+        }
     };
 }
 

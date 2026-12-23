@@ -14,11 +14,11 @@ your MCP client to launch one of these commands over stdio:
   `<repo>/node_modules/.bin/electron` with `["<repo>", "--mcp"]` as arguments.
   Replace `<repo>` with the absolute checkout path.
 
-Use a graphical desktop session. The client opens a shared editor window.
-Verify the connection by calling `canvas` with `{}`. See the
-[local drawing API guide](docs/local-drawing-api.md) for setup examples and tools.
-On Unix, use `--mcp-attach` instead of `--mcp` to reconnect to a window left open
-after the previous connection ends.
+Call `canvas` with `{}` to confirm the target. On Unix, use **File → Connect
+Drawing Client** and `--mcp-attach` to work on an existing window. Use `--mcp`
+for new artwork. Windows attach is unavailable; report connection errors
+before editing. See the [local drawing API guide](docs/local-drawing-api.md)
+for the smoke command, compact block drawing, and scoped recolour.
 
 ## Tests
 

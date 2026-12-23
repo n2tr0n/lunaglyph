@@ -8,9 +8,9 @@ const object = (properties, required = [], additionalProperties = false) =>
 const tools = [
     {name: "canvas", description: "Read a canvas rectangle as Big5 glyphs with attributes. Without a rectangle, return editor state.",
         inputSchema: object({x: integer, y: integer, width: integer, height: integer})},
-    {name: "draw", description: "Run an ordered batch of artwork actions as one undo step. See the local drawing API guide.",
+    {name: "draw", description: "Run an ordered batch of artwork actions as one undo step. Use blockRuns for compact flat-colour rows.",
         inputSchema: object({actions: {type: "array", minItems: 1, maxItems: 64, items: object({type: string}, ["type"], true)}}, ["actions"])},
-    {name: "editor", description: "Change the shared editor, manage local files, undo/redo, or get a PNG preview. See the local drawing API guide.",
+    {name: "editor", description: "Manage the shared editor and local files. Use drawingCapabilities for palette and block support, and previewRecolor then applyRecolor to recolour a region.",
         inputSchema: object({action: string}, ["action"], true)},
     {name: "controls", description: "List the current desktop controls or operate one by its returned id.",
         inputSchema: object({id: string, operation: {enum: ["click", "context", "set"]}, value: {type: ["string", "boolean", "number"]}})}

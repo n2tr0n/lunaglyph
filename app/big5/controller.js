@@ -53,36 +53,33 @@ const {halfBlockCommands, captureHalfBlockCommand} = require("./half-block-comma
 const queued = [];
 let resolveReady;
 const ready = new Promise(resolve => { resolveReady = resolve; });
-const drawingApi = new URLSearchParams(location.search).get("mcp") === "1";
 let apiBusy = false, setupFailure, finishInitialSetup;
-const initialSetup = drawingApi ? new Promise(resolve => { finishInitialSetup = resolve; }) : null;
-if (drawingApi) {
-    // Only the dedicated window receives these calls. Prevent a new manual
-    // gesture while the current request owns the editor; normal input resumes
-    // as soon as its command and redraw finish.
-    for (const type of ["pointerdown", "pointermove", "pointerup", "pointerleave", "pointercancel",
-        "mousedown", "mousemove", "mouseup", "mouseleave", "click", "dblclick", "contextmenu", "wheel",
-        "keydown", "beforeinput", "paste", "cut", "drop"]) {
-        window.addEventListener(type, event => {
-            if (!apiBusy || !event.isTrusted) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-        }, {capture: true, passive: false});
-    }
-    ipcRenderer.on("lunaglyph_mcp_call", async (event, id, tool, args) => {
-        let result;
-        try {
-            await initialSetup;
-            if (setupFailure) throw Object.assign(Error(setupFailure), {code: "SETUP_REQUIRED"});
-            const editor = await ready;
-            if (!alive()) throw Object.assign(Error("Shared window closed"), {code: "WINDOW_CLOSED"});
-            result = await editor.localDrawing(tool, args);
-        } catch (error) {
-            result = {ok: false, error: {code: error.code || "EDITOR_ERROR", message: error.message}};
-        }
-        ipcRenderer.send("lunaglyph_mcp_reply", id, result);
-    });
+const initialSetup = new Promise(resolve => { finishInitialSetup = resolve; });
+
+// The main process sends MCP calls only to the explicitly shared window.
+// Prevent a manual gesture from starting while an API edit is in progress.
+for (const type of ["pointerdown", "pointermove", "pointerup", "pointerleave", "pointercancel",
+    "mousedown", "mousemove", "mouseup", "mouseleave", "click", "dblclick", "contextmenu", "wheel",
+    "keydown", "beforeinput", "paste", "cut", "drop"]) {
+    window.addEventListener(type, event => {
+        if (!apiBusy || !event.isTrusted) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, {capture: true, passive: false});
 }
+ipcRenderer.on("lunaglyph_mcp_call", async (event, id, tool, args) => {
+    let result;
+    try {
+        await initialSetup;
+        if (setupFailure) throw Object.assign(Error(setupFailure), {code: "SETUP_REQUIRED"});
+        const editor = await ready;
+        if (!alive()) throw Object.assign(Error("Shared window closed"), {code: "WINDOW_CLOSED"});
+        result = await editor.localDrawing(tool, args);
+    } catch (error) {
+        result = {ok: false, error: {code: error.code || "EDITOR_ERROR", message: error.message}};
+    }
+    ipcRenderer.send("lunaglyph_mcp_reply", id, result);
+});
 function alive() { try { return !stopped && !win.isDestroyed(); } catch { return false; } }
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
@@ -746,7 +743,10 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type) || cmd.type === 'setTypingColors'}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
-            if (["new", "open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) input?.resetForDocument();
+            if (["new", "open", "revert"].includes(cmd.type) && result.ok && !result.canceled && session.snapshot().documentEpoch !== epoch) {
+                input?.resetForDocument();
+                send("lunaglyph_mcp_document_changed");
+            }
             const requested = cmd.type === "open" && typeof cmd.path === "string" ? `${cmd.path}\n` : "";
             // Diagnostic publications already produce their own messages. Never
             // infer command ownership from the latest global feedback record:
@@ -918,7 +918,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
              elements.canvas_container.removeEventListener("wheel", referenceWheel);
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
-        const localDrawing = drawingApi ? createDrawingApi() : undefined;
+        const localDrawing = createDrawingApi();
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,

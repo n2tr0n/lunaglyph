@@ -5,7 +5,9 @@ const {mkdtempSync, readFileSync, rmSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {createInterface} = require("node:readline");
 const path = require("node:path");
+const {promisify} = require("node:util");
 const {test} = require("node:test");
+const execFile = promisify(require("node:child_process").execFile);
 
 function clientLauncher(t) {
     const configHome = mkdtempSync(path.join(tmpdir(), "lunaglyph-mcp-config-"));
@@ -188,4 +190,58 @@ test("a new stdio client can attach after EOF and undo work from the original cl
     const missing = launch(`--mcp-attach=${identified.sessionId}`);
     assert.equal((await once(missing.child, "close"))[0], 1);
     assert.match(missing.stderr(), /No matching LunaGlyph MCP window is open/);
+});
+
+test("the smoke command launches from a different working directory", {timeout: 20000}, async t => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "LunaGlyph smoke "));
+    t.after(() => rmSync(cwd, {recursive: true, force: true}));
+    const root = path.resolve(__dirname, "../..");
+    const {stdout} = await execFile(process.execPath, [path.join(root, "scripts/smoke-local-drawing.js"),
+        "--exe", require("electron"), "--cwd", cwd, "--", root, "--mcp"], {
+        env: {...process.env, XDG_CONFIG_HOME: cwd}, timeout: 15000
+    });
+    assert.match(stdout, /^OK session=\S+ canvas=\d+x\d+/);
+});
+
+test("compact runs and scoped recolour keep split attributes and undo as one edit", {timeout: 30000}, async t => {
+    const {initialize, call} = clientLauncher(t)("--mcp");
+    await initialize();
+    const capabilities = await call("editor", {action: "drawingCapabilities"});
+    assert.ok(capabilities.blocks.some(block => block.name === "full"));
+    const region = {x: 0, y: 0, width: 6, height: 1};
+    const runs = [{x: 0, y: 0, count: 3, block: "full", attrs: [{fg: 1, bg: 0, blink: true}, {fg: 9, bg: 1}]}];
+    assert.equal((await call("draw", {actions: [{type: "blockRuns", runs, preview: true}]})).results[0].cells, 6);
+    assert.equal((await call("canvas", region)).dirty, false);
+    await call("draw", {actions: [{type: "blockRuns", runs}]});
+    const initial = (await call("canvas", region)).units;
+    const scope = {mask: [{x: 1, y: 0, length: 3}], replacements: {fg: {"1": 2, "9": 10}}};
+    const preview = await call("editor", {action: "previewRecolor", ...scope});
+    assert.equal(preview.affectedCells, 3);
+    await call("editor", {action: "applyRecolor", previewId: preview.previewId});
+    const changed = (await call("canvas", region)).units;
+    assert.deepEqual(changed.map(unit => unit.attrs.map(attr => attr.fg)), [[1, 10], [2, 10], [1, 9]]);
+    assert.deepEqual(changed.map(unit => unit.bytes), initial.map(unit => unit.bytes));
+    assert.deepEqual(changed.map(unit => unit.attrs.map(({bg, blink}) => ({bg, blink}))),
+        initial.map(unit => unit.attrs.map(({bg, blink}) => ({bg, blink}))));
+    await call("editor", {action: "undo"});
+    assert.deepEqual((await call("canvas", region)).units, initial);
+    const stale = await call("editor", {action: "previewRecolor", ...scope});
+    await call("editor", {action: "undo"});
+    await call("editor", {action: "applyRecolor", previewId: stale.previewId}, "STALE_RECOLOR");
+    await call("editor", {action: "new", columns: 80, rows: 30});
+    const portraitSized = Array.from({length: 27}, (_, y) =>
+        ({x: 0, y, count: y < 26 ? 40 : 22, block: "full", attrs: {fg: y % 16, bg: 0}}));
+    const summary = await call("draw", {actions: [{type: "blockRuns", runs: portraitSized}]});
+    assert.equal(summary.results[0].glyphs, 1062);
+    await call("editor", {action: "undo"});
+    assert.equal((await call("canvas")).dirty, false);
+    assert.equal((await call("editor", {action: "close"})).closed, true);
+});
+
+test("the desktop can share one existing document and keep its undo history", {timeout: 25000}, async t => {
+    const configHome = mkdtempSync(path.join(tmpdir(), "lunaglyph-mcp-desktop-"));
+    t.after(() => rmSync(configHome, {recursive: true, force: true}));
+    await execFile(require("electron"), [path.join(__dirname, "local-drawing-desktop-harness.js")], {
+        env: {...process.env, XDG_CONFIG_HOME: configHome}, timeout: 20000, killSignal: "SIGKILL"
+    });
 });

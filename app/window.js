@@ -1,4 +1,5 @@
 const electron = require("electron");
+const path = require("node:path");
 const remote_main = require("@electron/remote/main");
 const darwin = (process.platform == "darwin");
 const menu = require("./menu");
@@ -18,13 +19,13 @@ async function new_win(file, options, touchbar, touchbar_opts, loadOptions, onCr
             resolve(win);
         });
         win.once("closed", () => resolve(win));
-        win.loadFile(file, loadOptions).catch(reject);
+        win.loadFile(path.resolve(__dirname, "..", file), loadOptions).catch(reject);
     });
 }
 
-async function new_doc({configPath, configError, diagnoseSelection = false, mcp = false, onCreated} = {}) {
+async function new_doc({configPath, configError, diagnoseSelection = false, onCreated} = {}) {
     return await new_win("app/html/document.html", {width: 1280, height: 800, minWidth: 800, minHeight: 500, backgroundColor: "#292c33"}, undefined, undefined,
-        {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {}), ...(mcp ? {mcp: "1"} : {})}}, onCreated);
+        {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {})}}, onCreated);
 }
 
 function new_welcome() {

@@ -28,7 +28,7 @@ function listDrawingMenus(menu) {
                 items.push({id: item.id, label, group, disabled,
                     ...(item.type === "checkbox" && {checked: item.checked}),
                     ...(typeof route === "string" ? {action: route} : route)});
-            } else if (item.role || item.id === "open_dev_tools") {
+            } else if (item.role || ["open_dev_tools", "toggle_drawing_client", "drawing_client_session"].includes(item.id)) {
                 items.push({id: item.id || item.role, label, group, desktopOnly: true});
             } else if (item.type !== "separator") {
                 items.push({id: item.id, label, group, unmapped: true});

@@ -35,6 +35,7 @@ function rememberKnownBankProfile(profile) {
 }
 
 function cleanup(id) {
+    docs[id].stopDrawingClient?.();
     menu.cleanup(id);
     finishFileRequest(docs[id], false);
     last_win_pos = docs[id].win_pos;
@@ -57,7 +58,7 @@ async function new_document_window(options = {}) {
         catch { /* The existing renderer setup owns resource-error feedback and recovery. */ }
     }
     if (options.canCreate && !options.canCreate()) return null;
-    const win = await window.new_doc({configPath, configError, diagnoseSelection, mcp: !!options.mcp, onCreated: register});
+    const win = await window.new_doc({configPath, configError, diagnoseSelection, onCreated: register});
     if (!win.isDestroyed()) win.send("big5_initialize");
     return win;
     function register(win) {
@@ -303,7 +304,10 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
         hasRectangle: status.hasRectangle, previewValid: status.previewValid, placementMode: status.placementMode});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
-    doc.win.setTitle(`${status.dirty ? "* " : ""}${status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled"} — ${productName}`);
+    const name = status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled";
+    doc.win.setTitle(`${status.dirty ? "* " : ""}${name} — ${productName}`);
+    try { doc.drawingClient?.setName(name); }
+    catch (error) { console.error(`Could not update drawing session name: ${error.message}`); }
     menu.update_state(doc);
 });
 electron.ipcMain.on("big5_reference_state", (event, payload) => {
@@ -326,7 +330,65 @@ electron.ipcMain.on("big5_drawing_grid_state", (event, payload) => {
 electron.ipcMain.on("lunaglyph_mcp_grid", (event, payload) => {
     if (!payloadKeys(payload, ["id", "presetId"])) return;
     const doc = big5Window(event, payload.id);
-    if (doc?.mcp && doc.ready) menu.setDrawingGridFromApi(doc.menu, payload.presetId);
+    if ((doc?.mcp || doc?.drawingClient) && doc.ready) menu.setDrawingGridFromApi(doc.menu, payload.presetId);
+});
+electron.ipcMain.on("lunaglyph_mcp_document_changed", (event, payload) => {
+    if (!payloadKeys(payload, ["id"])) return;
+    big5Window(event, payload.id)?.stopDrawingClient?.();
+});
+
+menu.on("toggle_drawing_client", async win => {
+    const doc = docs[win.id];
+    if (win32 || !doc?.ready || doc.mcp || doc.mcpBusy || doc.closeRequested || doc.drawingClientStarting) return;
+    if (doc.stopDrawingClient) return doc.stopDrawingClient();
+    doc.drawingClientStarting = true;
+    menu.update_state(doc);
+    const {connectDrawingWindow} = require("./local-drawing-window");
+    const {startAttachableDrawing} = require("./local-drawing-attach");
+    const bridge = connectDrawingWindow(electron.ipcMain, async bind => {
+        bind(win, doc.menu, () => {
+            if (win.isDestroyed()) return;
+            doc.destroyed = true;
+            win.close();
+        }, busy => {
+            doc.mcpBusy = busy;
+            if (!win.isDestroyed()) menu.update_state(doc);
+        }, true);
+    }, {onDisconnected() { if (doc.stopDrawingClient === stop) stop(); }});
+    function stop() {
+        const transport = doc.drawingClient;
+        doc.drawingClient = null;
+        doc.stopDrawingClient = null;
+        doc.drawingClientStarting = false;
+        bridge.dispose();
+        transport?.close();
+        doc.drawingClientConnected = false;
+        if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);
+    }
+    doc.stopDrawingClient = stop;
+    try {
+        const transport = await startAttachableDrawing(electron.app.getPath("userData"), (tool, args, signal) => {
+            if (tool === "editor" && ["new", "open", "revert"].includes(args.action)) {
+                return {ok: false, error: {code: "ATTACHED_DOCUMENT_ONLY", message: "This connection can edit only the shared desktop document"}};
+            }
+            return bridge.invoke(tool, args, signal);
+        }, {
+            stdio: false,
+            name: doc.file || doc.sourcePath ? path.basename(doc.file || doc.sourcePath) : "Untitled",
+            onConnectionChange(connected) {
+                doc.drawingClientConnected = connected;
+                if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);
+            }
+        });
+        if (doc.stopDrawingClient !== stop) transport.close();
+        else doc.drawingClient = transport;
+    } catch (error) {
+        stop();
+        if (!win.isDestroyed()) void electron.dialog.showMessageBox(win, {type: "error", message: "Cannot connect a drawing client", detail: error.message});
+    } finally {
+        doc.drawingClientStarting = false;
+        if (docs[win.id] === doc && !win.isDestroyed()) menu.update_state(doc);
+    }
 });
 electron.ipcMain.on("big5_open_complete", (event, payload) => {
     event.returnValue = false;
@@ -399,7 +461,7 @@ function settleNativeAction(doc) {
 electron.ipcMain.handle("big5_pick_reference_image", async (event, payload) => {
     if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || !payloadKeys(payload, ["id"])) return null;
     const doc = big5Window(event, payload.id);
-    if (!doc?.ready || doc.closeRequested || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen ||
+    if (!doc?.ready || doc.closeRequested || doc.mcpBusy || doc.settingsOpen || doc.settingsSaving || doc.resizeOpen ||
         doc.pickerOpen || doc.saving || doc.nativeActionPending) return null;
     doc.nativeActionPending = "referenceImage";
     menu.update_state(doc);
@@ -481,7 +543,8 @@ async function open(win, current = false) {
     if (argv.mcp && !win) win = Object.values(docs).find(doc => doc.mcp)?.win;
     if (!win && welcome && liveWelcome(welcome)) return welcomeMenuAction(welcome, openFromWelcome);
     if (win && (!docs[win.id] || win.isDestroyed())) return;
-    if (win && (docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].resizeOpen || docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
+    if (win && (docs[win.id].mcpBusy || docs[win.id].settingsOpen || docs[win.id].settingsSaving || docs[win.id].resizeOpen ||
+        docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
     if (argv.mcp && (!doc?.mcp || doc.mcpBusy)) return;
     current ||= !!doc?.mcp;
@@ -558,21 +621,17 @@ electron.app.on("ready", () => {
     }
     if (argv.mcp) {
         const {connectDrawingWindow} = require("./local-drawing-window");
-        let server, quitting = false;
-        const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({
-            mcp: true,
-            onDrawingWindow(win, menu, close, setBusy) {
-                win.once("closed", () => server?.close());
-                onDrawingWindow(win, menu, close, setBusy);
-            }
-        }));
+        let server, ended = false;
+        function closeTransport() { ended = true; server?.close(); }
+        const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({mcp: true, onDrawingWindow}),
+            {onDisconnected: closeTransport});
         const start = win32 ? require("./local-drawing-server").startLocalDrawingServer(bridge.invoke) :
             require("./local-drawing-attach").startAttachableDrawing(electron.app.getPath("userData"), bridge.invoke);
         Promise.resolve(start).then(transport => {
             server = transport;
-            if (quitting) server.close();
+            if (ended) server.close();
         }).catch(error => { console.error(error.message); electron.app.quit(); });
-        electron.app.once("will-quit", () => { quitting = true; bridge.dispose(); server?.close(); });
+        electron.app.once("will-quit", () => { bridge.dispose(); closeTransport(); });
         return;
     }
     const files = argv._;

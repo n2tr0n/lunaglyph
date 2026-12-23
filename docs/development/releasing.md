@@ -14,3 +14,7 @@ Attach the tested installers and summarize the changes and known limits. Mark
 alpha and beta builds as pre-releases.
 
 Use a new version and tag for each update. Keep published release files unchanged.
+
+Before marking MCP supported on a platform, run the
+[local drawing API release checks](local-drawing-platform-testing.md) against
+the packaged build.

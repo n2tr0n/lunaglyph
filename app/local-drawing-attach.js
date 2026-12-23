@@ -5,6 +5,7 @@ const {fail, hash} = require("./big5/util");
 const {startLocalDrawingServer} = require("./local-drawing-server");
 
 const sessionPattern = /^([1-9]\d*)-([1-9]\d*)$/;
+let nextSession = Date.now();
 
 function sessionDirectory(profile) {
     // A short, private directory keeps socket paths within the Unix limit,
@@ -27,22 +28,40 @@ function findSession(dir, requested) {
         catch { return false; }
     });
     if (!live.length) fail("MCP_SESSION_NOT_FOUND", "No matching LunaGlyph MCP window is open");
-    if (live.length > 1) fail("MCP_SESSION_AMBIGUOUS", `Multiple MCP windows are open. Use --mcp-attach=<sessionId>: ${live.join(", ")}`);
+    if (live.length > 1) {
+        const choices = live.map(id => {
+            try { return `${id} (${JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), "utf8")).name})`; }
+            catch { return id; }
+        });
+        fail("MCP_SESSION_AMBIGUOUS", `Multiple MCP windows are open. Use --mcp-attach=<sessionId>: ${choices.join(", ")}`);
+    }
     return live[0];
 }
 
-async function startAttachableDrawing(profile, invoke) {
+async function startAttachableDrawing(profile, invoke, {stdio = true, name = "Untitled", onConnectionChange = () => {}} = {}) {
     const dir = sessionDirectory(profile);
-    const sessionId = `${process.pid}-${Date.now()}`;
+    const sessionId = `${process.pid}-${++nextSession}`;
+    const infoPath = path.join(dir, `${sessionId}.json`);
+    let lastName;
+    function setName(next) {
+        if (next === lastName) return;
+        fs.writeFileSync(infoPath, JSON.stringify({name: next}), {mode: 0o600});
+        lastName = next;
+    }
+    function removeInfo() {
+        try { fs.rmSync(infoPath, {force: true}); }
+        catch (error) { console.error(`Could not remove drawing session information: ${error.message}`); }
+    }
     const dispatch = async (tool, args, signal) => {
         const result = await invoke(tool, args, signal);
         return tool === "canvas" && result.ok ? {...result, sessionId} : result;
     };
     // Reserve the original transport before advertising the local endpoint.
-    let active = startLocalDrawingServer(dispatch, {onClose() {
+    let active = stdio ? startLocalDrawingServer(dispatch, {onClose() {
         active = null;
         process.stdout.end();
-    }});
+        onConnectionChange(false);
+    }}) : null;
     const listener = net.createServer(socket => {
         socket.on("error", () => socket.destroy());
         if (active) { socket.end("0"); return; }
@@ -50,25 +69,31 @@ async function startAttachableDrawing(profile, invoke) {
         active = startLocalDrawingServer(dispatch, {stdin: socket, stdout: socket, onClose() {
             active = null;
             socket.end();
+            onConnectionChange(false);
         }});
         socket.once("close", active.close);
+        onConnectionChange(true);
     });
     try {
+        setName(name);
         await new Promise((resolve, reject) => {
             listener.once("error", reject);
             listener.listen(path.join(dir, sessionId), resolve);
         });
     } catch (error) {
         active?.close();
+        removeInfo();
         throw error;
     }
     let closed = false;
     return {
+        sessionId, setName,
         close() {
             if (closed) return;
             closed = true;
             listener.close();
             active?.close();
+            removeInfo();
         }
     };
 }
