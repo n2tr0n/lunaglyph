@@ -8,6 +8,10 @@ npm version 0.1.0-beta.1 --no-git-tag-version
 
 Commit both files, then build and test the installers from that commit.
 
+Windows packaging builds the bundled MCP console launcher. Install Zig on the
+build host (or set `ZIG` to its executable) before running `npm run build-win`
+or the combined `npm run build`. Installed users do not need Zig.
+
 Once the build passes testing, create a Git tag for the tested commit with the
 matching version, such as `v0.1.0-beta.1`. Create a GitHub release for that tag.
 Attach the tested installers and summarize the changes and known limits. Mark

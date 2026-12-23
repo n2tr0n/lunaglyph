@@ -177,15 +177,13 @@ function showSetupError(message) {
 
 async function boot() {
     document.body.dataset.backend = "big5";
-    if (process.platform !== "win32") {
-        const {createDrawingClientView} = require("./drawing-client-view");
-        const drawingClientView = createDrawingClientView({document,
-            copyText: text => require("electron").clipboard.writeText(text),
-            stopSharing: sessionId => ipcRenderer.invoke("lunaglyph_stop_drawing_client", {id: win.id, sessionId}),
-            focusArtwork: () => ui?.focusArtwork()
-        });
-        ipcRenderer.on("lunaglyph_drawing_client_state", (_event, state) => drawingClientView.publish(state));
-    }
+    const {createDrawingClientView} = require("./drawing-client-view");
+    const drawingClientView = createDrawingClientView({document,
+        copyText: text => require("electron").clipboard.writeText(text),
+        stopSharing: sessionId => ipcRenderer.invoke("lunaglyph_stop_drawing_client", {id: win.id, sessionId}),
+        focusArtwork: () => ui?.focusArtwork()
+    });
+    ipcRenderer.on("lunaglyph_drawing_client_state", (_event, state) => drawingClientView.publish(state));
     const makeClient = () => require('./glyph-border-client').createGlyphBorderClient({
         read: () => ipcRenderer.invoke('big5_settings_read', {id: win.id}),
         write: request => ipcRenderer.invoke('big5_settings_write', {id: win.id, ...request}),

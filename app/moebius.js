@@ -1,4 +1,3 @@
-const prefs = require("./prefs");
 const docs = {};
 const electron = require("electron");
 require("./big5/runtime").configureSoftwareRuntime(electron.app);
@@ -14,7 +13,10 @@ let skipWelcomeAtStartup = false;
 let welcome;
 const fs = require("fs");
 const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1),
-    {boolean: ["diagnose-selection", "mcp"], string: ["mcp-attach"]});
+    {boolean: ["diagnose-selection", "mcp"], string: ["mcp-attach", "mcp-pipe"]});
+const drawingProfile = win32 && argv.mcp && electron.app.commandLine.getSwitchValue("user-data-dir");
+if (drawingProfile) electron.app.setPath("userData", drawingProfile);
+const prefs = require("./prefs");
 const attachingMcp = Object.hasOwn(argv, "mcp-attach");
 if (argv.mcp || attachingMcp) {
     console.log = console.info = console.debug = (...args) => console.error(...args);
@@ -306,7 +308,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);
     const name = status.path ? path.basename(status.path) : status.sourcePath ? path.basename(status.sourcePath) : "Untitled";
     doc.win.setTitle(`${status.dirty ? "* " : ""}${name} — ${productName}`);
-    try { doc.drawingClient?.setName(name); }
+    try { doc.drawingClient?.setName?.(name); }
     catch (error) { console.error(`Could not update drawing session name: ${error.message}`); }
     if (doc.drawingClient && doc.drawingClientName !== name) publishDrawingClient(doc);
     menu.update_state(doc);
@@ -347,12 +349,26 @@ function publishDrawingClient(doc, {show = false, error} = {}) {
     const phase = error ? "error" : sessionId ? (doc.drawingClientConnected ? "connected" : "waiting") :
         doc.drawingClientStarting ? "starting" : "stopped";
     doc.drawingClientName = name;
-    const args = process.defaultApp ? [path.resolve(__dirname, "..")] : [];
-    const command = !process.defaultApp && path.isAbsolute(process.env.APPIMAGE || "") ? process.env.APPIMAGE : process.execPath;
+    const args = !win32 && process.defaultApp ? [path.resolve(__dirname, "..")] : [];
+    const command = win32 ? drawingLauncher() :
+        process.platform === "linux" && !process.defaultApp && path.isAbsolute(process.env.APPIMAGE || "") ? process.env.APPIMAGE : process.execPath;
     win.send("lunaglyph_drawing_client_state", {name, phase, show, error, sessionId,
         canStop: !!sessionId && !doc.mcpBusy,
         ...(sessionId && {settings: {command, args: [...args, `--mcp-attach=${sessionId}`]}})
     });
+}
+
+function drawingLauncher() {
+    return require("./windows-drawing-transport").windowsLauncherPath({
+        packaged: electron.app.isPackaged, resourcesPath: process.resourcesPath
+    });
+}
+
+function startDrawingTransport(invoke, options) {
+    if (win32) return require("./windows-drawing-transport").startWindowsDrawing(invoke, {
+        ...options, executable: drawingLauncher()
+    });
+    return require("./local-drawing-attach").startAttachableDrawing(electron.app.getPath("userData"), invoke, options);
 }
 
 electron.ipcMain.handle("lunaglyph_stop_drawing_client", (event, payload) => {
@@ -368,13 +384,12 @@ electron.ipcMain.handle("lunaglyph_stop_drawing_client", (event, payload) => {
 
 menu.on("show_drawing_client", async win => {
     const doc = docs[win.id];
-    if (win32 || !doc?.ready || doc.mcp || doc.mcpBusy || doc.closeRequested || doc.drawingClientStarting) return;
+    if (!doc?.ready || doc.mcp || doc.mcpBusy || doc.closeRequested || doc.drawingClientStarting) return;
     if (doc.drawingClient) return publishDrawingClient(doc, {show: true});
     doc.drawingClientStarting = true;
     menu.update_state(doc);
     publishDrawingClient(doc, {show: true});
     const {connectDrawingWindow} = require("./local-drawing-window");
-    const {startAttachableDrawing} = require("./local-drawing-attach");
     const bridge = connectDrawingWindow(electron.ipcMain, async bind => {
         bind(win, doc.menu, () => {
             if (win.isDestroyed()) return;
@@ -399,7 +414,7 @@ menu.on("show_drawing_client", async win => {
     }
     doc.stopDrawingClient = stop;
     try {
-        const transport = await startAttachableDrawing(electron.app.getPath("userData"), (tool, args, signal) => {
+        const transport = await startDrawingTransport((tool, args, signal) => {
             if (tool === "editor" && ["new", "open", "revert"].includes(args.action)) {
                 return {ok: false, error: {code: "ATTACHED_DOCUMENT_ONLY", message: "This connection can edit only the shared desktop document"}};
             }
@@ -407,6 +422,7 @@ menu.on("show_drawing_client", async win => {
         }, {
             stdio: false,
             name: doc.file || doc.sourcePath ? path.basename(doc.file || doc.sourcePath) : "Untitled",
+            onFailure(error) { if (doc.stopDrawingClient === stop) stop(error.message); },
             onConnectionChange(connected) {
                 doc.drawingClientConnected = connected;
                 if (doc.drawingClient) publishDrawingClient(doc);
@@ -645,7 +661,7 @@ if (darwin) electron.app.on("activate", () => { if (!argv.mcp && !attachingMcp &
 electron.app.on("ready", () => {
     if (attachingMcp) {
         if (win32 || argv.mcp) {
-            console.error(win32 ? "--mcp-attach is currently available on Unix desktops only" : "Use --mcp or --mcp-attach, not both");
+            console.error(win32 ? "On Windows, use the settings copied from Connect an AI drawing client" : "Use --mcp or --mcp-attach, not both");
             electron.app.exit(1);
             return;
         }
@@ -654,17 +670,33 @@ electron.app.on("ready", () => {
         return;
     }
     if (argv.mcp) {
+        const sessionId = argv["mcp-pipe"];
+        if (win32 && !require("./windows-drawing-transport").windowsSessionId.test(sessionId ?? "")) {
+            console.error("On Windows, launch MCP through lunaglyph-mcp.exe");
+            electron.app.exit(1);
+            return;
+        }
         const {connectDrawingWindow} = require("./local-drawing-window");
         let server, ended = false;
-        function closeTransport() { ended = true; server?.close(); }
+        function closeTransport() { ended = true; return server?.close(); }
         const bridge = connectDrawingWindow(electron.ipcMain, onDrawingWindow => new_document_window({mcp: true, onDrawingWindow}),
             {onDisconnected: closeTransport});
-        const start = win32 ? require("./local-drawing-server").startLocalDrawingServer(bridge.invoke) :
-            require("./local-drawing-attach").startAttachableDrawing(electron.app.getPath("userData"), bridge.invoke);
+        const start = startDrawingTransport(bridge.invoke, {sessionId, onFailure(error) {
+            console.error(error.message);
+            closeTransport();
+        }});
         Promise.resolve(start).then(transport => {
             server = transport;
             if (ended) server.close();
         }).catch(error => { console.error(error.message); electron.app.quit(); });
+        if (win32) {
+            electron.app.once("before-quit", event => {
+                if (!server) return;
+                event.preventDefault();
+                // Keep Electron alive until the console relay drains the final reply.
+                closeTransport().then(() => electron.app.quit());
+            });
+        }
         electron.app.once("will-quit", () => { bridge.dispose(); closeTransport(); });
         return;
     }

@@ -5,6 +5,8 @@ const path = require("node:path");
 const {createInterface} = require("node:readline");
 const {app, clipboard} = require("electron");
 app.setName(require("../../package.json").productName);
+const profile = app.commandLine.getSwitchValue("user-data-dir");
+if (profile) app.setPath("userData", profile);
 const {new_document_window} = require("../../app/moebius");
 const menu = require("../../app/menu");
 
@@ -17,24 +19,26 @@ app.whenReady().then(async () => {
     const showClient = win => Promise.all(menu.listeners("show_drawing_client").map(listener => listener(win)));
     await runInEditor(target, `await ui.command({type:"place", x:0, y:0, bytes:[65], attrs:[{fg:1,bg:0}]});`);
     await runInEditor(other, `await ui.command({type:"place", x:0, y:0, bytes:[66], attrs:[{fg:1,bg:0}]});`);
-    const attach = require("../../app/local-drawing-attach");
-    const start = attach.startAttachableDrawing;
+    const [attach, method] = process.platform === "win32" ?
+        [require("../../app/windows-drawing-transport"), "startWindowsDrawing"] :
+        [require("../../app/local-drawing-attach"), "startAttachableDrawing"];
+    const start = attach[method];
     try {
-        attach.startAttachableDrawing = async () => { throw Error("The connection folder is unavailable."); };
+        attach[method] = async () => { throw Error("The drawing endpoint is unavailable."); };
         await showClient(other);
         assert.deepEqual(await runInEditor(other, `
             return [document.querySelector("#drawing-client-status").textContent,
                 document.querySelector("#drawing-client-feedback").textContent,
                 document.querySelector("#drawing-client-copy").disabled];
-        `), ["Could not start sharing", "The connection folder is unavailable.", true]);
-    } finally { attach.startAttachableDrawing = start; }
+        `), ["Could not start sharing", "The drawing endpoint is unavailable.", true]);
+    } finally { attach[method] = start; }
     await showClient(other);
     await showClient(target);
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-dialog")?.open ?? false;`), true);
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-status").textContent;`), "Waiting for a client");
     await runInEditor(target, `document.querySelector("#drawing-client-copy").click(); document.querySelector("#drawing-client-close").click();`);
     const setup = JSON.parse(clipboard.readText());
-    assert.match(setup.args.at(-1), /^--mcp-attach=\d+-\d+$/);
+    assert.match(setup.args.at(-1), /^--mcp-attach=(?:\d+-\d+|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/i);
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-indicator").hidden;`), false);
     const client = spawn(setup.command, setup.args, {cwd: root, stdio: ["pipe", "pipe", "pipe"]});
     const lines = createInterface({input: client.stdout});

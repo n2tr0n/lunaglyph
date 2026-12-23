@@ -7,11 +7,13 @@ actual release build. Record pass, fail, or blocked for each platform.
   from source.
 - **Windows:** Run the packaged and source PowerShell commands in the
   [API guide](../local-drawing-api.md#check-the-connection-without-an-mcp-client).
-  Check whether the GUI receives piped input. If `initialize` times out,
-  record the transport failure before choosing or testing an alternative.
-- **macOS — final P6 pass:** After Linux, Windows, and the other P6 work are
-  complete, run this checklist during the single macOS hosting round. Launch
-  the executable inside the packaged `.app`, then repeat from source.
+  From source, build the launcher with `npm run build:mcp-win`, then run
+  `npm run test:local-drawing-api-win`. Check that the installed launcher
+  works without Node or Zig. Verify the portable app can share an open drawing.
+- **macOS — final P6 acceptance:** Complete macOS implementation and packaging
+  work with the other platforms. Run acceptance during the single macOS hosting
+  round at the end of P6. Launch the executable inside the packaged `.app`,
+  then repeat from source.
 
 For each platform:
 
@@ -22,8 +24,8 @@ For each platform:
    drawing and share both. Use **Copy connection settings** in the portrait
    dialog. Without entering an ID by hand, connect and check that only the
    portrait dialog shows **Connected**. Confirm the portrait's `windowId` and
-   canvas contents before editing. Also verify an unspecified attach reports
-   both names and opens no new window.
+   canvas contents before editing. On Linux and macOS, also verify an
+   unspecified attach reports both names and opens no new window.
 3. Preview a mask over the hair that changes dark and bright blue to the
    respective greens. Use an identically coloured background outside the
    mask. Apply the recolour once and verify the result in the same window:

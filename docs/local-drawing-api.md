@@ -5,17 +5,19 @@ stdio. You and the LLM edit the same drawing, with the same tools and undo
 history. There is no network listener or sign-in. The app reads and writes local
 files with your normal permissions.
 
-**Platform status:** The shared-window workflow is tested on Linux. On Windows,
-piped stdio can time out and attach is unavailable. On macOS, the packaged
-workflow still needs testing.
+**Platform status:** The shared-window workflow is tested on Linux. Windows
+uses a bundled console launcher; native Windows verification is pending.
+macOS uses the same setup as Linux, with native acceptance scheduled for
+the final P6 pass.
 
 ## Connect
 
 ### Packaged release (recommended)
 
-Configure your MCP client to launch the packaged LunaGlyph executable over
-stdio with `--mcp` as its only argument. For example, with the Linux AppImage
-and a client that uses `mcpServers`:
+On Linux and macOS, configure your MCP client to launch the packaged
+LunaGlyph executable over stdio with `--mcp` as its only argument. On macOS,
+use the executable inside the `.app` bundle. For example, with the Linux
+AppImage and a client that uses `mcpServers`:
 
 ```json
 {
@@ -28,8 +30,22 @@ and a client that uses `mcpServers`:
 }
 ```
 
-For an installed release, use the absolute path to the installed executable
-instead. The packaged release does not need a source checkout or `npm ci`.
+On Windows, the MCP client launches `resources\lunaglyph-mcp.exe`. Pass
+`--mcp` and the absolute path to the LunaGlyph GUI executable:
+
+```json
+{
+  "mcpServers": {
+    "lunaglyph": {
+      "command": "C:\\Apps\\LunaGlyph\\resources\\lunaglyph-mcp.exe",
+      "args": ["--mcp", "C:\\Apps\\LunaGlyph\\LunaGlyph.exe"]
+    }
+  }
+}
+```
+
+The Windows launcher uses a local pipe to connect to the editor. The
+packaged release does not need a source checkout, `npm ci`, or a compiler.
 
 ### Source checkout
 
@@ -47,6 +63,11 @@ Run `npm ci` in the checkout to install dependencies. Use the absolute path to
   }
 }
 ```
+
+On Windows, run `npm run build:mcp-win` with Zig on `PATH` to build the
+console launcher. Set the client's command to the absolute path to
+`dist\windows-mcp\lunaglyph-mcp.exe`; its arguments are `--mcp`, the full path
+to `node_modules\electron\dist\electron.exe`, and the full checkout path.
 
 Both methods require a graphical desktop session. Let the MCP client launch
 LunaGlyph, then call `canvas` with `{}` to check the connection and identify the
@@ -66,8 +87,8 @@ In Windows PowerShell, use one of these commands to check the installed or
 source build:
 
 ```powershell
-node scripts/smoke-local-drawing.js --exe 'C:\Apps\LunaGlyph\LunaGlyph.exe' --cwd 'C:\Users\me' -- --mcp
-node scripts/smoke-local-drawing.js --exe 'C:\src\LunaGlyph\node_modules\electron\dist\electron.exe' --cwd 'C:\Users\me' -- 'C:\src\LunaGlyph' --mcp
+node scripts/smoke-local-drawing.js --exe 'C:\Apps\LunaGlyph\resources\lunaglyph-mcp.exe' --cwd 'C:\Users\me' -- --mcp 'C:\Apps\LunaGlyph\LunaGlyph.exe'
+node scripts/smoke-local-drawing.js --exe 'C:\src\LunaGlyph\dist\windows-mcp\lunaglyph-mcp.exe' --cwd 'C:\Users\me' -- --mcp 'C:\src\LunaGlyph\node_modules\electron\dist\electron.exe' 'C:\src\LunaGlyph'
 ```
 
 The command prints the session ID, window ID, canvas size, and time to the
@@ -76,8 +97,8 @@ separately. It closes a fresh test window after a successful check.
 
 ### Attach to an open window
 
-On Unix desktops, choose **File → Connect Drawing Client…** in the drawing
-you want to share. In the dialog, choose **Copy connection settings** and use
+Choose **File → Connect Drawing Client…** in the drawing you want to share.
+In the dialog, choose **Copy connection settings** and use
 the copied `command` and `args` for the `lunaglyph` entry in your MCP client.
 The settings point to that drawing, even if other drawings are open. The
 dialog shows **Waiting for a client** or **Connected**. Expand **Connection
@@ -89,14 +110,13 @@ disconnects the client and keeps the drawing and undo history. Opening
 another file or reverting in that window also stops sharing.
 
 For a window originally created with `--mcp`, closing the client's stdin
-leaves the window available. Reconnect with `--mcp-attach` instead of `--mcp`;
-from source, keep the checkout path as the first argument. To pick a specific
-window, use `--mcp-attach=<sessionId>`. Only one client can be connected to a
-window at a time. Call `canvas` to confirm the target before editing.
-
-On Windows, continue in the open editor to keep its undo history. You can save a
-copy and reopen it in a working MCP session, but that starts a separate window
-and undo history.
+leaves the window available. To reconnect to that exact window, pass
+`--mcp-attach=<sessionId>` using the ID returned by `canvas`. On Windows,
+pass it to `lunaglyph-mcp.exe`. On Linux or macOS, use the normal LunaGlyph
+executable (keep the checkout argument when launching from source). Linux and
+macOS also accept `--mcp-attach` without an ID when only one drawing is shared.
+Only one client can be connected to a window at a time. Call `canvas` to confirm
+the target before editing.
 
 ## Tools
 

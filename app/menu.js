@@ -134,9 +134,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Save As…", id: "save_as", accelerator: "CmdorCtrl+Shift+S", enabled: false, click: command("saveAs")},
                 {label: "Revert to Last Save", id: "revert_to_last_save", enabled: false, click: command("revert")},
                 {label: "Export PNG…", id: "export_png", accelerator: "CmdorCtrl+Shift+E", enabled: false, click: command("exportPng")},
-                ...(process.platform === "win32" ? [] : [
-                    {label: "Connect Drawing Client…", id: "show_drawing_client", enabled: false, click() {event.emit("show_drawing_client", win);}}
-                ]),
+                {label: "Connect Drawing Client…", id: "show_drawing_client", enabled: false, click() {event.emit("show_drawing_client", win);}},
                 {label: "Close", id: "close_document", accelerator: "CmdorCtrl+W", click() {win.close();}},
             ]},
             {label: "&Edit", submenu: [
