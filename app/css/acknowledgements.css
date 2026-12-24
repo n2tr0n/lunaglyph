@@ -1,5 +1,6 @@
 /* Modified for LunaGlyph: style the scrollable credits and notices. */
-body {
+#third-party-notices {
+    min-height: 100%;
     background: var(--dark-mid-color);
     color: white;
 }

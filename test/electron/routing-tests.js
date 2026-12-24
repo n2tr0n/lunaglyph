@@ -58,6 +58,13 @@ async function aboutWindow(documentMenu, applicationMenu, modalMenu) {
     shell.openExternal = async url => { opened.push(url); };
     try {
         assert.match(win.webContents.getURL(), /\/about\.html$/);
+        assert.deepEqual(await win.webContents.executeJavaScript(`(() => {
+            const banner = document.querySelector('main img');
+            const frame = document.querySelector('.about-card');
+            return [banner.getBoundingClientRect().width, banner.getBoundingClientRect().height,
+                frame.contains(document.getElementById('about-version')),
+                frame.contains(document.getElementById('about-homepage'))];
+        })()`), [360, 20, true, true], "One frame contains the ANSI banner and the live About details");
         const text = await win.webContents.executeJavaScript('document.body.innerText');
         assert.ok(text.includes(`Version ${app.getVersion()}`));
         assert.match(text, /© 2026 Paul Lopez/);

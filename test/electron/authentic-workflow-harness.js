@@ -159,6 +159,10 @@ app.whenReady().then(async () => {
     const help = await created;
     console.log("STAGE: acknowledgement did-finish-load", help.id);
     assert.match(help.webContents.getURL(), /acknowledgements\.html$/);
+    assert.equal(await help.webContents.executeJavaScript(
+        "document.querySelector('#acknowledgements-cover img')?.naturalWidth"), 640);
+    assert.equal(await help.webContents.executeJavaScript("document.querySelector('#third-party-notices').hidden"), true);
+    await help.webContents.executeJavaScript("document.getElementById('show-notices').click()");
     const notices = await help.webContents.executeJavaScript("document.querySelector('main')?.innerText ?? ''");
     assert.match(notices, /LunaGlyph \(© 2026 Paul Lopez\) — licensed under Apache 2\.0/);
     assert.match(notices, /Based on Moebius\. © 2022 Andrew Herbert\./,
@@ -181,6 +185,8 @@ app.whenReady().then(async () => {
                 bounds.bottom <= window.innerHeight;
         })()
     `), true, "The final notice is readable within the window");
+    await help.webContents.executeJavaScript("document.getElementById('back-to-credits').click()");
+    assert.equal(await help.webContents.executeJavaScript("document.querySelector('#acknowledgements-cover').hidden"), false);
     const ended = new Promise(resolve => help.once("closed", resolve));
     // The page destroys itself on Escape. Await the owned closed event, not a
     // JavaScript evaluation reply from a renderer that no longer exists.

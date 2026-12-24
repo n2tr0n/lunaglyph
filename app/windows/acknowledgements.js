@@ -1,8 +1,19 @@
-// Modified for LunaGlyph: close the credits window by button or Escape.
 const remote = require("@electron/remote");
+const cover = document.getElementById("acknowledgements-cover");
+const notices = document.getElementById("third-party-notices");
+const showNotices = document.getElementById("show-notices");
+const back = document.getElementById("back-to-credits");
 
-const close = () => remote.getCurrentWindow().close();
-document.getElementById("close-acknowledgements").addEventListener("click", close);
+showNotices.addEventListener("click", () => {
+    cover.hidden = true;
+    notices.hidden = false;
+    back.focus();
+});
+back.addEventListener("click", () => {
+    notices.hidden = true;
+    cover.hidden = false;
+    showNotices.focus();
+});
 document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
+    if (event.key === "Escape") remote.getCurrentWindow().close();
 });

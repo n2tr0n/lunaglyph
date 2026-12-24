@@ -630,21 +630,22 @@ for (const channel of ["open", "new_document"]) electron.ipcMain.on(channel, (ev
     if (docs[payload.id].settingsOpen || docs[payload.id].settingsSaving) return;
     if (channel === "open") open(docs[payload.id].win); else startNew(docs[payload.id].win);
 });
-// Modified for LunaGlyph: keep native title-bar controls outside the credits page.
-menu.on("show_acknowledgements", () => window.static("app/html/acknowledgements.html", {width: 640, height: 688}));
-let aboutPending;
-menu.on("show_about", () => {
-    if (aboutPending) return;
-    aboutPending = window.static("app/html/about.html", {
-        width: 440, height: 220, backgroundColor: "#292c33", autoHideMenuBar: true,
-        onCreated(win) {
-            win.webContents.on("will-navigate", event => event.preventDefault());
-            win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
-        }
-    })
-        .catch(error => console.error(error))
-        .finally(() => { aboutPending = undefined; });
-});
+for (const [event, page, width, height] of [
+    ["show_acknowledgements", "acknowledgements", 640, 664],
+    ["show_about", "about", 396, 144]
+]) {
+    let pending;
+    menu.on(event, () => {
+        if (pending) return;
+        pending = window.static(`app/html/${page}.html`, {
+            width, height, backgroundColor: "#000000", autoHideMenuBar: true, showOnLoad: true,
+            onCreated(win) {
+                win.webContents.on("will-navigate", event => event.preventDefault());
+                win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+            }
+        }).catch(error => console.error(error)).finally(() => { pending = undefined; });
+    });
+}
 let keyboardShortcutsPending;
 menu.on("show_keyboard_shortcuts", () => {
     if (keyboardShortcutsPending) return;
