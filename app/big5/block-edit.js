@@ -2,7 +2,7 @@
 const {isDeepStrictEqual} = require("node:util");
 const {validateState, unitAt, captureState, sealState, sameCellContent} = require("./model");
 const {validateEditorSnapshot, copyEditorContext} = require("./edit-cursor");
-const {validateRectangle, validateFootprint, normalizeRectangle} = require("./selection");
+const {validateRectangle, normalizeRectangle} = require("./selection");
 const {fail, freeze} = require("./util");
 const {copyBlock: validateBlock} = require("./block");
 const {isTransformedFrom} = require("./block-transform");
@@ -151,7 +151,8 @@ function planBlockEdit(snapshot, command, profile) {
         for(const u of fitting){left=Math.min(left,u.x);top=Math.min(top,u.y);right=Math.max(right,u.x+u.width);bottom=Math.max(bottom,u.y+1);}
         const mask=Array((right-left)*(bottom-top)).fill(false);
         for(const u of fitting) for(let dx=0;dx<u.width;dx++) mask[(u.y-top)*(right-left)+u.x+dx-left]=true;
-        placed={x:left,y:top,columns:right-left,rows:bottom-top,mask}; validateFootprint(state,placed,profile);
+        // result() checks the rectangle and its footprint after sealing the grid.
+        placed={x:left,y:top,columns:right-left,rows:bottom-top,mask};
         const ax=Math.min(Math.max(command.x,left),right-1), ay=Math.min(Math.max(command.y,top),bottom-1);
         rect={anchor:{x:ax,y:ay},focus:{x:ax,y:ay},bounds:{x:left,y:top,columns:right-left,rows:bottom-top},footprint:placed};
     }

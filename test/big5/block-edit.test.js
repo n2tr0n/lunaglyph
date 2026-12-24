@@ -9,6 +9,25 @@ const {copyBlock} = require("../../app/big5/block");
 const {parseEnvelope} = require("../../app/big5/clipboard-envelope");
 const {createRectangle} = require("../../app/big5/selection");
 
+for (const type of ["placeBlock", "moveRectangle"]) test(`${type} does not revalidate glyphs outside the edit`, () => {
+    const {state, profile} = editingFixture();
+    const untouched = state.cells[11] = {...state.cells[11], bytes: [90]};
+    let untouchedLookups = 0;
+    const trackedProfile = {...profile, lookup(bytes) {
+        if (bytes[0] === 90) untouchedLookups++;
+        return profile.lookup(bytes);
+    }};
+    const snapshot = createEditorSnapshot(state, {}, trackedProfile);
+    const source = createRectangle(snapshot.state, {x: 1, y: 0}, {x: 2, y: 0}, trackedProfile);
+    const block = extractBlock(snapshot.state, source, trackedProfile);
+    untouchedLookups = 0;
+
+    const edit = planBlockEdit(snapshot, {type, ...(type === "moveRectangle" ? {source} : {}), block, x: 3, y: 0}, trackedProfile);
+    assert.deepEqual(edit.snapshot.state.cells[3].bytes, [0xa2, 0x69]);
+    assert.deepEqual(edit.snapshot.state.cells[11], untouched);
+    assert.equal(untouchedLookups, 0, "A captured glyph outside the source and destination needs no revalidation");
+});
+
 function shapedBlock(profile) {
     return {columns: 3, rows: 1, profileId: profile.id, profileHash: profile.fingerprint, reference: {x: 1, y: 0}, cells: [
         null, {owner: 1, bytes: [0xa2, 0x69], fg: 3, bg: 0, blink: false}, {owner: 1, bytes: null, fg: 4, bg: 1, blink: false}
