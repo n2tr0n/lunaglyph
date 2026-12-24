@@ -473,6 +473,65 @@ async function interaction({scratch}) {
     assert.deepEqual(snap().state, beforeCellPaste);
     await ok({type: "setEditMode", mode: "overwrite"});
     await sidebarClick("select");
+
+    $("viewport").scrollTop = 0;
+    const origin = {x: 10, y: 2};
+    await ok({type: "place", ...origin, bytes: [65]});
+    for (const shortcut of ["m", "c"]) {
+        await pointer("pointermove", 20, 4);
+        await ok({type: "selectRectangle", anchor: origin, focus: origin});
+        ui.focusArtwork();
+        await key(shortcut);
+        assert.deepEqual(snap().preview.position, origin, `${shortcut} starts at the selection`);
+        await pointer("pointermove", 20, 4);
+        assert.deepEqual(snap().preview.position, origin, "A stationary mouse does not take over");
+        await key("Escape");
+
+        await Promise.all([key(shortcut), key("ArrowRight")]);
+        assert.deepEqual(snap().preview.position, {x: 11, y: 2}, "A quick first arrow is retained during preview start");
+        await pointer("pointermove", 21, 4);
+        assert.deepEqual(snap().preview.position, {x: 21, y: 4}, "Mouse motion takes over from the keyboard");
+        await Promise.all([key("ArrowDown"), pointer("pointermove", 20, 4), pointer("pointermove", 21, 4), key("ArrowRight")]);
+        assert.deepEqual(snap().preview.position, {x: 22, y: 4}, "Queued pointer and arrow moves run in arrival order");
+        await pointer("pointermove", 21, 4);
+        assert.deepEqual(snap().preview.position, {x: 22, y: 4}, "A stationary mouse does not override the next arrow");
+        if (shortcut === "m") await pointer("pointerdown", 21, 4);
+        else await key("Enter");
+        assert.equal(snap().preview, null);
+        const bytesAt = (x, y) => snap().state.cells[y * snap().state.columns + x].bytes;
+        assert.deepEqual(bytesAt(22, 4), [65], "Placement uses the displayed position");
+        assert.deepEqual(bytesAt(21, 4), [32], "Placement does not jump to the parked mouse");
+        assert.deepEqual(bytesAt(10, 2), [shortcut === "m" ? 32 : 65]);
+        await ok({type: "undo"});
+        assert.deepEqual(bytesAt(10, 2), [65]);
+        assert.deepEqual(bytesAt(22, 4), [32]);
+    }
+    await pointer("pointermove", 20, 4);
+    const drawn = await ui.localDrawing("draw", {actions: [{type: "gesture", points: [origin, {x: 21, y: 4}]}]});
+    assert.equal(drawn.ok, true);
+    await key("m");
+    const canvasBounds = $("canvas_container").getBoundingClientRect();
+    await pointer("pointermove", 21, 4, {
+        clientX: canvasBounds.left + 21.55 * canvasBounds.width / snap().state.columns,
+        clientY: canvasBounds.top + 4.525 * canvasBounds.height / snap().state.rows
+    });
+    assert.deepEqual(snap().preview.position, {x: 21, y: 4}, "A scripted drag does not reset the physical mouse position");
+
+    const faults = require("./selection-faults");
+    let entered, releasePlacement;
+    const placementEntered = new Promise(resolve => { entered = resolve; });
+    const placementHeld = new Promise(resolve => { releasePlacement = resolve; });
+    faults.beforeNextCommand("placePreview", async () => { entered(); await placementHeld; });
+    const placement = key("Enter");
+    try {
+        await placementEntered;
+        await ok({type: "cancelPreview"});
+        clipboard.writeText("P");
+        await ok({type: "beginPaste"});
+    } finally { releasePlacement(); }
+    await placement;
+    assert.equal(snap().preview?.kind, "paste", "An Enter queued for Move cannot place a replacement Paste");
+    await key("Escape");
     console.log("PASS: production selection/preview/input/pixels/PNG/form/composition interaction");
     return "PASS: interaction";
 }

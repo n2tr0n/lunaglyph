@@ -335,7 +335,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         return {ok: false, changed: false, closed: false, error: {code: error.code || "SESSION_ERROR", message: error.message,
             ...(Number.isInteger(error.offset) && error.offset >= 0 ? {offset: error.offset} : {})}};
     }
-    function dispatch(command) {
+    function dispatch(command, expectedPreview) {
         let resizeBase;
         try {
             if (isProxy(command)) fail("INVALID_COMMAND", "Command must not be a proxy");
@@ -420,7 +420,12 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             return pending.catch(resultError).finally(() => { if (destructive) destructivePending--; });
         }
         if (destructivePending && !strokeCommands.includes(command.type)) return Promise.resolve(resultError(Object.assign(new Error("A destructive lifecycle action is pending"), {code: "SESSION_BUSY"})));
-        const pending = edits.then(() => editCommand(command, resizeBase));
+        const pending = edits.then(() => {
+            // Renderer input can wait behind a cancel or another preview start.
+            if (expectedPreview && (expectedPreview.documentEpoch !== documentEpoch ||
+                expectedPreview.id !== selectionCoordinator.preview()?.id)) return {ok: true, changed: false};
+            return editCommand(command, resizeBase);
+        });
         edits = pending.catch(() => undefined);
         return pending.catch(resultError);
     }

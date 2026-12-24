@@ -41,7 +41,7 @@ function install() {
             return options.clipboard.write(...args);
         }};
         const session = create({...options, io, clipboard, defaultBundle: wrap(options.defaultBundle)});
-        return Object.freeze({...session, async dispatch(command) {
+        return Object.freeze({...session, async dispatch(command, expectedPreview) {
             commands.push(command.type);
             if (beforeCommand?.type === command.type) {
                 const hook = beforeCommand; beforeCommand = null; await hook.callback();
@@ -50,7 +50,7 @@ function install() {
                 rejectedCommand = null;
                 return {ok: false, changed: false, error: {code: "SESSION_BUSY", message: "Test rejection before session dispatch"}};
             }
-            return session.dispatch(command).then(async result => {
+            return session.dispatch(command, expectedPreview).then(async result => {
                 if (command.type === "positionPreview" && afterPosition) {
                     const callback = afterPosition; afterPosition = null;
                     await callback(result);

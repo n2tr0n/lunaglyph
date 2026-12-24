@@ -286,7 +286,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     window.addEventListener('unload', statusView.dispose, {once: true});
     let panel, panelResources, bankNavigation, personalClient, personalLifecycle, input, trace, pending = Promise.resolve(), retiredBankWrites = Promise.resolve();
     let leavePending = 0, leaveGeneration = 0;
-    let nativeDialogPending = 0, selectionStartPending = false;
+    let nativeDialogPending = 0, selectionStartPending = null;
     let resizeOwner = null;
     const referenceImage = $("reference_image");
     const defaultReferenceOpacity = 40;
@@ -654,7 +654,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 artwork?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1}));
         return ["save", "cancel", "discard"][response];
     }
-    function command(cmd, fillOwned) {
+    function command(cmd, fillOwned, expectedPreview) {
         // Routing is itself part of capture: never read a caller's type getter
         // or Proxy before deciding which strict local command family owns it.
         if (!cmd || isProxy(cmd)) return Promise.resolve({ok:false,changed:false,error:{code:'INVALID_COMMAND',message:'Expected a data command'}});
@@ -679,12 +679,12 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             error: {code: "INPUT_ROUTE_DISABLED", message: "Close Set Canvas Size before using artwork commands"}});
         if (selectionStarts.has(cmd.type)) {
             if (!selectionStartAllowed()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Selection actions are currently unavailable'}});
-            selectionStartPending = true;
-            refreshToolControls();
-            return artworkCommand(cmd, fillOwned).then(result => {
+            selectionStartPending = artworkCommand(cmd, fillOwned).then(result => {
                 if (result.ok && alive() && !ordinaryFormFocused(document.activeElement)) input?.focus();
                 return result;
-            }).finally(() => { selectionStartPending = false; refreshToolControls(); });
+            }).finally(() => { selectionStartPending = null; refreshToolControls(); });
+            refreshToolControls();
+            return selectionStartPending;
         }
         if (settingsShell.isOpen()) return Promise.resolve({ok: false, changed: false, error: {code: 'INPUT_ROUTE_DISABLED', message: 'Close settings before artwork commands'}});
         if (floatingActions.includes(cmd.type) && (pendingDocumentChanges || leavePending || ordinaryFormFocused(document.activeElement) ||
@@ -706,9 +706,9 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) || cmd.type === "fillColor")) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
         }
-        return artworkCommand(cmd, fillOwned);
+        return artworkCommand(cmd, fillOwned, expectedPreview);
     }
-    function artworkCommand(cmd, fillOwned) {
+    function artworkCommand(cmd, fillOwned, expectedPreview) {
         const halfBlock = halfBlockCommands.includes(cmd.type);
         if (halfBlock) {
             try { cmd = captureHalfBlockCommand(cmd); }
@@ -757,7 +757,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         // Exact selection command fields are part of the session trust boundary.
         const routed = documentChanges.has(cmd.type) ? {confirm, chooseDestination, ...cmd} :
             saveActions.has(cmd.type) ? {chooseDestination, ...cmd} : cmd;
-        const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed);
+        const dispatch = () => fill ? session.fillArtwork(routed, fillOwned) : session.dispatch(routed, expectedPreview);
         const task = (!freehand && !halfBlock && !line && input?.freehandBusy() ? input.finishFreehand({retireReleased:documentChanges.has(cmd.type) || cmd.type === 'setTypingColors'}).then(dispatch) : dispatch()).then(result => {
             if (!alive()) return result;
             if ((line || fill) && (epoch !== session.snapshot().documentEpoch || panel !== ownedPanel || session.activeResources() !== ownedResources)) return result;
@@ -918,7 +918,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), artworkInputBlocked: () => !alive() || !!resizeOwner || settingsShell.isOpen() || selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
+            getBankSlot: index => panel?.getBankSlot(index), pendingSelectionStart: () => selectionStartPending,
+            artworkInputBlocked: () => !alive() || !!resizeOwner || settingsShell.isOpen() || !!selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
                 eligible: event => {
