@@ -48,14 +48,24 @@
   },
   "author": "Paul Lopez",
   "license": "Apache-2.0",
+  "packageManager": "npm@10.9.9",
   "devDependencies": {
-    "electron": "28.0",
-    "electron-builder": "24.9"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1",
+    "upng-js": "2.1.0"
   },
   "dependencies": {
-    "@electron/remote": "2.1",
-    "json5": "2.2",
-    "minimist": "1.2",
-    "upng-js": "2.1"
+    "@electron/remote": "2.1.4",
+    "json5": "2.2.3",
+    "minimist": "1.2.8"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "@electron/rebuild": {
+        "node-gyp": "13.2.0"
+      },
+      "semver@~7.7.3": "7.8.6",
+      "tar": "8.2.0"
+    }
   }
 }

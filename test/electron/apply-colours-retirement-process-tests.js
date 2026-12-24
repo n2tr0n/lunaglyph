@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
     assert.equal(identity.rendering.fontHash, config.fontHash);
     assert.equal(identity.rendering.faceIndex, 0);
     assert.equal(identity.rendering.cellWidth, 10); assert.equal(identity.rendering.cellHeight, 20);
-    assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-28.0.0-chrome-120.0.6099.56-software');
+    assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-45.8.2-chrome-156.0.8078.159-software');
     const retired = ['big5-colors','big5-apply','big5-split','big5-split-label','big5-left','big5-right',
         ...['left','right'].flatMap(side => ['fg','bg'].flatMap(c => [`big5-${side}-${c}`,`big5-${side}-${c}-label`]))];
     const assertControls = async () => {

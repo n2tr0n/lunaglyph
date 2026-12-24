@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
         await d.command({type: "open", kind: "ansi", path: raw}); const imported = await d.state();
         assert.equal(imported.profileHash, config.profileHash); assert.equal(imported.rendering.cellWidth, 10); assert.equal(imported.rendering.cellHeight, 20);
         assert.equal(imported.rendering.fontHash, "fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");
-        assert.equal(imported.rendering.faceIndex, 0); assert.equal(imported.rendering.runtimeFingerprint, "linux-electron-28.0.0-chrome-120.0.6099.56-software");
+        assert.equal(imported.rendering.faceIndex, 0); assert.equal(imported.rendering.runtimeFingerprint, "linux-electron-45.8.2-chrome-156.0.8078.159-software");
         assert.deepEqual(Buffer.from(imported.source.bytesBase64, "base64"), bytes);
         console.log("PASS shape Replace authentic identity", family, id, configPath, imported.profileHash);
         const scroll = async row => { await d.js(`document.getElementById('viewport').scrollTop=${Math.max(0, row * 20 - 60)};true`); await d.frame(); };

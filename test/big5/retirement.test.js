@@ -41,11 +41,6 @@ const removedPackages = [
     'browserify', 'express', 'ws', 'discord-rpc', 'discord.js', 'jquery', 'react', 'react-dom',
     'linkify-plugin-ticket', 'linkify-string', 'linkifyjs'
 ];
-const retainedVersions = {
-    '@electron/remote': '2.1', electron: '28.0', 'electron-builder': '24.9', json5: '2.2',
-    minimist: '1.2', 'upng-js': '2.1'
-};
-
 test('retired_direct_dependencies_are_absent', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
@@ -57,57 +52,24 @@ test('retired_direct_dependencies_are_absent', () => {
     }
 });
 
-test('retained_direct_dependency_versions_are_unchanged', () => {
+test('direct dependencies use exact versions matching the lockfile', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    for (const [name, version] of Object.entries(retainedVersions)) {
-        assert.equal(pkg.dependencies?.[name] ?? pkg.devDependencies?.[name], version, name);
+    const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+    for (const group of ['dependencies', 'devDependencies']) {
+        assert.deepEqual(lock.packages[''][group], pkg[group]);
+        for (const [name, version] of Object.entries(pkg[group])) {
+            assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, name);
+            assert.equal(lock.packages[`node_modules/${name}`].version, version, name);
+        }
     }
 });
 
-test('lockfile_retirement_matches_task1_records_except_npm_classification_flags', () => {
-    const baseline = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/package-lock-baseline.json'), 'utf8'));
-    const current = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
-    const classificationFlags = new Set(['dev', 'optional', 'devOptional']);
-    const baselinePaths = baseline.packagePaths;
-    const currentPaths = Object.keys(current.packages).filter(name => name.startsWith('node_modules/'));
-    const removedPaths = baselinePaths.filter(name => !Object.hasOwn(current.packages, name));
-    assert.equal(removedPaths.length, 229, 'exclusive package branches removed');
-    for (const name of ['linkify-plugin-ticket', 'linkify-string', 'linkifyjs']) {
-        assert.ok(removedPaths.includes(`node_modules/${name}`), `${name} removed from the lockfile`);
+test('retired packages are absent from the resolved graph', () => {
+    const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+    for (const name of removedPackages) {
+        assert.ok(!Object.keys(lock.packages).some(entry => entry.endsWith(`/node_modules/${name}`) ||
+            entry === `node_modules/${name}`), name);
     }
-    assert.deepEqual(currentPaths.filter(name => !Object.hasOwn(baseline.packages, name)), [], 'no package records added');
-
-    const changedRecords = [];
-    for (const name of Object.keys(baseline.packages)) {
-        const before = baseline.packages[name];
-        const after = current.packages[name];
-        if (!after) continue;
-        const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-        const changedFields = [];
-        for (const key of keys) {
-            if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
-            assert.equal(classificationFlags.has(key), true, `${name}.${key} changed`);
-            changedFields.push(key);
-        }
-        if (changedFields.length) changedRecords.push([name, changedFields.sort()]);
-    }
-    assert.deepEqual(changedRecords.sort(([left], [right]) => left.localeCompare(right)), [
-        ['node_modules/buffer', ['optional']],
-        ['node_modules/define-data-property', ['devOptional', 'optional']],
-        ['node_modules/define-properties', ['devOptional', 'optional']],
-        ['node_modules/fast-deep-equal', ['dev']],
-        ['node_modules/function-bind', ['devOptional', 'optional']],
-        ['node_modules/get-intrinsic', ['devOptional', 'optional']],
-        ['node_modules/gopd', ['devOptional', 'optional']],
-        ['node_modules/has-property-descriptors', ['devOptional', 'optional']],
-        ['node_modules/has-proto', ['devOptional', 'optional']],
-        ['node_modules/has-symbols', ['devOptional', 'optional']],
-        ['node_modules/hasown', ['devOptional', 'optional']],
-        ['node_modules/ieee754', ['optional']],
-        ['node_modules/lodash', ['dev']],
-        ['node_modules/node-addon-api', ['dev']],
-        ['node_modules/object-keys', ['devOptional', 'optional']]
-    ], 'only reviewed npm-derived classification changes are present');
 });
 
 test('exclusive_legacy_entrypoints_are_absent', () => {

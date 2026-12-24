@@ -277,10 +277,10 @@ async function run() {
     fields[0].focus(); await key('Tab', 8); assert.equal(document.activeElement, fields.at(-1), 'Shift+Tab trap');
     await key('Tab'); assert.equal(document.activeElement, fields[0], 'Tab wrap');
     const hex = root.querySelector('input[type=text]'); hex.focus();
-    const clipboard = require('electron').clipboard;
+    const clipboard = require('../../app/big5/desktop-clipboard');
     await key('a', 2); assert.deepEqual([hex.selectionStart, hex.selectionEnd], [0, 7], 'Ctrl+A selects actual form text');
-    await key('c', 2); assert.equal(clipboard.readText(), '#b0e8ff', 'Ctrl+C copies form text');
-    clipboard.writeText('#123456'); await key('v', 2); assert.equal(hex.value, '#123456', 'Ctrl+V pastes into form');
+    await key('c', 2); assert.equal((await clipboard.read()).text, '#b0e8ff', 'Ctrl+C copies form text');
+    await clipboard.writeText('#123456'); await key('v', 2); assert.equal(hex.value, '#123456', 'Ctrl+V pastes into form');
     await key('z', 2); assert.equal(hex.value, '#b0e8ff', 'Ctrl+Z uses native form Undo');
     await input({kind: 'native', command: {type: 'commitText', text: 'x'}});
     await input({kind: 'native', command: {type: 'setEditMode', mode: 'insert'}});
@@ -379,7 +379,8 @@ async function admittedCurrent({visible, color}) {
     assert.equal(modal().querySelector('input[type=text]').value, color, 'modal admission mounts the latest committed colour');
     await wait(() => modal().querySelector('.gbp-native-sample canvas'));
     const style = getComputedStyle(modal().querySelector('.gbp-native-sample canvas'));
-    assert.equal(style.outlineWidth, visible ? '1px' : '0px', 'modal admission mounts the latest committed visibility');
+    assert.equal(style.outlineStyle, visible ? 'solid' : 'none', 'modal admission mounts the latest committed visibility');
+    if (visible) assert.equal(style.outlineWidth, '1px');
     await apply(); await closedModal();
 }
 async function pendingNativeSettingsDenied(snapshot) {

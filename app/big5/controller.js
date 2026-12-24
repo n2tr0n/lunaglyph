@@ -10,6 +10,7 @@ const {createSession} = require("./session");
 const {createPanel} = require("./panel");
 const {bindInput, formFocused} = require("./input");
 const {createClipboardAdapter} = require("./clipboard");
+const desktopClipboard = require("./desktop-clipboard");
 const {createPreview} = require("./preview");
 const {createBankNavigationPersistence} = require("./bank-navigation");
 const {createPersonalBankClient} = require("./personal-bank-client");
@@ -183,7 +184,7 @@ async function boot() {
     document.body.dataset.backend = "big5";
     const {createDrawingClientView} = require("./drawing-client-view");
     const drawingClientView = createDrawingClientView({document,
-        copyText: text => require("electron").clipboard.writeText(text),
+        copyText: text => desktopClipboard.writeText(text),
         stopSharing: sessionId => ipcRenderer.invoke("lunaglyph_stop_drawing_client", {id: win.id, sessionId}),
         focusArtwork: () => ui?.focusArtwork()
     });
@@ -596,7 +597,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
-    const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(require("electron").clipboard),
+    const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(desktopClipboard),
         canPatchText: before => displayedArtwork?.state === before,
         halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status, textPatch) {

@@ -6,6 +6,14 @@ appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
 copyright: Copyright © 2026 Paul Lopez
 icon: icon.png
+electronDownload:
+  # From the Electron release SHASUMS256.txt. Update with package.json.
+  checksums:
+    electron-v45.8.2-darwin-arm64.zip: 4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e
+    electron-v45.8.2-darwin-x64.zip: 5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f
+    electron-v45.8.2-linux-arm64.zip: 95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc
+    electron-v45.8.2-linux-x64.zip: fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3
+    electron-v45.8.2-win32-x64.zip: 995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
 extraResources:
   - from: docs/user-guide.md
     to: docs/user-guide.md
@@ -56,9 +64,9 @@ win:
       to: lunaglyph-mcp.exe
   target:
   - target: nsis
-    arch: [x64, ia32]
+    arch: [x64]
   - target: portable
-    arch: [x64, ia32]
+    arch: [x64]
 portable:
   artifactName: ${productName}.exe
 linux:

@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(process.env.DRAW_COLORIZE_CONFIG || 'app/big5/data/default-config.json')).profileHash);
     assert.equal(identity.rendering.fontHash,'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
     assert.equal(identity.rendering.faceIndex,0);assert.equal(identity.rendering.cellWidth,10);assert.equal(identity.rendering.cellHeight,20);
-    assert.equal(identity.rendering.runtimeFingerprint,'linux-electron-28.0.0-chrome-120.0.6099.56-software');
+    assert.equal(identity.rendering.runtimeFingerprint,'linux-electron-45.8.2-chrome-156.0.8078.159-software');
     console.log(`PASS Draw Colorize resource identity ${JSON.stringify({profileHash:identity.profileHash,rendering:identity.rendering})}`);
     await command({type:'place',x:2,y:1,bytes:[162,98],attrs:[{fg:9,bg:4},{fg:14,bg:2}]});
     await command({type:'place',x:5,y:1,bytes:[65],attrs:[{fg:5,bg:1}]});

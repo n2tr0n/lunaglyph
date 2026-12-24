@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {ipcRenderer, clipboard} = require("electron");
+const {ipcRenderer} = require("electron");
+const clipboard = require("../../app/big5/desktop-clipboard");
 const $ = id => document.getElementById(id);
 async function context() {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
@@ -15,17 +16,17 @@ async function context() {
     };
     const native = async (keyCode, modifiers = ["control"]) => {
         $("big5-text-input").focus(); await ui.idle();
-        const originalWrite = clipboard.write, originalRead = clipboard.readText, counts = {writes: 0, reads: 0};
+        const originalWrite = clipboard.write, originalRead = clipboard.read, counts = {writes: 0, reads: 0};
         const deliveries = [], received = (event, command) => deliveries.push(command.type);
         ipcRenderer.on("big5_command", received);
         clipboard.write = function (...args) { counts.writes++; return originalWrite.apply(this, args); };
-        clipboard.readText = function (...args) { counts.reads++; return originalRead.apply(this, args); };
+        clipboard.read = function (...args) { counts.reads++; return originalRead.apply(this, args); };
         try {
             await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode, modifiers}, {type: "keyUp", keyCode, modifiers}]}); await ui.idle();
             const expected = {C: "copySelection", X: "cutSelection", V: "beginPaste", A: "selectAll", Z: modifiers.includes("shift") ? "redo" : "undo"}[keyCode];
             assert.deepEqual(deliveries, [expected], "Native accelerator is main-menu-owned and delivered exactly once");
             return counts;
-        } finally { clipboard.write = originalWrite; clipboard.readText = originalRead; ipcRenderer.removeListener("big5_command", received); }
+        } finally { clipboard.write = originalWrite; clipboard.read = originalRead; ipcRenderer.removeListener("big5_command", received); }
     };
     return {ui, snap, ok, key, pointer, native};
 }
@@ -139,7 +140,7 @@ async function clickFailure({scratch}) {
         {route: "transformPreview", phase: 1}
     ]) {
         const before = snap(); assert.equal(before.canUndo, true); assert.equal(before.canRedo, true);
-        clipboard.writeText("P"); await ok({type: "beginPaste"});
+        await clipboard.writeText("P"); await ok({type: "beginPaste"});
         const retained = snap(), displayed = $("ice_color_container").firstChild;
         faults.takeCommands(); faults.failRenderAfter(phase);
         if (route === "positionPreview") {
@@ -163,7 +164,7 @@ async function clickFailure({scratch}) {
         await ok({type: "redo"}); assert.deepEqual(snap().state, second.state, "Retained Redo target after failure/cancel");
         await ok({type: "undo"}); assert.deepEqual(snap().state, first.state);
     }
-    clipboard.writeText("P"); await ok({type: "beginPaste"});
+    await clipboard.writeText("P"); await ok({type: "beginPaste"});
     const beforeInvalid = snap(); faults.takeCommands();
     await pointer("pointerdown", snap().state.columns, snap().state.rows); await pointer("pointerup", snap().state.columns, snap().state.rows);
     const invalidCommands = faults.takeCommands();
@@ -180,7 +181,7 @@ async function clickFailure({scratch}) {
     await ok({type: "undo"}); assert.deepEqual(snap().state, initial.state); assert.equal(snap().canUndo, false);
     const fixture = require("node:path").join(scratch, "click-epoch.ans");
     await ok({type: "saveAs", destination: fixture});
-    clipboard.writeText("P"); await ok({type: "beginPaste"});
+    await clipboard.writeText("P"); await ok({type: "beginPaste"});
     const epoch = snap().documentEpoch; faults.takeCommands();
     faults.afterNextPosition(async result => {
         assert.equal(result.ok, true);
@@ -360,7 +361,7 @@ async function interaction({scratch}) {
     await key("ArrowRight"); assert.equal(snap().preview.position.x, 80);
     await key("ArrowLeft"); assert.equal(snap().preview.position.x, 79);
     await key("Escape"); assert.equal(snap().preview, null); assert.deepEqual(snap().state, before);
-    clipboard.writeText("Q"); await ok({type: "beginPaste"}); await ok({type: "positionPreview", x: 2, y: 0});
+    await clipboard.writeText("Q"); await ok({type: "beginPaste"}); await ok({type: "positionPreview", x: 2, y: 0});
     assert.deepEqual(snap().preview.display.spill, [{x: 1, y: 0}]);
     const spill = $("big5-preview-spill").firstChild;
     assert.equal(spill.style.left, "10px"); assert.equal(spill.style.top, "0px");
@@ -373,35 +374,35 @@ async function interaction({scratch}) {
     const moved = snap().state; await native("Z"); assert.deepEqual(snap().state, before);
     await native("Z", ["control", "shift"]); assert.deepEqual(snap().state, moved, "Native Redo once");
     await key("Escape");
-    clipboard.writeText("A\n一😀\n"); await native("V"); assert.ok(snap().preview);
+    await clipboard.writeText("A\n一😀\n"); await native("V"); assert.ok(snap().preview);
     assert.equal(snap().preview.block.rows, 3); assert.equal(snap().preview.block.columns, 3);
     assert.ok($("big5-notification-list").textContent.includes("😀"));
-    const capturedBlock = snap().preview.block; clipboard.writeText("DIFFERENT");
+    const capturedBlock = snap().preview.block; await clipboard.writeText("DIFFERENT");
     await key("ArrowRight"); assert.deepEqual(snap().preview.block, capturedBlock);
     await key("Escape");
-    clipboard.writeText("B"); $("big5-text-input").focus();
+    await clipboard.writeText("B"); $("big5-text-input").focus();
     const retainedNotifications = $("big5-error").textContent;
     $("big5-dismiss-notifications").click(); assert.equal($("big5-error").textContent, ""); $("big5-text-input").focus();
     assert.ok(retainedNotifications.includes("SUBSTITUTED_INPUT"), "Earlier feedback remains until explicitly dismissed");
     let pasteEvents = 0; const count = () => pasteEvents++; $("big5-text-input").addEventListener("paste", count);
-    const read = clipboard.readText; let pasteReads = 0;
-    clipboard.readText = function (...args) { pasteReads++; return read.apply(this, args); };
+    const read = clipboard.read; let pasteReads = 0;
+    clipboard.read = function (...args) { pasteReads++; return read.apply(this, args); };
     try { await ipcRenderer.invoke("p2c-native", {browserPaste: true}); await ui.idle(); }
-    finally { clipboard.readText = read; $("big5-text-input").removeEventListener("paste", count); }
+    finally { clipboard.read = read; $("big5-text-input").removeEventListener("paste", count); }
     assert.equal(pasteEvents, 1, "Actual Chromium paste event"); assert.equal(snap().preview.kind, "paste");
     assert.equal(pasteReads, 1, "Browser paste takes exactly one session clipboard capture");
     assert.equal($("big5-error").textContent, "", "Paste route must not dispatch duplicate beginPaste"); await key("Escape");
-    clipboard.write({text: "A", html: '<div data-moeb5-clipboard="!">not plain text fallback</div>'});
+    await clipboard.write({text: "A", html: '<div data-moeb5-clipboard="!">not plain text fallback</div>'});
     const malformed = await ui.handleCommand({type: "beginPaste"}); assert.equal(malformed.ok, false); assert.equal(snap().preview, null);
     const incompatible = {...capturedBlock, profileHash: "f".repeat(64)};
     const metadata = Buffer.from(JSON.stringify({format: "moeb5ius-clipboard", version: 3, block: incompatible})).toString("base64");
-    clipboard.write({text: "A", html: `<div data-moeb5-clipboard="${metadata}"></div>`});
+    await clipboard.write({text: "A", html: `<div data-moeb5-clipboard="${metadata}"></div>`});
     assert.equal((await ui.handleCommand({type: "beginPaste"})).ok, false); assert.equal(snap().preview, null, "Profile mismatch cannot silently fall back to text");
-    clipboard.write({text: "D", html: "<b>ordinary external HTML</b>"}); await ok({type: "beginPaste"});
+    await clipboard.write({text: "D", html: "<b>ordinary external HTML</b>"}); await ok({type: "beginPaste"});
     assert.deepEqual(snap().preview.block.cells[0].bytes, [68]); await key("Escape");
     const unchanged = snap().state;
     $("big5-text-input").dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true, data: "一"}));
-    clipboard.writeText("C"); await ui.handleCommand({type: "beginPaste"}); await native("V");
+    await clipboard.writeText("C"); await ui.handleCommand({type: "beginPaste"}); await native("V");
     await ipcRenderer.invoke("p2c-native", {browserPaste: true}); await ui.idle();
     assert.equal(snap().preview, null); assert.deepEqual(snap().state, unchanged);
     $("big5-text-input").dispatchEvent(new CompositionEvent("compositionend", {bubbles: true, data: "一"}));
@@ -413,11 +414,11 @@ async function interaction({scratch}) {
     form.dispatchEvent(new ClipboardEvent("paste", {bubbles: true, cancelable: true})); await ui.idle(); assert.deepEqual(snap().state, unchanged);
     form.select(); await ui.idle();
     await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode: "C", modifiers: ["control"]}, {type: "keyUp", keyCode: "C", modifiers: ["control"]}]}); await ui.idle();
-    assert.equal(clipboard.readText(), "normal form", "Native form Copy keeps Chromium behavior");
-    clipboard.writeText("form paste");
+    assert.equal((await clipboard.read()).text, "normal form", "Native form Copy keeps Chromium behavior");
+    await clipboard.writeText("form paste");
     await ipcRenderer.invoke("p2c-native", {events: [{type: "keyDown", keyCode: "V", modifiers: ["control"]}, {type: "keyUp", keyCode: "V", modifiers: ["control"]}]}); await ui.idle();
     assert.equal(form.value, "form paste"); assert.equal(snap().preview, null); assert.deepEqual(snap().state, unchanged); form.remove();
-    clipboard.writeText("P"); await ok({type: "beginPaste"});
+    await clipboard.writeText("P"); await ok({type: "beginPaste"});
     const beforeClick = snap().state;
     await pointer("pointerdown", 20, 4); await pointer("pointerup", 20, 4);
     assert.equal(snap().preview, null); assert.deepEqual(snap().state.cells[4 * snap().state.columns + 20].bytes, [80]);
@@ -527,7 +528,7 @@ async function interaction({scratch}) {
     try {
         await placementEntered;
         await ok({type: "cancelPreview"});
-        clipboard.writeText("P");
+        await clipboard.writeText("P");
         await ok({type: "beginPaste"});
     } finally { releasePlacement(); }
     await placement;
@@ -560,11 +561,12 @@ async function copySource() {
     await ok({type: "selectRectangle", anchor: {x: 11, y: 0}, focus: {x: 11, y: 1}});
     const before = snap(); assert.deepEqual(await native("C"), {writes: 1, reads: 1}, "One verified native clipboard Copy"); assert.deepEqual(snap().state, before.state); assert.deepEqual(snap().rectangle, before.rectangle);
     assert.equal($("big5-error").textContent, "");
-    const envelope = require("../../app/big5/clipboard-envelope").parseEnvelope(clipboard.readHTML());
+    const {text, html} = await clipboard.read();
+    const envelope = require("../../app/big5/clipboard-envelope").parseEnvelope(html);
     assert.equal(envelope.version, 3); assert.deepEqual(envelope.block.reference, {x: 1, y: 0});
     assert.deepEqual(envelope.block.cells, [{blink: false, owner: 0, bytes: [164,64], fg: 9, bg: 4}, {blink: false, owner: 0, bytes: null, fg: 14, bg: 2}, null,
         null, {blink: false, owner: 4, bytes: [164,64], fg: 2, bg: 3}, {blink: false, owner: 4, bytes: null, fg: 6, bg: 1}]);
-    return {text: clipboard.readText(), block: envelope.block};
+    return {text, block: envelope.block};
 }
 async function crossWindow({block}) {
     const {snap, ok, key, native} = await context();

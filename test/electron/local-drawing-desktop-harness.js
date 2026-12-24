@@ -17,6 +17,25 @@ const runInEditor = (win, script) => win.webContents.executeJavaScript(`require(
 app.whenReady().then(async () => {
     const target = await new_document_window(), other = await new_document_window();
     const showClient = win => Promise.all(menu.listeners("show_drawing_client").map(listener => listener(win)));
+    const waitForStatus = (win, expected) => runInEditor(win, `
+        await new Promise((resolve, reject) => {
+            const status = document.querySelector("#drawing-client-status");
+            const expected = ${JSON.stringify(expected)};
+            const observer = new MutationObserver(check);
+            const timeout = setTimeout(() => {
+                observer.disconnect();
+                reject(Error("Drawing client status: " + status.textContent));
+            }, 5000);
+            function check() {
+                if (status.textContent !== expected) return;
+                clearTimeout(timeout);
+                observer.disconnect();
+                resolve();
+            }
+            observer.observe(status, {childList: true, characterData: true, subtree: true});
+            check();
+        });
+    `);
     await runInEditor(target, `await ui.command({type:"place", x:0, y:0, bytes:[65], attrs:[{fg:1,bg:0}]});`);
     await runInEditor(other, `await ui.command({type:"place", x:0, y:0, bytes:[66], attrs:[{fg:1,bg:0}]});`);
     const [attach, method] = process.platform === "win32" ?
@@ -26,6 +45,7 @@ app.whenReady().then(async () => {
     try {
         attach[method] = async () => { throw Error("The drawing endpoint is unavailable."); };
         await showClient(other);
+        await waitForStatus(other, "Could not start sharing");
         assert.deepEqual(await runInEditor(other, `
             return [document.querySelector("#drawing-client-status").textContent,
                 document.querySelector("#drawing-client-feedback").textContent,
@@ -34,10 +54,11 @@ app.whenReady().then(async () => {
     } finally { attach[method] = start; }
     await showClient(other);
     await showClient(target);
+    await waitForStatus(target, "Waiting for a client");
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-dialog")?.open ?? false;`), true);
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-status").textContent;`), "Waiting for a client");
-    await runInEditor(target, `document.querySelector("#drawing-client-copy").click(); document.querySelector("#drawing-client-close").click();`);
-    const setup = JSON.parse(clipboard.readText());
+    await runInEditor(target, `await document.querySelector("#drawing-client-copy").onclick(); document.querySelector("#drawing-client-close").click();`);
+    const setup = JSON.parse(await clipboard.readText());
     assert.match(setup.args.at(-1), /^--mcp-attach=(?:\d+-\d+|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/i);
     assert.equal(await runInEditor(target, `return document.querySelector("#drawing-client-indicator").hidden;`), false);
     const client = spawn(setup.command, setup.args, {cwd: root, stdio: ["pipe", "pipe", "pipe"]});

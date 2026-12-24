@@ -40,7 +40,7 @@ app.whenReady().then(async()=>{
     const identity=await win.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(ui=>({profileHash:ui.session.snapshot().state.profileHash,rendering:ui.session.snapshot().state.rendering}))`);
     assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(configPath)).profileHash);
     assert.equal(identity.rendering.fontHash,"fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");assert.equal(identity.rendering.faceIndex,0);
-    assert.equal(identity.rendering.runtimeFingerprint,"linux-electron-28.0.0-chrome-120.0.6099.56-software");console.log(`PASS: Eyedropper pinned resource identity ${JSON.stringify(identity)}`);
+    assert.equal(identity.rendering.runtimeFingerprint,"linux-electron-45.8.2-chrome-156.0.8078.159-software");console.log(`PASS: Eyedropper pinned resource identity ${JSON.stringify(identity)}`);
     const manifest=JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
     const fixtures=["B5-0021","B5-0012"].map(id=>{const r=manifest.files.find(r=>r.sample_id===id);return {id,path:path.resolve(".local-corpus/intake",r.relative_path),hash:r.sha256_before};});
     const hash=file=>crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");for(const f of fixtures)assert.equal(hash(f.path),f.hash);

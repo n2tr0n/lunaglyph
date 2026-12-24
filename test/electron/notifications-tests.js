@@ -110,9 +110,9 @@ exports.run = async ({scratch, savedPath}) => {
     const configPath = process.env.MOEB5_LOCAL_CONFIG, config = JSON.parse(fs.readFileSync(configPath));
     const fixedFiles = [configPath, ...['fontPath', 'profilePath'].map(name => path.resolve(path.dirname(configPath), config[name]))];
     const protectedFiles = () => [...fixedFiles, ...fs.readdirSync(scratch).filter(name => /\.(ans|png)$|^preferences\.json$/.test(name)).map(name => path.join(scratch, name))].sort().map(file => [file, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')]);
-    const filesBefore = protectedFiles(), clipboard = require('electron').clipboard;
-    const clipboardState = () => clipboard.availableFormats().sort().map(format => [format, clipboard.readBuffer(format).toString('hex')]);
-    const clipboardBefore = clipboardState();
+    const filesBefore = protectedFiles(), clipboard = require('../../app/big5/desktop-clipboard');
+    await clipboard.write({text: "notification sentinel", html: "<b>notification sentinel</b>"});
+    const clipboardBefore = await clipboard.read();
     const catalogue = require('../../app/big5/notification-catalog').NOTIFICATION_CATALOG;
     assert.equal($('big5-test-message-type').options.length, catalogue.length);
     for (const item of catalogue) {
@@ -126,7 +126,7 @@ exports.run = async ({scratch, savedPath}) => {
     list.scrollTop = list.scrollHeight; $('big5-test-burst').click(); assert.ok(list.scrollHeight - list.clientHeight - list.scrollTop <= 2);
     assert.equal(snapshot(), before); assert.deepEqual(ui.session.snapshot().state.source, source);
     assert.deepEqual(protectedFiles(), filesBefore, 'tester does not mutate artwork, preferences, config or resource files');
-    assert.deepEqual(clipboardState(), clipboardBefore, 'tester does not mutate clipboard');
+    assert.deepEqual(await clipboard.read(), clipboardBefore, 'tester does not mutate clipboard');
     ui.notify({message: '<img src=x onerror="throw 1"><script>throw 2</script>'}); assert.equal(list.querySelector('img, script'), null); assert.match(list.textContent, /<img/);
     const existing = entries().length; entries()[0].querySelector('button').click(); assert.equal(entries().length, existing - 1);
     assert.ok(root.contains(document.activeElement));

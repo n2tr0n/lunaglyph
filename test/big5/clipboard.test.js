@@ -1,12 +1,32 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {createClipboardAdapter} = require("../../app/big5/clipboard");
+const {createClipboardAdapter: createAdapter} = require("../../app/big5/clipboard");
 const {encodeClipboard}=require("../../app/big5/clipboard-codec");
 const {extractBlock}=require("../../app/big5/block-edit");
 const {editingFixture}=require("./edit-helpers");
 const {shapedFixture,htmlFor,envelope,legacyBlock}=require("./clipboard-shape-helpers");
 function representations(){const {state,profile}=editingFixture();return encodeClipboard(extractBlock(state,{x:1,y:0,columns:2,rows:1},profile),profile);}
+function createClipboardAdapter(clipboard) {
+    return createAdapter({
+        write: value => clipboard.write(value),
+        read: () => ({text: clipboard.readText(), html: clipboard.readHTML()})
+    });
+}
+
+test("clipboard verification waits for the asynchronous write before reading", async () => {
+    let stored;
+    const expected = representations();
+    const adapter = createAdapter({
+        async write(value) {
+            await new Promise(resolve => setImmediate(resolve));
+            stored = value;
+        },
+        async read() { return stored; }
+    });
+    assert.equal(await adapter.write(expected), true);
+    assert.deepEqual(await adapter.read(), expected);
+});
 
 test("clipboard adapter writes text and HTML once and verifies semantic readback", async () => {
     let writes=0, stored;

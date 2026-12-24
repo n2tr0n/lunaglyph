@@ -6,11 +6,14 @@ const {assessCorpus} = require("../../scripts/big5-corpus");
 const {verifySnapshot} = require("../../scripts/big5-compare");
 const {importAnsi} = require("../../app/big5/import");
 const {parseJson,readBounded,hash} = require("../../app/big5/util");
+const electron45Approval = require("./fixtures/approved-electron-45.8.2.json");
 
-// Preserve every frozen pre-Blink pixel oracle without rewriting the historical
-// manifest or blessing newly supported artwork pixels as approved snapshots.
+// The approved runtime update replaces only the reviewed pixel hashes.
+// The original manifest still defines inputs, geometry and exclusions.
 async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/intake-manifest.json"), intakeRoot=path.resolve(".local-corpus/intake"), ...bundle}) {
-    const approved = parseJson(await readBounded(acceptancePath,1024*1024),1024*1024);
+    const historicalApproval = await readBounded(acceptancePath,1024*1024);
+    assert.equal(hash(historicalApproval), electron45Approval.previousAcceptanceSha256, "Original artwork approval changed");
+    const approved = parseJson(historicalApproval,1024*1024);
     assert.equal(approved.version,1);assert.equal(approved.id,"p1a-canvas-clipped-v1");
     assert.equal(approved.fixtures.length,31);
     const expected = new Map(approved.fixtures.map(row=>[row.id,row]));assert.equal(expected.size,31);
@@ -18,6 +21,8 @@ async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/
         const row=expected.get(`B5-${String(i).padStart(4,"0")}`);
         assert.equal(row?.review?.accepted,true);assert.ok(row.review.note.trim());
     }
+    const reviewedIds = approved.fixtures.filter(row => row.status !== "blocked").map(row => row.id).sort();
+    assert.deepEqual(Object.keys(electron45Approval.rgbaSha256ById).sort(), reviewedIds);
     const scratch=await fs.mkdtemp("/tmp/opencode/draw-blink-corpus-");
     const report=await assessCorpus({...bundle,manifestPath,intakeRoot,out:path.join(scratch,"assessment")});
     const manifest=parseJson(await readBounded(manifestPath,16*1024*1024),16*1024*1024),root=await fs.realpath(intakeRoot);
@@ -56,7 +61,11 @@ async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/
             } else {
                 assert.deepEqual(row.diagnostics,prior.diagnostics);
                 const bytes=await readBounded(row.candidatePath,16*1024*1024),png=UPNG.decode(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
-                verifySnapshot(new Uint8Array(UPNG.toRGBA8(png)[0]),row,prior);
+                verifySnapshot(new Uint8Array(UPNG.toRGBA8(png)[0]), row, {
+                    ...prior,
+                    runtimeFingerprint: electron45Approval.runtimeFingerprint,
+                    rgbaHash: electron45Approval.rgbaSha256ById[row.id]
+                });
                 row.visualStatus="reviewed-exact-match";
             }
         }

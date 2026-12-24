@@ -13,7 +13,6 @@ app.whenReady().then(async () => {
         return;
     }
     assert.equal(configuredBeforeReady, true, "Software override must set disable-gpu before readiness");
-    await app.getGPUInfo("basic");
     assert.equal(app.getGPUFeatureStatus().gpu_compositing, "disabled_software", "Software override must disable GPU compositing");
     assert.match(runtimeFingerprint(process.versions, process.platform), new RegExp(`^${process.platform}-electron-.*-software$`));
     console.log("PASS: software rendering enforced before Electron initialization; platform-bound identity"); app.quit();

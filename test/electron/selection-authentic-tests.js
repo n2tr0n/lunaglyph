@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const {clipboard} = require("electron");
+const clipboard = require("../../app/big5/desktop-clipboard");
 const clone = value => structuredClone(value);
 const context = snapshot => ({state: snapshot.state, cursor: snapshot.cursor, selection: snapshot.selection, rectangle: snapshot.rectangle});
 function editableContent(state) {
@@ -133,12 +133,12 @@ async function authentic({id, rawPath, file, expectedProfile, red}) {
         const i = (externalRow + y) * width + x;
         pasted.cells[i] = {blink: false, owner: i, bytes: [y === 0 ? (x === 0 ? 63 : 88) : (y === 1 && x === 0 ? 65 : 32)], fg: 6, bg: 3};
     }
-    clipboard.writeText("😀" + "X".repeat(79) + "\nA\n");
+    await clipboard.writeText("😀" + "X".repeat(79) + "\nA\n");
     await transact(async () => {
         await ok({type: "beginPaste"}); assert.equal(snap().preview.block.rows, 3);
         assert.equal(snap().preview.block.columns, 80);
         assert.match(document.getElementById("big5-notification-list").textContent, /SUBSTITUTED_INPUT|😀/);
-        clipboard.writeText("clipboard changed after capture");
+        await clipboard.writeText("clipboard changed after capture");
         await ok({type: "positionPreview", x: 0, y: externalRow}); await ok({type: "placePreview"});
     }, pasted);
     for (const transaction of [...transactions].reverse()) { await ok({type: "undo"}); assert.deepEqual(context(snap()), transaction.before); }
@@ -173,7 +173,7 @@ async function reopen({id, file, expected, scratch}) {
     const reopenedState = snap().state, before = context(snap()), edited = clone(reopenedState);
     // Full first-row external continuation has a literal independent ASCII oracle.
     for (let x = 0; x < 80; x++) edited.cells[x] = {blink: false, owner: x, bytes: [67], fg: 7, bg: 0};
-    clipboard.writeText("C".repeat(80)); await ok({type: "beginPaste"});
+    await clipboard.writeText("C".repeat(80)); await ok({type: "beginPaste"});
     await ok({type: "positionPreview", x: 0, y: 0}); await ok({type: "placePreview"});
     assert.deepEqual(snap().state, edited); await ok({type: "undo"}); assert.deepEqual(context(snap()), before); assert.equal(snap().dirty, false);
     const UPNG = require("upng-js");
@@ -182,7 +182,7 @@ async function reopen({id, file, expected, scratch}) {
     let offset = 0;
     for (const canvas of document.querySelectorAll("#ice_color_container canvas")) { const part = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data; pixels.set(part, offset); offset += part.length; }
     assert.equal(offset, pixels.length); assert.deepEqual(rgba(base.bytes), pixels);
-    clipboard.writeText("overlay only"); await ok({type: "beginPaste"}); await ok({type: "positionPreview", x: 5, y: 5});
+    await clipboard.writeText("overlay only"); await ok({type: "beginPaste"}); await ok({type: "positionPreview", x: 5, y: 5});
     ui.controls.zoomIn(); document.getElementById("guide").classList.remove("hidden");
     document.getElementById("reference_image").style.backgroundColor = "red";
     document.getElementById("reference_image").style.opacity = "1";

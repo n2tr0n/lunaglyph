@@ -24,8 +24,13 @@ async function new_win(file, options, touchbar, touchbar_opts, loadOptions, onCr
 }
 
 async function new_doc({configPath, configError, diagnoseSelection = false, onCreated} = {}) {
-    return await new_win("app/html/document.html", {width: 1280, height: 800, minWidth: 800, minHeight: 500, backgroundColor: "#292c33"}, undefined, undefined,
-        {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {})}}, onCreated);
+    const file = "app/html/document.html";
+    const documentPath = path.resolve(__dirname, "..", file);
+    return await new_win(file, {width: 1280, height: 800, minWidth: 800, minHeight: 500, backgroundColor: "#292c33"}, undefined, undefined,
+        {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {})}}, win => {
+            require("./big5-clipboard-ipc").registerBig5ClipboardIPC(win.webContents, documentPath);
+            onCreated?.(win);
+        });
 }
 
 function new_welcome() {

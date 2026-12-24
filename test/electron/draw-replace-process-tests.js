@@ -11,7 +11,7 @@ app.whenReady().then(async()=>{
     const initial=await state(),declared=JSON.parse(fs.readFileSync(config));
     assert.equal(initial.profileHash,declared.profileHash);assert.equal(initial.rendering.cellWidth,10);assert.equal(initial.rendering.cellHeight,20);
     assert.equal(initial.rendering.faceIndex,0);assert.equal(initial.rendering.fontHash,'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
-    assert.equal(initial.rendering.runtimeFingerprint,'linux-electron-28.0.0-chrome-120.0.6099.56-software');
+    assert.equal(initial.rendering.runtimeFingerprint,'linux-electron-45.8.2-chrome-156.0.8078.159-software');
     console.log('PASS Replace resource identity',JSON.stringify({config,profileHash:initial.profileHash,rendering:initial.rendering}));
     await click('#big5-tool-draw');const height=await js("document.getElementById('big5-panel').getBoundingClientRect().height");
     await click('#big5-draw-colorize');await click('#big5-drawing-split');

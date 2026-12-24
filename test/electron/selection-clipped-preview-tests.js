@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs/promises"), path = require("node:path");
-const {ipcRenderer, clipboard} = require("electron");
+const {ipcRenderer} = require("electron");
+const clipboard = require("../../app/big5/desktop-clipboard");
 const $ = id => document.getElementById(id);
 const frames = async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); };
 async function run({scratch}) {
@@ -35,7 +36,7 @@ async function run({scratch}) {
     const solid = (image, bgra) => assert.deepEqual(image.bitmap, Array.from({length: image.size.width * image.size.height}, () => bgra).flat(), "Literal native composite pixel prefix must equal planned destination, not omitted floating half");
     const transparent = (x, y) => assert.ok(Array.from($("big5-floating-preview").firstChild.getContext("2d").getImageData(x * 10, y * 20, 10, 20).data).every(b => b === 0), "Entire omitted unit cell must be alpha-masked");
     const begin = async (block, x) => {
-        clipboard.write(require("../../app/big5/clipboard-codec").encodeClipboard(block, ui.session.activeResources().profile));
+        await clipboard.write(require("../../app/big5/clipboard-codec").encodeClipboard(block, ui.session.activeResources().profile));
         await ok({type: "beginPaste"}); await ok({type: "positionPreview", x, y: 0}); await frames();
     };
     await ipcRenderer.invoke("p2c-native", {events: []}); await frames();

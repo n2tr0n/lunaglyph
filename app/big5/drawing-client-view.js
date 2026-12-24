@@ -52,10 +52,10 @@ function createDrawingClientView({document, copyText, stopSharing, focusArtwork}
             dismiss();
         }
     });
-    copy.onclick = () => {
+    copy.onclick = async () => {
         if (!state?.settings) return;
         try {
-            copyText(JSON.stringify(state.settings, null, 2));
+            await copyText(JSON.stringify(state.settings, null, 2));
             feedback.textContent = "Connection settings copied.";
         } catch {
             feedback.textContent = "Could not copy the connection settings. Try again.";

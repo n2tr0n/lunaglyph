@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict"), path = require("node:path");
-const {clipboard, ipcRenderer} = require("electron"), faults = require("./selection-faults");
+const {ipcRenderer} = require("electron"), faults = require("./selection-faults");
+const clipboard = require("../../app/big5/desktop-clipboard");
 async function run({scratch}) {
     const ui = await require("../../app/big5/controller").ready; await ui.idle();
     const snap = () => ui.session.snapshot(), sink = document.getElementById("big5-text-input");
@@ -12,8 +13,8 @@ async function run({scratch}) {
         try { assert.deepEqual(actual, expected, name); } catch (error) { failures.push({name, actual, expected}); }
     };
     const reset = async () => { await ok({type: "open", path: file, kind: "ansi", confirm: async () => "discard"}); sink.focus(); await ui.idle(); };
-    const originalRead = clipboard.readText; let reads = 0;
-    clipboard.readText = function (...args) { reads++; return originalRead.apply(this, args); };
+    const originalRead = clipboard.read; let reads = 0;
+    clipboard.read = function (...args) { reads++; return originalRead.apply(this, args); };
     try {
         for (const outcome of ["success", "failure", "cancel"]) {
             await reset();
@@ -21,7 +22,7 @@ async function run({scratch}) {
             const before = snap(), gate = faults.gateNextOpen(); faults.takeCommands(); reads = 0;
             await native({command: {type: "open", path: outcome === "failure" ? file.replace(/\.ans$/, "-absent.ans") : file, kind: "ansi"}, cancelOpen: outcome === "cancel"});
             await gate.entered;
-            clipboard.writeText("old-document paste");
+            await clipboard.writeText("old-document paste");
             let received;
             const receipt = new Promise(resolve => { received = (event, command) => { if (command.type === "beginPaste") resolve(); }; ipcRenderer.on("big5_command", received); });
             await native({events: [{type: "keyDown", keyCode: "V", modifiers: ["control"]}, {type: "keyUp", keyCode: "V", modifiers: ["control"]}]});
@@ -108,7 +109,7 @@ async function run({scratch}) {
         console.log("FINALFIX_ARROW_FAILURE:", JSON.stringify({trace: failedTrace, cursor: snap().cursor}));
         check("Failed real SESSION_BUSY deselect has no follow-up move", failedTrace, ["deselect", "open"]);
         await reset();
-    } finally { clipboard.readText = originalRead; }
+    } finally { clipboard.read = originalRead; }
     console.log("FINALFIX_FAILURES:", JSON.stringify(failures));
     assert.deepEqual(failures, [], "Production ingress/input stale-event regressions");
     return "PASS: finalfix native receipt Open success/failure/cancel/focus/IME and Arrow activation/failed-deselect";

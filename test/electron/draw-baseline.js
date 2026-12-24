@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
         const panelDetail = process.env.MOEB5_DRAW_PANEL_DETAIL === "1";
         const identity = await call("prepare", file ?? null, panelDetail);
         assert.equal(identity.profileHash, JSON.parse(fs.readFileSync(config)).profileHash);
-        assert.equal(identity.rendering.runtimeFingerprint, "linux-electron-28.0.0-chrome-120.0.6099.56-software");
+        assert.equal(identity.rendering.runtimeFingerprint, "linux-electron-45.8.2-chrome-156.0.8078.159-software");
         contents.debugger.attach("1.3");
         const mouse = (type, [x, y], buttons) => contents.debugger.sendCommand("Input.dispatchMouseEvent", {
             type, x: identity.origin.x + x * 10 + 5, y: identity.origin.y + y * 20 + 10,

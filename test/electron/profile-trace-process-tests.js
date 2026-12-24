@@ -29,6 +29,6 @@ for (const [index, file] of observed.files.entries()) {
 }
 assert.equal(fs.readFileSync(observed.files[0], 'utf8'), observed.firstTrace, 'Second capture must preserve the first file');
 assert.equal(fs.readFileSync(preference, 'utf8'), original, 'Normal preferences must remain byte-identical');
-assert.equal(observed.runtimeFingerprint, 'linux-electron-28.0.0-chrome-120.0.6099.56-software');
+assert.equal(observed.runtimeFingerprint, 'linux-electron-45.8.2-chrome-156.0.8078.159-software');
 assert.equal(observed.shortcutChangedArtwork, false, 'Recording shortcut must not type F9 or change document state');
 console.log('PASS: two native JSON traces with renderer markers/CPU samples; no screenshots, overwrite, preference or shortcut artwork changes');

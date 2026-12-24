@@ -153,7 +153,7 @@ app.whenReady().then(async () => {
             console.log("STAGE: mandatory accepted corpus/resource verification");
             const verified = await keeper.webContents.executeJavaScript(`(async()=>{const bundle=await require(${JSON.stringify(path.resolve("app/big5/resource-bundle.js"))}).loadResourceBundle(${JSON.stringify(expanded)});const report=await require(${JSON.stringify(path.resolve("test/electron/pre-blink-corpus-check.js"))}).verify({...bundle,acceptancePath:${JSON.stringify(acceptancePath)}});return report.fixtures.length})()`);
             assert.equal(verified, 31);
-            console.log("PASS: 31 immutable corpus identities; 28 frozen exact renders, 2 retained exclusions, B5-0022 newly supported Blink without a frozen-pixel approval claim");
+            console.log("PASS: 31 immutable corpus identities; 28 exact approved renders, 1 retained exclusion and 2 newly supported fixtures without pixel approval");
             const manifest = JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json"));
             const packagedProfile = JSON.parse(fs.readFileSync(packagedConfig)).profileHash;
             const projects = new Map(), markers = [];

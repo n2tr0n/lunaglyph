@@ -1,7 +1,8 @@
 const {openManager} = require("./chooser-controls");
 "use strict";
 const assert = require("node:assert/strict");
-const {ipcRenderer, clipboard} = require("electron");
+const {ipcRenderer} = require("electron");
+const clipboard = require("../../app/big5/desktop-clipboard");
 const $ = id => document.getElementById(id);
 async function run({scratch}) {
     const ui = await require("../../app/big5/controller").ready;
@@ -151,10 +152,10 @@ async function run({scratch}) {
     assert.deepEqual(faults.takeCommands(), ['beginCopyBlock'], 'Pending preview admission cannot dispatch twice');
     assert.equal(snap().preview.kind, 'copy'); await key('Escape');
     for (const kind of ['copy', 'move']) {
-        clipboard.writeText('clipboard sentinel');
+        await clipboard.writeText('clipboard sentinel');
         faults.takeCommands();
         await letter(kind === 'copy' ? 'C' : 'M');
-        assert.equal(snap().preview?.kind, kind); assert.equal(clipboard.readText(), 'clipboard sentinel');
+        assert.equal(snap().preview?.kind, kind); assert.equal((await clipboard.read()).text, 'clipboard sentinel');
         assert.deepEqual(faults.takeCommands(), [kind === 'copy' ? 'beginCopyBlock' : 'beginMoveBlock'], 'Native plain letter starts exactly one renderer-owned preview');
         await enabled(false);
         const preview = snap().preview;

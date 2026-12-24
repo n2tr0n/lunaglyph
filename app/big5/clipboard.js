@@ -2,15 +2,17 @@
 const {isDeepStrictEqual}=require("node:util");
 const {captureRepresentations,parseEnvelope}=require("./clipboard-envelope");
 function fail() { const e=new Error("Clipboard readback did not match written content");e.code="CLIPBOARD_VERIFY_FAILED";throw e; }
-function createClipboardAdapter(electronClipboard) {
-    if(!electronClipboard||typeof electronClipboard.write!=="function"||typeof electronClipboard.readText!=="function"||typeof electronClipboard.readHTML!=="function") throw new TypeError("Electron clipboard must provide write, readText and readHTML");
+function createClipboardAdapter(clipboard) {
+    if (!clipboard || typeof clipboard.write !== "function" || typeof clipboard.read !== "function") {
+        throw new TypeError("Clipboard transport must provide read and write");
+    }
     return {
-        async read(){return {text:electronClipboard.readText(),html:electronClipboard.readHTML()};},
+        async read(){return clipboard.read();},
         async write(representations){
             const expected=captureRepresentations(representations);
             const envelope=parseEnvelope(expected.html);
             if(!envelope) {const e=new Error("Clipboard write requires a valid tagged envelope");e.code="INVALID_CLIPBOARD";throw e;}
-            electronClipboard.write({text:expected.text,html:expected.html});
+            await clipboard.write(expected);
             try {
                 const actual=captureRepresentations(await this.read());
                 const readback=parseEnvelope(actual.html);

@@ -299,7 +299,7 @@ async function run({configPath}) {
         const identity = await js(`${controller}.then(ui=>({profileHash:ui.session.snapshot().state.profileHash,rendering:ui.session.snapshot().state.rendering}))`);
         assert.equal(identity.profileHash, JSON.parse(fs.readFileSync(configPath)).profileHash);
         assert.equal(identity.rendering.fontHash, 'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
-        assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-28.0.0-chrome-120.0.6099.56-software');
+        assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-45.8.2-chrome-156.0.8078.159-software');
         assert.equal(disk.big5_personal_character_banks.profiles[identity.profileHash].banks[0].slots[1], null);
         const workflow = path.resolve(__dirname, 'personal-bank-workflow.js');
         win.focus(); await js(`require(${JSON.stringify(workflow)}).exactInput(${JSON.stringify({bankId})})`);

@@ -218,7 +218,10 @@ app.whenReady().then(async () => {
         console.log(await call(windows[0], "clickFailure", {scratch}));
         console.log(await call(windows[0], "interaction", {scratch}));
         const source = await call(windows[0], "copySource");
-        assert.ok(clipboard.readHTML().includes("data-moeb5-clipboard")); assert.equal(clipboard.readText(), source.text);
+        const items = await clipboard.read();
+        const item = items.find(entry => entry.types.includes("text/html"));
+        assert.ok(item && (await (await item.getType("text/html")).text()).includes("data-moeb5-clipboard"));
+        assert.equal(await clipboard.readText(), source.text);
         console.log(await call(windows[1], "crossWindow", source));
         console.log(await call(windows[0], "cutSource", source));
         if (process.argv.includes("--interaction")) {
