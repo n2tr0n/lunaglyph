@@ -47,6 +47,7 @@ body.dark #viewport {
     background-color: var(--mid-color);
     height: calc(100% - var(--statusbar-height));
     border-left: 1px solid var(--border-color);
+    padding-top: 12px;
     overflow-y: auto;
     overflow-x: hidden;
     cursor: grab;

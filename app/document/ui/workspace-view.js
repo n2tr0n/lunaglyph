@@ -14,13 +14,14 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
         });
     }) : null;
     function listen(target, event, handler) { target.addEventListener(event, handler, true); listeners.push(() => target.removeEventListener(event, handler, true)); }
+    const previewArtworkTop = () => render.preview_collection?.[0]?.offsetTop ?? 0;
     function updateFrame() {
         if (!render) return;
         render.refreshViewport?.(viewport.scrollTop, viewport.scrollTop + viewport.clientHeight);
         if (preview.hidden) return;
         const rect = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
         const width = Math.min(Math.ceil(rect.width / scale), render.width / scale), height = Math.min(Math.ceil(rect.height / scale), render.height / scale);
-        const top = Math.ceil(viewport.scrollTop / scale), left = Math.ceil(viewport.scrollLeft / scale);
+        const top = previewArtworkTop() + Math.ceil(viewport.scrollTop / scale), left = Math.ceil(viewport.scrollLeft / scale);
         Object.assign(frame.style, {width: `${width}px`, height: `${height}px`, top: `${top}px`, left: `${20 + left}px`});
         if (top < preview.scrollTop) preview.scrollTop = top;
         const previewHeight = preview.getBoundingClientRect().height;
@@ -29,7 +30,8 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     function navigate(event) {
         if (!render) return;
         const rect = preview.getBoundingClientRect(), view = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
-        const x = event.clientX - rect.left - 20 + preview.scrollLeft, y = event.clientY - rect.top + preview.scrollTop;
+        const x = event.clientX - rect.left - 20 + preview.scrollLeft;
+        const y = event.clientY - rect.top + preview.scrollTop - previewArtworkTop();
         viewport.scrollLeft = Math.floor((x - view.width / scale / 2) * scale);
         viewport.scrollTop = Math.floor((y - view.height / scale / 2) * scale);
         updateFrame(); onNavigate();

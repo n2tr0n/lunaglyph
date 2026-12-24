@@ -23,6 +23,15 @@ async function checkPreviewToggle(win, menu, other) {
     const otherBefore = await layout(other);
     assert.ok(before.preview > 0);
     assert.ok(otherBefore.preview > 0);
+    const previewTop = await win.webContents.executeJavaScript(`(() => {
+        const preview = document.getElementById('preview');
+        const top = element => element.getBoundingClientRect().top;
+        return {
+            artwork: top(preview.querySelector('canvas')) - top(preview),
+            outline: top(document.getElementById('view_frame')) - top(preview)
+        };
+    })()`);
+    assert.deepEqual(previewTop, {artwork: 12, outline: 12}, "The preview artwork and outline share a 12 px top inset");
     win.focus();
     item.click();
     await wait(win, "document.getElementById('preview').getBoundingClientRect().width === 0");
@@ -47,17 +56,24 @@ async function checkPreviewToggle(win, menu, other) {
     assert.deepEqual(await layout(win), before);
     assert.ok(await win.webContents.executeJavaScript(`
         document.getElementById('viewport').scrollTop === 20 &&
-        Number.parseFloat(document.getElementById('view_frame').style.top) > 0
+        document.getElementById('view_frame').getBoundingClientRect().top >
+            document.querySelector('#preview canvas').getBoundingClientRect().top
     `), "Reopening the preview updates its navigation frame to the scrolled viewport");
-    const navigated = await win.webContents.executeJavaScript(`(() => {
+    const navigation = await win.webContents.executeJavaScript(`(() => {
         const preview = document.getElementById('preview');
+        const viewport = document.getElementById('viewport');
+        const frame = document.getElementById('view_frame').getBoundingClientRect();
         const {left, top} = preview.getBoundingClientRect();
-        for (const type of ['mousedown', 'mouseup']) {
-            preview.dispatchEvent(new MouseEvent(type, {button: 0, clientX: left + 30, clientY: top + 1}));
+        function clickAt(clientY) {
+            for (const type of ['mousedown', 'mouseup']) {
+                preview.dispatchEvent(new MouseEvent(type, {button: 0, clientX: left + 30, clientY}));
+            }
+            return viewport.scrollTop;
         }
-        return document.getElementById('viewport').scrollTop;
+        return {center: clickAt(frame.top + frame.height / 2), top: clickAt(top + 1)};
     })()`);
-    assert.equal(navigated, 0, "The restored preview still navigates the canvas");
+    assert.ok(Math.abs(navigation.center - scrollTop) <= 4, "Clicking the outline center preserves the vertical position within preview rounding");
+    assert.equal(navigation.top, 0, "Clicking the top of the preview navigates to the top of the canvas");
 }
 async function run({win, scratch}) {
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
