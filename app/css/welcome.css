@@ -6,17 +6,13 @@ main { padding: 12px 16px 0; -webkit-app-region: drag; }
 @media (prefers-reduced-motion: reduce) {
     #welcome-art.reveal { animation: none; clip-path: none; }
 }
-main > footer { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-top: 8px; }
+main > footer { margin-top: 8px; }
 nav { display: flex; gap: 12px; }
-main :is(button, input) { -webkit-app-region: no-drag; box-sizing: border-box; background: #141417; color: inherit; border: 1px solid #888; border-radius: 3px; }
+main button { -webkit-app-region: no-drag; box-sizing: border-box; background: #141417; color: inherit; border: 1px solid #888; border-radius: 3px; }
 main button { min-width: 100px; height: 32px; }
 main button:enabled:hover { background: #25252b; }
 main button:focus-visible { outline: 2px solid #b0e8ff; outline-offset: 2px; }
-main button:disabled, .server { color: #777; }
-main :is(button, input):disabled { border-color: #444; }
-.server { display: grid; grid-template-columns: auto 146px; gap: 3px 8px; align-items: center; text-align: right; font-size: 12px; }
-.server input { height: 19px; }
-#welcome-connect { grid-column: 2; }
+main button:disabled { color: #777; border-color: #444; }
 #welcome-error { color: #ffaaaa; margin: 4px 0 0; }
 #welcome-close { position: absolute; top: 12px; right: 8px; min-width: 0; width: 24px; height: 24px; font-size: 18px; line-height: 1; }
 #big5-settings-modal { -webkit-app-region: no-drag; }

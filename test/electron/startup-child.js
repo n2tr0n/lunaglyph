@@ -175,8 +175,7 @@ app.whenReady().then(async () => {
                 sample();
             })`);
             assert.deepEqual(view, {size:[640,480],topMargin:true,moon:true,reflection:true,title:true,noNode:true,drag:'drag',reveal:'steps(24)',
-                buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',false],
-                    ['welcome-server',true],['welcome-password',true],['welcome-connect',true],['welcome-close',false]]});
+                buttons:[['welcome-new',false],['welcome-open',false],['welcome-settings',false],['welcome-close',false]]});
             welcome.webContents.debugger.attach('1.3');
             try {
                 await welcome.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',
