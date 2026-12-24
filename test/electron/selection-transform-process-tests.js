@@ -91,6 +91,35 @@ app.whenReady().then(async () => {
     await key("=");
     assert.deepEqual((await status()).preview.position, {x: 38, y: 0});
     await key("ArrowDown");
+    for (const [shortcut, id, mode] of [["t", "selection_transparent", "transparent"], ["u", "selection_underneath", "underneath"]]) {
+        await key(shortcut);
+        await waitForMenu(() => item(id).checked);
+        assert.equal((await status()).preview.mode, mode);
+        await key(shortcut, true);
+        assert.equal((await status()).preview.mode, mode, "Holding the shortcut must not change placement mode");
+        await key(shortcut);
+        assert.equal((await status()).preview.mode, "over", `A second ${shortcut} press returns to Over`);
+        await waitForMenu(() => item("selection_over").checked && !item(id).checked);
+        item(id).click();
+        await waitForMenu(() => item(id).checked);
+        item(id).click();
+        await waitForMenu(() => item("selection_over").checked && !item(id).checked);
+        assert.equal((await status()).preview.mode, "over", "Clicking the active Selection item returns to Over");
+    }
+    await key("t");
+    await key("u");
+    assert.equal((await status()).preview.mode, "underneath", "Switch directly between non-default modes");
+    await command({type: "setPreviewPlacementMode", mode: "underneath"});
+    assert.equal((await status()).preview.mode, "underneath", "Explicit mode setting must not toggle");
+    await key("o");
+    await key("o");
+    assert.equal((await status()).preview.mode, "over", "O always selects Over");
+    await key("u");
+    await waitForMenu(() => item("selection_underneath").checked);
+    item("selection_over").click();
+    await waitForMenu(() => item("selection_over").checked && !item("selection_underneath").checked);
+    assert.equal((await status()).preview.mode, "over", "The Over menu item selects Over directly");
+    console.log("P6.22 placement shortcut and Selection menu checks passed");
     item("selection_transparent").click();
     await waitForMenu(() => item("selection_transparent").checked);
     assert.equal((await status()).preview.mode, "transparent");

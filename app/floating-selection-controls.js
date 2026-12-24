@@ -6,8 +6,8 @@ const controls = Object.freeze([
     {id: "center_selection", key: "=", label: "Center Horizontally (=)", command: {type: "centerPreview"}},
     {id: "stamp_selection", key: "s", label: "Stamp (S)", command: {type: "stampPreview"}},
     {id: "selection_over", key: "o", label: "Over (O)", command: {type: "setPreviewPlacementMode", mode: "over"}},
-    {id: "selection_underneath", key: "u", label: "Underneath (U)", command: {type: "setPreviewPlacementMode", mode: "underneath"}},
-    {id: "selection_transparent", key: "t", label: "Transparent (T)", command: {type: "setPreviewPlacementMode", mode: "transparent"}}
+    {id: "selection_underneath", key: "u", label: "Underneath (U)", command: {type: "togglePreviewPlacementMode", mode: "underneath"}},
+    {id: "selection_transparent", key: "t", label: "Transparent (T)", command: {type: "togglePreviewPlacementMode", mode: "transparent"}}
 ].map(control => Object.freeze({...control, command: Object.freeze(control.command)})));
 
 module.exports = controls;

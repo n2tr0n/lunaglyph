@@ -125,7 +125,7 @@ for (const platform of ['linux', 'darwin', 'win32']) {
         assert.equal(under.checked, false, 'Keep the confirmed status until the renderer applies the mode');
         flip.click(); stamp.click();
         assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
-            ['big5_command', {type: 'setPreviewPlacementMode', mode: 'underneath'}],
+            ['big5_command', {type: 'togglePreviewPlacementMode', mode: 'underneath'}],
             ['big5_command', {type: 'transformPreview', direction: 'x'}],
             ['big5_command', {type: 'stampPreview'}],
         ]);

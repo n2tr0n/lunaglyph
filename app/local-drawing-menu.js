@@ -13,7 +13,9 @@ const mapped = {
     source_code: "sourceCode", artist_guide: "artistGuide", acknowledgements: "acknowledgements",
     keyboard_shortcuts: "keyboardShortcuts", about: "about"
 };
-for (const {id, command: {type, ...args}} of floatingSelectionControls) mapped[id] = {action: type, ...args};
+for (const {id, command: {type, ...args}} of floatingSelectionControls) {
+    mapped[id] = {action: type === "togglePreviewPlacementMode" ? "setPreviewPlacementMode" : type, ...args};
+}
 for (const {id} of drawingGridPresets) mapped[id] = {action: "setDrawingGrid", presetId: id};
 
 function listDrawingMenus(menu) {

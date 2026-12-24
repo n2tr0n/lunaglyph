@@ -13,9 +13,9 @@ const shapes = Object.freeze({selectRectangle: ["type", "anchor", "focus"], sele
     copySelection: ["type"], cutSelection: ["type"], clearSelection: ["type"], beginCopyBlock: ["type"],
     beginMoveBlock: ["type"], beginPaste: ["type"], positionPreview: ["type", "x", "y"],
     placePreview: ["type"], cancelPreview: ["type"], stampPreview: ["type"], centerPreview: ["type"],
-    transformPreview: ["type", "direction"], setPreviewPlacementMode: ["type", "mode"]});
+    transformPreview: ["type", "direction"], setPreviewPlacementMode: ["type", "mode"], togglePreviewPlacementMode: ["type", "mode"]});
 const selectionCommands = Object.freeze(Object.keys(shapes));
-const floatingActions = Object.freeze(["transformPreview", "setPreviewPlacementMode", "centerPreview", "stampPreview"]);
+const floatingActions = Object.freeze(["transformPreview", "setPreviewPlacementMode", "togglePreviewPlacementMode", "centerPreview", "stampPreview"]);
 function record(value, keys) {
     if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail("INVALID_COMMAND", "Command must be a data record");
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -35,6 +35,7 @@ function captureSelectionCommand(command, type) {
     if (type === "positionPreview" && (!Number.isSafeInteger(captured.x) || !Number.isSafeInteger(captured.y))) fail("INVALID_COMMAND", "Preview position requires integer physical coordinates");
     if (type === "transformPreview" && !["x", "y"].includes(captured.direction)) fail("INVALID_COMMAND", "Unknown block transform");
     if (type === "setPreviewPlacementMode" && !placementModes.includes(captured.mode)) fail("INVALID_COMMAND", "Unknown placement mode");
+    if (type === "togglePreviewPlacementMode" && !["underneath", "transparent"].includes(captured.mode)) fail("INVALID_COMMAND", "Placement mode cannot be toggled");
     return freeze(captured);
 }
 
@@ -166,10 +167,11 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                     const block = transformBlock(retained.block, command.direction, profile, getRenderer());
                     return updatePreview({...retained, block});
                 }
-                case "setPreviewPlacementMode": {
+                case "setPreviewPlacementMode": case "togglePreviewPlacementMode": {
                     const retained = requirePreview();
-                    if (retained.mode === command.mode) return {ok: true, changed: false, preview: retained};
-                    return updatePreview({...retained, mode: command.mode});
+                    const mode = command.type === "togglePreviewPlacementMode" && retained.mode === command.mode ? "over" : command.mode;
+                    if (retained.mode === mode) return {ok: true, changed: false, preview: retained};
+                    return updatePreview({...retained, mode});
                 }
                 case "centerPreview": {
                     const retained = requirePreview();

@@ -8,7 +8,7 @@ const {drawingCapabilities} = require("./local-drawing-edit");
 const artwork = new Set(["stampEncoded", "colors", "replace", "deleteText", "backspaceText", "enterText",
     "clearSelection", "placePreview", "stampPreview"]);
 const edits = new Set(["undo", "redo", "resizeCanvas", "moveCursor", "setEditMode", "setTypingColors",
-    "dismissInputFeedback", ...selectionCommands]);
+    "dismissInputFeedback", ...selectionCommands.filter(type => type !== "togglePreviewPlacementMode")]);
 
 function cleanResult(result) {
     const {render, bytes, savedState, confirmationSave, cleanupError, preview, ...summary} = result;
