@@ -48,6 +48,8 @@ const cases = [
     ...['button','escape'].map(method => ({name: `welcome-close-${method}`, args: [],
         expected: {windows: 0, errors: 0, welcomeClose: method}})),
     {name: 'welcome-new-before-reveal', args: [], expected: {windows: 1, errors: 0, earlyNew: true}},
+    ...(process.platform === 'linux' ? [{name: 'welcome-new-without-editor-paint', args: [],
+        expected: {windows: 1, errors: 0, withoutEditorPaint: true}}] : []),
     {name: 'welcome-settings', args: [], expected: {windows: 1, errors: 0, welcomeSettings: true, welcomeReset: true}},
     {name: 'renamed-profile-favourites', args: [], legacyPreferences: {big5_personal_character_banks: legacyFavourites},
         expected: {windows: 1, errors: 0, renamedPreferences: {hash: candidate.defaultProfile, expected: ['41']}}},

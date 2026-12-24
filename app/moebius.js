@@ -105,6 +105,7 @@ async function new_document_window(options = {}) {
             if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
         });
         win.once("closed", () => { if (docs[win.id]) cleanup(win.id); });
+        win.once("show", () => dismissWelcomeFor(doc));
         win.on("focus", () => {
             if (!docs[win.id] || doc.destroyed || win.isDestroyed()) return;
             if (darwin) electron.Menu.setApplicationMenu(doc.modal && !doc.modal.isDestroyed() ? menu.modal_menu : doc.menu);
@@ -136,7 +137,7 @@ function showWelcome() {
 }
 
 function dismissWelcomeFor(doc) {
-    if (doc.ready && !doc.closeRequested && !doc.closeAfterSettings &&
+    if (doc.ready && !doc.closeRequested && !doc.closeAfterSettings && !doc.win.isDestroyed() && doc.win.isVisible() &&
         welcome && !welcome.win.isDestroyed() && !welcome.settingsOpen &&
         (welcome.editor === doc.win || !welcome.starting)) welcome.win.close();
 }

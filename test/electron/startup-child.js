@@ -63,6 +63,12 @@ if (expectation.preReadyOS) app.emit('open-file', {preventDefault() {}}, expecta
 let stage = 'waiting for initial window';
 let welcomeCreated = false;
 app.on('browser-window-created', (_event, win) => {
+    if (expectation.withoutEditorPaint && welcomeCreated) {
+        const emit = win.emit;
+        win.emit = function (event, ...args) {
+            return event === 'ready-to-show' ? false : emit.call(this, event, ...args);
+        };
+    }
     win.webContents.on('did-start-navigation', (_event, url, _inPlace, mainFrame) => {
         if (mainFrame && url.endsWith('/app/html/welcome.html')) welcomeCreated = true;
     });
@@ -242,6 +248,12 @@ app.whenReady().then(async () => {
                 fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({completed, errors}));
                 clearTimeout(timeout); app.exit(0); return;
             }
+        } else if (expectation.withoutEditorPaint) {
+            const dismissed = new Promise(resolve => welcome.once('closed', resolve));
+            await chooseNew(welcome);
+            await dismissed;
+            assert.ok(BrowserWindow.getAllWindows().some(win => isPage(win, 'document') && win.isVisible()),
+                'Welcome must leave a visible editor even without ready-to-show');
         } else if (!expectation.settingsOSFile) await chooseNew(welcome);
         if (expectation.closeOnReady) {
             stage = 'waiting for in-flight ready versus Close';

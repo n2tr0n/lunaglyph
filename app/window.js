@@ -29,7 +29,9 @@ async function new_win(file, {showOnLoad = false, ...options}, touchbar, touchba
 async function new_doc({configPath, configError, diagnoseSelection = false, onCreated} = {}) {
     const file = "app/html/document.html";
     const documentPath = path.resolve(__dirname, "..", file);
-    return await new_win(file, {width: 1280, height: 800, minWidth: 800, minHeight: 500, backgroundColor: "#292c33"}, undefined, undefined,
+    // On Linux, a hidden Wayland window can load without emitting ready-to-show.
+    return await new_win(file, {width: 1280, height: 800, minWidth: 800, minHeight: 500,
+        backgroundColor: "#292c33", showOnLoad: process.platform === "linux"}, undefined, undefined,
         {query: {backend: "big5", ...(configPath ? {config: configPath} : {}), ...(configError ? {configError} : {}), ...(diagnoseSelection ? {diagnoseSelection: "1"} : {})}}, win => {
             require("./big5-clipboard-ipc").registerBig5ClipboardIPC(win.webContents, documentPath);
             onCreated?.(win);
