@@ -301,6 +301,7 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-delete-confirmation][hidden] { display: none; }
 [data-personal-manager] > footer { display: flex; align-items: end; gap: 10px; flex: none; border-top: 1px solid #3b4049; margin-top: 10px; padding-top: 9px; color: var(--personal-muted); }
 [data-personal-manager] > footer [data-personal-close] { margin-inline-start: auto; flex: none; color: var(--personal-fg); }
+#big5-panel [data-personal-manager] > footer [data-personal-close] { margin-inline: auto 0; }
 [data-personal-feedback] { color: #ffd080; white-space: normal; }
 body:not(.dark) [data-personal-manager] { --personal-bg: #f4f5f7; --personal-nav: #e8ebef; --personal-control: #fff; --personal-fg: #25282e; --personal-muted: #606976; --personal-border: #b9c0ca; border-color: #b9c0ca; box-shadow: 0 16px 50px #0003; }
 body:not(.dark) [data-personal-manager] [data-personal-navigation] { border-color: #c7ccd3; }

@@ -18,5 +18,6 @@ app.whenReady().then(async () => {
     const result = await win.webContents.executeJavaScript(`Promise.resolve().then(() => require(${JSON.stringify(modulePath)}).run()).then(()=>'PASS',error=>'FAIL '+(error&&error.stack||String(error)))`);
     if (!result.startsWith("PASS")) throw Error(result);
     console.log("PASS personal-bank-manager DOM behavioral groups");
-    clearTimeout(watchdog); win.destroy(); app.quit(); fs.rmSync(userData, {recursive:true, force:true});
+    clearTimeout(watchdog); win.destroy(); app.quit();
+    fs.rmSync(userData, {recursive: true, force: true, maxRetries: 3});
 }).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

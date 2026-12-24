@@ -107,6 +107,14 @@ async function initialEmptyManagerLayout(catalog) {
         }});
     manager.open();
     const query = selector => root.querySelector(selector);
+    const compareCloseAlignment = width => {
+        root.style.width = `${width}px`;
+        const close = query("[data-personal-close]");
+        const closeRight = close.getBoundingClientRect().right;
+        const footerRight = close.closest("footer").getBoundingClientRect().right;
+        assert.ok(Math.abs(closeRight - footerRight) < 0.5,
+            `Close aligns with the dialog's padded right edge at ${width}px: ${closeRight} vs ${footerRight}`);
+    };
     const compareSidebarAlignment = (width, hasSavedBank = false) => {
         root.style.width = `${width}px`;
         const buttons = [
@@ -142,6 +150,8 @@ async function initialEmptyManagerLayout(catalog) {
         root.append(mutedReference);
         assert.equal(getComputedStyle(emptyHint).color, getComputedStyle(mutedReference).color);
         mutedReference.remove();
+        compareCloseAlignment(740);
+        compareCloseAlignment(390);
         compareSidebarAlignment(740);
         compareSidebarAlignment(390);
         root.style.width = "";
