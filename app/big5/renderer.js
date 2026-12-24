@@ -1,5 +1,5 @@
 const {captureState} = require("./model");
-const {geometricMask, sharpDrawingMask, CONVERTER_GEOMETRY, SHARP_DRAWING_GEOMETRY} = require("./geometry");
+const {geometricMask, sharpDrawingMask, CONVERTER_GEOMETRY, SHARP_DRAWING_GEOMETRY, PTT_DRAWING_GEOMETRY} = require("./geometry");
 const {fail} = require("./util");
 const {encodePng} = require("./png-encode");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
@@ -51,8 +51,9 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
     }
     function drawingMask(entry) {
         const width = entry.width * 10;
-        return geometricMask(entry.unicode, width, 20) ??
-            (geometryVersion === SHARP_DRAWING_GEOMETRY ? sharpDrawingMask(entry.unicode, width, 20) : null);
+        return geometricMask(entry.unicode, width, 20, geometryVersion) ??
+            (geometryVersion === SHARP_DRAWING_GEOMETRY || geometryVersion === PTT_DRAWING_GEOMETRY ?
+                sharpDrawingMask(entry.unicode, width, 20, geometryVersion) : null);
     }
     function glyphStatus(bytes) {
         const entry = profile.lookup(bytes);

@@ -13,7 +13,7 @@ const { readAnsiDimensions } = require("../../app/big5/ansi-sauce");
 
 const scheme = "ptt-replay";
 const host = "local";
-const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep | --collection DIR [--pilot | --only NAME]) --out NEW_DIR";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep | --audit [--corpus DIR] | --collection DIR [--pilot | --only NAME]) --out NEW_DIR";
 const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
     ".css": "text/css", ".woff2": "font/woff2" };
 
@@ -62,7 +62,7 @@ function decodeCapture(dataUrl, sha256) {
     const png = Buffer.from(dataUrl.slice(prefix.length), "base64");
     const image = upng.decode(png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength));
     const rgba = Buffer.from(upng.toRGBA8(image)[0]);
-    return { png, evidence: { width: image.width, height: image.height, rgbaSha256: sha256(rgba) } };
+    return { png, rgba, evidence: { width: image.width, height: image.height, rgbaSha256: sha256(rgba) } };
 }
 
 function captureEnvironment(environment, sha256) {
@@ -137,16 +137,16 @@ async function writeStreams(win, write, identity, streams, sha256) {
 
 async function run() {
     const { values } = parseArgs({ args: process.argv.slice(2), options: {
-        upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" },
+        upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" }, audit: { type: "boolean" },
         sample: { type: "string" }, corpus: { type: "string" }, edited: { type: "string" },
         file: { type: "string" }, out: { type: "string" }, collection: { type: "string" },
         pilot: { type: "boolean" }, only: { type: "string" }
     } });
-    const { upstream, controls, sweep, sample, corpus, edited, file, out, collection, pilot, only } = values;
+    const { upstream, controls, sweep, audit, sample, corpus, edited, file, out, collection, pilot, only } = values;
     const hasSample = sample !== undefined;
-    if (!upstream || !out || [controls, sweep, hasSample, file !== undefined, collection !== undefined].filter(Boolean).length !== 1 ||
+    if (!upstream || !out || [controls, sweep, audit, hasSample, file !== undefined, collection !== undefined].filter(Boolean).length !== 1 ||
         ((pilot || only !== undefined) && !collection) || (pilot && only !== undefined) ||
-        (hasSample ? !sample || !corpus : corpus !== undefined) ||
+        (hasSample ? !sample || !corpus : !audit && corpus !== undefined) ||
         (file !== undefined && extname(file).toLowerCase() !== ".ans") ||
         (edited !== undefined && (sample !== "B5-0022" || extname(edited).toLowerCase() !== ".ans"))) throw new Error(usage);
     const { readSample, readUpstream, revision, sha256, upstreamHashes } = await import("./replay-inputs.mjs");
@@ -197,6 +197,9 @@ async function run() {
                 identity: { revision, upstreamHashes }, environment: captureEnvironment, decodeCapture });
         } else if (sweep) {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
+        } else if (audit) {
+            const { runDrawingAudit } = await import("./replay-drawing-audit.mjs");
+            await runDrawingAudit({ ptt: win.webContents, BrowserWindow, identity, captureEnvironment, decodeCapture, sha256, write, corpus });
         } else {
             await writeStreams(win, write, identity, streams, sha256);
         }

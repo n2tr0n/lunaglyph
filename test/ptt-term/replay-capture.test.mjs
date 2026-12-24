@@ -302,3 +302,72 @@ test("sweeps the complete pinned table and writes one raw pair per report row", 
         rmSync(root, { recursive: true });
     }
 });
+
+test("compares the full byte inventory in both renderers and measures the repeated moon block", {
+    skip: !process.env.PTT_REPLAY_ELECTRON && "requires an isolated Xvfb Electron run"
+}, () => {
+    const { PTT_REPLAY_ELECTRON: electron, PTT_REPLAY_UPSTREAM: upstream } = process.env;
+    const root = mkdtempSync(join(tmpdir(), "ptt-character-audit-"));
+    const out = join(root, "audit");
+    try {
+        const harness = fileURLToPath(new URL("./replay-harness.cjs", import.meta.url));
+        const result = spawnSync(electron, [harness, "--upstream", upstream, "--audit", "--out", out],
+            { encoding: "utf8", timeout: 240_000 });
+        assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+        const report = JSON.parse(readFileSync(join(out, "report.json")));
+        const entries = report.pages.flatMap(page => page.entries);
+        assert.equal(new Set(entries.map(entry => entry.hex)).size, entries.length);
+        assert.equal(entries.filter(entry => entry.ptt.expected && entry.hex.length === 4).length, 19782);
+        assert.equal(entries.filter(entry => entry.hex.length === 2).length, 95);
+        assert.deepEqual(report.inventory, { union: 19877, ptt: 19877, editor: 19877 });
+        assert.equal(entries.length, 19877);
+        assert.equal(report.counts.identity ?? 0, 0);
+        assert.equal(report.counts["ptt-decode"] ?? 0, 0);
+        assert.equal(entries.find(entry => entry.hex === "A140").ptt.status, "blank");
+        assert.equal(entries.find(entry => entry.hex === "A3BC").ptt.status, "blank");
+        const retired = entries.filter(entry => entry.editor.retiredPrivate);
+        assert.equal(retired.length, 129);
+        for (const entry of retired) {
+            assert.equal(entry.editor.status, "blank");
+            for (const side of [entry.editor, entry.ptt]) {
+                assert.deepEqual(Object.values(side.pixels).map(result => result.ink), [0, 0, 0], entry.hex);
+            }
+        }
+        const rim = entries.find(entry => entry.ptt.expected === "▕" && entry.editor.expected === "▕");
+        assert.equal(rim.ptt.cells[0].ch, "▕");
+        assert.deepEqual(rim.editor.cells[0].bytes, rim.hex.match(/../g).map(byte => parseInt(byte, 16)));
+        assert.ok(rim.ptt.pixels.vertical.solidJoin > 0);
+        assert.ok(rim.editor.pixels.vertical.solidJoin > 0);
+        assert.ok(rim.ptt.unsmoothed.vertical);
+        const logo = report.fixtures.find(fixture => fixture.name === "welcome-logo");
+        assert.equal(logo.scrolledRows, 0);
+        for (const [label, x, start, end] of [["ptt", 153, 208, 286], ["editor", 118, 160, 220]]) {
+            const png = readFileSync(join(out, `welcome-logo.${label}.png`));
+            const image = upng.decode(png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength));
+            const rgba = new Uint8Array(upng.toRGBA8(image)[0]);
+            for (let y = start; y < end; y++) {
+                const offset = (y * image.width + x) * 4;
+                assert.deepEqual([...rgba.subarray(offset, offset + 4)], [192, 192, 192, 255], `${label} rim row ${y}`);
+            }
+        }
+        const mixed = report.fixtures.find(fixture => fixture.name === "mixed-drawing");
+        const mixedCells = JSON.parse(readFileSync(join(out, "mixed-drawing.ptt.cells.json")));
+        for (const cells of [mixedCells, mixed.editor.cells]) {
+            assert.deepEqual(cells[3].slice(0, 2).map(({ fg, bg, blink }) => [fg, bg, blink]),
+                [[2, 4, false], [1, 0, true]]);
+        }
+        for (const { visible, hidden } of Object.values(mixed.screens)) {
+            assert.notEqual(visible.rgbaSha256, hidden.rgbaSha256, "Blink must change pixels");
+        }
+        for (const page of report.pages) {
+            const raw = readFileSync(join(out, `${page.name}.ans`));
+            for (const {hex, placements} of page.entries) {
+                for (const {offset} of placements) {
+                    assert.equal(raw.subarray(offset, offset + hex.length / 2).toString("hex").toUpperCase(), hex);
+                }
+            }
+        }
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});

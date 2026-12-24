@@ -100,7 +100,7 @@ app.whenReady().then(async () => {
         assert.equal(identity.rendering.fontHash, 'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
         assert.equal(identity.rendering.faceIndex, 0); assert.equal(identity.rendering.cellWidth, 10); assert.equal(identity.rendering.cellHeight, 20);
         const geometryVersion = configurationIdentity.observedGlyphPolicy === 'observed-ptt-digits-defined-private-slots-v1' ?
-            'sharp-drawing-v1' : 'converter-shapes-v1';
+            'ptt-drawing-v1' : 'converter-shapes-v1';
         assert.equal(identity.rendering.baselinePx, 17); assert.equal(identity.rendering.geometryVersion, geometryVersion);
         assert.equal(identity.rendering.runtimeFingerprint, 'linux-electron-45.8.2-chrome-156.0.8078.159-software');
         assert.deepEqual(identity.rendering.palette, require('../big5/helpers').palette);

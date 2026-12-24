@@ -206,3 +206,39 @@ A *suspected placeholder* is an exact nonblank pixel match to a two-cell
 reference drawn with U+FFFD or U+FFFF. No match does not rule out a fallback
 with a different shape. Visible ink does not establish that a glyph shape is
 correct.
+
+## Compare every character with LunaGlyph
+
+Use `capture --audit --corpus "$CORPUS" --out "$OUT/audit-1"` with the
+wrapper above. Repeat into `"$OUT/audit-2"` and run
+`diff -qr "$OUT/audit-1" "$OUT/audit-2"` to check repeatability. Omit
+`--corpus` to run only the generated sheets, welcome logo, and mixed drawing
+fixture. With the current pins, the union is 19,877 byte sequences.
+
+Each page sends the same raw ANSI to both renderers and tests each byte
+sequence alone, repeated horizontally, and repeated vertically. It retains
+aliases, cell attributes, native PNGs, and placement offsets. `report.json`
+records ink and cell-relative bounds, and counts full-grey pixels that touch
+across the join. A join flag calls for reviewing the PNG: it may show a
+font-weight difference or a deliberate slope, rather than a broken line.
+Some editor mappings have no supported glyph and cannot produce an editor
+PNG. A `ptt-term` placeholder match records visible substitution ink; a blank
+control does not qualify as a placeholder.
+
+The mixed fixture and corpus captures include default smoothing and
+smoothing-off diagnostic images, with both blink phases when present. Corpus
+files may scroll in `ptt-term` or be refused by the editor; the report records
+this instead of treating different viewports as a pixel mismatch.
+
+The `ptt-drawing-v1` editor geometry uses solid cell fills for the measured
+square and fractional blocks. It gives the heavy vertical line, double box,
+and selected mixed junctions solid strokes, with two separate rails where
+required. `A15A` uses its mapped U+2574 left half-line, even though the pinned
+`ptt-term` renders a bottom line. Light box lines and diagonals retain their
+existing masks; ordinary text still uses the font.
+
+For the pinned Linux reference, the decoded identities agree across all
+19,877 sequences. The 129 retired LunaGlyph mappings render blank in both
+clients; they are not missing visible glyphs. A join flag can still mark
+connected strokes with different edge coverage. The audited light box lines
+and the corner contacts of triangles and `╳` remain solid in LunaGlyph.

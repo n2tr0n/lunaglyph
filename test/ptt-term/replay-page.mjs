@@ -14,10 +14,10 @@ const { fontFace, colorScheme, smoothAnsiArt, minimumContrast } = DEFAULT_PREFS;
 const upstream = { AnsiParser, TermBuf, b2uTable };
 const black = [0, 0, 0, 255];
 
-function draw(lines, width, height) {
+function draw(lines, width, height, smoothing = smoothAnsiArt) {
     const canvas = document.createElement("canvas");
     new CanvasRenderer().draw(canvas, { cols: width, rows: height, chw, chh, fontSize: 26,
-        lines, charset: "big5", fontFace, smoothAnsiArt });
+        lines, charset: "big5", fontFace, smoothAnsiArt: smoothing });
     return canvas;
 }
 
@@ -159,6 +159,8 @@ window.beginCharacterSweep = async () => {
             pageCount: Math.ceil(entries.length / sweepPageSize) } };
 };
 
+window.drawingAuditInventory = () => sweepInventory(b2uTable);
+
 window.captureSweepPage = page => {
     const { entries, blank, placeholders } = characterSweep;
     const start = page * sweepPageSize;
@@ -175,4 +177,29 @@ window.captureSweepPage = page => {
         entry.outcome = entry.pixels.appearance;
     }
     return { bytes: [...bytes], cells, instances, diagnostics, screen: canvas.toDataURL() };
+};
+
+window.captureDrawingAudit = (encoded, placements, withUnsmoothed) => {
+    const { lines, cells, departed } = replayCorpusStream(Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0)), upstream);
+    if (departed.length) throw new Error("Drawing audit sheet scrolled");
+    return {
+        cells: placements.map(({ row, column, width }) => cells[row].slice(column, column + width)),
+        visible: draw(lines, cols, rows).toDataURL(),
+        ...(withUnsmoothed ? { unsmoothed: draw(lines, cols, rows, false).toDataURL() } : {})
+    };
+};
+
+window.captureDrawingFixture = encoded => {
+    const { lines, cells, departed } = replayCorpusStream(Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0)), upstream);
+    const mode = smoothing => {
+        const visible = draw(lines, cols, rows, smoothing).toDataURL();
+        if (!cells.some(row => row.some(cell => cell.blink))) return { visible };
+        document.body.classList.add("blink--active");
+        try {
+            return { visible, hidden: draw(lines, cols, rows, smoothing).toDataURL() };
+        } finally {
+            document.body.classList.remove("blink--active");
+        }
+    };
+    return { cells, scrolledRows: departed.length, smoothed: mode(smoothAnsiArt), unsmoothed: mode(false) };
 };

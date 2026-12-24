@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
 const path = require("node:path");
 const UPNG = require("upng-js");
 const {createRenderer} = require("../../app/big5/renderer");
@@ -6,6 +7,7 @@ const {loadFontResource} = require("../../app/big5/font-resource");
 const {loadLocalConfig} = require("../../app/big5/profile-config");
 const {loadResourceBundle} = require("../../app/big5/resource-bundle");
 const {createBlank} = require("../../app/big5/model");
+const {importAnsi} = require("../../app/big5/import");
 const {applyOperation} = require("../../app/big5/operations");
 const {profile, rendering} = require("../big5/helpers");
 
@@ -29,7 +31,12 @@ async function verifySharpDrawing() {
         ["┴", (x, y) => y === 9 || x === 10 && y <= 9],
         ["┼", (x, y) => x === 10 || y === 9],
         ["╱", (x, y) => x + y === 19], ["╲", (x, y) => x === y],
-        ["╳", (x, y) => x === y || x + y === 19]
+        ["╳", (x, y) => x === y || x + y === 19],
+        ["■", () => true], ["▔", (x, y) => y < 3],
+        ["▏", x => x < 3], ["▎", x => x < 5], ["▍", x => x < 8],
+        ["▌", x => x < 10], ["▋", x => x < 13], ["▊", x => x < 15],
+        ["▉", x => x < 18], ["▕", x => x >= 18],
+        ["╴", (x, y) => y === 9 && x <= 10]
     ];
     for (const [glyph, covers] of shapes) {
         const {bytes} = profile.entries().find(entry => entry.unicode === glyph);
@@ -43,11 +50,64 @@ async function verifySharpDrawing() {
         const png = UPNG.decode(Uint8Array.from(await renderer.exportPng(state)).buffer);
         assert.deepEqual(new Uint8Array(UPNG.toRGBA8(png)[0]), Uint8Array.from(preview));
     }
-    for (const glyph of ["═", "╔", "╭", "中"]) {
+    const solidGrey = [192, 192, 192, 255], black = [0, 0, 0, 255];
+    const rows = [
+        [[0xf9, 0xdd], [0xa2, 0xa4], [0xf9, 0xde], [0xf9, 0xf9], [0xf9, 0xdf]],
+        [[0xf9, 0xe0], [0xa2, 0xa4], [0xf9, 0xe1], [0xf9, 0xf9], [0xf9, 0xe2]],
+        [[0xf9, 0xe3], [0xa2, 0xa4], [0xf9, 0xe4], [0xf9, 0xf9], [0xf9, 0xe5]],
+        [[0xf9, 0xe7], [0xf9, 0xed], [0xf9, 0xf0], [0xf9, 0xf3], [0xf9, 0xf6]],
+        [[0xf9, 0xf8], [0x9d, 0x7e]],
+        [[0xf9, 0xf8], [0x9d, 0x7e]]
+    ];
+    const box = importAnsi(Buffer.from(rows.flatMap((row, index) =>
+        [...(index ? [13, 10] : []), ...row.flat()])), profile, rendering);
+    assert.equal(profile.lookup([0xa1, 0x5a]).unicode, "╴");
+    for (const [y, row] of rows.entries()) {
+        for (const [x, bytes] of row.entries()) assert.deepEqual(box.cells[y * box.columns + x * 2].bytes, bytes);
+    }
+    const boxCanvas = (await renderer.render(box)).canvases[0];
+    const boxPixels = pixels(boxCanvas);
+    const strokeAt = (x, y) => at(boxPixels, x, y, boxCanvas.width);
+    for (let row = 0; row < 4; row++) {
+        for (let column = 0; column < 5; column++) {
+            const rails = row < 3 || column < 2 ? [8, 10] : [9];
+            for (const edge of [0, 19]) {
+                if (row < 3 && ((column === 0 && edge === 0) || (column === 4 && edge === 19))) continue;
+                for (const y of [8, 9, 10]) {
+                    assert.deepEqual(strokeAt(column * 20 + edge, row * 20 + y), rails.includes(y) ? solidGrey : black,
+                        `horizontal rails in box row ${row}, tile ${column}, edge ${edge}`);
+                }
+            }
+        }
+    }
+    for (const y of [19, 20, 39, 40, 99, 100]) {
+        const columns = y < 60 ? [0, 40, 80] : [0];
+        for (const x of columns) {
+            for (const rail of [9, 11]) assert.deepEqual(strokeAt(x + rail, y), solidGrey);
+            assert.deepEqual(strokeAt(x + 10, y), black, "double rails stay separate");
+        }
+    }
+    for (const y of [80, 99, 100, 119]) {
+        for (const x of [29, 30, 31]) assert.deepEqual(strokeAt(x, y), solidGrey);
+        assert.deepEqual(strokeAt(28, y), black);
+        assert.deepEqual(strokeAt(32, y), black);
+    }
+    for (const [x, y] of [[9, 8], [11, 10], [49, 28], [51, 30]]) assert.deepEqual(strokeAt(x, y), solidGrey);
+    assert.deepEqual(strokeAt(50, 29), black, "double crossing keeps its center open");
+    for (const glyph of ["╭", "中"]) {
         const {bytes} = profile.entries().find(entry => entry.unicode === glyph);
         const white = [{fg: 15, bg: 0}, {fg: 15, bg: 0}];
         const preview = pixels((await renderer.renderGlyph({bytes, rendering, attrs: white})).canvas);
         assert.ok(preview.some((value, i) => i % 4 === 0 && value > 0 && value < 255), `${glyph} retains blended edges`);
+    }
+    const logo = importAnsi(readFileSync("assets/NI-LOGO1.ANS"), profile, rendering);
+    const canvas = (await renderer.render(logo)).canvases[0];
+    const rgba = pixels(canvas);
+    for (let y = 160; y < 220; y++) {
+        for (const x of [118, 119]) {
+            assert.deepEqual(at(rgba, x, y, canvas.width), [192, 192, 192, 255], `solid moon rim at ${x},${y}`);
+        }
+        assert.deepEqual(at(rgba, 116, y, canvas.width), [0, 0, 0, 255]);
     }
 }
 
