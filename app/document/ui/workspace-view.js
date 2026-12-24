@@ -16,8 +16,9 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     function listen(target, event, handler) { target.addEventListener(event, handler, true); listeners.push(() => target.removeEventListener(event, handler, true)); }
     function updateFrame() {
         if (!render) return;
-        const rect = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
         render.refreshViewport?.(viewport.scrollTop, viewport.scrollTop + viewport.clientHeight);
+        if (preview.hidden) return;
+        const rect = viewport.getBoundingClientRect(), scale = render.previewScale ?? render.width / 260;
         const width = Math.min(Math.ceil(rect.width / scale), render.width / scale), height = Math.min(Math.ceil(rect.height / scale), render.height / scale);
         const top = Math.ceil(viewport.scrollTop / scale), left = Math.ceil(viewport.scrollLeft / scale);
         Object.assign(frame.style, {width: `${width}px`, height: `${height}px`, top: `${top}px`, left: `${20 + left}px`});
@@ -34,6 +35,11 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
         updateFrame(); onNavigate();
     }
     function end() { dragging = false; preview.classList.remove("grabbing"); }
+    function setPreviewVisible(shown) {
+        end();
+        preview.hidden = !shown;
+        updateFrame();
+    }
     listen(viewport, "scroll", updateFrame); listen(window, "resize", updateFrame);
     listen(preview, "mousedown", event => { if (event.button === 0) { dragging = true; navigate(event); preview.classList.add("grabbing"); } });
     listen(preview, "mousemove", event => { if (dragging) navigate(event); });
@@ -52,7 +58,7 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
         Object.assign(container.style, {width: `${render.width}px`, height: `${render.height}px`});
         frame.classList.remove("hidden"); updateFrame();
     }
-    return {setArtwork, updateFrame, dispose() {
+    return {setArtwork, setPreviewVisible, updateFrame, dispose() {
         viewportObserver?.disconnect();
         if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
         listeners.forEach(remove => remove());

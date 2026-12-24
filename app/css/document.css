@@ -4,6 +4,9 @@
     --statusbar-height: 22px;
     --preview-width: 300px;
 }
+body:has(#preview[hidden]) {
+    --preview-width: 0px;
+}
 #sidebar {
     float: left;
     width: calc(var(--sidebar-width));

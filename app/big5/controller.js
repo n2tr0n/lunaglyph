@@ -84,6 +84,10 @@ function alive() { try { return !stopped && !win.isDestroyed(); } catch { return
 window.addEventListener("unload", () => { stopped = true; queued.length = 0; }, {once: true});
 function receive(cmd) {
     if (!alive() || !cmd || typeof cmd.type !== "string") return;
+    if (cmd.type === "togglePreview") {
+        if (Object.keys(cmd).length === 1) ui?.togglePreview(!apiBusy);
+        return;
+    }
     if (apiBusy) {
         if (cmd.type === "close") send("big5_close_canceled");
         if (cmd.type === "open" && cmd.requestId) send("big5_open_complete", {requestId: cmd.requestId});
@@ -308,11 +312,15 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         // A modal can take focus between the native click and renderer delivery.
         send("big5_drawing_grid_state", {requestId, presetId: activeGrid?.id ?? null});
     }
-    function referenceActionAllowed() {
+    function viewActionAllowed() {
         const status = session.snapshot();
         return alive() && !status.closed && !status.saving && !setupChoosing && !pendingDocumentChanges && !leavePending &&
             !selectionStartPending && !ordinaryFormFocused(document.activeElement) && !panel?.attributePickerOpen() &&
             !panel?.toolChangeBusy() && !input?.interactionBusy() && !input?.quarantined();
+    }
+    function togglePreview(apply) {
+        if (apply && viewActionAllowed()) view.setPreviewVisible(elements.preview.hidden);
+        send("big5_preview_state", {shown: !elements.preview.hidden});
     }
     function publishReferenceState() {
         referenceImage.hidden = !referenceShown;
@@ -332,7 +340,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         publishReferenceState();
     }
     async function handleReferenceAction(type) {
-        if (!referenceActionAllowed()) {
+        if (!viewActionAllowed()) {
             if (type === "toggleReferenceImage" && alive()) publishReferenceState();
             return;
         }
@@ -340,10 +348,10 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             const epoch = session.snapshot().documentEpoch;
             try {
                 const result = await nativeDialog(() => ipcRenderer.invoke("big5_pick_reference_image", {id: win.id}));
-                if (!result || result.canceled || !referenceActionAllowed() || epoch !== session.snapshot().documentEpoch) return;
+                if (!result || result.canceled || !viewActionAllowed() || epoch !== session.snapshot().documentEpoch) return;
                 loadReference(result.filePaths[0]);
             } catch (error) {
-                if (referenceActionAllowed()) notifier.push({message: `Could not open reference image: ${error.message}`, severity: "error"});
+                if (viewActionAllowed()) notifier.push({message: `Could not open reference image: ${error.message}`, severity: "error"});
             }
             return;
         }
@@ -929,7 +937,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
              disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         const localDrawing = createDrawingApi();
-        return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, localDrawing,
+        return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),

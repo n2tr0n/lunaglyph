@@ -7,13 +7,79 @@ async function barrier(win, script) {
     await win.webContents.executeJavaScript(`${script}; require('electron').ipcRenderer.send(${JSON.stringify(token)})`);
     await done;
 }
+async function checkPreviewToggle(win, menu, other) {
+    const {wait} = require("./setup-tests");
+    const item = menu.getMenuItemById("show_preview");
+    assert.ok(item, "View offers Show Preview");
+    assert.equal(item.label, "Show Preview");
+    assert.equal(item.type, "checkbox");
+    assert.equal(item.checked, true);
+
+    const layout = target => target.webContents.executeJavaScript(`(() => {
+        const width = id => document.getElementById(id).getBoundingClientRect().width;
+        return {preview: width('preview'), viewport: width('viewport'), toolbar: width('toolbar')};
+    })()`);
+    const before = await layout(win);
+    const otherBefore = await layout(other);
+    assert.ok(before.preview > 0);
+    assert.ok(otherBefore.preview > 0);
+    win.focus();
+    item.click();
+    await wait(win, "document.getElementById('preview').getBoundingClientRect().width === 0");
+    await barrier(win, "void 0");
+    assert.equal(item.checked, false);
+    assert.deepEqual(await layout(win), {
+        preview: 0, viewport: before.viewport + before.preview, toolbar: before.toolbar + before.preview
+    });
+    assert.deepEqual(await layout(other), otherBefore, "Hiding the preview does not change another window");
+    const scrollTop = await win.webContents.executeJavaScript(`(() => {
+        const viewport = document.getElementById('viewport');
+        viewport.scrollTop = 20;
+        return viewport.scrollTop;
+    })()`);
+    assert.equal(scrollTop, 20);
+
+    win.webContents.sendInputEvent({type: "keyDown", keyCode: "P", modifiers: ["control", "alt"]});
+    win.webContents.sendInputEvent({type: "keyUp", keyCode: "P", modifiers: ["control", "alt"]});
+    await wait(win, "document.getElementById('preview').getBoundingClientRect().width > 0");
+    await barrier(win, "void 0");
+    assert.equal(item.checked, true);
+    assert.deepEqual(await layout(win), before);
+    assert.ok(await win.webContents.executeJavaScript(`
+        document.getElementById('viewport').scrollTop === 20 &&
+        Number.parseFloat(document.getElementById('view_frame').style.top) > 0
+    `), "Reopening the preview updates its navigation frame to the scrolled viewport");
+    const navigated = await win.webContents.executeJavaScript(`(() => {
+        const preview = document.getElementById('preview');
+        const {left, top} = preview.getBoundingClientRect();
+        for (const type of ['mousedown', 'mouseup']) {
+            preview.dispatchEvent(new MouseEvent(type, {button: 0, clientX: left + 30, clientY: top + 1}));
+        }
+        return document.getElementById('viewport').scrollTop;
+    })()`);
+    assert.equal(navigated, 0, "The restored preview still navigates the canvas");
+}
 async function run({win, scratch}) {
-    const foreign = await require("../../app/moebius").new_document_window();
+    const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
+    const menu = require("../../app/menu");
+    const documentMenu = menu.document_menu;
+    let foreignMenu;
+    menu.document_menu = function (...args) {
+        foreignMenu = documentMenu.apply(this, args);
+        return foreignMenu;
+    };
+    let foreign;
+    try { foreign = await require("../../app/moebius").new_document_window(); }
+    finally { menu.document_menu = documentMenu; }
+    foreign.setContentSize(780, 430);
+    await foreign.webContents.executeJavaScript(`${controller}.ready.then(ui => ui.idle())`);
+    await barrier(foreign, "void 0");
+    await checkPreviewToggle(foreign, foreignMenu, win);
+    win.focus();
     const originalOpen = dialog.showOpenDialogSync;
     let options;
     try {
         dialog.showOpenDialogSync = (parent, value) => { options = value; return undefined; };
-        const menu = require("../../app/menu");
         for (const parent of [foreign, undefined, win]) {
             menu.emit("open", parent);
             assert.deepEqual(options.filters, [
@@ -22,7 +88,6 @@ async function run({win, scratch}) {
             assert.deepEqual(options.properties, ["openFile", "multiSelections"]);
         }
     } finally { dialog.showOpenDialogSync = originalOpen; }
-    const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;
     await barrier(win, "void 0");
     const zoomBeforeReset = await win.webContents.executeJavaScript(`${controller}.ready.then(ui=>{ui.controls.zoomIn();return require('@electron/remote').getCurrentWebContents().zoomFactor})`);
     assert.ok(zoomBeforeReset > 1, "Zoom In changes the owning document webContents zoom");
@@ -84,6 +149,6 @@ async function run({win, scratch}) {
         assert.deepEqual(saved.subarray(0, 5), Buffer.from("\x1b[0mA"));
     } finally { dialog.showMessageBox = originalMessage; dialog.showSaveDialog = originalSave; }
     foreign.destroy();
-    return "PASS: sole supported Open filters, foreign-sender validation, saved/dirty title, failed same-window open, native undo once";
+    return "PASS: window-local preview menu, shortcut, layout and navigation; Open filters, sender validation, saved/dirty title, failed Open and native Undo";
 }
 module.exports = {run};

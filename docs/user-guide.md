@@ -68,6 +68,9 @@ For a guide while drawing, use **View → Drawing Grids** or **View → Open
 Reference Image…**. Press **Ctrl+Tab** to hide or show the reference.
 Neither the grid nor the reference appears in your exported image.
 
+Use **View → Show Preview** (**Ctrl+Alt+P**, or **Ctrl+Option+P** on macOS)
+to show or hide the right-hand artwork preview in the current window.
+
 ## Split colours
 
 A split-colour character (雙色字) has a different colour on each side.

@@ -82,7 +82,8 @@ class MenuEvent extends events.EventEmitter {
              new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
              settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
              set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
-             drawing_grids: viewAvailable,
+              drawing_grids: viewAvailable,
+              show_preview: viewAvailable,
              open_reference_image: viewAvailable,
              show_reference_image: viewAvailable && !!doc.referenceLoaded,
              increase_reference_opacity: viewAvailable && !!doc.referenceShown,
@@ -99,6 +100,8 @@ class MenuEvent extends events.EventEmitter {
         if (insert) insert.checked = doc.editMode === "insert";
         const reference = doc.menu.getMenuItemById("show_reference_image");
         if (reference) reference.checked = !!doc.referenceShown;
+        const preview = doc.menu.getMenuItemById("show_preview");
+        if (preview) preview.checked = doc.previewShown !== false;
         const floating = editable && viewAvailable && doc.selectionMode === "preview";
         const mode = doc.selectionMode === "preview" ? doc.placementMode ?? "over" : null;
         selectionModes.set(doc.menu, mode);
@@ -173,6 +176,8 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Zoom In", id: "zoom_in", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
                 {label: "Zoom Out", id: "zoom_out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", id: "actual_size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
+                {label: "Show Preview", id: "show_preview", type: "checkbox", checked: true,
+                    accelerator: "Ctrl+Alt+P", enabled: false, click: enabledCommand("togglePreview", "show_preview")},
                 {label: "Drawing Grids", id: "drawing_grids", enabled: false, submenu: drawingGridPresets.map(({id, columns, rows}) => ({
                     id, label: `${columns}×${rows}`, type: "checkbox", checked: false, click: () => toggleDrawingGrid(id)
                 }))},

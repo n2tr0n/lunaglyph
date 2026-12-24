@@ -323,6 +323,14 @@ electron.ipcMain.on("big5_reference_state", (event, payload) => {
     doc.referenceShown = payload.shown;
     menu.update_state(doc);
 });
+electron.ipcMain.on("big5_preview_state", (event, payload) => {
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+        !payloadKeys(payload, ["id", "shown"]) || typeof payload.shown !== "boolean") return;
+    const doc = big5Window(event, payload.id);
+    if (!doc?.ready) return;
+    doc.previewShown = payload.shown;
+    menu.update_state(doc);
+});
 electron.ipcMain.on("big5_drawing_grid_state", (event, payload) => {
     if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
         !payloadKeys(payload, ["id", "requestId", "presetId"]) ||
