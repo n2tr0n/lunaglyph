@@ -7,8 +7,8 @@ files with your normal permissions.
 
 **Platform status:** The shared-window workflow is tested on Linux. Windows
 uses a bundled console launcher; native Windows verification is pending.
-macOS uses the same setup as Linux, with native acceptance scheduled for
-the final P6 pass.
+macOS uses the same setup as Linux, with native acceptance deferred until
+after the Windows/Linux alpha.
 
 ## Connect
 

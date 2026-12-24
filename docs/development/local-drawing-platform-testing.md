@@ -10,10 +10,9 @@ actual release build. Record pass, fail, or blocked for each platform.
   From source, build the launcher with `npm run build:mcp-win`, then run
   `npm run test:local-drawing-api-win`. Check that the installed launcher
   works without Node or Zig. Verify the portable app can share an open drawing.
-- **macOS — final P6 acceptance:** Complete macOS implementation and packaging
-  work with the other platforms. Run acceptance during the single macOS hosting
-  round at the end of P6. Launch the executable inside the packaged `.app`,
-  then repeat from source.
+- **macOS — post-alpha:** Run native acceptance in the macOS hosting round
+  after the Windows/Linux alpha. Launch the executable inside the packaged
+  `.app`, then repeat from source.
 
 For each platform:
 
