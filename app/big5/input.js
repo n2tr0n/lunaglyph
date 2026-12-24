@@ -538,7 +538,8 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut) {
             const controlY = keyName === "y";
             if (controlY && (process.platform === "darwin" || !event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)) return;
-            event.preventDefault(); if (!quarantined) command({type: shortcut});
+            event.preventDefault();
+            if (!quarantined) command(keyName === "c" || keyName === "v" ? {type: shortcut, cursorFallback: true} : {type: shortcut});
             return;
         }
         const artworkEscape = event.key === "Escape" && event.target === document.activeElement &&
@@ -640,7 +641,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     const disabled = event => { reject(event); report("INPUT_ROUTE_DISABLED"); };
     const paste = event => {
         reject(event);
-        if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste"});
+        if (!artworkInputBlocked() && focused() && !compositionActive && !quarantined) command({type: "beginPaste", cursorFallback: true});
     };
     const resetInput = () => { stopBankHold(); sampleGeneration++; sampleGesture = null; fillGesture = null; finishFreehand(); release(); shiftContext = null; clear(); };
     const blur = () => { halfBlock.leave(); if (line?.mode === 'half-block') cancelLine(); shapeHover = null; clearHalfBlockPreview(); clearHover(); resetInput(); };

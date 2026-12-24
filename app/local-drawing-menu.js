@@ -4,8 +4,8 @@ const floatingSelectionControls = require("./floating-selection-controls");
 const mapped = {
     new_document: "new", open: "open", open_in_current_window: "open", save: "save",
     save_as: "saveAs", revert_to_last_save: "revert", export_png: "exportPng", close_document: "close",
-    undo: "undo", redo: "redo", copy_selection: "copySelection", cut_selection: "cutSelection",
-    paste_block: "beginPaste", select_all: "selectAll", toggle_insert_mode: "setEditMode",
+    undo: "undo", redo: "redo", copy_selection: {action: "copySelection", cursorFallback: true}, cut_selection: "cutSelection",
+    paste_block: {action: "beginPaste", cursorFallback: true}, select_all: "selectAll", toggle_insert_mode: "setEditMode",
     set_canvas_size: "resizeCanvas", settings: "showSettings", move_block: "beginMoveBlock", copy_block: "beginCopyBlock",
     zoom_in: "zoomIn", zoom_out: "zoomOut", actual_size: "actualSize",
     open_reference_image: "referenceOpen", show_reference_image: "referenceVisible",

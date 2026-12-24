@@ -19,6 +19,20 @@ test("clipboard codec exposes the approved API and round trips detached exact bl
     assert.notStrictEqual(decoded.block,block);
 });
 
+test("only a whole character in a marked block can request direct cell paste", () => {
+    const {state, profile} = editingFixture();
+    const colors = {fg: 7, bg: 0};
+    const pair = extractBlock(state, rect, profile);
+    const copied = encodeClipboard(pair, profile, {cell: true});
+    assert.equal(decodeClipboard(copied, profile, colors).cell, true);
+    const block = {...copied, html: copied.html.replace(' data-moeb5-intent="cell"', "")};
+    assert.equal(decodeClipboard(block, profile, colors).cell, undefined);
+    assert.deepEqual(decodeClipboard(block, profile, colors).block, decodeClipboard(copied, profile, colors).block);
+    const multi = encodeClipboard(extractBlock(state, {x: 0, y: 0, columns: 3, rows: 1}, profile), profile);
+    multi.html = multi.html.replace("<div ", '<div data-moeb5-intent="cell" ');
+    assert.throws(() => decodeClipboard(multi, profile, colors), {code: "INVALID_CLIPBOARD"});
+});
+
 test("recognized malformed envelopes fail closed", () => {
     const {state,profile} = editingFixture();
     const html = '<meta charset="utf-8"><div data-moeb5-clipboard="%%%">x</div>';

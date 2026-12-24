@@ -98,9 +98,15 @@ Drag a rectangle around part of your drawing. Press **M** to move it or
 then press **Enter** to place it or **Esc** to cancel. The **Selection**
 menu also lets you flip a block or change how it covers existing artwork.
 
+With no rectangle selected, move the cursor to a cell and press **Ctrl+C**.
+Move to the destination and press **Ctrl+V** to overwrite the cell without a
+preview, even in Insert mode. Copy keeps the colours and Blink and takes both
+halves of a double-width character together. One Undo reverses the paste.
+
 Use **Ctrl+C** or **Ctrl+X** to copy or cut a selection, then **Ctrl+V**
-to paste a block. To clear a selected area, press **Delete**. If you can’t
-switch to Draw, finish or cancel the floating block and clear the selection.
+to preview where to paste it. To clear a selected area, press **Delete**.
+If you can’t switch to Draw, finish or cancel the floating block and clear
+the selection. On macOS, use **Cmd** for the clipboard shortcuts.
 
 ## Colour tools
 

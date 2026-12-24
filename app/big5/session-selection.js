@@ -6,7 +6,7 @@ const {copyBlock} = require("./block");
 const {transformBlock} = require("./block-transform");
 const {encodeClipboard, decodeClipboard} = require("./clipboard-codec");
 const {MAX_TRANSFER_CELLS} = require("./clipboard-envelope");
-const {createBlank} = require("./model");
+const {createBlank, unitAt} = require("./model");
 const {fail, freeze} = require("./util");
 
 const shapes = Object.freeze({selectRectangle: ["type", "anchor", "focus"], selectAll: ["type"], deselect: ["type"],
@@ -24,7 +24,9 @@ function record(value, keys) {
     return Object.fromEntries(keys.map(key => [key, descriptors[key].value]));
 }
 function captureSelectionCommand(command, type) {
-    const captured = record(command, shapes[type]);
+    const fallback = ["copySelection", "beginPaste"].includes(type) && Object.hasOwn(command, "cursorFallback");
+    const captured = record(command, fallback ? ["type", "cursorFallback"] : shapes[type]);
+    if (fallback && typeof captured.cursorFallback !== "boolean") fail("INVALID_COMMAND", "Cursor fallback must be a boolean");
     if (type === "selectRectangle") {
         captured.anchor = record(captured.anchor, ["x", "y"]);
         captured.focus = record(captured.focus, ["x", "y"]);
@@ -109,9 +111,16 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                 case "deselect":
                     history().move({...before, rectangle: null}); publish(); return {ok: true, changed: false};
                 case "copySelection": {
-                    const rectangle = requireRectangle();
+                    let representations;
+                    if (command.cursorFallback && !before.rectangle) {
+                        const {x, y, width} = unitAt(before.state, before.cursor.x, before.cursor.y);
+                        const block = extractBlock(before.state, {x, y, columns: width, rows: 1}, profile);
+                        representations = encodeClipboard(block, profile, {cell: true});
+                    } else {
+                        representations = encodeSelection(before.state, requireRectangle(), profile);
+                    }
                     requireClipboard();
-                    if (await clipboard.write(encodeSelection(before.state, rectangle, profile)) !== true) fail("CLIPBOARD_VERIFY_FAILED", "Clipboard write was not verified");
+                    if (await clipboard.write(representations) !== true) fail("CLIPBOARD_VERIFY_FAILED", "Clipboard write was not verified");
                     return {ok: true, changed: false};
                 }
                 case "clearSelection": case "cutSelection": {
@@ -130,6 +139,10 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                         requireClipboard();
                         const decoded = decodeClipboard(await clipboard.read(), profile, colors);
                         if (!decoded) return {ok: true, changed: false};
+                        if (command.cursorFallback && !before.rectangle && decoded.cell) {
+                            const result = planBlockEdit(before, {type: "placeBlockAtCursor", block: decoded.block}, profile);
+                            return result.transaction ? commitBlock(result) : {ok: true, changed: false};
+                        }
                         block = freeze(copyBlock(decoded.block, profile)); originalText = decoded.originalText;
                         // Clipboard provenance belongs to feedback, not strict history diagnostics.
                         diagnostics = freeze(decoded.diagnostics.map(item => ({code: "SUBSTITUTED_INPUT", tokenIndex: item.tokenIndex,

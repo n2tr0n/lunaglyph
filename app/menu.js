@@ -73,7 +73,7 @@ class MenuEvent extends events.EventEmitter {
             revert_to_last_save: idle && fileAvailable && !!doc.file,
             export_png: editable && fileAvailable,
             undo: editable && !doc.formFocused && !!doc.canUndo, redo: editable && !doc.formFocused && !!doc.canRedo,
-            copy_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
+            copy_selection: editable && !doc.formFocused && doc.selectionMode !== "preview",
             cut_selection: editable && !doc.formFocused && doc.selectionMode === "rectangle",
             move_block: editable && !doc.formFocused && !doc.nativeActionPending && doc.selectionMode === "rectangle",
             copy_block: editable && !doc.formFocused && !doc.nativeActionPending && doc.selectionMode === "rectangle",
@@ -110,7 +110,7 @@ class MenuEvent extends events.EventEmitter {
         }
     }
     document_menu(win, debug, settingsSnapshot, readSettings = () => settingsSnapshot) {
-        const command = type => () => win.send("big5_command", {type});
+        const command = (type, fields) => () => win.send("big5_command", {type, ...fields});
         const enabledCommand = (type, id) => () => {
             if (menus[win.id]?.getMenuItemById(id)?.enabled) win.send("big5_command", {type});
         };
@@ -141,9 +141,9 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Undo", id: "undo", accelerator: "CmdorCtrl+Z", enabled: false, click: command("undo")},
                 {label: "Redo", id: "redo", accelerator: process.platform === "darwin" ? "CmdorCtrl+Shift+Z" : "Ctrl+Y", enabled: false, click: command("redo")},
                 {type: "separator"},
-                {label: "Copy", id: "copy_selection", accelerator: "CmdorCtrl+C", enabled: false, click: command("copySelection")},
+                {label: "Copy", id: "copy_selection", accelerator: "CmdorCtrl+C", enabled: false, click: command("copySelection", {cursorFallback: true})},
                 {label: "Cut", id: "cut_selection", accelerator: "CmdorCtrl+X", enabled: false, click: command("cutSelection")},
-                {label: "Paste block", id: "paste_block", accelerator: "CmdorCtrl+V", enabled: false, click: command("beginPaste")},
+                {label: "Paste", id: "paste_block", accelerator: "CmdorCtrl+V", enabled: false, click: command("beginPaste", {cursorFallback: true})},
                 {label: "Select All", id: "select_all", accelerator: "CmdorCtrl+A", enabled: false, click: command("selectAll")},
                 {type: "separator"},
                 {label: process.platform === "darwin" ? "Toggle Insert Mode (Insert)" : "Toggle Insert Mode",

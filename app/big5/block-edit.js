@@ -75,8 +75,10 @@ function planBlockEdit(snapshot, command, profile) {
     if(!command||typeof command!=="object"||Array.isArray(command)) fail("INVALID_OPERATION","Malformed block command");
     const type=Object.getOwnPropertyDescriptor(command,"type");
     if(!type||!type.enumerable||!Object.hasOwn(type,"value")) fail("INVALID_OPERATION","Block command type must be an own data field");
+    const atCursor = type.value === "placeBlockAtCursor";
     const modeField = Object.hasOwn(command, "mode") ? ["mode"] : [];
-    keys(command,type.value==="clearRectangle"?["type"]:type.value==="placeBlock"?["type","block","x","y",...modeField]:type.value==="moveRectangle"?["type","source","block","x","y",...modeField]:[],"INVALID_OPERATION");
+    if (atCursor) keys(command, ["type", "block"], "INVALID_OPERATION");
+    else keys(command,type.value==="clearRectangle"?["type"]:type.value==="placeBlock"?["type","block","x","y",...modeField]:type.value==="moveRectangle"?["type","source","block","x","y",...modeField]:[],"INVALID_OPERATION");
     const base = captureState(snapshot.state, profile);
     const before = copyEditorContext(snapshot, base);
     if(!Object.hasOwn(before,"rectangle")) before.rectangle=null;
@@ -88,8 +90,9 @@ function planBlockEdit(snapshot, command, profile) {
     const block=validateBlock(command.block,profile), ref=block.reference||{x:0,y:0};
     const mode = modeField.length ? command.mode : "over";
     if (!placementModes.includes(mode)) fail("INVALID_OPERATION", "Unknown placement mode");
-    if(!Number.isInteger(command.x)||!Number.isInteger(command.y)) fail("INVALID_OPERATION","Placement coordinates must be integers");
-    const ox=command.x-ref.x, oy=command.y-ref.y;
+    const point = atCursor ? before.cursor : command;
+    if(!Number.isInteger(point.x)||!Number.isInteger(point.y)) fail("INVALID_OPERATION","Placement coordinates must be integers");
+    const ox=point.x-ref.x, oy=point.y-ref.y;
     let source=null, sourceContext=null;
     if(type.value==="moveRectangle") {
         sourceContext=contextFor(snapshot.state,command.source,profile); source=detached(sourceContext,"INVALID_RECTANGLE");
@@ -107,6 +110,7 @@ function planBlockEdit(snapshot, command, profile) {
                 (unit.width === 2 && !blackSpace(state.cells[target + 1]))))) { filtered++; continue; }
         fitting.push({...unit,bx:unit.x,by:unit.y,x,y});
     }
+    if (atCursor && (!fitting.length || omitted)) fail("NO_FITTING_CONTENT", "The copied cell does not fit at the cursor");
     if (!fitting.length && mode !== "over") {
         const edit = freeze({snapshot: before, transaction: null, diagnostics: []});
         metadata.set(edit, freeze({spill: [], placed: null, omittedUnits: omitted, clipped: omitted > 0, filteredUnits: filtered}));
@@ -142,7 +146,7 @@ function planBlockEdit(snapshot, command, profile) {
         for (const index of unchangedSpaces) state.cells[index] = {...state.cells[index], explicitSpace: true};
     }
     let placed=null, rect=null;
-    if(fitting.length) {
+    if(fitting.length && !atCursor) {
         let left=state.columns,top=state.rows,right=0,bottom=0;
         for(const u of fitting){left=Math.min(left,u.x);top=Math.min(top,u.y);right=Math.max(right,u.x+u.width);bottom=Math.max(bottom,u.y+1);}
         const mask=Array((right-left)*(bottom-top)).fill(false);

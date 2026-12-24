@@ -4,7 +4,7 @@ const {fail} = require("./util");
 const {copyBlock} = require("./block");
 const {GRID_LIMITS, writtenSpace} = require("./model");
 const {characterAttrs, cleanupAttrs} = require("./colour-selection");
-const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope} = require("./clipboard-envelope");
+const {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope, requireCellBlock} = require("./clipboard-envelope");
 function blockText(block, profile) {
     const rows = [];
     for (let y = 0; y < block.rows; y++) {
@@ -18,19 +18,22 @@ function blockText(block, profile) {
     }
     return rows.join("\n");
 }
-function encodeClipboard(input, profile) {
+function encodeClipboard(input, profile, {cell = false} = {}) {
     // Validate before touching caller fields: legacy dense callers still exist
     // until live shape activation, but every new transport emits canonical v3.
     let block = copyBlock(input, profile, "INVALID_CLIPBOARD", null, MAX_TRANSFER_CELLS);
     if (!Object.hasOwn(block, "reference")) {
         block = copyBlock({...block, reference: {x: 0, y: 0}}, profile, "INVALID_CLIPBOARD");
     }
+    if (cell) requireCellBlock(block);
     const json = JSON.stringify({format: FORMAT, version: VERSION, block});
     if (Buffer.byteLength(json, "utf8") > MAX_JSON) fail("CLIPBOARD_TOO_LARGE", "Clipboard metadata exceeds limit");
     const text = blockText(block, profile);
     if (Buffer.byteLength(text, "utf8") > MAX_TEXT) fail("CLIPBOARD_TOO_LARGE", "Clipboard text exceeds limit");
     const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const html = `<div data-moeb5-clipboard="${Buffer.from(json, "utf8").toString("base64")}">${escaped}</div>`;
+    // Keep the normal block envelope so older editors can paste this as a block.
+    const intent = cell ? ' data-moeb5-intent="cell"' : "";
+    const html = `<div data-moeb5-clipboard="${Buffer.from(json, "utf8").toString("base64")}"${intent}>${escaped}</div>`;
     if (Buffer.byteLength(html, "utf8") > MAX_HTML) fail("CLIPBOARD_TOO_LARGE", "Clipboard HTML exceeds limit");
     return {text, html};
 }
@@ -61,7 +64,7 @@ function decodeClipboard(input, profile, typingColors) {
     const payload = parseEnvelope(html, profile);
     if (payload) {
         if (text !== blockText(payload.block, profile)) fail("INVALID_CLIPBOARD", "Clipboard text and metadata differ");
-        return {block: payload.block, diagnostics: []};
+        return {block: payload.block, diagnostics: [], ...(payload.cell ? {cell: true} : {})};
     }
     if (text === "") return null;
     const {fg, bg} = dataRecord(typingColors, ["fg", "bg"]);

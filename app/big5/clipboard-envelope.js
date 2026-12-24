@@ -55,7 +55,7 @@ function recognizeMarker(html) {
         if (!tag) { i++; continue; }
         const name = tag[1].toLowerCase();
         i += tag[0].length;
-        let found = false, malformed = false, closed = false;
+        let found = false, malformed = false, closed = false, intent;
         while (i < html.length) {
             while (space(html[i])) i++;
             if (html[i] === ">" || (html[i] === "/" && html[i + 1] === ">")) { i += html[i] === "/" ? 2 : 1; closed = true; break; }
@@ -83,9 +83,16 @@ function recognizeMarker(html) {
                     if (!value || /["'<=`]/.test(value)) malformed = true;
                 }
             }
-            if (dedicated) marker = value === null ? "" : value;
+            if (dedicated) marker = {encoded: value || "", cell: false};
+            if (attribute === "data-moeb5-intent") {
+                if (intent !== undefined || value !== "cell") malformed = true;
+                intent = value;
+            }
         }
-        if (found && (!closed || malformed || name !== "div" || !marker)) fail("INVALID_CLIPBOARD", "Malformed clipboard marker tag");
+        if (found) {
+            if (!closed || malformed || name !== "div" || !marker.encoded) fail("INVALID_CLIPBOARD", "Malformed clipboard marker tag");
+            marker.cell = intent === "cell";
+        }
         if (name === "plaintext") {
             // HTML plaintext has no closing tag: even apparent end tags are text.
             i = html.length;
@@ -98,11 +105,17 @@ function recognizeMarker(html) {
     }
     return marker;
 }
+function requireCellBlock(block) {
+    if (block.rows !== 1 || block.reference.x !== 0 || block.reference.y !== 0 || block.columns !== block.cells[0]?.bytes?.length) {
+        fail("INVALID_CLIPBOARD", "Cell clipboard data must contain one whole character");
+    }
+}
 function parseEnvelope(html, profile = null) {
     if (typeof html !== "string") fail("INVALID_CLIPBOARD", "HTML must be a string");
     if (Buffer.byteLength(html, "utf8") > MAX_HTML) fail("CLIPBOARD_TOO_LARGE", "Clipboard HTML exceeds limit");
-    const encoded = recognizeMarker(html);
-    if (encoded === null) return null;
+    const marker = recognizeMarker(html);
+    if (marker === null) return null;
+    const {encoded, cell} = marker;
     if (encoded.length > 4 * Math.ceil(MAX_JSON / 3)) fail("CLIPBOARD_TOO_LARGE", "Clipboard metadata exceeds limit");
     if (!encoded || encoded.length % 4 || /[^A-Za-z0-9+/=]/.test(encoded)) fail("INVALID_CLIPBOARD", "Malformed clipboard base64");
     const bytes = Buffer.from(encoded, "base64");
@@ -121,6 +134,10 @@ function parseEnvelope(html, profile = null) {
     // Keep semantic version 1 for native readback comparison, but expose the new
     // canonical block to consumers. Only validated legacy dense data reaches here.
     if (payload.version === 1) payload.block.reference = {x: 0, y: 0};
+    if (cell) {
+        requireCellBlock(payload.block);
+        payload.cell = true;
+    }
     return payload;
 }
-module.exports = {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope};
+module.exports = {FORMAT, VERSION, MAX_JSON, MAX_TEXT, MAX_HTML, MAX_TRANSFER_CELLS, dataRecord, captureRepresentations, parseEnvelope, requireCellBlock};

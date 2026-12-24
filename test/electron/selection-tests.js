@@ -453,6 +453,26 @@ async function interaction({scratch}) {
     }
     ui.controls.actualSize(); await key("Escape");
     console.log("PASS: synthetic multi-chunk preview rows 99/100/102 with scroll/zoom");
+    await ok({type: "deselect"});
+    await ok({type: "moveCursor", action: {type: "point", x: 1, y: 99}});
+    await sidebarClick("draw");
+    ui.focusArtwork();
+    await key("ArrowRight");
+    assert.equal(snap().cursor.x, 2);
+    assert.deepEqual(await native("C"), {writes: 1, reads: 1}, "Copy works at the arrow cursor without a rectangle");
+    await key("ArrowRight");
+    assert.equal(snap().cursor.x, 4);
+    const beforeCellPaste = snap().state;
+    await ok({type: "setEditMode", mode: "insert"});
+    assert.deepEqual(await native("V"), {writes: 0, reads: 1});
+    assert.equal(snap().selectionMode, "unit");
+    const source = 99 * snap().state.columns + 2, target = source + 2;
+    assert.deepEqual(snap().state.cells.slice(target, target + 2),
+        beforeCellPaste.cells.slice(source, source + 2).map(cell => ({...cell, owner: target})));
+    await native("Z");
+    assert.deepEqual(snap().state, beforeCellPaste);
+    await ok({type: "setEditMode", mode: "overwrite"});
+    await sidebarClick("select");
     console.log("PASS: production selection/preview/input/pixels/PNG/form/composition interaction");
     return "PASS: interaction";
 }

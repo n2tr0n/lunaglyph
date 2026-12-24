@@ -52,6 +52,54 @@ const rect = (s, x = 1, y = 0, fx = 2, fy = y) => s.dispatch({type: "selectRecta
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 const expectOk = async result => assert.equal((await result).ok, true);
 
+test("cursor copy pastes a whole split Big5 character in place with one undo", async () => {
+    const {s, clipboard} = await setup();
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "point", x: 2, y: 0}}));
+    const source = context(s);
+    await expectOk(s.dispatch({type: "copySelection", cursorFallback: true}));
+    assert.equal(clipboard.value.text, "一");
+    assert.deepEqual(context(s), source);
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "down"}}));
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "right"}}));
+    await expectOk(s.dispatch({type: "setEditMode", mode: "insert"}));
+    const before = context(s);
+    await expectOk(s.dispatch({type: "beginPaste", cursorFallback: true}));
+    assert.equal(s.snapshot().selectionMode, "unit");
+    assert.deepEqual(s.snapshot().state.cells.slice(9, 11), source.state.cells.slice(1, 3).map(cell => ({...cell, owner: 9})));
+    assert.deepEqual(s.snapshot().cursor, before.cursor);
+    await expectOk(s.dispatch({type: "undo"}));
+    assert.deepEqual(context(s), before);
+    assert.equal(s.snapshot().canUndo, false);
+
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "end"}}));
+    const edge = context(s);
+    assert.equal((await s.dispatch({type: "beginPaste", cursorFallback: true})).error?.code, "NO_FITTING_CONTENT");
+    assert.deepEqual(context(s), edge);
+    assert.equal(s.snapshot().canUndo, false);
+});
+
+test("cursor paste preserves colored blanks and keeps block and external-text previews", async () => {
+    const {s, clipboard} = await setup();
+    await expectOk(s.dispatch({type: "place", x: 0, y: 1, bytes: [32], attrs: [{fg: 6, bg: 5, blink: true}]}));
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "point", x: 0, y: 1}}));
+    await expectOk(s.dispatch({type: "copySelection", cursorFallback: true}));
+    await expectOk(s.dispatch({type: "moveCursor", action: {type: "right"}}));
+    const blank = s.snapshot().state.cells[6];
+    await expectOk(s.dispatch({type: "beginPaste", cursorFallback: true}));
+    assert.deepEqual(s.snapshot().state.cells[7], {...blank, owner: 7});
+    assert.equal(s.snapshot().preview, null);
+
+    await expectOk(rect(s, 0, 0, 0));
+    await expectOk(s.dispatch({type: "copySelection", cursorFallback: true}));
+    await expectOk(s.dispatch({type: "deselect"}));
+    await expectOk(s.dispatch({type: "beginPaste", cursorFallback: true}));
+    assert.equal(s.snapshot().preview.kind, "paste");
+    await expectOk(s.dispatch({type: "cancelPreview"}));
+    clipboard.value = {text: "A", html: ""};
+    await expectOk(s.dispatch({type: "beginPaste", cursorFallback: true}));
+    assert.equal(s.snapshot().preview.kind, "paste");
+});
+
 test("a floating transform and center preserve an uncommitted move until stamp", async () => {
     const {s, calls} = await setup();
     await expectOk(rect(s, 0, 0, 3));
