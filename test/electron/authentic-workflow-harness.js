@@ -213,46 +213,52 @@ app.whenReady().then(async () => {
     const shortcuts = await openShortcuts();
     const readHelp = expression => shortcuts.webContents.executeJavaScript(expression);
     assert.equal(shortcuts.getParentWindow(), null, "The reference is independent of the editor");
-    const shortcutRows = await shortcuts.webContents.executeJavaScript(`
-        [...document.querySelectorAll("dl > div")].filter(row => !row.closest("[hidden]")).map(row => ({
-            keys: row.querySelector("dt").textContent.trim(),
-            action: row.querySelector("dd").textContent.trim()
-        }))
-    `);
-    const headings = await readHelp(`Array.from(document.querySelectorAll("h1, h2"))
-        .filter(heading => !heading.closest("[hidden]")).map(heading => heading.textContent)`);
-    const text = [...headings, ...shortcutRows.map(row => row.keys)].join("\n");
-    const mac = process.platform === "darwin";
-    for (const [keys, action] of [
-        [mac ? "Ctrl+Option+O" : "Ctrl+Alt+O", /open in current window/i],
-        ["Ctrl+wheel", /zoom.*viewport/i],
-        ["Middle-click", /reset zoom to 100%/i],
-        [mac ? "Option+wheel" : "Alt+wheel", /reference image opacity/i],
-        [mac ? "Option+[ / Option+]" : "Alt+[ / Alt+]", /reference image opacity/i],
-        ["Ctrl+Tab", /show or hide the reference image/i],
-        ["Home / End", /start or end of the row/i],
-        ["Shift+Arrow keys / Shift+Home / Shift+End", /selection/i],
-        ["Shift+click", /selection/i],
-        ["Backspace / Delete", /before or at the cursor/i],
-        ["Ctrl+click", /background colour/i],
-        ["Shift+F10 / Menu", /toggle a favourite/i],
-        ["Escape / Enter", /close the colour picker.*keeping/i],
-        ["Tab / Shift+Tab", /move.*focus/i]
-    ]) assert.ok(shortcutRows.some(row => row.keys === keys && action.test(row.action)), `Help lists ${keys} for ${action}`);
-    for (const heading of ["Keyboard Shortcuts", "Files", "Editing", "Selection & placement", "Character bank", "View"])
-        assert.ok(text.includes(heading), `Help shows ${heading}`);
-    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+Z/ : /Ctrl\+Y/);
-    assert.match(text, process.platform === "darwin" ? /Cmd\+Shift\+E/ : /Ctrl\+Shift\+E/);
-    assert.match(text, process.platform === "darwin" ? /Cmd\+,/ : /Ctrl\+,/);
-    if (process.platform === "darwin") assert.doesNotMatch(text, /Ctrl\+Y|Ctrl\+Shift\+Z/);
-    else {
-        assert.match(text, /Ctrl\+Shift\+Z/);
-        assert.doesNotMatch(text, /Cmd\+Shift\+Z/);
+    const waitForHelp = expression => require("./setup-tests").wait(shortcuts, expression);
+    const pageText = "document.getElementById('shortcut-page').textContent";
+    const currentImage = "document.querySelector('#shortcut-art img:not([hidden])')";
+    const expectPage = (page, name) => waitForHelp(
+        `${pageText}.startsWith('${page} / 5') && ${currentImage}?.src.endsWith('/${name}.png')`);
+    assert.ok(await readHelp("document.querySelector('#shortcut-art')"),
+        "Help contains the illustrated reference");
+    await waitForHelp("!document.getElementById('shortcut-art-view').hidden");
+    await expectPage(1, "drawing");
+    assert.equal(await readHelp("document.getElementById('shortcut-prev').disabled"), true);
+    assert.deepEqual(await readHelp(`(() => {
+        const artwork = document.querySelector('#shortcut-art img:not([hidden]), #shortcut-art canvas');
+        const canvas = document.createElement('canvas');
+        canvas.width = 800; canvas.height = 560;
+        const context = canvas.getContext('2d');
+        context.drawImage(artwork, 0, 0);
+        return [76, 133].map(x => [360, 374].map(y => {
+            const stroke = context.getImageData(x, y, 1, 5).data;
+            return [0, 4, 8, 12, 16].some(offset => stroke[offset] > 100 && stroke[offset + 1] > 100);
+        }));
+    })()`), [[true, true], [true, true]], "Both brush brackets have visible top and bottom strokes");
+    assert.equal(await readHelp("document.querySelector('#shortcut-text, #shortcut-show-text') === null"), true);
+    assert.deepEqual(await readHelp(`(() => {
+        const image = ${currentImage};
+        const bounds = image.getBoundingClientRect();
+        return [bounds.width, bounds.height, innerWidth, innerHeight];
+    })()`), [800, 560, 800, 560], "The artwork fits the native Help window without a scrollbar");
+    const helpKey = keyCode => {
+        shortcuts.webContents.sendInputEvent({type: "keyDown", keyCode});
+        shortcuts.webContents.sendInputEvent({type: "keyUp", keyCode});
+    };
+    helpKey("Right");
+    await expectPage(2, "editing");
+    for (const [page, name] of [[3, "floating"], [4, "workspace"], [5, "dialogs"]]) {
+        await readHelp("document.getElementById('shortcut-next').click()");
+        await expectPage(page, name);
     }
-    assert.match(text, process.platform === "darwin" ? /Cmd\+Page Up/ : /Ctrl\+Page Up/);
-    assert.ok(text.includes("Page Down"));
-    assert.doesNotMatch(text, /Ctrl\/Cmd/);
-    assert.match(text, /F1[–-]F12/);
+    assert.equal(await readHelp("document.getElementById('shortcut-next').disabled"), true);
+    helpKey("Left");
+    await expectPage(4, "workspace");
+    await readHelp(`${currentImage}.src = 'missing-shortcut-page.png'`);
+    await waitForHelp("!document.getElementById('shortcut-art-error').hidden");
+    assert.equal(await readHelp(`${currentImage} === null`), true);
+    helpKey("Left");
+    await expectPage(3, "floating");
+    assert.equal(await readHelp("document.getElementById('shortcut-art-error').hidden"), true);
     if (!keeper.isFocused()) {
         const focused = new Promise(resolve => keeper.once("focus", resolve));
         keeper.focus();

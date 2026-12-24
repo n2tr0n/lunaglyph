@@ -1,0 +1,41 @@
+// Regenerate the bundled PNGs from their editable Big5 ANSI sources.
+const {app, BrowserWindow} = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname, "..");
+require("../app/big5/runtime").configureSoftwareRuntime(app);
+
+async function render(root) {
+    const {loadResourceBundle} = require(`${root}/app/big5/resource-bundle`);
+    const {importAnsi} = require(`${root}/app/big5/import`);
+    const {readFileSync} = require("node:fs");
+    const {profile, rendering, renderer} = await loadResourceBundle(`${root}/app/big5/data/private-slots-default-config.json`);
+    // This font's ASCII brackets start 18 pixels above the baseline; keep
+    // both strokes inside each 20-pixel cell without changing editor settings.
+    const shortcutRendering = {...rendering, baselinePx: 18};
+    const pages = [];
+    for (const name of ["drawing", "editing", "floating", "workspace", "dialogs"]) {
+        const source = readFileSync(`${root}/app/artwork/shortcuts/${name}.ans`);
+        const state = importAnsi(source, profile, shortcutRendering);
+        if (state.columns !== 80 || state.rows !== 28 || state.source.diagnostics.length) {
+            throw new Error(`Invalid shortcut artwork: ${name}.ans (${state.columns}×${state.rows}; ${state.source.diagnostics.join("; ")})`);
+        }
+        pages.push([name, Buffer.from(await renderer.exportPng(state)).toString("base64")]);
+    }
+    return pages;
+}
+
+app.setPath("userData", fs.mkdtempSync(path.join(require("node:os").tmpdir(), "lunaglyph-shortcut-render-")));
+app.whenReady().then(async () => {
+    const win = new BrowserWindow({show: false, webPreferences: {nodeIntegration: true, contextIsolation: false}});
+    await win.loadURL("data:text/html,<title>Render LunaGlyph shortcut artwork</title>");
+    const pages = await win.webContents.executeJavaScript(`(${render})(${JSON.stringify(root)})`);
+    const destination = path.join(root, "app/img/shortcuts");
+    fs.mkdirSync(destination, {recursive: true});
+    for (const [name, data] of pages) {
+        const file = path.join(destination, `${name}.png`);
+        fs.writeFileSync(file, Buffer.from(data, "base64"));
+        console.log(file);
+    }
+    app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });

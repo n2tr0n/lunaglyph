@@ -37,61 +37,29 @@ for (const platform of ["linux", "darwin", "win32"]) {
     });
 }
 
-test("Keyboard Shortcuts page provides platform-aware, selectable shortcut sections", () => {
-    const html = fs.readFileSync(path.resolve(__dirname, "../../app/html/keyboard-shortcuts.html"), "utf8");
-    const css = fs.readFileSync(path.resolve(__dirname, "../../app/css/keyboard-shortcuts.css"), "utf8");
-    const script = fs.readFileSync(path.resolve(__dirname, "../../app/windows/keyboard-shortcuts.js"), "utf8");
-    for (const section of ["Files", "Editing", "Selection &amp; placement", "Character bank", "View"]) {
-        assert.match(html, new RegExp(`<h2[^>]*>${section}</h2>`));
+test("Editable Big5 shortcut pages retain their dimensions and show the current controls", async () => {
+    const root = path.resolve(__dirname, "../..");
+    const {loadLocalConfig} = require("../../app/big5/profile-config");
+    const {importAnsi} = require("../../app/big5/import");
+    const {rendering} = require("./helpers");
+    const {profile} = await loadLocalConfig(path.join(root, "app/big5/data/private-slots-default-config.json"));
+    for (const [page, number, labels] of [
+        ["drawing", 1, ["DRAWING & CHARACTER BANKS", "F1-F12", "P+[ / P+]"]],
+        ["editing", 2, ["Copy selection/cell", "Paste cell / block", "Clear selection", "Extend to row edge"]],
+        ["floating", 3, ["FLOATING BLOCKS", "Stamp; keep floating", "Switch to Underneath", "Return to Over"]],
+        ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab"]],
+        ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H"]],
+    ]) {
+        const file = path.join(root, "app", "artwork", "shortcuts", `${page}.ans`);
+        const state = importAnsi(fs.readFileSync(file), profile, rendering());
+        assert.deepEqual([state.columns, state.rows], [80, 28]);
+        assert.deepEqual(state.source.diagnostics, []);
+        const text = state.cells.map(({bytes}) =>
+            bytes?.length === 1 ? String.fromCharCode(bytes[0]) : " ").join("");
+        assert.ok(text.includes(`PAGE ${number} / 5`), `${page} has its page number`);
+        const diamonds = state.cells.slice(26 * 80, 27 * 80)
+            .filter(cell => cell.bytes?.[0] === 0xa1 && cell.bytes[1] === 0xbb);
+        assert.deepEqual(diamonds.map(cell => cell.fg), [1, 2, 3, 4, 5].map(index => index === number ? 11 : 8));
+        for (const label of labels) assert.ok(text.includes(label), `${page} includes ${label}`);
     }
-    assert.match(html, /class="platform-mac" hidden/);
-    assert.match(html, /class="platform-other"/);
-    assert.match(html, /data-platform-modifier/);
-    assert.match(html, /F1<\/kbd>–<kbd>F12/);
-    assert.match(html, /<kbd class="modifier" data-platform-modifier>Ctrl<\/kbd>\+<kbd>N<\/kbd>/);
-    assert.match(html, /<kbd>Ctrl\+Y<\/kbd>/);
-    assert.match(html, /<kbd>Ctrl\+Shift\+Z<\/kbd>/);
-    assert.match(html, /<kbd>Cmd\+Shift\+Z<\/kbd>/);
-    assert.match(html, /<kbd class="modifier" data-platform-modifier>Ctrl\+,<\/kbd>/);
-    assert.match(html, /<kbd>Enter<\/kbd>/);
-    assert.match(html, /<kbd>Delete<\/kbd>/);
-    assert.match(html, /<kbd>C<\/kbd>.*<kbd>M<\/kbd>/s);
-    assert.match(html, /opens the colour picker/);
-    assert.match(html, /Toggle insert mode/);
-    assert.match(html, /Ctrl\+Page Up.*Ctrl\+Page Down/);
-    assert.doesNotMatch(html, /function-key characters are configurable|Windows\/Linux/);
-    assert.doesNotMatch(html, /Ctrl\/Cmd/);
-    assert.match(html, /<kbd>/);
-    assert.match(css, /overflow-y:\s*auto/);
-    assert.match(css, /user-select:\s*text/);
-    assert.match(css, /font-family:\s*["']Courier New["'], Courier, monospace/);
-    assert.doesNotMatch(css, /\.platform-(?:mac|other)\s*\{[^}]*display\s*:/s);
-    assert.match(script, /Escape/);
 });
-
-for (const platform of ["linux", "darwin"]) {
-    test(`Keyboard Shortcuts renderer presents the correct platform controls on ${platform}`, () => {
-        const modifier = {textContent: "Ctrl+,"};
-        const elements = {".platform-other": [{hidden: false}], ".platform-mac": [{hidden: true}], "[data-platform-modifier]": [modifier]};
-        const listeners = [];
-        const document = {
-            querySelectorAll: selector => elements[selector],
-            addEventListener: (...args) => listeners.push(args),
-        };
-        const closed = [];
-        const file = path.resolve(__dirname, "../../app/windows/keyboard-shortcuts.js");
-        vm.runInNewContext(fs.readFileSync(file, "utf8"), {
-            document, process: {platform},
-            require: name => {
-                assert.equal(name, "@electron/remote");
-                return {getCurrentWindow: () => ({close: () => closed.push(true)})};
-            },
-        });
-        assert.equal(elements[".platform-other"][0].hidden, platform === "darwin");
-        assert.equal(elements[".platform-mac"][0].hidden, platform !== "darwin");
-        assert.equal(modifier.textContent, platform === "darwin" ? "Cmd+," : "Ctrl+,");
-        assert.equal(listeners.length, 1);
-        listeners[0][1]({key: "Escape"});
-        assert.deepEqual(closed, [true]);
-    });
-}

@@ -36,6 +36,17 @@ Commit the edited ANSI, regenerated PNG, and package version changes together.
 Build and test the installers from that commit. Verify that the title screen
 and **Help → About** both show the new version.
 
+The five **Help → Keyboard Shortcuts** pages also ship as PNGs. To update them,
+open the 80×28 `.ans` sources in [`app/artwork/shortcuts/`](../../app/artwork/shortcuts/),
+edit them in LunaGlyph, and run this command from the repository root on Linux:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-shortcut-art.js
+```
+
+Review the artwork at 800×560 and commit the edited ANSI files with the
+regenerated `app/img/shortcuts/` PNGs.
+
 Windows packaging builds the bundled x64 MCP console launcher. Download Zig
 `0.17.1` for the build host and check the archive's SHA-256 before extracting
 it. These pins come from the
