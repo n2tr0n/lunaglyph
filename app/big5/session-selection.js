@@ -34,8 +34,7 @@ function captureSelectionCommand(command, type) {
     }
     if (type === "positionPreview" && (!Number.isSafeInteger(captured.x) || !Number.isSafeInteger(captured.y))) fail("INVALID_COMMAND", "Preview position requires integer physical coordinates");
     if (type === "transformPreview" && !["x", "y"].includes(captured.direction)) fail("INVALID_COMMAND", "Unknown block transform");
-    if (type === "setPreviewPlacementMode" && !placementModes.includes(captured.mode)) fail("INVALID_COMMAND", "Unknown placement mode");
-    if (type === "togglePreviewPlacementMode" && !["underneath", "transparent"].includes(captured.mode)) fail("INVALID_COMMAND", "Placement mode cannot be toggled");
+    if (["setPreviewPlacementMode", "togglePreviewPlacementMode"].includes(type) && !placementModes.includes(captured.mode)) fail("INVALID_COMMAND", "Unknown placement mode");
     return freeze(captured);
 }
 
@@ -169,7 +168,10 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                 }
                 case "setPreviewPlacementMode": case "togglePreviewPlacementMode": {
                     const retained = requirePreview();
-                    const mode = command.type === "togglePreviewPlacementMode" && retained.mode === command.mode ? "over" : command.mode;
+                    let mode = command.mode;
+                    if (command.type === "togglePreviewPlacementMode" && retained.mode === mode) {
+                        mode = mode === "over" ? "underneath" : "over";
+                    }
                     if (retained.mode === mode) return {ok: true, changed: false, preview: retained};
                     return updatePreview({...retained, mode});
                 }
