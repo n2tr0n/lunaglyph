@@ -6,7 +6,10 @@ Set the version in `package.json` and `package-lock.json` together. For example:
 npm version 0.1.0-beta.1 --no-git-tag-version
 ```
 
-Commit both files, then build and test the installers from that commit.
+Update the version shown on the title screen to match. If the version is part
+of the artwork, update the artwork too. Commit the version changes together,
+then build and test the installers from that commit. Verify that the title
+screen and **Help → About** both show the new version.
 
 Windows packaging builds the bundled MCP console launcher. Install Zig on the
 build host (or set `ZIG` to its executable) before running `npm run build-win`
