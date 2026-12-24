@@ -32,8 +32,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (image.naturalWidth !== 640 || image.naturalHeight !== 480) return null;
                 const canvas = document.createElement("canvas");
                 canvas.width = 10; canvas.height = 20;
-                // The first terminal cell of the bundled artwork contains a rendered #.
-                canvas.getContext("2d").drawImage(image, 0, 0, 10, 20, 0, 0, 10, 20);
+                // Sample the single-cell + at column 4, row 3 of the splash artwork.
+                canvas.getContext("2d").drawImage(image, 30, 40, 10, 20, 0, 0, 10, 20);
                 return canvas;
             }
         });

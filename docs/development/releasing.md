@@ -6,10 +6,20 @@ Set the version in `package.json` and `package-lock.json` together. For example:
 npm version 0.1.0-beta.1 --no-git-tag-version
 ```
 
-Update the version shown on the title screen to match. If the version is part
-of the artwork, update the artwork too. Commit the version changes together,
-then build and test the installers from that commit. Verify that the title
-screen and **Help → About** both show the new version.
+Open [`assets/NI-LOGO1.ANS`](../../assets/NI-LOGO1.ANS) in LunaGlyph. Update the
+version in the lower-right corner and save the ANSI at its original size of
+64×24 cells. This ANSI file is the editable source for the title screen.
+
+From the repository root, regenerate `app/img/welcome-art.png`. On Linux, use
+the headless wrapper:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-welcome-art.js
+```
+
+Commit the edited ANSI, regenerated PNG, and package version changes together.
+Build and test the installers from that commit. Verify that the title screen
+and **Help → About** both show the new version.
 
 Windows packaging builds the bundled MCP console launcher. Install Zig on the
 build host (or set `ZIG` to its executable) before running `npm run build-win`

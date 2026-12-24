@@ -1,18 +1,18 @@
 body { margin: 0; background: #000; color: #eee; font: 14px system-ui, sans-serif; }
-main { padding: 12px 16px 0; -webkit-app-region: drag; }
+main { display: grid; grid-template-rows: auto 1fr; box-sizing: border-box; min-height: 100vh; padding: 12px 16px 0; -webkit-app-region: drag; }
 #welcome-art { display: block; margin: 0 auto; image-rendering: pixelated; clip-path: inset(0 0 100% 0); }
 #welcome-art.reveal { animation: welcome-reveal 480ms steps(24) both; }
 @keyframes welcome-reveal { to { clip-path: inset(0); } }
 @media (prefers-reduced-motion: reduce) {
     #welcome-art.reveal { animation: none; clip-path: none; }
 }
-main > footer { margin-top: 8px; }
-nav { display: flex; gap: 12px; }
+main > footer { display: grid; grid-template-rows: 1fr auto 1fr; align-items: center; justify-items: center; }
+nav { display: flex; grid-row: 2; gap: 12px; }
 main button { -webkit-app-region: no-drag; box-sizing: border-box; background: #141417; color: inherit; border: 1px solid #888; border-radius: 3px; }
 main button { min-width: 100px; height: 32px; }
 main button:enabled:hover { background: #25252b; }
 main button:focus-visible { outline: 2px solid #b0e8ff; outline-offset: 2px; }
 main button:disabled { color: #777; border-color: #444; }
-#welcome-error { color: #ffaaaa; margin: 4px 0 0; }
+#welcome-error { grid-row: 3; color: #ffaaaa; margin: 0; text-align: center; }
 #welcome-close { position: absolute; top: 12px; right: 8px; min-width: 0; width: 24px; height: 24px; font-size: 18px; line-height: 1; }
 #big5-settings-modal { -webkit-app-region: no-drag; }
