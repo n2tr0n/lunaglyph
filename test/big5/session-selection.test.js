@@ -52,6 +52,18 @@ const rect = (s, x = 1, y = 0, fx = 2, fy = y) => s.dispatch({type: "selectRecta
 const context = s => { const {state, cursor, selection, rectangle} = s.snapshot(); return {state, cursor, selection, rectangle}; };
 const expectOk = async result => assert.equal((await result).ok, true);
 
+test("A no-op Stamp retains the committed state as the floating base", async () => {
+    const {s} = await setup();
+    await expectOk(rect(s));
+    const before = s.snapshot().state;
+    await expectOk(s.dispatch({type: "beginCopyBlock"}));
+    const result = await s.dispatch({type: "stampPreview"});
+    assert.equal(result.ok, true);
+    assert.equal(result.changed, false);
+    assert.equal(s.snapshot().preview.preSnapshot.state, before);
+    await expectOk(s.dispatch({type: "positionPreview", x: 4, y: 0}));
+});
+
 test("cursor copy pastes a whole split Big5 character in place with one undo", async () => {
     const {s, clipboard} = await setup();
     await expectOk(s.dispatch({type: "moveCursor", action: {type: "point", x: 2, y: 0}}));

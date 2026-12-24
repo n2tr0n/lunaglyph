@@ -82,6 +82,60 @@ async function run(win, savedFile) {
     assert.deepEqual(floating[1], [255, 0, 0, 255]);
     await dispatch(win, {type: "cancelPreview"});
 
+    const match = await inEditor(win, `
+        const command = async request => {
+            const result = await ui.command(request);
+            if (!result.ok) throw Error(JSON.stringify(result.error));
+        };
+        const pixels = canvas => Buffer.from(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data);
+        await command({type: "selectRectangle", anchor: {x: 292, y: 982}, focus: {x: 297, y: 986}});
+        await command({type: "beginMoveBlock"});
+        await command({type: "positionPreview", x: 295, y: 996});
+        const preview = ui.session.snapshot().preview.display.candidateRender;
+        const thumbnail = pixels(preview.paintThumbnail());
+        const band = preview.paintBand(992);
+        const visible = pixels(band.visible), hidden = pixels(band.hidden);
+        await command({type: "placePreview"});
+        const committed = await ui.session.activeResources().renderer.render(ui.session.snapshot().state);
+        const committedBand = committed.paintBand(992);
+        const same = [thumbnail.equals(pixels(committed.paintThumbnail())), visible.equals(pixels(committedBand.visible)),
+            hidden.equals(pixels(committedBand.hidden))];
+        await command({type: "undo"});
+        return same;
+    `);
+    assert.deepEqual(match, [true, true, true], "Clipped Move preview matches committed thumbnail and both Blink phases");
+
+    const pairThumbnail = await inEditor(win, `
+        const command = async request => {
+            const result = await ui.command(request);
+            if (!result.ok) throw Error(JSON.stringify(result.error));
+        };
+        const pixels = canvas => Buffer.from(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data);
+        await command({type: "deselect"});
+        await command({type: "replace", x: 290, y: 984, bytes: [162, 98]});
+        await command({type: "selectRectangle", anchor: {x: 290, y: 986}, focus: {x: 291, y: 986}});
+        const ctx = CanvasRenderingContext2D.prototype, createImageData = ctx.createImageData;
+        let fullThumbnails = 0;
+        ctx.createImageData = function(width, height) {
+            if (width === 260 && height === 1733) fullThumbnails++;
+            return createImageData.call(this, width, height);
+        };
+        let floating;
+        try {
+            await command({type: "beginCopyBlock"});
+            await command({type: "transformPreview", direction: "y"});
+            await command({type: "positionPreview", x: 290, y: 984});
+            floating = pixels(ui.session.snapshot().preview.display.candidateRender.paintThumbnail());
+        } finally { ctx.createImageData = createImageData; }
+        await command({type: "placePreview"});
+        const committed = await ui.session.activeResources().renderer.render(ui.session.snapshot().state);
+        const matches = floating.equals(pixels(committed.paintThumbnail()));
+        for (let i = 0; i < 2; i++) await command({type: "undo"});
+        return {matches, fullThumbnails};
+    `);
+    assert.equal(pairThumbnail.matches, true, "A replaced Big5 owner updates both thumbnail halves");
+    assert.equal(pairThumbnail.fullThumbnails, 0, "Floating previews reuse the committed thumbnail pixels");
+
     await dispatch(win, {type: "selectAll"});
     assert.equal((await command(win, {type: "cutSelection"})).error.code, "CLIPBOARD_TOO_LARGE");
     assert.deepEqual(await tail(win), before);

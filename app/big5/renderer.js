@@ -27,6 +27,8 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
     })) fail("RESOURCE_MISMATCH", "Supplement requires the verified Big5 pair identities");
     let revision = 0;
     const masks = new Map();
+    const blinkCounts = new WeakMap();
+    let previewThumbnailBase;
     const canvas = (width, height) => {
         const c = canvasFactory(); c.width = width; c.height = height;
         if (!c.getContext("2d")) fail("RENDER_FAILED", "Canvas 2D context unavailable");
@@ -96,14 +98,14 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
             image.data[pos + 3] = 255;
         }
     }
-    function rasterRows(state, data, rowStart, rowCount, colors, left = 0, right = state.columns) {
+    function rasterRows(state, data, rowStart, rowCount, colors, left = 0, right = state.columns, read = index => state.cells[index]) {
         const width = (right - left) * 10;
         const tiles = new Map();
         for (let y = rowStart; y < rowStart + rowCount; y++) {
             for (let x = left; x < right; x++) {
-                const owner = y * state.columns + x, cell = state.cells[owner];
+                const owner = y * state.columns + x, cell = read(owner);
                 if (cell.owner !== owner) continue;
-                const trail = cell.bytes.length === 2 ? state.cells[owner + 1] : null;
+                const trail = cell.bytes.length === 2 ? read(owner + 1) : null;
                 const key = ((cell.bytes[0] * 256 + (cell.bytes[1] ?? 0)) * 128 + cell.fg * 8 + cell.bg) * 128 +
                     (trail ? trail.fg * 8 + trail.bg : 0);
                 let lines = tiles.get(key);
@@ -122,16 +124,16 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
             }
         }
     }
-    function paintBand(state, rowStart, rowCount, colors, hasBlink, left = 0, right = state.columns) {
+    function paintBand(state, rowStart, rowCount, colors, hasBlink, left = 0, right = state.columns, read = index => state.cells[index]) {
         const width = (right - left) * 10;
         const visible = canvas(width, rowCount * 20), ctx = visible.getContext("2d");
         const image = ctx.createImageData(width, rowCount * 20);
-        rasterRows(state, image, rowStart, rowCount, colors, left, right);
+        rasterRows(state, image, rowStart, rowCount, colors, left, right, read);
         ctx.putImageData(image, 0, 0);
         if (!hasBlink) return {visible, hidden: null};
         const hidden = canvas(width, rowCount * 20);
         for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = left; x < right; x++) {
-            const cell = state.cells[y * state.columns + x];
+            const cell = read(y * state.columns + x);
             if (!cell.blink) continue;
             const bg = colors[cell.bg];
             for (let py = 0; py < 20; py++) for (let px = 0; px < 10; px++) {
@@ -142,7 +144,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         hidden.getContext("2d").putImageData(image, 0, 0);
         return {visible, hidden};
     }
-    function thumbnailRegion(state, scale, colors, glyphMasks, ctx, left, top, right, bottom) {
+    function thumbnailRegion(state, scale, colors, glyphMasks, ctx, left, top, right, bottom, read = index => state.cells[index]) {
         if (right <= left || bottom <= top) return;
         const width = right - left, image = ctx.createImageData(width, bottom - top);
         for (let y = top; y < bottom; y++) {
@@ -150,8 +152,8 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
             const row = Math.floor(py / 20) * state.columns;
             for (let x = left; x < right; x++) {
                 const px = Math.min(state.columns * 10 - 1, Math.floor((x + 0.5) * scale));
-                const cell = state.cells[row + Math.floor(px / 10)];
-                const bytes = state.cells[cell.owner].bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
+                const cell = read(row + Math.floor(px / 10));
+                const bytes = read(cell.owner).bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
                 let mask = glyphMasks.get(key);
                 if (!mask) {
                     mask = maskFor(profile.lookup(bytes), state.rendering, bytes);
@@ -167,13 +169,56 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         }
         ctx.putImageData(image, left, top);
     }
-    function thumbnail(state, scale, colors, glyphMasks) {
+    function thumbnail(state, scale, colors, glyphMasks, read) {
         const width = Math.max(1, Math.round(state.columns * 10 / scale));
         const height = Math.max(1, Math.round(state.rows * 20 / scale));
         const preview = canvas(width, height), ctx = preview.getContext("2d");
-        thumbnailRegion(state, scale, colors, glyphMasks, ctx, 0, 0, width, height);
+        thumbnailRegion(state, scale, colors, glyphMasks, ctx, 0, 0, width, height, read);
         preview.style.width = `${state.columns * 10 / scale}px`;
         preview.style.height = `${state.rows * 20 / scale}px`;
+        return preview;
+    }
+    function baseThumbnail(state, scale, colors, glyphMasks) {
+        if (previewThumbnailBase?.state.deref() !== state) {
+            // Keep one private raster. Display canvases can be patched in place,
+            // and the cache must not keep an old document state alive.
+            previewThumbnailBase = {state: new WeakRef(state), canvas: thumbnail(state, scale, colors, glyphMasks)};
+        }
+        return previewThumbnailBase.canvas;
+    }
+    function copyThumbnail(base) {
+        const preview = canvas(base.width, base.height);
+        preview.style.width = base.style.width;
+        preview.style.height = base.style.height;
+        preview.getContext("2d").drawImage(base, 0, 0);
+        return preview;
+    }
+    function blockPreviewThumbnail(state, scale, colors, glyphMasks, read, changes) {
+        const preview = copyThumbnail(baseThumbnail(state, scale, colors, new Map()));
+        const ctx = preview.getContext("2d");
+        const rows = new Map();
+        for (const index of changes.keys()) {
+            const row = Math.floor(index / state.columns);
+            // A retained continuation still changes visually if its owner
+            // changes. Cover the complete units in both the base and preview.
+            const oldOwner = state.cells[index].owner, newOwner = read(index).owner;
+            const left = Math.min(oldOwner, newOwner) % state.columns;
+            const right = Math.max(oldOwner + state.cells[oldOwner].bytes.length, newOwner + read(newOwner).bytes.length) - row * state.columns;
+            const span = rows.get(row);
+            if (span) {
+                span.left = Math.min(span.left, left);
+                span.right = Math.max(span.right, right);
+            } else rows.set(row, {left, right});
+        }
+        // Include the nearest samples on both sides to cover rounding at a
+        // cell boundary, and include the clamped sample at the far edge.
+        const sampleBoundary = pixel => Math.ceil(pixel / scale - 0.5);
+        for (const [row, {left, right}] of rows) {
+            thumbnailRegion(state, scale, colors, glyphMasks, ctx,
+                Math.max(0, sampleBoundary(left * 10) - 1), Math.max(0, sampleBoundary(row * 20) - 1),
+                right === state.columns ? preview.width : Math.min(preview.width, sampleBoundary(right * 10) + 1),
+                row + 1 === state.rows ? preview.height : Math.min(preview.height, sampleBoundary((row + 1) * 20) + 1), read);
+        }
         return preview;
     }
     async function renderGlyph(request) {
@@ -199,7 +244,16 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         ctx.putImageData(image, 0, 0);
         return {canvas: c, width, height: 20};
     }
-    async function render(state, textBase) {
+    function previewHasBlink(state, changes) {
+        let count = blinkCounts.get(state);
+        if (count === undefined) {
+            count = state.cells.reduce((sum, cell) => sum + Number(cell.blink), 0);
+            blinkCounts.set(state, count);
+        }
+        for (const [index, cell] of changes) count += Number(cell.blink) - Number(state.cells[index].blink);
+        return count > 0;
+    }
+    async function renderArtwork(state, textBase, changes) {
         const requested = ++revision;
         state = captureState(state, profile);
         validateRendering(state.rendering);
@@ -208,33 +262,36 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         if (requested !== revision) fail("STALE_RENDER", "A newer render superseded this revision");
         const r = state.rendering, width = state.columns * 10, height = state.rows * 20;
         const colors = colorsFor(r);
-        const hasBlink = state.cells.some(cell => cell.blink);
+        const read = changes && (index => changes.get(index) ?? state.cells[index]);
+        const hasBlink = changes ? previewHasBlink(state, changes) : state.cells.some(cell => cell.blink);
         const lazy = state.cells.length > EAGER_CELLS || (state.rows > 300 && height * 260 / width > 2600);
-        const artwork = {revision: requested, state, width, height, hasBlink, bandRows: lazy ? BAND_ROWS : EAGER_BAND_ROWS};
+        const artwork = {revision: requested, ...(changes ? {} : {state}), width, height, hasBlink, bandRows: lazy ? BAND_ROWS : EAGER_BAND_ROWS};
         if (lazy) {
             artwork.previewScale = Math.max(width / 260, height / 2600);
-            artwork.paintBand = row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink);
+            artwork.paintBand = row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink, 0, state.columns, read);
         }
         function full() {
             const canvases = [], hiddenCanvases = hasBlink ? [] : null;
             if (!lazy) {
                 for (let row = 0; row < state.rows; row += EAGER_BAND_ROWS) {
-                    const {visible, hidden} = paintBand(state, row, Math.min(EAGER_BAND_ROWS, state.rows - row), colors, hasBlink);
+                    const {visible, hidden} = paintBand(state, row, Math.min(EAGER_BAND_ROWS, state.rows - row), colors, hasBlink, 0, state.columns, read);
                     canvases.push(visible);
                     if (hidden) hiddenCanvases.push(hidden);
                 }
                 return {...artwork, canvases, hiddenCanvases};
             }
-            // Validate every used glyph before a session commits, including
-            // glyphs outside the viewport. Pixel buffers are built on demand.
+            // The preview's base was already rendered. Only changed glyphs
+            // can introduce a missing mask; commits still check the whole grid.
             const glyphMasks = new Map();
-            for (const cell of state.cells) {
+            for (const cell of changes ? changes.values() : state.cells) {
                 if (cell.bytes === null) continue;
                 const bytes = cell.bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
                 if (!glyphMasks.has(key)) glyphMasks.set(key, maskFor(profile.lookup(bytes), r, bytes));
             }
             return {...artwork, canvases, hiddenCanvases,
-                paintThumbnail: () => thumbnail(state, artwork.previewScale, colors, glyphMasks)};
+                paintThumbnail: () => changes
+                    ? blockPreviewThumbnail(state, artwork.previewScale, colors, glyphMasks, read, changes)
+                    : copyThumbnail(baseThumbnail(state, artwork.previewScale, colors, glyphMasks))};
         }
         if (!textBase) return full();
         // A single typed token can change only its original row. Compare the
@@ -288,6 +345,10 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         if (requested !== revision) fail("STALE_RENDER", "A newer render superseded PNG export");
         return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     }
-    return Object.freeze({render, exportPng, glyphStatus, renderGlyph});
+    return Object.freeze({
+        render: (state, textBase) => renderArtwork(state, textBase),
+        renderBlockPreview: (base, changes) => renderArtwork(base, undefined, changes),
+        exportPng, glyphStatus, renderGlyph
+    });
 }
 module.exports = {createRenderer};

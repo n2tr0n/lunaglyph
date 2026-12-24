@@ -3,11 +3,22 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
 const {createEditHistory} = require("../../app/big5/edit-history");
-const {extractBlock, planBlockEdit, getBlockEditMetadata} = require("../../app/big5/block-edit");
+const {extractBlock, planBlockEdit, createBlockPreview, getBlockEditMetadata} = require("../../app/big5/block-edit");
 const {editingFixture} = require("./edit-helpers");
 const {copyBlock} = require("../../app/big5/block");
 const {parseEnvelope} = require("../../app/big5/clipboard-envelope");
 const {createRectangle} = require("../../app/big5/selection");
+
+test("Move preview clears a legacy rectangular source", () => {
+    const {state, profile} = editingFixture();
+    const snapshot = createEditorSnapshot(state, {}, profile);
+    const {footprint, ...source} = createRectangle(snapshot.state, {x: 1, y: 0}, {x: 2, y: 0}, profile);
+    const block = extractBlock(snapshot.state, source, profile);
+    const placement = createBlockPreview(snapshot.state, source, block, profile)({x: 4, y: 0}, "over");
+    assert.deepEqual(placement.changes.get(1).bytes, [32]);
+    assert.deepEqual(placement.changes.get(2).bytes, [32]);
+    assert.deepEqual(placement.changes.get(4).bytes, [0xa2, 0x69]);
+});
 
 for (const type of ["placeBlock", "moveRectangle"]) test(`${type} does not revalidate glyphs outside the edit`, () => {
     const {state, profile} = editingFixture();

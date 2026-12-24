@@ -321,6 +321,7 @@ async function interaction({scratch}) {
     const mode = snap().editMode; await key("Insert"); assert.notEqual(snap().editMode, mode);
     assert.deepEqual(snap().state, before); assert.equal(snap().preview.kind, "copy"); await key("Insert");
     await ok({type: "positionPreview", x: 2, y: 3});
+    assert.equal(snap().preview.display.candidateRender.state, undefined, "Floating artwork does not build a new document state");
     assert.equal($("big5-floating-preview").style.left, "20px");
     assert.equal($("big5-floating-preview").style.top, "60px");
     const displayed = Array.from(document.querySelectorAll("#ice_color_container canvas"));
@@ -532,6 +533,20 @@ async function interaction({scratch}) {
     await placement;
     assert.equal(snap().preview?.kind, "paste", "An Enter queued for Move cannot place a replacement Paste");
     await key("Escape");
+    await ok({type: "deselect"});
+    await ok({type: "resizeCanvas", columns: 80, rows: 400});
+    await ok({type: "place", x: 10, y: 201, bytes: [162, 98]});
+    await ok({type: "place", x: 10, y: 202, bytes: [162, 105]});
+    await ok({type: "selectRectangle", anchor: {x: 10, y: 202}, focus: {x: 11, y: 202}});
+    await key("c");
+    await ok({type: "positionPreview", x: 10, y: 201});
+    const thumbnailPixels = render => {
+        const canvas = render.paintThumbnail();
+        return Buffer.from(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data);
+    };
+    const previewPixels = thumbnailPixels(snap().preview.display.candidateRender);
+    const placedPreview = await ok({type: "placePreview"});
+    assert.ok(previewPixels.equals(thumbnailPixels(placedPreview.render)), "A changed Big5 owner repaints both halves in the thumbnail");
     console.log("PASS: production selection/preview/input/pixels/PNG/form/composition interaction");
     return "PASS: interaction";
 }

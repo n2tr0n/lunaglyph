@@ -1,7 +1,7 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {createRectangle} = require("./selection");
-const {extractBlock, planBlockEdit, getBlockEditMetadata, placementModes} = require("./block-edit");
+const {extractBlock, planBlockEdit, createBlockPreview, placementModes} = require("./block-edit");
 const {copyBlock} = require("./block");
 const {transformBlock} = require("./block-transform");
 const {encodeClipboard, decodeClipboard} = require("./clipboard-codec");
@@ -42,6 +42,7 @@ function captureSelectionCommand(command, type) {
 // execute inside the session's edit queue; history remains the commit authority.
 function createSelectionCoordinator({getHistory, getProfile, getRendering, getRenderer, getEpoch, getTypingColors, clipboard, publish, feedback}) {
     let preview = null, nextPreviewId = 0;
+    const previewPlacements = new WeakMap();
     const history = () => getHistory();
     function requireRectangle() {
         const rect = history().snapshot().rectangle;
@@ -66,18 +67,34 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
             ...(value.kind === "move" ? {source: value.source} : {}), block: value.block, ...value.position, mode: value.mode}, getProfile());
     }
     async function paintPreview(value, renderedState) {
-        const result = plan(value), metadata = getBlockEditMetadata(result);
-        const valid = !!metadata.placed || (value.kind === "move" && value.mode === "over");
-        let blockRender = preview?.block === value.block ? preview.display.blockRender : null;
+        const base = value.preSnapshot.state;
+        const sameBlock = preview?.block === value.block;
+        const placement = sameBlock && preview.source === value.source && preview.preSnapshot.state === base
+            ? previewPlacements.get(preview) : createBlockPreview(base, value.kind === "move" ? value.source : null, value.block, getProfile());
+        const {changes, placed, spill} = placement(value.position, value.mode);
+        const valid = !!placed || (value.kind === "move" && value.mode === "over");
+        const renderer = getRenderer();
+        let blockRender = sameBlock ? preview.display.blockRender : null;
         if (!blockRender) {
             const blank = createBlank({columns: value.block.columns, rows: value.block.rows, profile: getProfile(), rendering: getRendering()});
             const artifact = {...blank, cells: value.block.cells.map((cell, i) => cell || blank.cells[i])};
-            blockRender = await getRenderer().render(artifact);
+            blockRender = await renderer.render(artifact);
         }
-        const candidateRender = renderedState && !result.transaction ? renderedState : await getRenderer().render(result.snapshot.state);
+        let candidateRender = changes.size ? null : renderedState;
+        if (!candidateRender) {
+            if (renderer.renderBlockPreview) candidateRender = await renderer.renderBlockPreview(base, changes);
+            else {
+                // Compatibility for injected renderers that only accept a dense state.
+                const state = changes.size ? {...base, cells: [...base.cells]} : base;
+                for (const [index, cell] of changes) state.cells[index] = cell;
+                candidateRender = await renderer.render(freeze(state));
+            }
+        }
         // Canvas artifacts are intentionally not deep-frozen; editor/block data is.
-        return Object.freeze({...value, valid, validity: freeze({valid, code: valid ? null : "NO_FITTING_CONTENT"}),
-             display: Object.freeze({blockRender, candidateRender, spill: metadata.spill, placed: metadata.placed})});
+        const painted = Object.freeze({...value, valid, validity: freeze({valid, code: valid ? null : "NO_FITTING_CONTENT"}),
+             display: Object.freeze({blockRender, candidateRender, spill: freeze(spill), placed: freeze(placed)})});
+        previewPlacements.set(painted, placement);
+        return painted;
     }
     async function updatePreview(value) {
         preview = await paintPreview(value);
@@ -186,10 +203,12 @@ function createSelectionCoordinator({getHistory, getProfile, getRendering, getRe
                     const retained = requirePreview();
                     if (!retained.valid) fail("NO_FITTING_CONTENT", "No whole character fits; reposition or cancel the preview");
                     const result = plan(retained);
+                    // A no-op adopts the placement context but keeps the committed grid.
+                    const placed = result.transaction ? result.snapshot : freeze({...result.snapshot, state: before.state});
                     // Always re-render: PNG/export can supersede a display artifact's revision.
-                    const render = await getRenderer().render(result.snapshot.state);
+                    const render = await getRenderer().render(placed.state);
                     const next = command.type === "stampPreview" ? await paintPreview({...retained,
-                        kind: retained.kind === "move" ? "copy" : retained.kind, source: null, preSnapshot: result.snapshot}, render) : null;
+                         kind: retained.kind === "move" ? "copy" : retained.kind, source: null, preSnapshot: placed}, render) : null;
                     requirePreview(); history().commit(result); preview = next; publish();
                     return {ok: true, changed: !!result.transaction, render, diagnostics: result.diagnostics};
                 }

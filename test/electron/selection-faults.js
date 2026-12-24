@@ -13,7 +13,7 @@ function install() {
         if (!bundle) return bundle;
         if (!bundles.has(bundle)) {
             const original = bundle.renderer;
-            const renderer = Object.freeze({...original, async render(state) {
+            function checkRender() {
                 if (remaining !== null) {
                     if (remaining === 0) {
                         remaining = null;
@@ -21,7 +21,13 @@ function install() {
                     }
                     remaining--;
                 }
+            }
+            const renderer = Object.freeze({...original, async render(state) {
+                checkRender();
                 return original.render(state);
+            }, async renderBlockPreview(base, changes) {
+                checkRender();
+                return original.renderBlockPreview(base, changes);
             }});
             bundles.set(bundle, Object.freeze({...bundle, renderer}));
         }
