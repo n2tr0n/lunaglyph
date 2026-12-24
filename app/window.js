@@ -7,19 +7,22 @@ const static_wins = {};
 const modal_prefs = {maximizable: false, resizable: false, fullscreenable: false, backgroundColor: "#292c33"};
 remote_main.initialize();
 
-async function new_win(file, options, touchbar, touchbar_opts, loadOptions, onCreated = () => {}) {
+async function new_win(file, {showOnLoad = false, ...options}, touchbar, touchbar_opts, loadOptions, onCreated = () => {}) {
     return new Promise((resolve, reject) => {
         const win = new electron.BrowserWindow({...options, show: false, useContentSize: true, webPreferences: {nodeIntegration: true, contextIsolation: false}});
         remote_main.enable(win.webContents);
         onCreated(win);
         if (touchbar) touchbar(win, touchbar_opts);
-        win.on("ready-to-show", (event) => {
+        const show = () => {
             if (win.isDestroyed()) return;
             win.show();
             resolve(win);
-        });
+        };
+        if (!showOnLoad) win.once("ready-to-show", show);
         win.once("closed", () => resolve(win));
-        win.loadFile(path.resolve(__dirname, "..", file), loadOptions).catch(reject);
+        const loaded = win.loadFile(path.resolve(__dirname, "..", file), loadOptions);
+        if (showOnLoad) loaded.then(show).catch(reject);
+        else loaded.catch(reject);
     });
 }
 
@@ -59,10 +62,12 @@ async function static(file, {onCreated, ...window_opts} = {}, touchbar, touchbar
         if (static_wins[file].isMinimized()) static_wins[file].restore();
         static_wins[file].focus();
     } else {
-        static_wins[file] = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts, undefined, onCreated);
-        if (!darwin) static_wins[file].setMenuBarVisibility(false);
-        static_wins[file].on("focus", (event) => menu.set_application_menu());
-        static_wins[file].on("close", () => delete static_wins[file]);
+        const win = await new_win(file, {...window_opts, maximizable: false, resizable: false, fullscreenable: false}, touchbar, touchbar_opts, undefined, onCreated);
+        if (win.isDestroyed()) return win;
+        static_wins[file] = win;
+        if (!darwin) win.setMenuBarVisibility(false);
+        win.on("focus", () => menu.set_application_menu());
+        win.on("close", () => delete static_wins[file]);
     }
     return static_wins[file];
 }

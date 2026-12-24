@@ -649,7 +649,8 @@ let keyboardShortcutsPending;
 menu.on("show_keyboard_shortcuts", () => {
     if (keyboardShortcutsPending) return;
     keyboardShortcutsPending = window.static("app/html/keyboard-shortcuts.html", {
-        width: 800, height: 560, backgroundColor: "#000000", autoHideMenuBar: true
+        // A hidden Help window may never emit ready-to-show on Wayland.
+        width: 800, height: 560, backgroundColor: "#000000", autoHideMenuBar: true, showOnLoad: true
     })
         .catch(error => console.error(error))
         .finally(() => { keyboardShortcutsPending = undefined; });

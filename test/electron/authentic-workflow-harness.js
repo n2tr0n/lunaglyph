@@ -191,12 +191,12 @@ app.whenReady().then(async () => {
     const beforeHelp = await snapshot(keeper);
     const otherWindowIds = new Set(BrowserWindow.getAllWindows().map(child => child.id));
     const shortcutWindows = () => BrowserWindow.getAllWindows().filter(child => !otherWindowIds.has(child.id));
-    async function openShortcuts() {
+    async function openShortcuts({repeat = false} = {}) {
         const created = new Promise(resolve => app.once("browser-window-created", (_event, child) => {
             child.webContents.once("did-finish-load", () => resolve(child));
         }));
         shortcutsItem.click();
-        shortcutsItem.click();
+        if (repeat) shortcutsItem.click();
         const child = await created;
         await require("./setup-tests").wait(child, "require('@electron/remote').getCurrentWindow().isVisible()");
         assert.match(child.webContents.getURL(), /keyboard-shortcuts\.html$/);
@@ -269,7 +269,7 @@ app.whenReady().then(async () => {
     await refocused;
     assert.deepEqual(shortcutWindows().map(child => child.id), [shortcuts.id]);
     await escapeShortcuts(shortcuts);
-    const reopenedShortcuts = await openShortcuts();
+    const reopenedShortcuts = await openShortcuts({repeat: true});
     assert.notEqual(reopenedShortcuts.id, shortcuts.id);
     await escapeShortcuts(reopenedShortcuts);
     console.log("PASS: Keyboard Shortcuts content, singleton focus, Escape isolation and reopen");
