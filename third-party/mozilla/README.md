@@ -8,17 +8,14 @@ Mozilla's table credits Big5-2003 and UAO 2.41 as inputs. See
 the contribution by Hung-Te Lin (piaip) and [But Ko's account][history] of
 the collaboration with Witch Five.
 
-This directory supplies the covered mapping source with LunaGlyph. The mapping
-data in `app/big5/data/ruby-uao-v1.json` is distributed under MPL 2.0. It is
-generated from the decode table by `scripts/build-big5-uao-profile.js` with
-LunaGlyph's existing profile identifiers and picker keys. Independent
-application code remains under its existing license. See the
-[Ruby notices](../ruby/README.md) for the previous source and attribution.
-The filename and profile ID retain `ruby` for compatibility; the generated
-file is byte-for-byte identical to the previous output.
+LunaGlyph ships the source table here and distributes the generated
+`app/big5/data/ruby-uao-v1.json` under MPL 2.0. Independent application
+code retains its existing licence. The filename, profile ID and picker keys
+retain compatibility with the [previous Ruby source](../ruby/README.md).
+The generated output is byte-for-byte identical.
 
-From a source checkout, run `node scripts/build-big5-uao-profile.js` to
-reproduce the file offline. The SHA-256 of the generated JSON is
+To regenerate offline from `big5.ut`, run `node scripts/build-big5-uao-profile.js`
+at the checkout root. JSON SHA-256:
 `7dec0290b1f39dd55dba246aaf418edc744afebe0fc71d2388030b5f0e49407f`.
 
 [source]: https://hg.mozilla.org/releases/mozilla-release/raw-file/FIREFOX_40_0_RELEASE/intl/uconv/ucvtw/big5.ut

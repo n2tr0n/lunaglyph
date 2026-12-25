@@ -1,99 +1,88 @@
 # LunaGlyph 月紋
 
-LunaGlyph is an English language desktop editor for Taiwanese Big5-UAO ANSI art. Draw 
-textmode with single-cell and double-cell characters from Big5-UAO 2.41. Colour each 
-half of a double-cell character independently. Save your work as editable ANSI (`.ans`) or 
-share it as a PNG.
+LunaGlyph is an English-language desktop editor for Taiwanese Big5-UAO ANSI art.
+Draw with one- and two-cell characters, colour each half independently, and
+save editable ANSI (`.ans`) or export a PNG.
 
-LunaGlyph is a public beta. Some bugs are expected and full PTT compatabity is not yet proven.
+**Open beta 1.** Core features and performance have been tested. Bugs are
+still possible. Further testing and verified PTT compatibility are required
+before 1.0. There is no fixed release date. Version 2 is in planning.
 
-[Read the artist’s guide](docs/user-guide.md)
+[Artist’s guide](docs/user-guide.md) · [Local drawing API](docs/local-drawing-api.md)
+
+## Download LunaGlyph
+
+On [GitHub Releases](https://github.com/n2tr0n/lunaglyph/releases), choose
+a version tag and expand **Assets** to download the build for your system:
+
+- **macOS 13 or later:** `LunaGlyph.dmg` (Apple silicon and Intel)
+- **Windows x64:** `LunaGlyph.Setup.exe` (installer) or `LunaGlyph.exe` (portable)
+- **Linux:** `LunaGlyph.AppImage`
 
 ![LunaGlyph editor displaying its ANSI logo: a crescent moon and its reflection](docs/lunaglyph.png)
 
-For contributors, see the [Linux headless test setup](docs/development/headless-testing.md)
-and the [offline ptt-term replay guide](docs/development/ptt-term-replay.md).
-
 ## Features
 
-- **Drawing tools.** Draw scenes, patterns and lettering with a freehand brush,
-  straight lines, rectangles and ellipses. Use half blocks for finer detail,
-  or bring in a reference image and draw over it.
-- **Character picker.** Browse letters, symbols and drawing characters by type.
-  Save favourites, build custom banks and place characters with the function
-  keys.
-- **Split colours and blink.** Set the foreground and background on each half
-  of a two-cell character (雙色字). Add blink to either half for flashing details.
-- **Colour tools.** Sample characters and colours with the eyedropper, fill
-  empty areas, or swap one colour for another without redrawing the artwork.
-- **Selection and editing.** Move, copy, flip or repeat a piece of a drawing.
-  Undo and redo as you refine the composition.
-- **Big5 ANSI and PNG export.** Open and save editable Big5 ANSI (`.ans`).
-  Export a PNG to share a still image of your work.
-- **Draw with an LLM** in a shared editor window using the
-  [local drawing API](docs/local-drawing-api.md).
+- Draw freehand, lines, rectangles and ellipses. Paint half blocks for finer
+  detail or trace a reference image.
+- Browse characters by type, save favourites, build custom banks and place
+  characters with **F1–F12**.
+- Set foreground, background and blink independently on each half of a
+  two-cell character (雙色字).
+- Sample characters and colours, fill connected areas or replace a colour.
+- Move, copy, flip or stamp selections. Undo and redo edits.
+- Open and save Big5 ANSI artwork. Export a still image as PNG.
+- Draw with an AI client in the same window and share undo history.
 
 ## What is Big5-UAO?
 
-Big5-UAO (Unicode-At-On) extends Big5, a character encoding widely used in Taiwan for
-Traditional Chinese and on the PTT Bulletin Board System. It adds Simplified
-Chinese characters and Japanese Kana and Kanji. On PTT, it is used to display
-the system interface and ANSI artwork. Big5 contains most of the familiar
-unicode characters also.
+Big5 encodes Traditional Chinese text in Taiwan. Big5-UAO (Unicode-At-On)
+extends it with characters including Simplified Chinese, Japanese kana and
+kanji. Taiwan’s PTT bulletin board uses Big5-UAO for its interface and ANSI art.
 
-A character like `あ` can look the same in a Big5-UAO file and a Unicode
-document, even though the two store it differently. LunaGlyph keeps the
-original Big5-UAO codes when you save ANSI art so a compatible viewer
-can read the characters as intended.
+LunaGlyph uses a mapping based on Big5-2003 and UAO 2.41. A character such
+as `あ` can look identical in Big5-UAO and Unicode text but use different
+bytes. LunaGlyph preserves the Big5-UAO codes when saving ANSI. Only
+characters in the mapping can be encoded.
 
-## Get started on Linux
+## Run from source
 
-To run LunaGlyph from source, install Node.js and npm, then run these commands
-in the project folder:
+Use [Node.js 22.23.3](.node-version) and [npm 10.9.9](package.json).
+From the project folder, run:
+
+**Linux and macOS**
 
 ```sh
 npm ci
 npm start
 ```
 
-The fonts are included. Choose **File → New** to start drawing or **File → Open…**
-to edit existing artwork.
-
-## Get started on Windows
-
-Install Node.js and npm, then open PowerShell in the project folder and run:
+**Windows PowerShell**
 
 ```powershell
 npm.cmd ci
 npm.cmd start
 ```
 
-## Get started on macOS
-
-Install Node.js and npm, then open Terminal in the project folder and run:
-
-```sh
-npm ci
-npm start
-```
+Fonts are included. Choose **File → New** to draw or **File → Open…** to
+edit an `.ans` file. Open **Help → Artist’s Guide** for a walkthrough.
 
 ## Local drawing API
 
-For MCP, use the packaged LunaGlyph executable with `--mcp` (recommended).
-From a source checkout, pass the checkout path and `--mcp` to the local Electron
-executable. See the [MCP setup examples](docs/local-drawing-api.md#connect).
+To share an open drawing, choose **File → Connect Drawing Client…** and
+copy the connection settings. For a new drawing, launch the packaged app
+with `--mcp` on Linux or macOS. Windows uses `lunaglyph-mcp.exe`.
+See [MCP setup](docs/local-drawing-api.md#connect) for installed and source builds.
 
-## Project status
+## Contributors
 
-Open beta 1 - core feature set, functionality and performance have been established and tested. 
-Additional testing is ongoing, and v2 features are being planned only. An undefined test period 
-and verified PTT compatability are the significant gates before v1.0 is achieved.
+[Linux tests](docs/development/headless-testing.md) ·
+[Offline PTT replay](docs/development/ptt-term-replay.md) ·
+[Release checklist](docs/development/releasing.md) ·
+[Security policy](SECURITY.md)
 
 ---
 
-LunaGlyph © 2026 Paul Lopez.
-
-Based on [Moebius](https://github.com/blocktronics/moebius) and the work of its
-original contributors. Moebius is copyright © 2022 Andrew Herbert.
-
+LunaGlyph © 2026 Paul Lopez. Based on [Moebius](https://github.com/blocktronics/moebius)
+and the work of its original contributors. Moebius © 2022 Andrew Herbert.
 [License terms](LICENSE.md)

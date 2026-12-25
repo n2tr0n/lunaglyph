@@ -1,7 +1,7 @@
 # LunaGlyph's pinned fonts
 
-A source checkout includes these five pinned font files. See
-[font notices](NOTICES.md) for authorship, sources, and license terms.
+Source and desktop builds include these five artwork fonts. See
+[font notices](NOTICES.md) for credits, sources and licence terms.
 
 | File | SHA-256 |
 | --- | --- |
@@ -11,17 +11,14 @@ A source checkout includes these five pinned font files. See
 | `DejaVuSansMono.ttf` | `a54dca07c76d6289e717e75e0a58c0128f6d7269ef3faf76417c9d7d3bba37ab` |
 | `LXGWWenKaiMonoTC-Light.ttf` | `df2106b94c199e600f3eae6b376cc43e9cd65b4c2e6d727d0f62ab339f289b59` |
 
-`uming.ttc` remains bundled for the base China face (#0); the Hong Kong face (#1)
-is not loaded. Installing the fonts into the OS is not needed. With the app's
-dependencies installed, run `npm start` from the checkout root with
-`MOEB5_LOCAL_CONFIG` and `ELECTRON_RUN_AS_NODE` unset. Windows has not been
-validated. The 129 UMing HK glyphs are
-retired. The 151 other blank private-use slots remain placeable;
-retired HK glyphs are unavailable and are not part of that group. Big5-UAO
-`.ans` is the only editable artwork format.
+LunaGlyph loads the China face (#0) of `uming.ttc`. The Hong Kong face
+(#1) and its 129 retired glyphs are unavailable. The 151 separate blank
+private-use slots remain placeable in Big5-UAO `.ans` artwork.
 
-Desktop builds include the same five binaries at the default configuration's
-paths, with the notices and license texts readable in the packaged resources.
-Editable `.mb5` files record the required font identities without embedding the
-binaries. Clean-install validation and public-package compliance are tracked in
-P6 platform and distribution readiness.
+No system font installation is needed. For [source runs](../../README.md#run-from-source),
+unset `MOEB5_LOCAL_CONFIG` and `ELECTRON_RUN_AS_NODE`. Windows validation
+is pending.
+
+Desktop builds retain the default font paths and unpack `licenses/`.
+The consolidated `NOTICES.md` stays in the source tree. Check fonts and
+notices on clean installations before distribution.

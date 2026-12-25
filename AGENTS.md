@@ -1,26 +1,23 @@
 # LunaGlyph
 
-LunaGlyph edits Taiwanese Big5-UAO ANSI art. Reuse existing editor commands so
-desktop and MCP edits follow the same rules and share undo history.
+LunaGlyph edits Taiwanese Big5-UAO ANSI art. Reuse editor commands to keep
+desktop and MCP editing rules and undo history in sync.
 
 ## Drawing with MCP
 
-Use the `lunaglyph` MCP server if it is already connected. Otherwise, configure
-your MCP client to launch one of these commands over stdio:
+Reuse the connected `lunaglyph` server. For an open window, including
+portable Windows, use **File → Connect Drawing Client… → Copy connection settings**.
+For new artwork, configure stdio with absolute paths:
 
-- **Packaged release (recommended):** Use the absolute path to the LunaGlyph
-  executable with `["--mcp"]`. On Windows, use `resources/lunaglyph-mcp.exe`
-  with `["--mcp", "<absolute path to LunaGlyph.exe>"]`.
-- **Source checkout:** Run `npm ci` in the checkout. Use the absolute path to
-  `<repo>/node_modules/.bin/electron` with `["<repo>", "--mcp"]` as arguments.
-  On Windows, build the launcher with `npm run build:mcp-win` and use the
-  Windows source setup in the API guide.
+- **Packaged (preferred):** LunaGlyph with `["--mcp"]`. On installed Windows,
+  use `resources/lunaglyph-mcp.exe` with `["--mcp", "<path to LunaGlyph.exe>"]`.
+- **Source:** Run `npm ci`. Launch `<repo>/node_modules/.bin/electron` with
+  `["<repo>", "--mcp"]`. On Windows, run `npm run build:mcp-win` and follow
+  the [source setup](docs/local-drawing-api.md#source-checkout).
 
-Call `canvas` with `{}` to confirm the target. Use **File → Connect
-Drawing Client… → Copy connection settings** to work on an existing window.
-Use `--mcp` for new artwork. Report connection errors before editing.
-See the [local drawing API guide](docs/local-drawing-api.md)
-for the smoke command, compact block drawing, and scoped recolour.
+Call `canvas` with `{}` to confirm the target. Report connection errors
+before editing. See the [API guide](docs/local-drawing-api.md) for smoke
+checks, compact block drawing and scoped recolour.
 
 ## Tests
 

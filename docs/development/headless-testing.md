@@ -1,61 +1,65 @@
 # Linux headless Electron tests
 
-Run Electron UI, lifecycle, renderer, and authentic-workflow checks through the
-tracked wrapper:
+After [installing dependencies](../../README.md#run-from-source), run from
+the repository root. **Run Electron suites one at a time.**
 
 ```sh
+npm run test:big5
 scripts/headless-run.sh npm run test:big5-runtime
-scripts/headless-run.sh npm run test:big5-authentic-workflow
+npm run test:local-drawing-api
 ```
 
-`scripts/headless-run.sh COMMAND [ARG ...]` changes to the repository root and
-passes the requested command and arguments to `xvfb-run`. It prefers an
-installed `xvfb-run`/`Xvfb` pair; if unavailable it looks under
-`$HOME/.local/share/moeb5ius/headless/usr/bin`. `MOEB5_HEADLESS_TOOLS` overrides
-that fallback root only (the selected root contains `usr/bin`); an installed
-pair remains preferred.
-`xauth` is required for authenticated display startup. Missing prerequisites
-are reported as errors; the wrapper never installs software or accesses the
-network.
+- **Core:** In a fresh clone, leave `MOEB5_LOCAL_CONFIG` unset. Tests
+  requiring a configured profile skip. The runtime check needs no private corpus.
+- **Shared window:** `test:local-drawing-api` invokes the wrapper itself.
+  It tests stdio and desktop Undo using `xwininfo`, Python 3 and X11/XTest.
+  Headless results cover neither native desktop interaction in full nor
+  Windows or macOS acceptance.
 
-In a fresh clone, `npm run test:big5` without `MOEB5_LOCAL_CONFIG` runs the
-public core tests and skips checks that need a configured profile. The runtime
-check above also works without the private corpus. The authentic workflow and
-full aggregate require private artwork and evidence from `.local-corpus/`;
-the wrapper supplies the packaged profile, but those inputs are separate.
-Headless runs do not replace native desktop interaction checks or Windows/macOS
-validation.
+## Private fixtures and full suite
 
-Run `npm run test:local-drawing-api` to check the stdio connection and native
-Undo in the shared window. This test also uses `xwininfo`, Python 3, and
-the X11/XTest libraries to send the desktop shortcut.
+The wrapper supplies the packaged profile. Configured core and workflow
+checks also need `.local-corpus/intake-manifest.json` and original artwork
+under `.local-corpus/intake/`, including `ANS/503.ans` for the authentic
+workflow. Under `.local-corpus/moebius-experiment/`, the renderer defaults
+to `profile-v1/config.json`. Editing also needs `profile-p1a-v1/config.json`,
+both profiles’ resources and `accepted-p1a-v1/acceptance.json`.
 
-The established Linux configuration is an automatically selected authenticated
-virtual display, screen `1280x1024x24`, TCP listening disabled with
-`-nolisten tcp`, and an Xvfb error log at
-`.superpowers/sdd/headless-xvfb-server.log`. The wrapper clears inherited
-`DISPLAY`, `XAUTHORITY`, and `ELECTRON_RUN_AS_NODE` only for its command,
-sets `TMPDIR=/tmp/opencode`, and supplies the packaged ANSI editor configuration
-at `app/big5/data/private-slots-default-config.json` via absolute
-`MOEB5_LOCAL_CONFIG`. It sets `MOEB5_ENABLE_GPU=0` so the tests use software
-rendering even though normal launches allow GPU acceleration.
-Tests of the historical converter profile can explicitly
-set `MOEB5_HEADLESS_CONFIG=.local-corpus/moebius-experiment/profile-v1/config.json`
-before calling the wrapper. Normal editing still requires the packaged resource
-identities. The wrapper does not modify the user's desktop display or persistent
-shell environment.
-Do not run Electron suites concurrently.
+```sh
+scripts/headless-run.sh npm run test:big5-authentic-workflow
+npm run test:big5-all
+```
 
-# Aggregate scheduling
+## Aggregate scheduling
 
-`npm run test:big5-all` runs three sequential, fail-fast groups: the configured Node
-core (`test:big5`), configured Electron checks (`test:big5-electron`), and configured
-workflows (`test:big5-workflows`). Each group is invoked through
-`timeout --kill-after=5s 240s bash scripts/headless-run.sh ...`; the wrapper provides
-the established authenticated isolated Xvfb display and mandatory local profile.
-The core group is intentionally wrapped too, preserving its configured environment.
-The Electron group runs its nine checks in order; `test:big5-tools` remains a
-backward-compatible composite of core followed by Electron, but is not itself an
-aggregate scheduling group. Run `test:big5-all` directly rather than adding another
-240-second outer timeout. Focused Electron commands retain their existing 120-second
-limits. No checks, deadlines, resource guards, or concurrency rules are relaxed.
+`test:big5-all` stops on failure. Each group runs sequentially under
+`timeout --kill-after=5s 240s bash scripts/headless-run.sh …`:
+
+1. `test:big5` — configured core.
+2. `test:big5-electron` — nine scripts, ten Electron launches (selection runs twice).
+3. `test:big5-workflows` — local and authentic workflows.
+
+Run the aggregate directly, without a 240-second outer timeout.
+`test:big5-tools` combines core and Electron only. Individual harnesses
+set their own deadlines where applicable; the wrapper sets none.
+
+## Wrapper environment
+
+`scripts/headless-run.sh COMMAND [ARG ...]` changes to the repository root
+and passes the command to `xvfb-run`. Install `xauth`, `xvfb-run` and `Xvfb`.
+The wrapper prefers the installed pair, then searches `usr/bin` under
+`MOEB5_HEADLESS_TOOLS` (default `$HOME/.local/share/moeb5ius/headless`).
+Missing prerequisites fail locally. The wrapper installs nothing and
+makes no network requests.
+
+For the child process only, it:
+
+- Clears `DISPLAY`, `XAUTHORITY` and `ELECTRON_RUN_AS_NODE`. Xvfb selects
+  an authenticated display automatically (`1280x1024x24`, `-nolisten tcp`).
+  Errors go to `.superpowers/sdd/headless-xvfb-server.log`.
+- Sets `TMPDIR=/tmp/opencode` and `MOEB5_ENABLE_GPU=0` for software rendering.
+  Normal launches allow GPU acceleration.
+- Sets `MOEB5_LOCAL_CONFIG` to the absolute path of
+  `app/big5/data/private-slots-default-config.json`. For historical converter
+  tests, set `MOEB5_HEADLESS_CONFIG=.local-corpus/moebius-experiment/profile-v1/config.json`
+  before invoking the wrapper. Normal editing requires the packaged resources.

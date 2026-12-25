@@ -1,8 +1,7 @@
 # Third-party font notices
 
-These five binaries are unchanged copies of the releases identified below.
-They retain their own licenses; the MoeB5ius application license does not
-replace them. Full accompanying texts are in [`licenses/`](licenses/).
+These five unmodified fonts retain their own licences, separate from
+LunaGlyph’s. Full texts are in [`licenses/`](licenses/).
 
 ## AR PL UMing
 

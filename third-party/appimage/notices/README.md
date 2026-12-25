@@ -1,10 +1,12 @@
 # AppImage launcher and bundled-library notices
 
+The comparisons below refer to the LunaGlyph 1.0.29 x64 AppImage.
+Verify the contents of each new build before distribution.
+
 ## Launcher
 
 - `AppRun-LICENSE.txt`: MIT license for [app-builder's `AppRun` template][apprun].
-  Rendering that template for `lunaglyph` without an EULA matched the script
-  in the LunaGlyph 1.0.29 x64 AppImage.
+  The template rendered for `lunaglyph` without an EULA matched the bundled script.
 - `runtime/`: notices for the outer runtime. The first 188,392 bytes of the
   AppImage matched the official [AppImageKit 12 x86-64 runtime][runtime], SHA-256
   `24da8e0e149b7211cbfb00a545189a1101cb18d1f27d4cfc1895837d2c30bc30`.
@@ -24,9 +26,9 @@
 
 ## Ubuntu libraries
 
-These verbatim Ubuntu package copyright files and referenced common-license
-texts cover the six bundled amd64 ELF libraries listed below. The packages
-were downloaded from `archive.ubuntu.com/ubuntu/pool/main` using the paths in
+Verbatim Ubuntu copyright files and common licences cover six bundled
+amd64 ELF libraries. Package downloads used `archive.ubuntu.com/ubuntu/pool/main`
+and the paths in
 [`appImage-packages-x64.sh`](https://raw.githubusercontent.com/electron-userland/electron-builder-binaries/57839c6516289c0412c1b0887a6718d71e1ac5c2/appImage-packages-x64.sh).
 
 | Package | Version | SHA-256 of downloaded `.deb` | Bundled ELF | ELF SHA-256 |
@@ -38,12 +40,11 @@ were downloaded from `archive.ubuntu.com/ubuntu/pool/main` using the paths in
 | libxtst6 | 1.2.2-1 | `00410a73214c7b8a92c28731404c6e3a95d0dca08c142ec0bf6a0f9c15591aad` | `libXtst.so.6` | `38f9ccb12d2c477aad85db6279afc334d9f250f613884c188ace7232b83e9b68` |
 | libxss1 | 1.2.2-1 | `759a4a9e185c76172efc48184398d377279e870a57e1ae17fe97a21067dda479` | `libXss.so.1` | `270fe6e4d430118793d01cac5c6081d0ea9e244cfcf510475bc779bef21b754a` |
 
-Each extracted ELF was compared byte-for-byte with the corresponding file in
-`~/.cache/electron-builder/appimage/appimage-12.0.1/lib/x64`. Each cached ELF
-also matched the corresponding file in the LunaGlyph 1.0.29 x64 AppImage.
+Each extracted ELF matched both the AppImage and
+`~/.cache/electron-builder/appimage/appimage-12.0.1/lib/x64` byte for byte.
 
-The package copyright entries refer to Debian common-license texts GPL-3,
-LGPL-2, and LGPL-2.1. Verbatim copies are included in `common-licenses/`.
+`common-licenses/` includes verbatim copies of the referenced Debian
+GPL-3, LGPL-2 and LGPL-2.1 texts.
 
 Ubuntu source descriptors for the matching package versions:
 

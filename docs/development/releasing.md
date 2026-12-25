@@ -1,19 +1,20 @@
 # Releasing LunaGlyph
 
-Use Node.js `22.23.3` (see [`.node-version`](../../.node-version)) and npm
-`10.9.9` (see `packageManager` in [`package.json`](../../package.json)).
-Install from the committed lockfile with `npm ci`. Run
-`npm audit --package-lock-only --audit-level=high` before packaging; review
-remaining advisories and block releases on unresolved high or critical
-findings that affect the application or release tooling.
+## Check dependencies
 
-When changing Electron, update the archive SHA-256 pins in
-[`electron-builder.yml`](../../electron-builder.yml) from the matching
-official release's `SHASUMS256.txt`. Keep the Electron installer's bundled
-checksum verification enabled. The pinned electron-builder supplies
-checksums for the default NSIS and AppImage tools. The scoped `tar`, `node-gyp`,
-and `semver` overrides in `package.json` cover advisories in the v26 packaging
-graph; remove them once the builder resolves patched versions on its own.
+Use [Node.js 22.23.3](../../.node-version) and [npm 10.9.9](../../package.json).
+Run `npm ci` from the repository root, then
+`npm audit --package-lock-only --audit-level=high`. Review all advisories.
+Block release on unresolved high or critical findings affecting the app
+or release tools.
+
+On Electron upgrades, update the [archive hashes](../../electron-builder.yml)
+from the official release’s `SHASUMS256.txt`. Keep installer verification
+enabled. The pinned electron-builder supplies default NSIS and AppImage tool
+checksums. Retain the scoped `tar`, `node-gyp` and `semver` security overrides
+until the v26 build dependencies resolve to patched versions without them.
+
+## Update the version and artwork
 
 Set the version in `package.json` and `package-lock.json` together. For example:
 
@@ -21,37 +22,30 @@ Set the version in `package.json` and `package-lock.json` together. For example:
 npm version 0.1.0-beta.1 --no-git-tag-version
 ```
 
-Open [`assets/ansi/NI-LOGO1.ANS`](../../assets/ansi/NI-LOGO1.ANS) in LunaGlyph. Update the
-version in the lower-right corner and save the ANSI at its original size of
-64×24 cells. This ANSI file is the editable source for the title screen.
-
-From the repository root, regenerate `app/img/welcome-art.png`. On Linux, use
-the headless wrapper:
+In LunaGlyph, update the lower-right version in the
+[title artwork](../../assets/ansi/NI-LOGO1.ANS). Keep it at 64×24 cells.
+Regenerate `app/img/welcome-art.png` from the repository root on Linux:
 
 ```sh
 bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-welcome-art.js
 ```
 
-Commit the edited ANSI, regenerated PNG, and package version changes together.
-Build and test the installers from that commit. Verify that the title screen
-and **Help → About** both show the new version.
+Commit both artwork files and both package files together.
 
-The illustrated Help screens also ship as PNGs. Edit the `.ans` sources in
-[`assets/ansi/shortcuts/`](../../assets/ansi/shortcuts/) or
-[`assets/ansi/help/`](../../assets/ansi/help/) in LunaGlyph, then run this command
-from the repository root on Linux:
+**Only for illustrated Help changes:** Edit the [shortcuts](../../assets/ansi/shortcuts/)
+or [Help](../../assets/ansi/help/) `.ans` sources in LunaGlyph, then run:
 
 ```sh
 bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-shortcut-art.js
 ```
 
-Review the artwork at its native window size and commit the edited ANSI files
-with the matching PNGs in `app/img/shortcuts/` or `app/img/help/`. About displays
-the running app version separately, so version changes do not require new art.
+Review at native window size. Commit each ANSI with its PNG in
+`app/img/shortcuts/` or `app/img/help/`. About reads the app version separately.
 
-Windows packaging builds the bundled x64 MCP console launcher. Download Zig
-`0.17.1` for the build host and check the archive's SHA-256 before extracting
-it. These pins come from the
+## Build the Windows launcher
+
+Windows packaging builds the x64 MCP console launcher. Before extracting
+Zig `0.17.1`, manually verify the build host’s archive against the
 [official Zig release index](https://ziglang.org/download/index.json):
 
 | Zig archive | SHA-256 |
@@ -63,18 +57,21 @@ it. These pins come from the
 | `zig-x86_64-windows-0.17.1.zip` | `b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e` |
 | `zig-aarch64-windows-0.17.1.zip` | `4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15` |
 
-Put the verified compiler on `PATH` or set `ZIG` to its executable before
-`npm run build-win` or the combined `npm run build`. Installed users do not
-need Zig. Windows packages are x64 only; macOS packages require macOS 13 or
-later.
+Put Zig on `PATH` or set `ZIG` to its executable before `npm run build-win`
+or `npm run build`. Installed users need no compiler.
 
-Once the build passes testing, create a Git tag for the tested commit with the
-matching version, such as `v0.1.0-beta.1`. Create a GitHub release for that tag.
-Attach the tested installers and summarize the changes and known limits. Mark
-alpha and beta builds as pre-releases.
+## Test and publish
 
-Use a new version and tag for each update. Keep published release files unchanged.
-
-Before marking MCP supported on a platform, run the
-[local drawing API release checks](local-drawing-platform-testing.md) against
-the packaged build.
+1. Build and test the release commit: `npm run build-linux` (AppImage),
+   `npm run build-win` (x64 installer and portable) or `npm run build-mac`
+   (universal DMG, macOS 13 or later).
+2. Verify the new version on the title screen and in **Help → About**.
+   Run [packaged MCP checks](local-drawing-platform-testing.md) before
+   claiming platform support.
+3. Tag the tested commit with its version (e.g. `v0.1.0-beta.1`). Create
+   the GitHub release, attach tested builds and list changes and known
+   limits. Mark alpha and beta builds as pre-releases.
+4. For website distribution, publish the verified
+   [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
+   beside the AppImage as **Source for bundled Ubuntu libraries**.
+5. Keep published files unchanged. Give each update a new version and tag.
