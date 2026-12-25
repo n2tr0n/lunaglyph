@@ -6,6 +6,8 @@ as editable ANSI (`.ans`) or share it as a PNG image.
 
 [Read the artist’s guide](docs/user-guide.md)
 
+![LunaGlyph editor displaying its ANSI logo: a crescent moon and its reflection](docs/lunaglyph.png)
+
 For contributors, see the [Linux headless test setup](docs/development/headless-testing.md)
 and the [offline ptt-term replay guide](docs/development/ptt-term-replay.md).
 
