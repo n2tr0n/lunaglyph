@@ -59,6 +59,28 @@ npm start
 The fonts are included. Choose **File → New** to start drawing or **File → Open…**
 to edit existing artwork.
 
+## Get started on Windows
+
+Install Node.js and npm, then open PowerShell in the project folder and run:
+
+```powershell
+npm.cmd ci
+```
+
+Double-click [`winstart.bat`](winstart.bat) to launch LunaGlyph, or run
+`npm.cmd start` from the same folder.
+
+## Get started on macOS
+
+Install Node.js and npm, then open Terminal in the project folder and run:
+
+```sh
+npm ci
+npm start
+```
+
+## Local drawing API
+
 For MCP, use the packaged LunaGlyph executable with `--mcp` (recommended).
 From a source checkout, pass the checkout path and `--mcp` to the local Electron
 executable. See the [MCP setup examples](docs/local-drawing-api.md#connect).
