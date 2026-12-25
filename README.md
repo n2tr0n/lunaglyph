@@ -1,8 +1,11 @@
 # LunaGlyph 月紋
 
-LunaGlyph is a desktop editor for Taiwanese Big5-UAO ANSI art. Draw with texmode characters
-and symbols, colour each half of a character independently, and save your work
-as editable ANSI (`.ans`) or share it as a PNG image.
+LunaGlyph is a desktop editor for Taiwanese Big5-UAO ANSI art. Draw textmode with
+single-cell and double-cell characters from Big5-UAO 2.41. Colour each half of a 
+double-cell character independently. Save yourwork as editable ANSI (`.ans`) or 
+share it as a PNG.
+
+LunaGlyph is in beta. As such some bugs are expected and full PTT compatabity is not proven.
 
 [Read the artist’s guide](docs/user-guide.md)
 
@@ -32,7 +35,7 @@ and the [offline ptt-term replay guide](docs/development/ptt-term-replay.md).
 
 ## What is Big5-UAO?
 
-Big5-UAO (Unicode Add-On) extends Big5, a character encoding widely used in Taiwan for
+Big5-UAO (Unicode-At-On) extends Big5, a character encoding widely used in Taiwan for
 Traditional Chinese and on the PTT Bulletin Board System. It adds Simplified
 Chinese characters and Japanese Kana and Kanji. On PTT, it is used to display
 the system interface and ANSI artwork. Big5 contains most of the familiar
@@ -45,8 +48,8 @@ can read the characters as intended.
 
 ## Get started on Linux
 
-LunaGlyph is in **pre-alpha**. To run it from source, install Node.js and npm,
-then run these commands in the project folder:
+To run LunaGlyph from source, install Node.js and npm, then run these commands
+in the project folder:
 
 ```sh
 npm ci
@@ -62,8 +65,9 @@ executable. See the [MCP setup examples](docs/local-drawing-api.md#connect).
 
 ## Project status
 
-Development and testing focus on Linux. Windows and macOS still need testing.
-Other viewers may show your artwork differently.
+Open beta 1 - core feature set, functionality and performance have been established and tested. 
+Additional testing is ongoing, and v2 features are being planned only. An undefined test period 
+and verified PTT compatability are the significant gates before v1.0 is achieved.
 
 ---
 
