@@ -1,0 +1,71 @@
+{
+  "name": "lunaglyph",
+  "productName": "LunaGlyph",
+  "version": "0.1.0-beta.1",
+  "description": "A Big5-family ANSI art editor for Taiwanese text art",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/n2tr0n/lunaglyph.git"
+  },
+  "main": "app/moebius.js",
+  "scripts": {
+    "test:big5-settings": "electron test/electron/settings-harness.js",
+    "test:big5": "node --test test/big5/*.test.js",
+    "test:big5-banks": "node scripts/test-big5-banks.js",
+    "test:big5-stamp": "electron test/electron/stamp-harness.js",
+    "test:big5-stamp-input": "electron test/electron/stamp-harness.js --input",
+    "test:big5-freehand": "electron test/electron/freehand-harness.js --interaction",
+    "test:big5-freehand-input": "electron test/electron/freehand-harness.js --input",
+    "test:big5-freehand-authentic": "electron test/electron/freehand-harness.js --authentic",
+    "test:big5-colorize": "electron test/electron/colorize-harness.js --interaction",
+    "test:big5-colorize-authentic": "electron test/electron/colorize-harness.js --authentic",
+    "test:big5-render": "electron test/electron/renderer-harness.js",
+    "test:big5-ui": "electron test/electron/ui-harness.js",
+    "test:big5-editing": "electron test/electron/editing-harness.js",
+    "test:big5-selection": "electron test/electron/selection-harness.js --interaction && electron test/electron/selection-harness.js --authentic",
+    "test:big5-local": "electron test/electron/ui-harness.js --workflow",
+    "test:big5-authentic-workflow": "electron test/electron/authentic-workflow-harness.js",
+    "test:big5-runtime": "electron test/electron/runtime-harness.js",
+    "test:local-drawing-api": "scripts/headless-run.sh node --test test/electron/local-drawing-api.test.js",
+    "test:local-drawing-api-win": "node --test test/electron/local-drawing-windows.test.js",
+    "test:big5-electron": "npm run test:big5-runtime && npm run test:big5-render && npm run test:big5-ui && npm run test:big5-editing && npm run test:big5-selection && npm run test:big5-stamp && npm run test:big5-stamp-input && npm run test:big5-freehand && npm run test:big5-freehand-input",
+    "test:big5-tools": "npm run test:big5 && npm run test:big5-electron",
+    "test:big5-workflows": "npm run test:big5-local && npm run test:big5-authentic-workflow",
+    "test:big5-all": "timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5 && timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-electron && timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-workflows",
+    "compare:big5": "electron test/electron/renderer-harness.js --compare",
+    "assess:big5-corpus": "electron test/electron/corpus-harness.js --mode assess",
+    "test:big5-corpus": "electron test/electron/corpus-harness.js --mode verify",
+    "start": "electron .",
+    "profile:big5": "electron scripts/profile-big5.js",
+    "build:mcp-win": "node scripts/build-windows-mcp.js",
+    "prebuild": "npm run build:mcp-win",
+    "build": "electron-builder -mwl",
+    "build-mac": "node_modules/.bin/electron-builder -m",
+    "prebuild-win": "npm run build:mcp-win",
+    "build-win": "electron-builder -w",
+    "build-linux": "node_modules/.bin/electron-builder -l",
+    "rebuild": "node_modules/.bin/electron-builder node-gyp-rebuild"
+  },
+  "author": "Paul Lopez",
+  "license": "Apache-2.0",
+  "packageManager": "npm@10.9.9",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1",
+    "upng-js": "2.1.0"
+  },
+  "dependencies": {
+    "@electron/remote": "2.1.4",
+    "json5": "2.2.3",
+    "minimist": "1.2.8"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "@electron/rebuild": {
+        "node-gyp": "13.2.0"
+      },
+      "semver@~7.7.3": "7.8.6",
+      "tar": "8.2.0"
+    }
+  }
+}

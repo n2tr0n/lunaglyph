@@ -1,0 +1,80 @@
+# Modified for LunaGlyph: package only application inputs and release notices.
+directories:
+  output: dist
+  buildResources: assets/icons
+appId: io.github.n2tr0n.lunaglyph
+productName: LunaGlyph
+copyright: Copyright © 2026 Paul Lopez
+icon: icon.png
+electronDownload:
+  # From the Electron release SHASUMS256.txt. Update with package.json.
+  checksums:
+    electron-v45.8.2-darwin-arm64.zip: 4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e
+    electron-v45.8.2-darwin-x64.zip: 5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f
+    electron-v45.8.2-linux-arm64.zip: 95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc
+    electron-v45.8.2-linux-x64.zip: fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3
+    electron-v45.8.2-win32-x64.zip: 995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
+extraResources:
+  - from: docs/user-guide.md
+    to: docs/user-guide.md
+  - from: docs/local-drawing-api.md
+    to: docs/local-drawing-api.md
+files:
+  - app/**/*
+  - "!app/fonts/roboto/README.md"
+  - LICENSE.md
+  - scripts/build-big5-uao-profile.js
+  - third-party/ruby/{BSDL,COPYING,LEGAL,README.md}
+  - third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}
+  # Keep the normal-launch paths for the five pinned font binaries.
+  - from: assets/fonts
+    to: assets/fonts
+    filter:
+      - uming.ttc
+      - NotoSerifCJKtc-Regular.otf
+      - DejaVuSans.ttf
+      - DejaVuSansMono.ttf
+      - LXGWWenKaiMonoTC-Light.ttf
+      - "licenses/**/*"
+asarUnpack:
+  - "assets/fonts/licenses/**/*"
+  - "third-party/ruby/{BSDL,COPYING,LEGAL,README.md}"
+  - "third-party/mozilla/{big5.ut,MPL-2.0.txt,README.md}"
+fileAssociations:
+  - ext: .ans
+    name: ANSI Art
+    role: Editor
+mac:
+  artifactName: ${productName}.dmg
+  category: public.app-category.graphics-design
+  # Keep the original runtime notices inside the .app in the DMG.
+  extraResources:
+    - from: node_modules/electron/dist/LICENSE
+      to: LICENSE.electron.txt
+    - from: node_modules/electron/dist/LICENSES.chromium.html
+      to: LICENSES.chromium.html
+  target:
+  - target: dmg
+    arch: [universal]
+  darkModeSupport: true
+win:
+  artifactName: ${productName}.Setup.exe
+  extraResources:
+    - from: dist/windows-mcp/lunaglyph-mcp.exe
+      to: lunaglyph-mcp.exe
+  target:
+  - target: nsis
+    arch: [x64]
+  - target: portable
+    arch: [x64]
+portable:
+  artifactName: ${productName}.exe
+linux:
+  artifactName: ${productName}.${ext}
+  target:
+  - target: appImage
+  description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing and PNG export.
+  category: Graphics
+  extraResources:
+    - from: third-party/appimage/notices
+      to: third-party/appimage

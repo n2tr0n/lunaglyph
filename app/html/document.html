@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang = "en">
+    <head>
+        <meta charset = "UTF-8">
+        <link rel = "stylesheet" href = "../css/global.css">
+        <link rel = "stylesheet" href = "../css/document.css">
+        <title>Untitled</title>
+        <script>require("../controller.js");</script>
+    </head>
+    <body class = "dark">
+        <div id = "sidebar"></div>
+        <div id= "preview">
+            <div id = "view_frame" class = "hidden"></div>
+        </div>
+        <div id = "toolbar"></div>
+        <div id = "viewport">
+            <div id = "canvas_container">
+                <div id = "ice_color_container"></div>
+                <div id = "blink_off_container"></div>
+                <div id = "blink_on_container"></div>
+                <div id = "reference_image"></div>
+                <svg id = "big5-drawing-grid" class = "hidden" aria-hidden = "true"></svg>
+                <div id = "editing_layer"></div>
+                <div id = "guide" class = "hidden"></div>
+                <div id = "drawing_grid" class = "hidden"></div>
+            </div>
+        </div>
+        <div id = "statusbar">
+            <div id = "mid_info">
+                <div id = "dimensions"><span id = "columns">0</span> Column<span id = "columns_s">s</span> × <span id = "rows">0</span> Row<span id = "rows_s">s</span></div>
+            </div>
+            <div id = "right_info">
+                <div id = "font_name"></div>
+                <div id = "cursor_position">Ln <span id="cursor_y">0</span>, Col <span id="cursor_x">0</span></div>
+                <div id = "insert_mode"></div>
+            </div>
+        </div>
+        <div id = "zoom"></div>
+    </body>
+</html>

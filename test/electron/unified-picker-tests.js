@@ -1,0 +1,191 @@
+const assert = require("node:assert/strict");
+const {createCharacterBankView} = require("../../app/big5/character-bank-view");
+const {emptyPersonalProfile} = require("../../app/big5/personal-banks");
+const {openChooser, selectCollection, commitCollection, toggleFavourite} = require("./chooser-controls");
+
+// Catches choice-on-hover, stale preview publication and stale mutation state rollback.
+async function interactionChecks({catalog, rendering}) {
+    const root = document.createElement("div"); document.body.append(root);
+    const pending = [], operations = [], choices = [], activations = [];
+    const state = {...emptyPersonalProfile(), favourites: ["41"]};
+    const view = createCharacterBankView({root, catalog, rendering, personalState: state,
+        renderGlyph: request => new Promise(resolve => pending.push({request, resolve})),
+        onSelect: choice => choices.push(choice), onActivate: choice => activations.push(choice),
+        onPersonalOperation: operation => new Promise(resolve => operations.push({operation, resolve}))});
+    const turn = () => new Promise(resolve => setTimeout(resolve, 0));
+    selectCollection("all", root); await turn();
+    assert.equal(root.querySelectorAll("[data-favourite-action]").length, 0, "glyphs have no separate star-button column");
+    const tile = key => root.querySelector(`[data-grid-entry][data-key="${key}"]`);
+    assert.equal(tile("41").hasAttribute("title"), false, "ordinary modal glyphs omit redundant native tooltips");
+    assert.match(tile("41").getAttribute("aria-label"), /41/, "ordinary glyph keeps accessible exact identity");
+    assert.ok([...root.querySelectorAll("[data-glyph]")].some(node => node.title.length > 0), "toolbar glyph titles remain unchanged");
+    tile("41").dispatchEvent(new Event("mouseenter")); await turn();
+    const old = pending.at(-1);
+    tile("42").focus(); await turn();
+    const latest = pending.at(-1);
+    const canvas = key => { const c = document.createElement("canvas"); c.width = 10; c.height = 20; c.dataset.identity = key; c.getContext("2d").fillRect(0, 0, 1, 1); return c; };
+    latest.resolve({canvas: canvas("42")}); await turn();
+    old.resolve({canvas: canvas("41")}); await turn();
+    assert.equal(root.querySelector("[data-entry-preview] canvas")?.dataset.identity, "42", "old hover cannot overwrite newer focused preview");
+    assert.deepEqual(choices, []); assert.deepEqual(activations, []);
+    assert.equal(root.querySelector("[data-entry-details]").textContent, "Bytes 42");
+    const before = view.snapshot();
+    toggleFavourite("42", root); toggleFavourite("42", root);
+    assert.equal(operations.length, 1, "duplicate in-flight toggles submit only once");
+    assert.deepEqual(operations[0].operation, {type: "favouriteAdd", key: "42"});
+    operations[0].resolve({ok: true, state: {...state, favourites: ["41", "42"]}}); await turn();
+    assert.equal(tile("42").dataset.favourite, "true");
+    tile("42").focus(); await turn();
+    pending.at(-1).resolve({canvas: canvas("42")}); await turn();
+    const preview = root.querySelector("[data-entry-preview]");
+    assert.equal(preview.dataset.favourite, "true");
+    assert.equal(getComputedStyle(preview.querySelector("canvas")).filter, "invert(1)");
+    assert.equal(preview.querySelector("canvas").getContext("2d").getImageData(0, 0, 1, 1).data[3], 255, "inversion leaves canvas backing pixels unchanged");
+    assert.deepEqual(pending.at(-1).request.attrs, [{fg: 7, bg: 0}], "inversion never swaps renderer attrs");
+    assert.deepEqual(view.snapshot(), before);
+    tile("41").dispatchEvent(new KeyboardEvent("keydown", {key: "F10", shiftKey: true, bubbles: true, cancelable: true}));
+    assert.deepEqual(operations[1].operation, {type: "favouriteRemove", key: "41"});
+    root.querySelector("[data-chooser-cancel]").click();
+    selectCollection("all", root);
+    operations[1].resolve({ok: true, state: {...state, favourites: []}}); await turn();
+    assert.equal(tile("41").dataset.favourite, "true", "closed/reopened chooser rejects old mutation completion");
+    toggleFavourite("42", root);
+    view.updatePersonal({...state, favourites: ["41", "43"]});
+    operations[2].resolve({ok: true, state: {...state, favourites: ["41", "42"]}}); await turn();
+    assert.equal(tile("43").dataset.favourite, "true", "peer update is not rolled back by old mutation result");
+    view.update({blockedReasons: ["fixture"]}); toggleFavourite("44", root);
+    assert.equal(operations.length, 3, "blocked synthetic context menu cannot mutate");
+    view.update({blockedReasons: []}); toggleFavourite("44", root);
+    view.dispose(); operations[3].resolve({ok: true, state}); await turn();
+    assert.equal(root.childElementCount, 0, "late mutation cannot resurrect disposed picker");
+    root.remove();
+
+    const aliasRoot = document.createElement("div"); document.body.append(aliasRoot);
+    const a = {key: "a140", bytes: [161, 64], width: 2, unicode: "一", available: true};
+    const b = {...a, key: "a141", bytes: [161, 65]};
+    const missing = {...a, key: "a142", bytes: [161, 66], available: false, reason: "MISSING_GLYPH"};
+    const failed = {...a, key: "a143", bytes: [161, 67]};
+    const aliases = {...catalog, all: [a, b, missing, failed], drawing: [a, b], blockBanks: null,
+        groups: Object.fromEntries(Object.keys(catalog.groups).map(key => [key, [a, b]]))};
+    let aliasState = {...emptyPersonalProfile(), favourites: [a.key, missing.key]};
+    const aliasOperations = [], aliasChoices = [];
+    const aliasView = createCharacterBankView({root: aliasRoot, catalog: aliases, rendering, personalState: aliasState,
+        renderGlyph: async ({bytes}) => {
+            if (bytes[1] === 67) throw Error("fixture modal raster failure");
+            const c = document.createElement("canvas"); c.width = 20; c.height = 20; return {canvas: c};
+        },
+        onSelect: choice => aliasChoices.push(choice),
+        onPersonalOperation: async operation => {
+            aliasOperations.push(operation);
+            aliasState = {...aliasState, favourites: [...aliasState.favourites, operation.key]};
+            return {ok: true, state: aliasState};
+        }});
+    selectCollection("all", aliasRoot); await turn();
+    const aliasTile = key => aliasRoot.querySelector(`[data-grid-entry][data-key="${key}"]`);
+    assert.equal(aliasTile(a.key).dataset.favourite, "true");
+    assert.equal(aliasTile(b.key).dataset.favourite, "false", "Unicode aliases retain independent exact-byte favourite status");
+    aliasTile(a.key).classList.add("chosen");
+    assert.equal(getComputedStyle(aliasTile(a.key)).outlineColor, "rgb(103, 182, 222)", "blue selection is independent of inverted favourite presentation");
+    toggleFavourite(missing.key, aliasRoot); await turn();
+    assert.deepEqual(aliasOperations, [], "unavailable retained identity cannot be re-added or made placeable by picker context menu");
+    assert.equal(aliasTile(missing.key).disabled, true);
+    assert.match(aliasTile(missing.key).title, /Unavailable: pinned font has no glyph/, "real unavailable diagnostics remain");
+    assert.match(aliasTile(failed.key).title, /Preview unavailable: fixture modal raster failure/, "real raster-failure diagnostics remain");
+    toggleFavourite(b.key, aliasRoot); await turn();
+    assert.deepEqual(aliasOperations, [{type: "favouriteAdd", key: "a141"}]);
+    assert.equal(aliasTile(a.key).dataset.favourite, "true", "adding a byte alias never toggles its Unicode twin");
+    aliasTile(b.key).click();
+    assert.deepEqual(aliasChoices, [{bytes: [161, 65], profileHash: catalog.profileHash}]);
+    assert.equal(aliasView.snapshot().chooserOpen, false);
+    aliasView.dispose(); aliasRoot.remove();
+}
+
+async function run({catalog, profile, renderer, rendering}) {
+    const root = document.createElement("div"); document.body.append(root);
+    const id = "a".repeat(32), chosen = [], nav = [], personalNav = [], assigned = [];
+    const personal = {...emptyPersonalProfile(), favourites: [...Array.from({length: 110}, (_, i) => catalog.all[i].key)],
+        banks: [{id, name: "Sparse", slots: [null, "41", ...Array(10).fill(null)]}]};
+    const view = createCharacterBankView({root, catalog, rendering, personalState: personal,
+        renderGlyph: async () => ({canvas: document.createElement("canvas")}),
+        onSelect: item => chosen.push(item), onNavigation: item => nav.push(item), onPersonalNavigation: item => personalNav.push(item)});
+    const changePage = value => { const input = root.querySelector("[data-grid-page-input]"); input.value = String(value); input.dispatchEvent(new Event("change")); };
+    const cancel = () => root.querySelector("[data-chooser-cancel]").click();
+    const origin = view.snapshot();
+    selectCollection("all", root);
+    // Independent profile byte identities, not the catalogue builder under test.
+    const expected = profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), seen = [];
+    const max = Number(root.querySelector("[data-grid-page-input]").max);
+    for (let page = 1; page <= max; page++) {
+        changePage(page);
+        for (const node of root.querySelectorAll("[data-grid-entry]")) {
+            seen.push(node.dataset.key);
+            assert.equal(node.disabled, !renderer.glyphStatus([...Buffer.from(node.dataset.key, "hex")]).available, `All characters retains independent font availability for ${node.dataset.key}`);
+        }
+    }
+    assert.deepEqual(seen, expected, "All characters exposes every active-profile encoded identity across all pages, including unavailable glyphs and byte aliases");
+    const menu = root.querySelector("[data-bank-group]");
+    assert.equal([...menu.options].filter(option => option.textContent === "All characters").length, 1);
+    assert.equal([...menu.options].some(option => option.textContent === "All scripts"), false);
+    for (const value of ["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative", "han", "hiragana", "katakana", "bopomofo", "other", "personal:favourites", `personal:bank:${id}`]) {
+        selectCollection(value, root);
+        assert.equal(menu.value, value.startsWith("personal:") ? value : "all", `Bank browses ${value}`);
+        assert.equal(root.querySelector("[data-script-filter]").value, value.startsWith("personal:") ? "all" : value, `Type browses ${value}`);
+    }
+    assert.deepEqual(nav, []); assert.deepEqual(personalNav, []); assert.deepEqual(chosen, []);
+    cancel(); assert.deepEqual(view.snapshot(), origin, "Cancel restores origin after browsing all collection types");
+    commitCollection("personal:favourites", root, "30");
+    assert.equal(root.querySelector("[data-bank-page-input]").value, "2");
+    commitCollection(`personal:bank:${id}`, root, "41");
+    assert.equal(view.snapshot().chooserOpen, false, "choosing a sparse custom entry closes and commits the chooser");
+    assert.deepEqual(view.getBankSlot(1).bytes, [65], "personal choice preserves null-slot positions");
+    assert.equal(view.getBankSlot(0), null); assert.equal(personalNav.at(-1).bankId, id);
+    selectCollection("personal:favourites", root);
+    assert.equal(root.querySelector("[data-bank-page-input]").value, "2", "choosing a custom slot must not reset the remembered favourites page");
+    cancel();
+    const before = {snapshot: view.snapshot(), source: view.getActiveSource(), nav: nav.length, personalNav: personalNav.length, chosen: chosen.length};
+    assert.equal(view.openAssignmentChooser({onChoose: key => assigned.push(key)}), true);
+    selectCollection("personal:favourites", root); changePage(2);
+    selectCollection(`personal:bank:${id}`, root);
+    const type = root.querySelector("[data-script-filter]");
+    type.value = "han"; type.dispatchEvent(new Event("change"));
+    assert.equal(root.querySelectorAll("[data-grid-entry]").length, 0, "personal Type filter does not invent entries from the global catalogue");
+    type.value = "ascii"; type.dispatchEvent(new Event("change"));
+    root.querySelector('[data-grid-entry][data-key="41"]').click();
+    assert.deepEqual(assigned, ["41"], "assignment can choose exact personal encoded entries without changing artwork navigation");
+    assert.equal(view.getActiveSource(), before.source); assert.deepEqual(view.snapshot(), before.snapshot);
+    assert.equal(nav.length, before.nav); assert.equal(personalNav.length, before.personalNav); assert.equal(chosen.length, before.chosen, "assignment invokes only its callback");
+    // High All page must never leak into a one-grid personal source.
+    selectCollection("all", root); changePage(max);
+    selectCollection("personal:favourites", root); changePage(2);
+    view.updatePersonal({...personal, favourites: ["41"], banks: []});
+    assert.equal(root.querySelector("[data-grid-page-input]").value, "1", "peer shrink clamps chooser page");
+    selectCollection("personal:favourites", root);
+    view.updatePersonal({...personal, favourites: [], banks: []});
+    assert.equal(root.querySelectorAll("[data-grid-entry]").length, 0);
+    assert.equal(root.querySelector("[data-bank-group]").disabled, false, "empty personal source retains collection access");
+    root.querySelector("[data-bank-page-input]").focus();
+    assert.ok(root.querySelector("[data-chooser]").contains(document.activeElement), "empty chooser still traps focus");
+    cancel();
+    assert.equal(view.getActiveSource(), "personal:favourites", "cancel cannot restore a peer-deleted bank");
+    openChooser(root); selectCollection("all", root); cancel();
+    view.dispose(); root.remove();
+
+    const shrinkRoot = document.createElement("div"); document.body.append(shrinkRoot);
+    let shrinking = {...emptyPersonalProfile(), favourites: Array.from({length: 13}, (_, i) => (32 + i).toString(16))};
+    const shrinkView = createCharacterBankView({root: shrinkRoot, catalog, rendering, personalState: shrinking,
+        renderGlyph: async () => ({canvas: document.createElement("canvas")}),
+        onPersonalOperation: async operation => {
+            shrinking = {...shrinking, favourites: shrinking.favourites.filter(key => key !== operation.key)};
+            return {ok: true, state: shrinking};
+        }});
+    commitCollection("personal:favourites", shrinkRoot, "2c");
+    assert.equal(shrinkRoot.querySelector("[data-bank-page-input]").value, "2");
+    openChooser(shrinkRoot);
+    toggleFavourite("2c", shrinkRoot);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(shrinkRoot.querySelector("[data-bank-page-input]").value, "1", "removing the last favourite on a bank page repairs the active page before repainting");
+    shrinkRoot.querySelector("[data-chooser-cancel]").click();
+    assert.equal(shrinkRoot.querySelector("[data-bank-page-input]").value, "1", "Cancel cannot restore a now-out-of-range personal page");
+    shrinkView.dispose(); shrinkRoot.remove();
+}
+module.exports = {run, interactionChecks};

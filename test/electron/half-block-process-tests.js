@@ -1,0 +1,35 @@
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const {app}=require('electron');require('../../app/big5/runtime').configureSoftwareRuntime(app);
+app.setAppPath(path.resolve(__dirname,'../..'));
+fs.mkdirSync('/tmp/opencode/half-block',{recursive:true});
+const dir=fs.mkdtempSync('/tmp/opencode/half-block/input-');app.setPath('userData',path.join(dir,'user'));
+const watchdog=setTimeout(()=>{console.error('Half Block timeout');app.exit(1);},115000);
+app.whenReady().then(async()=>{
+    const win=await require('../../app/moebius').new_document_window({backend:'big5',configPath:path.resolve(process.env.MOEB5_LOCAL_CONFIG)});
+    const d=await require('./half-block-driver').createDriver(win),{js,idle,state,status,command,click,stroke,colors}=d;
+    await idle();win.show();win.focus();await click('#big5-tool-draw');
+    const boundary=await js(`${d.controller}.then(async ui=>{let reads=0;const accessor={};Object.defineProperty(accessor,'type',{enumerable:true,get(){reads++;return 'beginHalfBlock';}});const proxy=new Proxy({}, {get(){reads++;return 'beginHalfBlock';},getPrototypeOf(){reads++;return Object.prototype;},ownKeys(){reads++;return [];},getOwnPropertyDescriptor(){reads++;return undefined;}});const results=[];for(const value of [accessor,proxy])results.push(await ui.command(value));return {reads,results:results.map(r=>({ok:r.ok,code:r.error?.code}))};})`);
+    assert.deepEqual(boundary,{reads:0,results:[{ok:false,code:'INVALID_COMMAND'},{ok:false,code:'INVALID_COMMAND'}]},`controller rejects accessors/proxies before any routing traversal: ${JSON.stringify(boundary)}`);
+    const unavailable=await js(`(()=>{const root=document.createElement('div'),view=require(${JSON.stringify(path.resolve('app/big5/draw-bar-view.js'))}).createDrawBarView({root,palette:[],rendering:{},renderGlyph:()=>{},isAllowed:()=>true});view.update({entry:null,attrs:[],split:false,right:{fg:7,bg:0},disabled:false,active:false,halfBlockAvailable:false});const n=root.querySelector('#big5-draw-half-block'),result={disabled:n.disabled,title:n.title};view.dispose();return result;})()`);
+    assert.equal(unavailable.disabled,true);assert.match(unavailable.title,/active profile.*half.*full/i,'missing repertoire has a resource-specific explanation');
+    const height=await js("document.getElementById('big5-panel').getBoundingClientRect().height");
+    assert.equal(await js("document.getElementById('big5-draw-half-block').disabled"),false,'Draw Half Block enabled');
+    await click('#big5-drawing-split');await colors(14,4);await click('#big5-draw-half-block');
+    assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-half-block');
+    assert.equal(await js("document.getElementById('big5-panel').getBoundingClientRect().height"),height);
+    assert.deepEqual(await js("['glyph','paint-fg','paint-bg','half-block','replace'].map(id=>document.getElementById('big5-draw-'+id).disabled)"),[true,true,true,false,false]);
+    assert.equal(await js("document.getElementById('big5-drawing-split').disabled"),true);
+    const before=await status();await stroke([2,2],[2,3]);const painted=await status();
+    assert.deepEqual(painted.state.cells[82],{owner:82,bytes:[0xa2,0x69],fg:14,bg:0,blink:false});
+    assert.deepEqual(painted.state.cells[83],{owner:82,bytes:null,fg:0,bg:0,blink:false});
+    await command({type:'undo'});assert.deepEqual(await status(),{...before,canRedo:true});await command({type:'redo'});assert.deepEqual(await status(),painted);
+    await stroke([4,2],[4,3],'right');assert.equal((await state()).cells[84].fg,4);
+    await click('#big5-tool-eyedropper');await stroke([2,2]);assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-half-block');
+    for(const family of ['line','rectangle','ellipse']) {await click('#big5-tool-'+family);assert.equal(await js(`document.getElementById('big5-${family}-half-block').disabled`),false);}
+    await click('#big5-tool-draw');await click('#big5-draw-half-block');
+    assert.equal(await js("document.getElementById('big5-draw-half-block').getAttribute('aria-pressed')"),'true');
+    await require('./half-block-race-checks').run(d,dir);
+    await require('./half-block-raster-checks').run(d);
+    console.log('PASS Half Block production controls, both buttons, physical halves, exact history, Eyedropper and required races/pixels',process.env.MOEB5_LOCAL_CONFIG);
+    win.destroy();clearTimeout(watchdog);app.exit(0);
+}).catch(e=>{console.error(e);clearTimeout(watchdog);app.exit(1);});

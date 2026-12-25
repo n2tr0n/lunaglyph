@@ -1,0 +1,1 @@
+require("./freehand-faults").install();

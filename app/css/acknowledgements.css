@@ -1,0 +1,32 @@
+/* Modified for LunaGlyph: style the scrollable credits and notices. */
+#third-party-notices {
+    min-height: 100%;
+    background: var(--dark-mid-color);
+    color: white;
+}
+
+header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 24px;
+    background: var(--dark-view-color);
+}
+
+h1 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+main {
+    padding: 0 24px 16px;
+    line-height: 1.5;
+    user-select: text;
+}
+
+li + li {
+    margin-top: 8px;
+}

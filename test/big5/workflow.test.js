@@ -1,0 +1,22 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {profile, rendering} = require("./helpers");
+const {importAnsi} = require("../../app/big5/import");
+const {applyOperation} = require("../../app/big5/operations");
+const {createHistory} = require("./fixtures/history");
+const {encodeAnsi} = require("../../app/big5/ansi-write");
+const {assertAnsiGrid} = require("../ansi-grid.cjs");
+test("ordinary/split/ASCII/Han/alias panel survives ANSI save and reopen", () => {
+    const p = profile(), r = rendering();
+    const raw = Buffer.from([65, 0xa4, 0x40, 0xa2, 27, 91, 51, 49, 59, 52, 52, 109, 0xcc, 32, 32, 32]);
+    const initial = importAnsi(raw, p, r), h = createHistory(initial);
+    const edit = op => h.commit(applyOperation(h.snapshot(), op, p));
+    edit({type: "place", x: 5, y: 0, bytes: [0xa2, 0xab], attrs: [{fg: 9, bg: 4, blink: false}, {fg: 14, bg: 2, blink: false}]});
+    edit({type: "colors", x: 4, y: 0, target: "split", attrs: [{fg: 1, bg: 2}, {fg: 15, bg: 7}]});
+    const changed = h.snapshot(); h.undo(); h.redo(); assert.deepEqual(h.snapshot(), changed);
+    assert.deepEqual(h.snapshot().cells[3].bytes, [0xa2, 0xcc]);
+    const reopened = importAnsi(encodeAnsi(changed, {profile:p,rendering:r}), p, r);
+    assertAnsiGrid(changed.cells, reopened.cells);
+    const fresh = createHistory(reopened); fresh.commit(applyOperation(fresh.snapshot(), {type: "colors", x: 3, y: 0, target: "left", bg: 3}, p));
+    fresh.undo(); assert.deepEqual(fresh.snapshot().cells, reopened.cells); assert.equal(fresh.isDirty(), false);
+});

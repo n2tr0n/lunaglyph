@@ -1,0 +1,77 @@
+# Releasing LunaGlyph
+
+## Check dependencies
+
+Use [Node.js 22.23.3](../../.node-version) and [npm 10.9.9](../../package.json).
+Run `npm ci` from the repository root, then
+`npm audit --package-lock-only --audit-level=high`. Review all advisories.
+Block release on unresolved high or critical findings affecting the app
+or release tools.
+
+On Electron upgrades, update the [archive hashes](../../electron-builder.yml)
+from the official release’s `SHASUMS256.txt`. Keep installer verification
+enabled. The pinned electron-builder supplies default NSIS and AppImage tool
+checksums. Retain the scoped `tar`, `node-gyp` and `semver` security overrides
+until the v26 build dependencies resolve to patched versions without them.
+
+## Update the version and artwork
+
+Set the version in `package.json` and `package-lock.json` together. For example:
+
+```sh
+npm version 0.1.0-beta.1 --no-git-tag-version
+```
+
+In LunaGlyph, update the lower-right version in the
+[title artwork](../../assets/ansi/NI-LOGO1.ANS). Keep it at 64×24 cells.
+Regenerate `app/img/welcome-art.png` from the repository root on Linux:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-welcome-art.js
+```
+
+Commit both artwork files and both package files together.
+
+**Only for illustrated Help changes:** Edit the [shortcuts](../../assets/ansi/shortcuts/)
+or [Help](../../assets/ansi/help/) `.ans` sources in LunaGlyph, then run:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-shortcut-art.js
+```
+
+Review at native window size. Commit each ANSI with its PNG in
+`app/img/shortcuts/` or `app/img/help/`. About reads the app version separately.
+
+## Build the Windows launcher
+
+Windows packaging builds the x64 MCP console launcher. Before extracting
+Zig `0.17.1`, manually verify the build host’s archive against the
+[official Zig release index](https://ziglang.org/download/index.json):
+
+| Zig archive | SHA-256 |
+| --- | --- |
+| `zig-x86_64-linux-0.17.1.tar.xz` | `3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a` |
+| `zig-aarch64-linux-0.17.1.tar.xz` | `a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795` |
+| `zig-x86_64-macos-0.17.1.tar.xz` | `9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7` |
+| `zig-aarch64-macos-0.17.1.tar.xz` | `75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d` |
+| `zig-x86_64-windows-0.17.1.zip` | `b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e` |
+| `zig-aarch64-windows-0.17.1.zip` | `4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15` |
+
+Put Zig on `PATH` or set `ZIG` to its executable before `npm run build-win`
+or `npm run build`. Installed users need no compiler.
+
+## Test and publish
+
+1. Build and test the release commit: `npm run build-linux` (AppImage),
+   `npm run build-win` (x64 installer and portable) or `npm run build-mac`
+   (universal DMG, macOS 13 or later).
+2. Verify the new version on the title screen and in **Help → About**.
+   Run [packaged MCP checks](local-drawing-platform-testing.md) before
+   claiming platform support.
+3. Tag the tested commit with its version (e.g. `v0.1.0-beta.1`). Create
+   the GitHub release, attach tested builds and list changes and known
+   limits. Mark alpha and beta builds as pre-releases.
+4. For website distribution, publish the verified
+   [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
+   beside the AppImage as **Source for bundled Ubuntu libraries**.
+5. Keep published files unchanged. Give each update a new version and tag.

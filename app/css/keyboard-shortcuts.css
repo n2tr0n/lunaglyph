@@ -1,0 +1,52 @@
+body {
+    margin: 0;
+    background: #000000;
+    color: #e6e8ec;
+    font-family: "Courier New", Courier, monospace;
+}
+
+.shortcut-art-frame {
+    position: relative;
+    max-width: 800px;
+    aspect-ratio: 10 / 7;
+    margin: 0 auto;
+}
+#shortcut-art img:not([hidden]) {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+}
+.shortcut-message {
+    position: absolute;
+    top: 45%;
+    width: 100%;
+    margin: 0;
+    text-align: center;
+}
+.art-pager {
+    position: absolute;
+    top: 92.857%; /* Row 27 of 28. */
+    height: 3.571%;
+    width: 12.5%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #00ffff;
+    font: inherit;
+    cursor: pointer;
+}
+#shortcut-prev { left: 5%; text-align: left; }
+#shortcut-next { right: 1.25%; text-align: center; }
+.art-pager:disabled { color: #808080; cursor: default; }
+.shortcut-art-frame.has-image .art-pager { color: transparent; }
+.art-pager:focus-visible { outline: 1px solid #ffff00; }
+.shortcut-page-status {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}

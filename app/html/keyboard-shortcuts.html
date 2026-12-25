@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Keyboard Shortcuts</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/keyboard-shortcuts.css">
+    <script src="../windows/keyboard-shortcuts.js" defer></script>
+</head>
+<body>
+    <main id="shortcut-art-view" class="shortcut-art-frame" aria-label="LunaGlyph illustrated keyboard shortcuts">
+        <div id="shortcut-art">
+            <img src="../img/shortcuts/drawing.png" width="800" height="560" alt="Drawing and character banks" hidden>
+            <img src="../img/shortcuts/editing.png" width="800" height="560" alt="Editing and selection" hidden>
+            <img src="../img/shortcuts/floating.png" width="800" height="560" alt="Floating blocks" hidden>
+            <img src="../img/shortcuts/workspace.png" width="800" height="560" alt="Files, view and reference" hidden>
+            <img src="../img/shortcuts/dialogs.png" width="800" height="560" alt="Dialogs and macOS" hidden>
+        </div>
+        <p id="shortcut-loading" class="shortcut-message" role="status" hidden>Loading…</p>
+        <p id="shortcut-art-error" class="shortcut-message" role="status" hidden>This shortcut image is unavailable.</p>
+        <button id="shortcut-prev" class="art-pager" type="button" aria-label="Previous page" disabled>← PREV</button>
+        <button id="shortcut-next" class="art-pager" type="button" aria-label="Next page">NEXT →</button>
+        <span id="shortcut-page" class="shortcut-page-status" role="status"></span>
+    </main>
+</body>
+</html>

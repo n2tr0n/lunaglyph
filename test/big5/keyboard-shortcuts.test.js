@@ -1,0 +1,65 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const {createRequire} = require("node:module");
+const vm = require("node:vm");
+const path = require("node:path");
+
+function loadMenu(platform) {
+    const buildFromTemplate = items => ({items, getMenuItemById(id) {
+        for (const item of items) {
+            if (item.id === id) return item;
+            const found = item.submenu && buildFromTemplate(item.submenu).getMenuItemById(id);
+            if (found) return found;
+        }
+    }});
+    const module = {exports: {}}, events = [];
+    const file = path.resolve(__dirname, "../../app/menu.js");
+    const menuRequire = createRequire(file);
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), {
+        module, process: {platform},
+        require: name => name === "electron" ? {Menu: {buildFromTemplate}} : menuRequire(name)
+    });
+    module.exports.on("show_keyboard_shortcuts", () => events.push("show"));
+    return {menu: module.exports.document_menu({id: 1, send() {}}, false), events};
+}
+
+for (const platform of ["linux", "darwin", "win32"]) {
+    test(`Help opens Keyboard Shortcuts without a native accelerator on ${platform}`, () => {
+        const {menu, events} = loadMenu(platform);
+        const help = menu.items.find(item => item.label === "Help").submenu;
+        const item = help.find(entry => entry.id === "keyboard_shortcuts");
+        assert.equal(item.label, "Keyboard Shortcuts");
+        assert.equal(item.accelerator, undefined);
+        item.click();
+        assert.deepEqual(events, ["show"]);
+    });
+}
+
+test("Editable Big5 shortcut pages retain their dimensions and show the current controls", async () => {
+    const root = path.resolve(__dirname, "../..");
+    const {loadLocalConfig} = require("../../app/big5/profile-config");
+    const {importAnsi} = require("../../app/big5/import");
+    const {rendering} = require("./helpers");
+    const {profile} = await loadLocalConfig(path.join(root, "app/big5/data/private-slots-default-config.json"));
+    for (const [page, number, labels] of [
+        ["drawing", 1, ["DRAWING & CHARACTER BANKS", "F1-F12", "P+[ / P+]"]],
+        ["editing", 2, ["Copy selection/cell", "Paste cell / block", "Clear selection", "Extend to row edge"]],
+        ["floating", 3, ["FLOATING BLOCKS", "Stamp; keep floating", "Switch to Underneath", "Return to Over"]],
+        ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab"]],
+        ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H"]],
+    ]) {
+        const file = path.join(root, "assets", "ansi", "shortcuts", `${page}.ans`);
+        const state = importAnsi(fs.readFileSync(file), profile, rendering());
+        assert.deepEqual([state.columns, state.rows], [80, 28]);
+        assert.deepEqual(state.source.diagnostics, []);
+        const text = state.cells.map(({bytes}) =>
+            bytes?.length === 1 ? String.fromCharCode(bytes[0]) : " ").join("");
+        assert.ok(text.includes(`PAGE ${number} / 5`), `${page} has its page number`);
+        const diamonds = state.cells.slice(26 * 80, 27 * 80)
+            .filter(cell => cell.bytes?.[0] === 0xa1 && cell.bytes[1] === 0xbb);
+        assert.deepEqual(diamonds.map(cell => cell.fg), [1, 2, 3, 4, 5].map(index => index === number ? 11 : 8));
+        for (const label of labels) assert.ok(text.includes(label), `${page} includes ${label}`);
+    }
+});

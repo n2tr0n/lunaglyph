@@ -1,0 +1,207 @@
+:root {
+    --sidebar-width: 48px;
+    --toolbar-height: 48px;
+    --statusbar-height: 22px;
+    --preview-width: 300px;
+}
+body:has(#preview[hidden]) {
+    --preview-width: 0px;
+}
+#sidebar {
+    float: left;
+    width: calc(var(--sidebar-width));
+    height: calc(100% - var(--statusbar-height));
+    overflow: hidden;
+}
+#toolbar {
+    position: relative;
+    float: right;
+    width: calc(100% - var(--preview-width) - var(--sidebar-width));
+    height: var(--toolbar-height);
+}
+#sidebar, #toolbar {
+    background-color: var(--mid-color);
+}
+body.dark #sidebar, body.dark #toolbar {
+    background-color: var(--dark-mid-color);
+}
+#viewport {
+    float: left;
+    width: calc(100% - var(--sidebar-width) -  var(--preview-width) - 1px);
+    height: calc(100% - var(--toolbar-height) - var(--statusbar-height) - 1px);
+    border-top: 1px solid var(--border-color);
+    border-left: 1px solid var(--border-color);
+    background-color: var(--view-color);
+    overflow: auto;
+    touch-action: none;
+    cursor: -webkit-image-set(url("../img/crosshair.png") 1x, url("../img/crosshair_2x.png") 2x) 15 15, crosshair;
+}
+body.dark #viewport {
+    border-color: var(--dark-border-color);
+    background-color: var(--dark-view-color);
+}
+#preview {
+    position: relative;
+    float: right;
+    width: calc(var(--preview-width) - 1px);
+    background-color: var(--mid-color);
+    height: calc(100% - var(--statusbar-height));
+    border-left: 1px solid var(--border-color);
+    padding-top: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    cursor: grab;
+}
+#preview.grabbing {
+    cursor: grabbing;
+}
+#preview > canvas {
+    display: block;
+    width: calc(var(--preview-width) - 40px);
+    margin: 0px 20px;
+    image-rendering: auto !important;
+    pointer-events: none;
+}
+#view_frame {
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    position: absolute;
+    pointer-events: none;
+}
+body.dark #preview {
+    background-color: var(--dark-mid-color);
+    border-color: var(--dark-border-color);
+}
+#canvas_container {
+    position: relative;
+    margin: 0 auto;
+}
+#canvas_container canvas {
+    display: block;
+}
+#canvas_container > div {
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    pointer-events: none;
+    width: inherit;
+    height: inherit;
+}
+.hidden {
+    display: none !important;
+}
+#statusbar {
+    position: fixed;
+    bottom: 0px;
+    width: 100%;
+    height: var(--statusbar-height);
+    background-color: var(--border-color);
+    overflow: hidden;
+}
+body.dark #statusbar {
+    background-color: var(--dark-border-color);
+}
+#statusbar > div > div {
+    height: var(--statusbar-height);
+    color: rgba(0, 0, 0, 0.7);
+    font-size: 12px;
+    line-height: var(--statusbar-height);
+    display: inline-block;
+}
+body.dark #statusbar > div > div {
+    color: rgba(255, 255, 255, 0.3);
+}
+#mid_info {
+    float: left;
+    text-align: center;
+    width: calc(100% - 630px);
+}
+#right_info {
+    float: right;
+    width: 330px;
+    text-align: center;
+}
+#font_name {
+    float: left;
+    width: 160px;
+}
+#cursor_position {
+    float: left;
+    width: 120px;
+}
+#insert_mode {
+    float: right;
+    width: 50px;
+}
+#editing_layer {
+    position: relative;
+}
+#editing_layer > canvas {
+    position: absolute;
+}
+#editing_layer > canvas.border {
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+}
+#editing_layer > canvas.flashing {
+    box-sizing: border-box;
+    border: 1px solid white;
+    animation: blink 0.3s steps(1, end) infinite;
+}
+@keyframes blink {
+    0% {border-color: rgb(170, 170, 170);} 50% {border-color: black;}
+}
+#reference_image {
+    background-size: 100%;
+    background-repeat: no-repeat;
+    opacity: 0.4;
+}
+#guide.hidden {
+    display: none;
+}
+#guide.guide_column {
+    border-right: rgba(100, 100, 100) 1px dashed;
+}
+#guide.guide_row {
+    border-bottom: rgba(100, 100, 100) 1px dashed;
+}
+#drawing_grid.hidden {
+    display: none;
+}
+#drawing_grid .column {
+    border-right: rgba(100, 100, 100) 1px dashed;
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+}
+#drawing_grid .row {
+    border-bottom: rgba(100, 100, 100) 1px dashed;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+}
+#zoom {
+    font-size: 30px;
+    pointer-events: none;
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    width: fit-content;
+    height: fit-content;
+    padding: 10px;
+    border-radius: 10px;
+    background-color: rgba(0, 0, 0, 1);
+    color: white;
+    opacity: 0;
+}
+.fade {
+	animation: fade 0.5s ease-out 0.3s both;
+}
+@keyframes fade {
+    0% {opacity: 0.7;} 100% {opacity: 0;}
+}
+.ghosted {
+    opacity: 0.3;
+}
