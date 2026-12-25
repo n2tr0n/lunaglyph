@@ -1,11 +1,11 @@
 # LunaGlyph 月紋
 
-LunaGlyph is a desktop editor for Taiwanese Big5-UAO ANSI art. Draw textmode with
-single-cell and double-cell characters from Big5-UAO 2.41. Colour each half of a 
-double-cell character independently. Save yourwork as editable ANSI (`.ans`) or 
+LunaGlyph is an English language desktop editor for Taiwanese Big5-UAO ANSI art. Draw 
+textmode with single-cell and double-cell characters from Big5-UAO 2.41. Colour each 
+half of a double-cell character independently. Save your work as editable ANSI (`.ans`) or 
 share it as a PNG.
 
-LunaGlyph is in beta. As such some bugs are expected and full PTT compatabity is not proven.
+LunaGlyph is a public beta. Some bugs are expected and full PTT compatabity is not yet proven.
 
 [Read the artist’s guide](docs/user-guide.md)
 
