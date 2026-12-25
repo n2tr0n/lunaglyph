@@ -21,7 +21,7 @@ Set the version in `package.json` and `package-lock.json` together. For example:
 npm version 0.1.0-beta.1 --no-git-tag-version
 ```
 
-Open [`assets/NI-LOGO1.ANS`](../../assets/NI-LOGO1.ANS) in LunaGlyph. Update the
+Open [`assets/ansi/NI-LOGO1.ANS`](../../assets/ansi/NI-LOGO1.ANS) in LunaGlyph. Update the
 version in the lower-right corner and save the ANSI at its original size of
 64×24 cells. This ANSI file is the editable source for the title screen.
 
@@ -37,8 +37,8 @@ Build and test the installers from that commit. Verify that the title screen
 and **Help → About** both show the new version.
 
 The illustrated Help screens also ship as PNGs. Edit the `.ans` sources in
-[`app/artwork/shortcuts/`](../../app/artwork/shortcuts/) or
-[`app/artwork/help/`](../../app/artwork/help/) in LunaGlyph, then run this command
+[`assets/ansi/shortcuts/`](../../assets/ansi/shortcuts/) or
+[`assets/ansi/help/`](../../assets/ansi/help/) in LunaGlyph, then run this command
 from the repository root on Linux:
 
 ```sh

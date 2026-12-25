@@ -20,7 +20,7 @@ async function render(root) {
     ];
     const pages = [];
     for (const [name, columns, rows] of assets) {
-        const source = readFileSync(`${root}/app/artwork/${name}.ans`);
+        const source = readFileSync(`${root}/assets/ansi/${name}.ans`);
         const state = importAnsi(source, profile, shortcutRendering);
         if (state.columns !== columns || state.rows !== rows || state.source.diagnostics.length) {
             throw new Error(`Invalid Help artwork: ${name}.ans (${state.columns}×${state.rows}; ${state.source.diagnostics.join("; ")})`);

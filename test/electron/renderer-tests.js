@@ -100,7 +100,7 @@ async function verifySharpDrawing() {
         const preview = pixels((await renderer.renderGlyph({bytes, rendering, attrs: white})).canvas);
         assert.ok(preview.some((value, i) => i % 4 === 0 && value > 0 && value < 255), `${glyph} retains blended edges`);
     }
-    const logo = importAnsi(readFileSync("assets/NI-LOGO1.ANS"), profile, rendering);
+    const logo = importAnsi(readFileSync("assets/ansi/NI-LOGO1.ANS"), profile, rendering);
     const canvas = (await renderer.render(logo)).canvases[0];
     const rgba = pixels(canvas);
     for (let y = 160; y < 220; y++) {

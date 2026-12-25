@@ -50,7 +50,7 @@ test("Editable Big5 shortcut pages retain their dimensions and show the current 
         ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab"]],
         ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H"]],
     ]) {
-        const file = path.join(root, "app", "artwork", "shortcuts", `${page}.ans`);
+        const file = path.join(root, "assets", "ansi", "shortcuts", `${page}.ans`);
         const state = importAnsi(fs.readFileSync(file), profile, rendering());
         assert.deepEqual([state.columns, state.rows], [80, 28]);
         assert.deepEqual(state.source.diagnostics, []);

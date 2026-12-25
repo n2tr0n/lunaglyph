@@ -10,7 +10,7 @@ async function render(root) {
     const {loadResourceBundle} = require(`${root}/app/big5/resource-bundle`);
     const {importAnsi} = require(`${root}/app/big5/import`);
     const {readFileSync} = require("node:fs");
-    const source = readFileSync(`${root}/assets/NI-LOGO1.ANS`);
+    const source = readFileSync(`${root}/assets/ansi/NI-LOGO1.ANS`);
     const {profile, rendering, renderer} = await loadResourceBundle(`${root}/app/big5/data/private-slots-default-config.json`);
     const state = importAnsi(source, profile, rendering);
     if (state.columns !== 64 || state.rows !== 24) {

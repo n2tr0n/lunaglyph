@@ -122,7 +122,7 @@ function mixedFixture(pttInventory, editorInventory) {
 
 async function captureFixtures({ execPtt, execEditor, pttInventory, editorInventory, decodeCapture, sha256, write, corpus }) {
     const fixtures = [
-        ["welcome-logo", readFileSync(new URL("../../assets/NI-LOGO1.ANS", import.meta.url))],
+        ["welcome-logo", readFileSync(new URL("../../assets/ansi/NI-LOGO1.ANS", import.meta.url))],
         ["mixed-drawing", mixedFixture(pttInventory, editorInventory)]
     ];
     if (corpus) {

@@ -1,7 +1,7 @@
 # Modified for LunaGlyph: package only application inputs and release notices.
 directories:
   output: dist
-  buildResources: build/lunaglyph
+  buildResources: assets/icons
 appId: io.github.n2tr0n.lunaglyph
 productName: LunaGlyph
 copyright: Copyright © 2026 Paul Lopez

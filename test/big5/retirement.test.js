@@ -13,7 +13,7 @@ const retiredMoebiusMedia = [
     'build/alpha-king-moebius-masked.ans', 'build/ans', 'build/png', 'build/icons',
     'build/document_icon.icns', 'build/document_icon.ico', 'build/icon.icns', 'build/icon.ico', 'build/icon.png',
     'docs/acknowledgements.png', 'docs/favicon.png', 'docs/favicon_192.png', 'docs/latest.json',
-    'docs/screenshot.png', 'docs/splash_screen.png', 'docs/lunaglyph.png', 'third-party/pb4.png',
+    'docs/screenshot.png', 'docs/splash_screen.png', 'third-party/pb4.png',
     'app/fonts/amiga', 'app/fonts/c64', 'app/fonts/ibm',
     'app/img/shifter.png', 'app/img/rectangle.png', 'app/img/ellipse.png',
     'app/img/selection_border.gif', 'app/img/selection_border_operation.gif',
