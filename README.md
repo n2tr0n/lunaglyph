@@ -65,10 +65,8 @@ Install Node.js and npm, then open PowerShell in the project folder and run:
 
 ```powershell
 npm.cmd ci
+npm.cmd start
 ```
-
-Double-click [`winstart.bat`](winstart.bat) to launch LunaGlyph, or run
-`npm.cmd start` from the same folder.
 
 ## Get started on macOS
 
