@@ -41,10 +41,15 @@ Big5-UAO (Unicode-At-On) extends Big5 with Simplified Chinese characters,
 Japanese kana and kanji. Taiwan’s PTT bulletin board uses Big5-UAO for
 its interface and ANSI art.
 
-LunaGlyph uses a mapping based on Big5-2003 and UAO 2.41. A character such
-as `あ` can look identical in Big5-UAO and Unicode text but use different
-bytes. LunaGlyph preserves the Big5-UAO codes when saving ANSI. Only
-characters in the mapping can be encoded.
+LunaGlyph’s character set is based on Big5-2003 and UAO 2.41. The picker
+contains over 19,000 distinct characters, including nearly 18,000 Han
+characters. It also includes Japanese hiragana and katakana, Taiwan’s
+phonetic symbols (Bopomofo), Latin letters and numerals.
+
+The picker also offers over 100 drawing symbols. Build a skyline with
+blocks `▁▃▅▇█`, slope a rooftop with triangles `◢◣` or draw a frame with
+lines `┌─┐`. Try Han characters as textures: the strokes in `口`, `田`
+and `圖` get progressively denser, creating three shades of the same colour.
 
 ## Run from source
 
