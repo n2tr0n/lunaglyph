@@ -36,9 +36,10 @@ a version tag and expand **Assets** to download the build for your system:
 
 ## What is Big5-UAO?
 
-Big5 encodes Traditional Chinese text in Taiwan. Big5-UAO (Unicode-At-On)
-extends it with characters including Simplified Chinese, Japanese kana and
-kanji. Taiwan’s PTT bulletin board uses Big5-UAO for its interface and ANSI art.
+Big5 is a Taiwanese character encoding for Traditional Chinese text.
+Big5-UAO (Unicode-At-On) extends Big5 with Simplified Chinese characters,
+Japanese kana and kanji. Taiwan’s PTT bulletin board uses Big5-UAO for
+its interface and ANSI art.
 
 LunaGlyph uses a mapping based on Big5-2003 and UAO 2.41. A character such
 as `あ` can look identical in Big5-UAO and Unicode text but use different
@@ -74,12 +75,12 @@ copy the connection settings. For a new drawing, launch the packaged app
 with `--mcp` on Linux or macOS. Windows uses `lunaglyph-mcp.exe`.
 See [MCP setup](docs/local-drawing-api.md#connect) for installed and source builds.
 
-## Contributors
+## For contributors
 
-[Linux tests](docs/development/headless-testing.md) ·
-[Offline PTT replay](docs/development/ptt-term-replay.md) ·
-[Release checklist](docs/development/releasing.md) ·
-[Security policy](SECURITY.md)
+- [Run the Linux test suite](docs/development/headless-testing.md)
+- [Check ANSI artwork with offline PTT replay](docs/development/ptt-term-replay.md)
+- [Prepare a release](docs/development/releasing.md)
+- [Report a security issue](SECURITY.md)
 
 ---
 
