@@ -4,6 +4,7 @@
 
 - Improved reference image handling.
 - Updated dependencies to address security issues.
+- Made local drawing connections more reliable on shared Linux and macOS computers.
 
 ## v0.1.0-beta.1
 
