@@ -64,6 +64,10 @@
       "@electron/rebuild": {
         "node-gyp": "13.2.0"
       },
+      "@electron/universal": {
+        "minimatch@^9": "11.0.27"
+      },
+      "minimatch@^10": "11.0.27",
       "semver@~7.7.3": "7.8.6",
       "tar": "8.2.0"
     }
