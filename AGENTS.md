@@ -19,6 +19,12 @@ Call `canvas` with `{}` to confirm the target. Report connection errors
 before editing. See the [API guide](docs/local-drawing-api.md) for smoke
 checks, compact block drawing and scoped recolour.
 
+## Release notes
+
+When closing a feature or user-facing fix, add one short line under the
+target version in [Release notes](docs/release-notes.md). Update an existing
+line if it already covers the change, such as a line for security fixes.
+
 ## Tests
 
 - `npm run test:big5` — core editor tests.

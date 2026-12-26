@@ -62,16 +62,20 @@ or `npm run build`. Installed users need no compiler.
 
 ## Test and publish
 
-1. Build and test the release commit: `npm run build-linux` (AppImage),
+1. Start the target version's section at the top of
+   [Release notes](../release-notes.md) on its development branch. Before
+   publishing a beta or stable release, review that section and include it
+   in the release commit.
+2. Build and test the release commit: `npm run build-linux` (AppImage),
    `npm run build-win` (x64 installer and portable) or `npm run build-mac`
    (universal DMG, macOS 13 or later).
-2. Verify the new version on the title screen and in **Help → About**.
+3. Verify the new version on the title screen and in **Help → About**.
    Run [packaged MCP checks](local-drawing-platform-testing.md) before
    claiming platform support.
-3. Tag the tested commit with its version (e.g. `v0.1.0-beta.1`). Create
-   the GitHub release, attach tested builds and list changes and known
-   limits. Mark alpha and beta builds as pre-releases.
-4. For website distribution, publish the verified
+4. Tag the tested release commit with its version (e.g. `v0.1.0-beta.1`).
+   Copy that version's notes into the GitHub release, list any known limits,
+   and attach tested builds. Mark alpha and beta builds as pre-releases.
+5. For website distribution, publish the verified
    [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
    beside the AppImage as **Source for bundled Ubuntu libraries**.
-5. Keep published files unchanged. Give each update a new version and tag.
+6. Keep published files unchanged. Give each update a new version and tag.
