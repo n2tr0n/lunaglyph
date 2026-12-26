@@ -365,7 +365,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     }
     function referenceWheel(event) {
         if (!referenceShown || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            !event.deltaY || !referenceActionAllowed()) return;
+            !event.deltaY || !viewActionAllowed()) return;
         event.preventDefault();
         setReferenceOpacity(referenceOpacity + (event.deltaY < 0 ? 5 : -5));
     }

@@ -261,7 +261,9 @@ app.whenReady().then(async () => {
             return {same: ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]),
                 scrolled: !!(viewport.scrollLeft || viewport.scrollTop), fit: style.backgroundSize, hit: style.pointerEvents};
         })()`);
-        assert.deepEqual(alignment, {same: true, scrolled: true, fit: "100%", hit: "none"});
+        const {fit, ...geometry} = alignment;
+        assert.deepEqual(geometry, {same: true, scrolled: true, hit: "none"});
+        assert.match(fit, /^100%(?: auto)?$/, "The image fits the artwork width and preserves its aspect ratio");
         assert.deepEqual(await state(), baseline, "Reference controls preserve artwork, cursor, selection and history");
         assert.equal(await preview(), baselinePreview);
         assert.equal(await png(), baselinePng);
