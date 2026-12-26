@@ -122,10 +122,6 @@ a {
     font-size: 0.8rem;
 }
 
-.download-unavailable {
-    color: #a6a2ba;
-}
-
 .project-links {
     display: flex;
     flex-wrap: wrap;
