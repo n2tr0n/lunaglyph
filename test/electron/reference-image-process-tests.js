@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const JSON5 = require("json5");
 const {app, dialog, ipcMain, nativeImage} = require("electron");
 const {wait} = require("./setup-tests");
 
@@ -65,12 +66,26 @@ app.whenReady().then(async () => {
 
     const fixture = nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255, 0, 0, 255, 255]), {width: 2, height: 1});
     const pngPath = path.join(scratch, "reference.png");
-    const jpegPath = path.join(scratch, "reference.jpg");
+    const jpegFolder = path.join(scratch, "other images");
+    const jpegPath = path.join(jpegFolder, "reference.jpg");
     const invalidPath = path.join(scratch, "invalid.png");
     const artworkPath = path.join(scratch, "artwork.ans");
     fs.writeFileSync(pngPath, fixture.toPNG());
+    fs.mkdirSync(jpegFolder);
     fs.writeFileSync(jpegPath, fixture.toJPEG(90));
     fs.writeFileSync(invalidPath, "not an image");
+    const largeFilePath = path.join(scratch, "large-file.png");
+    fs.copyFileSync(pngPath, largeFilePath);
+    fs.truncateSync(largeFilePath, 16 * 1024 * 1024 + 1);
+    const wide = nativeImage.createFromBitmap(Buffer.alloc(8193 * 4, 255), {width: 8193, height: 1});
+    const widePngPath = path.join(scratch, "wide.png");
+    fs.writeFileSync(widePngPath, wide.toPNG());
+    const highPixelCountPath = path.join(scratch, "many-pixels.jpg");
+    {
+        const width = 4000, height = 4001;
+        const manyPixels = nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 255), {width, height});
+        fs.writeFileSync(highPixelCountPath, manyPixels.toJPEG(90));
+    }
     const saved = await command({type: "saveAs", destination: artworkPath});
     assert.equal(saved.ok, true, JSON.stringify(saved.error));
     const baselineArtwork = fs.readFileSync(artworkPath);
@@ -80,12 +95,54 @@ app.whenReady().then(async () => {
     const baselinePreview = await preview();
 
     const originalPicker = dialog.showOpenDialog, originalSyncPicker = dialog.showOpenDialogSync, originalSavePicker = dialog.showSaveDialog;
-    let nextPath, pickerCalls = 0, pickerHold;
-    dialog.showOpenDialog = async () => {
+    const folderPreference = "big5_reference_image_folder";
+    const savedFolder = () => JSON5.parse(fs.readFileSync(path.join(scratch, "preferences.json"), "utf8"))[folderPreference];
+    let nextPath, pickerCalls = 0, pickerHold, pickerOptions;
+    dialog.showOpenDialog = async (_owner, options) => {
         pickerCalls++;
+        pickerOptions = options;
         if (pickerHold) return pickerHold();
         return {canceled: !nextPath, filePaths: nextPath ? [nextPath] : []};
     };
+    async function checkRememberedFolder() {
+        await openImageWithShortcut(pngPath, [process.platform === "darwin" ? "meta" : "control", "shift"]);
+        assert.equal(Object.hasOwn(pickerOptions, "defaultPath"), false, "The first reference picker uses the native default");
+        const pngImage = await js(image);
+        assert.match(pngImage, /^url\("data:image\/png;base64,/);
+
+        await openImage(null);
+        assert.equal(pickerOptions.defaultPath, scratch, "Reopening starts in the last selected image folder");
+        assert.equal(savedFolder(), scratch, "The selected folder is stored in the profile");
+        await openImage(jpegPath);
+        assert.equal(pickerOptions.defaultPath, scratch, "Canceling preserves the starting folder");
+        assert.equal(savedFolder(), jpegFolder, "Selecting another folder replaces the stored folder");
+        assert.notEqual(await js(image), pngImage, "The second image loads");
+        await openImage(null);
+        assert.equal(pickerOptions.defaultPath, jpegFolder, "Reopening starts in the updated folder");
+
+        fs.unlinkSync(jpegPath);
+        fs.rmdirSync(jpegFolder);
+        await openImage(null);
+        assert.equal(Object.hasOwn(pickerOptions, "defaultPath"), false, "A deleted folder falls back to the native default");
+
+        const prefs = require("../../app/prefs");
+        const setPreference = prefs.set;
+        let failedFolderWrites = 0;
+        prefs.set = (key, value) => {
+            if (key !== folderPreference) return setPreference(key, value);
+            failedFolderWrites++;
+            throw Object.assign(new Error("Read-only preferences"), {code: "EROFS"});
+        };
+        try {
+            await openImage(pngPath);
+            assert.equal(failedFolderWrites, 1);
+            assert.equal(await js(image), pngImage, "A preference write failure does not prevent loading the chosen image");
+            assert.equal(savedFolder(), jpegFolder, "A failed write does not change the saved folder");
+        } finally {
+            prefs.set = setPreference;
+        }
+        console.log("PASS: reference image picker remembers the last selected folder");
+    }
     function holdPicker() {
         const {promise: entered, resolve: signalEntry} = deferred();
         const {promise: result, resolve: finish} = deferred();
@@ -130,6 +187,10 @@ app.whenReady().then(async () => {
         await settle();
     }
     try {
+        if (process.argv.includes("--picker-folder")) {
+            await checkRememberedFolder();
+            return;
+        }
         win.webContents.debugger.attach("1.3");
         await js(`${controller}.then(ui => ui.focusArtwork())`);
         await key("Tab", ["control"]);
@@ -194,6 +255,21 @@ app.whenReady().then(async () => {
         await wait(win, "document.getElementById('big5-notifications').textContent.includes('Could not open reference image')");
         assert.equal(await js(image), original);
         assert.equal(await js(opacity), 1);
+
+        const notifications = "document.getElementById('big5-notifications').textContent";
+        await openImage(largeFilePath);
+        assert.match(await js(notifications), /16 MiB/, "The menu reports the file-size limit");
+        await openImage(widePngPath);
+        assert.match(await js(notifications), /8,192/, "The menu reports the PNG dimension limit");
+        const apiError = await js(`${controller}.then(ui => ui.localDrawing("editor", {
+            action: "referenceOpen", path: ${JSON.stringify(highPixelCountPath)}
+        }).then(() => null, error => error.message))`);
+        assert.match(apiError, /16 million pixels/, "The drawing API reports the JPEG pixel-count limit");
+        assert.equal(await js(image), original);
+        assert.equal(await js(shown), true);
+        assert.equal(await js(opacity), 1);
+        assert.deepEqual(await state(), baseline, "Rejected reference images leave the drawing unchanged");
+
         await openImage(jpegPath);
         assert.notEqual(await js(image), original);
         assert.equal(await js(opacity), 0.4);
@@ -212,7 +288,9 @@ app.whenReady().then(async () => {
             return {same: ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]),
                 scrolled: !!(viewport.scrollLeft || viewport.scrollTop), fit: style.backgroundSize, hit: style.pointerEvents};
         })()`);
-        assert.deepEqual(alignment, {same: true, scrolled: true, fit: "100%", hit: "none"});
+        const {fit, ...geometry} = alignment;
+        assert.deepEqual(geometry, {same: true, scrolled: true, hit: "none"});
+        assert.match(fit, /^100%(?: auto)?$/, "The image fits the artwork width and preserves its aspect ratio");
         assert.deepEqual(await state(), baseline, "Reference controls preserve artwork, cursor, selection and history");
         assert.equal(await preview(), baselinePreview);
         assert.equal(await png(), baselinePng);

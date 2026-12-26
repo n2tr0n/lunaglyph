@@ -62,16 +62,44 @@ or `npm run build`. Installed users need no compiler.
 
 ## Test and publish
 
-1. Build and test the release commit: `npm run build-linux` (AppImage),
+1. Start the target version's section at the top of
+   [Release notes](../release-notes.md) on its development branch. Before
+   publishing a beta or stable release, review that section and include it
+   in the release commit.
+2. Build and test the release commit: `npm run build-linux` (AppImage),
    `npm run build-win` (x64 installer and portable) or `npm run build-mac`
    (universal DMG, macOS 13 or later).
-2. Verify the new version on the title screen and in **Help → About**.
+3. Verify the new version on the title screen and in **Help → About**.
    Run [packaged MCP checks](local-drawing-platform-testing.md) before
    claiming platform support.
-3. Tag the tested commit with its version (e.g. `v0.1.0-beta.1`). Create
-   the GitHub release, attach tested builds and list changes and known
-   limits. Mark alpha and beta builds as pre-releases.
-4. For website distribution, publish the verified
+4. Tag the tested release commit with its version (e.g. `v0.1.0-beta.1`).
+   Copy that version's notes into the GitHub release, list any known limits,
+   and attach tested builds. Mark alpha and beta builds as pre-releases.
+5. For website distribution, publish the verified
    [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
    beside the AppImage as **Source for bundled Ubuntu libraries**.
-5. Keep published files unchanged. Give each update a new version and tag.
+6. Keep published files unchanged. Give each update a new version and tag.
+
+## Maintain the download page
+
+Publish from the default branch’s `/docs` folder under **Settings → Pages**.
+For each beta, update the tag and any changed filenames in
+[`docs/index.html`](../index.html). Use the release’s **Assets** list to confirm
+the filenames. Update the AppImage and **Source for bundled Ubuntu libraries**
+links together so they point to assets from the same release.
+**All releases** stays the same. Once there is a stable release,
+links for assets with consistent filenames can use `/releases/latest/download/`.
+GitHub’s `latest` links skip pre-releases.
+
+The site’s title artwork comes from the same ANSI master as the app. If the art
+itself changes, regenerate the version-free PNG:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-welcome-art.js --website
+```
+
+The exporter erases the version area on row 23, columns 49–62 (counting
+from 1). Keep other art outside these cells and check the website PNG if the
+version area changes.
+
+Replace `docs/site-assets/icon.png` to update both the footer icon and favicon.
