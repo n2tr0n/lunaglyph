@@ -21,6 +21,27 @@ body {
     image-rendering: pixelated;
 }
 
+.construction-banner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    margin: 1rem 0 0;
+    padding: 0.5rem 0.8rem;
+    border-block: 4px solid;
+    border-image: repeating-linear-gradient(135deg, #ffd24a 0 6px, #211a06 6px 12px) 4;
+    background: #ffd24a;
+    color: #211a06;
+    font: bold 0.8rem/1.25 monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.construction-banner svg {
+    flex: none;
+    color: #ffd24a;
+}
+
 .intro {
     max-width: 34rem;
     margin: clamp(20px, 5vw, 38px) auto 0;
@@ -101,10 +122,7 @@ a {
     font-size: 0.8rem;
 }
 
-.appimage-source {
-    flex-basis: 100%;
-    margin-top: 0.25rem;
-    font-size: 0.76rem;
+.download-unavailable {
     color: #a6a2ba;
 }
 
