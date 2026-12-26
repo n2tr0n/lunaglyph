@@ -4,7 +4,7 @@ LunaGlyph is an English-language desktop editor for Taiwanese Big5-UAO ANSI art.
 Draw with one- and two-cell characters, colour each half independently, and
 save editable ANSI (`.ans`) or export a PNG.
 
-**Open beta 1.** Core features and performance have been tested. Bugs are
+**Open beta 2.** Core features and performance have been tested. Bugs are
 still possible. Further testing and verified PTT compatibility are required
 before 1.0. There is no fixed release date. Version 2 is in planning.
 
