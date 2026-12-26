@@ -79,3 +79,27 @@ or `npm run build`. Installed users need no compiler.
    [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
    beside the AppImage as **Source for bundled Ubuntu libraries**.
 6. Keep published files unchanged. Give each update a new version and tag.
+
+## Maintain the download page
+
+Publish from the default branch’s `/docs` folder under **Settings → Pages**.
+For each beta, update the tag and any changed filenames in
+[`docs/index.html`](../index.html). Use the release’s **Assets** list to confirm
+the filenames. Update the AppImage and **Source for bundled Ubuntu libraries**
+links together so they point to assets from the same release.
+**All releases** stays the same. Once there is a stable release,
+links for assets with consistent filenames can use `/releases/latest/download/`.
+GitHub’s `latest` links skip pre-releases.
+
+The site’s title artwork comes from the same ANSI master as the app. If the art
+itself changes, regenerate the version-free PNG:
+
+```sh
+bash scripts/headless-run.sh node_modules/.bin/electron scripts/render-welcome-art.js --website
+```
+
+The exporter erases the version area on row 23, columns 49–62 (counting
+from 1). Keep other art outside these cells and check the website PNG if the
+version area changes.
+
+Replace `docs/site-assets/icon.png` to update both the footer icon and favicon.

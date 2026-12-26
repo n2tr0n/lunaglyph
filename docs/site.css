@@ -1,0 +1,164 @@
+body {
+    max-width: 710px;
+    margin: 0 auto;
+    padding: clamp(14px, 4vw, 32px) clamp(12px, 3vw, 24px) 35px;
+    background: #000;
+    color: #edebf5;
+    font: 1rem/1.6 system-ui, sans-serif;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.hero {
+    max-width: 640px;
+    margin: 0 auto;
+}
+
+.hero img {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+}
+
+.intro {
+    max-width: 34rem;
+    margin: clamp(20px, 5vw, 38px) auto 0;
+    padding: 0 0.4rem;
+    color: #c9c6d5;
+    text-wrap: pretty;
+}
+
+.intro strong {
+    color: #f5f2ff;
+    font-weight: 600;
+}
+
+.downloads {
+    max-width: 35rem;
+    margin: 1.75rem auto 0;
+}
+
+.downloads h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+    margin: 0 0 0.9rem;
+    color: #e8e3fb;
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.19em;
+    text-transform: uppercase;
+}
+
+.downloads h2::before,
+.downloads h2::after {
+    content: "";
+    width: 2.6rem;
+    height: 1px;
+    background: #494478;
+}
+
+.platforms {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin: 0;
+}
+
+.platforms div {
+    padding: 0.15rem 0.2rem;
+}
+
+.platforms div + div {
+    border-inline-start: 1px solid #252243;
+}
+
+.platforms dt {
+    color: #eeebfa;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.platforms dd {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.58rem;
+    margin: 0.22rem 0 0;
+    font-size: 0.83rem;
+}
+
+a {
+    color: #b9c4ff;
+    text-decoration-color: #656990;
+    text-underline-offset: 0.22em;
+}
+
+.archive {
+    margin: 0.95rem 0 0;
+    font-size: 0.8rem;
+}
+
+.appimage-source {
+    flex-basis: 100%;
+    margin-top: 0.25rem;
+    font-size: 0.76rem;
+    color: #a6a2ba;
+}
+
+.project-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 0.9rem;
+    margin: 1.55rem auto 0;
+    font-size: 0.8rem;
+}
+
+footer {
+    margin: 1.8rem auto 0;
+    color: #a6a2ba;
+    font-size: 0.73rem;
+}
+
+footer img {
+    display: block;
+    margin: 0 auto 0.65rem;
+}
+
+footer p {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.05rem 0.5rem;
+    margin: 0;
+}
+
+.project-links a,
+footer a {
+    color: #a6a2ba;
+}
+
+a:hover,
+a:focus-visible {
+    color: #fff;
+    text-decoration-color: currentColor;
+}
+
+a:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+}
+
+@media (max-width: 420px) {
+    .platforms {
+        grid-template-columns: 1fr;
+        gap: 0.55rem;
+    }
+
+    .platforms div + div {
+        border-inline-start: 0;
+    }
+}
