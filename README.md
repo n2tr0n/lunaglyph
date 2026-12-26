@@ -12,12 +12,12 @@ before 1.0. There is no fixed release date. Version 2 is in planning.
 
 ## Download LunaGlyph
 
-On [GitHub Releases](https://github.com/n2tr0n/lunaglyph/releases), choose
-a version tag and expand **Assets** to download the build for your system:
+Find downloads on [GitHub Releases](https://github.com/n2tr0n/lunaglyph/releases).
+Choose a release and expand **Assets** for your platform:
 
-- **macOS 13 or later:** `LunaGlyph.dmg` (Apple silicon and Intel)
-- **Windows x64:** `LunaGlyph.Setup.exe` (installer) or `LunaGlyph.exe` (portable)
-- **Linux:** `LunaGlyph.AppImage`
+- **macOS 13 or later:** DMG (Apple silicon and Intel)
+- **Windows x64:** installer or portable build
+- **Linux:** AppImage, `.rpm`, and `.deb`
 
 ![LunaGlyph editor displaying its ANSI logo: a crescent moon and its reflection](docs/lunaglyph.png)
 
