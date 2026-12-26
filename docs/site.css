@@ -29,17 +29,17 @@ body {
     margin: 1rem 0 0;
     padding: 0.5rem 0.8rem;
     border-block: 4px solid;
-    border-image: repeating-linear-gradient(135deg, #ffd24a 0 6px, #211a06 6px 12px) 4;
-    background: #ffd24a;
-    color: #211a06;
-    font: bold 0.8rem/1.25 monospace;
+    border-image: repeating-linear-gradient(135deg, #ffd232 0 6px, #101010 6px 12px) 4;
+    background: #181002;
+    color: #ff4935;
+    font: bold clamp(0.8rem, 2.6vw, 1rem)/1.25 monospace;
     letter-spacing: 0.06em;
+    text-shadow: 1px 1px 0 #ffd232, 2px 2px 0 #ffd232, 3px 3px 0 #8e1b08;
     text-transform: uppercase;
 }
 
 .construction-banner svg {
     flex: none;
-    color: #ffd24a;
 }
 
 .intro {
