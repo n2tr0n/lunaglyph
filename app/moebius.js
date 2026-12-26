@@ -525,12 +525,28 @@ electron.ipcMain.handle("big5_pick_reference_image", async (event, payload) => {
     doc.nativeActionPending = "referenceImage";
     menu.update_state(doc);
     try {
-        const result = await electron.dialog.showOpenDialog(doc.win, {
+        const preference = "big5_reference_image_folder";
+        const folder = prefs.peek(preference);
+        const options = {
             title: "Open Reference Image",
             filters: [{name: "Images", extensions: ["png", "jpg", "jpeg"]}],
             properties: ["openFile"]
-        });
-        return doc.closeRequested || doc.win.isDestroyed() ? null : result;
+        };
+        if (typeof folder === "string" && path.isAbsolute(folder)) {
+            try {
+                if (fs.statSync(folder).isDirectory()) options.defaultPath = folder;
+            } catch { /* The folder is no longer accessible; use the native default. */ }
+        }
+        const result = await electron.dialog.showOpenDialog(doc.win, options);
+        if (doc.closeRequested || doc.win.isDestroyed()) return null;
+        if (!result.canceled && result.filePaths.length) {
+            const selectedFolder = path.dirname(result.filePaths[0]);
+            if (selectedFolder !== prefs.peek(preference)) {
+                try { prefs.set(preference, selectedFolder); }
+                catch { /* Remembering the folder is optional; still open the image. */ }
+            }
+        }
+        return result;
     } finally {
         settleNativeAction(doc);
     }

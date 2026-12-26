@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const JSON5 = require("json5");
 const {app, dialog, ipcMain, nativeImage} = require("electron");
 const {wait} = require("./setup-tests");
 
@@ -65,10 +66,12 @@ app.whenReady().then(async () => {
 
     const fixture = nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255, 0, 0, 255, 255]), {width: 2, height: 1});
     const pngPath = path.join(scratch, "reference.png");
-    const jpegPath = path.join(scratch, "reference.jpg");
+    const jpegFolder = path.join(scratch, "other images");
+    const jpegPath = path.join(jpegFolder, "reference.jpg");
     const invalidPath = path.join(scratch, "invalid.png");
     const artworkPath = path.join(scratch, "artwork.ans");
     fs.writeFileSync(pngPath, fixture.toPNG());
+    fs.mkdirSync(jpegFolder);
     fs.writeFileSync(jpegPath, fixture.toJPEG(90));
     fs.writeFileSync(invalidPath, "not an image");
     const saved = await command({type: "saveAs", destination: artworkPath});
@@ -80,12 +83,54 @@ app.whenReady().then(async () => {
     const baselinePreview = await preview();
 
     const originalPicker = dialog.showOpenDialog, originalSyncPicker = dialog.showOpenDialogSync, originalSavePicker = dialog.showSaveDialog;
-    let nextPath, pickerCalls = 0, pickerHold;
-    dialog.showOpenDialog = async () => {
+    const folderPreference = "big5_reference_image_folder";
+    const savedFolder = () => JSON5.parse(fs.readFileSync(path.join(scratch, "preferences.json"), "utf8"))[folderPreference];
+    let nextPath, pickerCalls = 0, pickerHold, pickerOptions;
+    dialog.showOpenDialog = async (_owner, options) => {
         pickerCalls++;
+        pickerOptions = options;
         if (pickerHold) return pickerHold();
         return {canceled: !nextPath, filePaths: nextPath ? [nextPath] : []};
     };
+    async function checkRememberedFolder() {
+        await openImageWithShortcut(pngPath, [process.platform === "darwin" ? "meta" : "control", "shift"]);
+        assert.equal(Object.hasOwn(pickerOptions, "defaultPath"), false, "The first reference picker uses the native default");
+        const pngImage = await js(image);
+        assert.match(pngImage, /^url\("data:image\/png;base64,/);
+
+        await openImage(null);
+        assert.equal(pickerOptions.defaultPath, scratch, "Reopening starts in the last selected image folder");
+        assert.equal(savedFolder(), scratch, "The selected folder is stored in the profile");
+        await openImage(jpegPath);
+        assert.equal(pickerOptions.defaultPath, scratch, "Canceling preserves the starting folder");
+        assert.equal(savedFolder(), jpegFolder, "Selecting another folder replaces the stored folder");
+        assert.notEqual(await js(image), pngImage, "The second image loads");
+        await openImage(null);
+        assert.equal(pickerOptions.defaultPath, jpegFolder, "Reopening starts in the updated folder");
+
+        fs.unlinkSync(jpegPath);
+        fs.rmdirSync(jpegFolder);
+        await openImage(null);
+        assert.equal(Object.hasOwn(pickerOptions, "defaultPath"), false, "A deleted folder falls back to the native default");
+
+        const prefs = require("../../app/prefs");
+        const setPreference = prefs.set;
+        let failedFolderWrites = 0;
+        prefs.set = (key, value) => {
+            if (key !== folderPreference) return setPreference(key, value);
+            failedFolderWrites++;
+            throw Object.assign(new Error("Read-only preferences"), {code: "EROFS"});
+        };
+        try {
+            await openImage(pngPath);
+            assert.equal(failedFolderWrites, 1);
+            assert.equal(await js(image), pngImage, "A preference write failure does not prevent loading the chosen image");
+            assert.equal(savedFolder(), jpegFolder, "A failed write does not change the saved folder");
+        } finally {
+            prefs.set = setPreference;
+        }
+        console.log("PASS: reference image picker remembers the last selected folder");
+    }
     function holdPicker() {
         const {promise: entered, resolve: signalEntry} = deferred();
         const {promise: result, resolve: finish} = deferred();
@@ -130,6 +175,10 @@ app.whenReady().then(async () => {
         await settle();
     }
     try {
+        if (process.argv.includes("--picker-folder")) {
+            await checkRememberedFolder();
+            return;
+        }
         win.webContents.debugger.attach("1.3");
         await js(`${controller}.then(ui => ui.focusArtwork())`);
         await key("Tab", ["control"]);
