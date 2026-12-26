@@ -74,6 +74,18 @@ app.whenReady().then(async () => {
     fs.mkdirSync(jpegFolder);
     fs.writeFileSync(jpegPath, fixture.toJPEG(90));
     fs.writeFileSync(invalidPath, "not an image");
+    const largeFilePath = path.join(scratch, "large-file.png");
+    fs.copyFileSync(pngPath, largeFilePath);
+    fs.truncateSync(largeFilePath, 16 * 1024 * 1024 + 1);
+    const wide = nativeImage.createFromBitmap(Buffer.alloc(8193 * 4, 255), {width: 8193, height: 1});
+    const widePngPath = path.join(scratch, "wide.png");
+    fs.writeFileSync(widePngPath, wide.toPNG());
+    const highPixelCountPath = path.join(scratch, "many-pixels.jpg");
+    {
+        const width = 4000, height = 4001;
+        const manyPixels = nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 255), {width, height});
+        fs.writeFileSync(highPixelCountPath, manyPixels.toJPEG(90));
+    }
     const saved = await command({type: "saveAs", destination: artworkPath});
     assert.equal(saved.ok, true, JSON.stringify(saved.error));
     const baselineArtwork = fs.readFileSync(artworkPath);
@@ -243,6 +255,21 @@ app.whenReady().then(async () => {
         await wait(win, "document.getElementById('big5-notifications').textContent.includes('Could not open reference image')");
         assert.equal(await js(image), original);
         assert.equal(await js(opacity), 1);
+
+        const notifications = "document.getElementById('big5-notifications').textContent";
+        await openImage(largeFilePath);
+        assert.match(await js(notifications), /16 MiB/, "The menu reports the file-size limit");
+        await openImage(widePngPath);
+        assert.match(await js(notifications), /8,192/, "The menu reports the PNG dimension limit");
+        const apiError = await js(`${controller}.then(ui => ui.localDrawing("editor", {
+            action: "referenceOpen", path: ${JSON.stringify(highPixelCountPath)}
+        }).then(() => null, error => error.message))`);
+        assert.match(apiError, /16 million pixels/, "The drawing API reports the JPEG pixel-count limit");
+        assert.equal(await js(image), original);
+        assert.equal(await js(shown), true);
+        assert.equal(await js(opacity), 1);
+        assert.deepEqual(await state(), baseline, "Rejected reference images leave the drawing unchanged");
+
         await openImage(jpegPath);
         assert.notEqual(await js(image), original);
         assert.equal(await js(opacity), 0.4);
