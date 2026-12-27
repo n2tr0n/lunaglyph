@@ -2,11 +2,17 @@ const {clipboard, ClipboardItem} = require("electron");
 const {fileURLToPath} = require("node:url");
 const {captureRepresentations} = require("./big5/clipboard-envelope");
 
+function normalizeDriveLetter(path) {
+    // Chromium can uppercase the drive letter in a Windows file URL.
+    return process.platform === "win32" ? path.replace(/^[a-z](?=:)/, drive => drive.toUpperCase()) : path;
+}
+
 function registerBig5ClipboardIPC(contents, documentPath) {
+    const editorPath = normalizeDriveLetter(documentPath);
     function authorize(event) {
         const frame = event.senderFrame;
         if (!frame || frame !== contents.mainFrame || frame.detached ||
-            !frame.url.startsWith("file:") || fileURLToPath(frame.url) !== documentPath) {
+            !frame.url.startsWith("file:") || normalizeDriveLetter(fileURLToPath(frame.url)) !== editorPath) {
             throw Error("Clipboard access requires the editor's main frame");
         }
     }

@@ -6,6 +6,7 @@
 - Updated dependencies to address security issues.
 - Made local drawing connections more reliable on shared Linux and macOS computers.
 - Added a LunaGlyph website with downloads and project links.
+- Fixed copying and pasting cells when LunaGlyph is launched from a lowercase Windows drive letter.
 
 ## v0.1.0-beta.1
 
