@@ -35,12 +35,17 @@ async function interactionChecks({catalog, rendering}) {
     assert.deepEqual(operations[0].operation, {type: "favouriteAdd", key: "42"});
     operations[0].resolve({ok: true, state: {...state, favourites: ["41", "42"]}}); await turn();
     assert.equal(tile("42").dataset.favourite, "true");
-    tile("42").focus(); await turn();
-    pending.at(-1).resolve({canvas: canvas("42")}); await turn();
+    tile("42").dispatchEvent(new Event("mouseenter"));
+    await Promise.resolve();
+    pending.at(-1).resolve({canvas: canvas("42")});
     const preview = root.querySelector("[data-entry-preview]");
     assert.equal(preview.dataset.favourite, "true");
-    assert.equal(getComputedStyle(preview.querySelector("canvas")).filter, "invert(1)");
-    assert.equal(preview.querySelector("canvas").getContext("2d").getImageData(0, 0, 1, 1).data[3], 255, "inversion leaves canvas backing pixels unchanged");
+    // Drain the renderer promise before native pointer movement can change the preview.
+    for (let i = 0; i < 8 && !preview.querySelector("canvas"); i++) await Promise.resolve();
+    const favouriteCanvas = preview.querySelector("canvas");
+    assert.equal(favouriteCanvas?.dataset.identity, "42");
+    assert.equal(getComputedStyle(favouriteCanvas).filter, "invert(1)");
+    assert.equal(favouriteCanvas.getContext("2d").getImageData(0, 0, 1, 1).data[3], 255, "inversion leaves canvas backing pixels unchanged");
     assert.deepEqual(pending.at(-1).request.attrs, [{fg: 7, bg: 0}], "inversion never swaps renderer attrs");
     assert.deepEqual(view.snapshot(), before);
     tile("41").dispatchEvent(new KeyboardEvent("keydown", {key: "F10", shiftKey: true, bubbles: true, cancelable: true}));
@@ -112,8 +117,12 @@ async function run({catalog, profile, renderer, rendering}) {
     const cancel = () => root.querySelector("[data-chooser-cancel]").click();
     const origin = view.snapshot();
     selectCollection("all", root);
-    // Independent profile byte identities, not the catalogue builder under test.
-    const expected = profile.entries().map(entry => Buffer.from(entry.bytes).toString("hex")), seen = [];
+    // Enumerate profile bytes independently; private slots have their own group.
+    const {isRetiredPrivatePair} = require("../../app/big5/supplement-policy");
+    const privateKeys = new Set(catalog.privateSlots.map(entry => entry.key));
+    const expected = profile.entries().filter(entry => !isRetiredPrivatePair(entry))
+        .map(entry => Buffer.from(entry.bytes).toString("hex")).filter(key => !privateKeys.has(key));
+    const seen = [];
     const max = Number(root.querySelector("[data-grid-page-input]").max);
     for (let page = 1; page <= max; page++) {
         changePage(page);
@@ -122,7 +131,7 @@ async function run({catalog, profile, renderer, rendering}) {
             assert.equal(node.disabled, !renderer.glyphStatus([...Buffer.from(node.dataset.key, "hex")]).available, `All characters retains independent font availability for ${node.dataset.key}`);
         }
     }
-    assert.deepEqual(seen, expected, "All characters exposes every active-profile encoded identity across all pages, including unavailable glyphs and byte aliases");
+    assert.deepEqual(seen, expected, "All characters exposes ordinary encoded identities across all pages, including unavailable glyphs and byte aliases");
     const menu = root.querySelector("[data-bank-group]");
     assert.equal([...menu.options].filter(option => option.textContent === "All characters").length, 1);
     assert.equal([...menu.options].some(option => option.textContent === "All scripts"), false);
@@ -147,9 +156,8 @@ async function run({catalog, profile, renderer, rendering}) {
     selectCollection("personal:favourites", root); changePage(2);
     selectCollection(`personal:bank:${id}`, root);
     const type = root.querySelector("[data-script-filter]");
-    type.value = "han"; type.dispatchEvent(new Event("change"));
-    assert.equal(root.querySelectorAll("[data-grid-entry]").length, 0, "personal Type filter does not invent entries from the global catalogue");
-    type.value = "ascii"; type.dispatchEvent(new Event("change"));
+    assert.equal(type.disabled, true, "custom banks use their saved slots rather than a global Type filter");
+    assert.deepEqual([...root.querySelectorAll("[data-grid-entry]")].map(node => node.dataset.key), ["41"]);
     root.querySelector('[data-grid-entry][data-key="41"]').click();
     assert.deepEqual(assigned, ["41"], "assignment can choose exact personal encoded entries without changing artwork navigation");
     assert.equal(view.getActiveSource(), before.source); assert.deepEqual(view.snapshot(), before.snapshot);

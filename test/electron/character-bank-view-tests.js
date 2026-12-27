@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const {loadResourceBundle} = require("../../app/big5/resource-bundle");
-const {createCharacterCatalog, locateEntry} = require("../../app/big5/character-banks");
+const {builtInBank, createCharacterCatalog, locateEntry} = require("../../app/big5/character-banks");
 const {createCharacterBankView} = require("../../app/big5/character-bank-view");
 const {openChooser, commitCollection} = require("./chooser-controls");
 
@@ -190,7 +190,8 @@ async function run({configPath}) {
     assert.equal(bankPageInput.value, "2"); assert.equal(bankPageTotal.textContent, "/8", "direct page entry preserves the remembered ASCII page");
     commitCollection("all", host);
     bankPageInput.value = "10"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
-    const profileBankTotal = Math.ceil(profile.entries().length / 12);
+    const ordinary = builtInBank(catalog, "all");
+    const profileBankTotal = Math.ceil(ordinary.length / 12);
     bankPageInput.value = String(profileBankTotal); bankPageInput.dispatchEvent(new Event("change", {bubbles: true})); assert.equal(bankPageInput.value, String(profileBankTotal)); assertBankSpacing();
     bankPageInput.value = "9"; bankPageInput.dispatchEvent(new Event("change", {bubbles: true}));
     click("[data-bank-next]"); assert.equal(bankPageInput.value, "10"); assertBankSpacing();
@@ -293,10 +294,11 @@ async function run({configPath}) {
     host.querySelector("[data-bank-page-input]").value = "2";
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().pages.all, 1);
-    const lastBank = Math.ceil(catalog.all.length / 12);
+    commitCollection("ascii", host, "20");
+    const lastBank = 8;
     host.querySelector("[data-bank-page-input]").value = String(lastBank);
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
-    assert.equal(host.querySelectorAll("[data-empty-slot]").length, 12 - (catalog.all.length % 12 || 12), "partial last bank has explicit disabled empty slots");
+    assert.equal(host.querySelectorAll("[data-empty-slot]").length, 1, "partial last ASCII bank has an explicit disabled empty slot");
     for (const empty of host.querySelectorAll("[data-empty-slot]")) {
         const slot = empty.closest("[data-bank-slot]"), label = slot.querySelector("[data-slot-label]");
         assert.equal(label?.disabled, false, "empty F-key label preserves chooser access"); assert.equal(label.textContent, `F${Number(slot.dataset.bankSlot) + 1}:`);
@@ -306,6 +308,7 @@ async function run({configPath}) {
     assert.equal(view.snapshot().chooserOpen, true, "an empty label opens the chooser from a partial last bank");
     click('[data-chooser-cancel]');
     assert.equal(host.querySelector('[data-bank-page-input]').value, String(lastBank), "empty-label cancel preserves bank navigation");
+    commitCollection("all", host);
     host.querySelector("[data-bank-page-input]").value = "2";
     host.querySelector("[data-bank-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     const before = view.snapshot();
@@ -323,7 +326,8 @@ async function run({configPath}) {
     host.querySelector("[data-grid-page-input]").value = "1";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelectorAll("[data-grid-entry]").length, 96, "chooser paints only the active 96-entry grid page");
-    assert.equal(host.querySelector("[data-grid-counts]").textContent, `${catalog.all.length} characters, ${Math.ceil(catalog.all.length / 96)} ${Math.ceil(catalog.all.length / 96) === 1 ? "page" : "pages"}`);
+    const ordinaryGridPages = Math.ceil(ordinary.length / 96);
+    assert.equal(host.querySelector("[data-grid-counts]").textContent, `${ordinary.length} characters, ${ordinaryGridPages} ${ordinaryGridPages === 1 ? "page" : "pages"}`);
     const navCountAtOpen = navigationChanges.length, activationsAtOpen = activations.length;
     for (const selector of ["[data-bank-previous]", "[data-bank-next]", "[data-bank-page-input]", "[data-slot-label]", "[data-glyph]"]) {
         const control = host.querySelector(selector); assert.ok(control.disabled, `${selector} is inert while chooser is open`);
@@ -345,7 +349,7 @@ async function run({configPath}) {
     assert.deepEqual([...host.querySelectorAll("[data-grid-entry]")].map(entry => entry.dataset.key), blockedGridKeys, "synthetic group change leaves grid entries unchanged while blocked");
     view.update({blockedReasons: []});
     click("[data-grid-next]");
-    assert.equal(host.querySelector("[data-grid-page-label]").textContent, `/${Math.ceil(catalog.all.length / 96)}`);
+    assert.equal(host.querySelector("[data-grid-page-label]").textContent, `/${ordinaryGridPages}`);
     host.querySelector("[data-grid-page-input]").value = "1";
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelector("[data-grid-page-input]").value, "1");
@@ -353,7 +357,7 @@ async function run({configPath}) {
     host.querySelector("[data-grid-page-input]").dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(host.querySelector("[data-grid-page-input]").value, "1", "invalid direct chooser page is rejected");
     click("[data-grid-previous]");
-    assert.equal(host.querySelector("[data-grid-page-input]").value, String(Math.ceil(catalog.all.length / 96)), "grid arrows wrap independently");
+    assert.equal(host.querySelector("[data-grid-page-input]").value, String(ordinaryGridPages), "grid arrows wrap independently");
     click("[data-grid-next]");
     host.querySelector("[data-bank-page-input]").focus();
     assert.ok(host.querySelector("[data-chooser]").contains(document.activeElement), "forced focus escape is redirected into chooser");
@@ -389,12 +393,12 @@ async function run({configPath}) {
     assert.ok([...host.querySelectorAll("[data-glyph]")].every(button => button.disabled), "preview mode disables placement glyphs");
     assert.equal(host.querySelector("[data-bank-next]").disabled, false, "preview mode leaves navigation available");
     view.update({selectionMode: null});
-    if (catalog.all.some(entry => !entry.available)) {
-        const missing = catalog.all.find(entry => !entry.available);
-        const page = Math.floor(catalog.all.indexOf(missing) / 12);
+    if (ordinary.some(entry => !entry.available)) {
+        const missing = ordinary.find(entry => !entry.available);
+        const page = Math.floor(ordinary.indexOf(missing) / 12);
         const savedPages = require("../big5/bank-page-fixture")({all:page});
         assert.equal(view.restoreNavigation({group: "all", pages: savedPages}), true);
-        click(`[data-bank-slot="${catalog.all.indexOf(missing) % 12}"] [data-slot-label]`);
+        click(`[data-bank-slot="${ordinary.indexOf(missing) % 12}"] [data-slot-label]`);
         assert.equal(host.querySelector(`[data-grid-entry][data-key="${missing.key}"]`).disabled, true);
         assert.match(host.querySelector(`[data-grid-entry][data-key="${missing.key}"]`).getAttribute("aria-label"), /unavailable/);
         host.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));

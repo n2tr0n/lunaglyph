@@ -27,14 +27,14 @@ async function run(d,dir){
     await click('[data-chooser-cancel]');const chooserRetired=await state();await pointer('mouseMoved',24,2);await pointer('mouseReleased',24,2);await idle();assert.deepEqual(await state(),chooserRetired);assert.equal(chooserRetired.cells[104].bg,0);
     await command({type:'undo'});assert.deepEqual(await state(),before);
     for(const type of ['undo','saveAs','exportPng','close']){
-        if(type==='close')await command({type:'saveAs',destination:path.join(dir,'close-base.mb5')});
+        if(type==='close')await command({type:'saveAs',destination:path.join(dir,'close-base.ans')});
         await js(gate);await pointer('mousePressed',25,2);await enter();
-        const request={type,...(type==='saveAs'?{destination:path.join(dir,'race.mb5')}:{})};
+        const request={type,...(type==='saveAs'?{destination:path.join(dir,'race.ans')}:{})};
         await js(`${d.controller}.then(ui=>{window.__replaceAction=ui.command(${type==='close'?"{type:'close',confirm:async()=> 'cancel'}":JSON.stringify(request)});return true;})`);
         await release();assert.equal(await js("window.__replaceAction.then(r=>r.ok)"),true);await idle();await pointer('mouseReleased',25,2);await idle();
         const want=structuredClone(before);want.cells[104]={owner:104,bytes:[0xa2,0x69],fg:0,bg:0,blink:false};want.cells[105]={owner:104,bytes:null,fg:12,bg:4,blink:false};
         assert.deepEqual(await state(),type==='undo'?before:want,`delayed ${type} finishes one stroke before action`);
-        if(type==='saveAs')assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(request.destination)).state,want);
+        if(type==='saveAs')await require("./saved-ansi.cjs").assertSavedAnsi(request.destination,want);
         if(type!=='undo')await command({type:'undo'});
     }
     // Blur and capture-loss retirement do not depend on another movement arriving.
