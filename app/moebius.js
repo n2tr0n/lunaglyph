@@ -27,6 +27,28 @@ const pendingFiles = new Map();
 let nextOpenRequestId = 0;
 let welcomeFileLaunches = 0;
 const openDialogOptions = {filters: [{name: "Big5 artwork", extensions: ["ans"]}], properties: ["openFile", "multiSelections"]};
+const openArtworkFolder = "big5_open_artwork_folder";
+const openCurrentArtworkFolder = "big5_open_current_artwork_folder";
+
+function withRememberedFolder(options, preference) {
+    const folder = prefs.peek(preference);
+    if (typeof folder === "string" && path.isAbsolute(folder)) {
+        try {
+            fs.accessSync(folder, fs.constants.X_OK);
+            fs.opendirSync(folder).closeSync();
+            return {...options, defaultPath: folder};
+        } catch { /* The folder is no longer accessible; use the native default. */ }
+    }
+    return options;
+}
+
+function rememberSelectedFolder(preference, file) {
+    const folder = path.dirname(file);
+    if (folder !== prefs.peek(preference)) {
+        try { prefs.set(preference, folder); }
+        catch { /* Remembering the folder is optional; still open the file. */ }
+    }
+}
 const {selectConfigPath} = require("./big5/config-selection");
 const {registerBig5ConfigIPC} = require("./big5-config-ipc");
 const {registerBig5BankIPC} = require("./big5-bank-ipc");
@@ -189,8 +211,10 @@ electron.ipcMain.handle("welcome_open", async (event, ...args) => {
 
 async function openFromWelcome(owner) {
     try {
-        const {canceled, filePaths} = await electron.dialog.showOpenDialog(owner.win, openDialogOptions);
-        if (canceled || !liveWelcome(owner)) return true;
+        const options = withRememberedFolder(openDialogOptions, openArtworkFolder);
+        const {canceled, filePaths} = await electron.dialog.showOpenDialog(owner.win, options);
+        if (canceled || !filePaths.length || !liveWelcome(owner)) return true;
+        rememberSelectedFolder(openArtworkFolder, filePaths[0]);
         const opens = [];
         const seen = new Set();
         // A successful editor can close before the next editor has a window.
@@ -526,25 +550,15 @@ electron.ipcMain.handle("big5_pick_reference_image", async (event, payload) => {
     menu.update_state(doc);
     try {
         const preference = "big5_reference_image_folder";
-        const folder = prefs.peek(preference);
         const options = {
             title: "Open Reference Image",
             filters: [{name: "Images", extensions: ["png", "jpg", "jpeg"]}],
             properties: ["openFile"]
         };
-        if (typeof folder === "string" && path.isAbsolute(folder)) {
-            try {
-                if (fs.statSync(folder).isDirectory()) options.defaultPath = folder;
-            } catch { /* The folder is no longer accessible; use the native default. */ }
-        }
-        const result = await electron.dialog.showOpenDialog(doc.win, options);
+        const result = await electron.dialog.showOpenDialog(doc.win, withRememberedFolder(options, preference));
         if (doc.closeRequested || doc.win.isDestroyed()) return null;
         if (!result.canceled && result.filePaths.length) {
-            const selectedFolder = path.dirname(result.filePaths[0]);
-            if (selectedFolder !== prefs.peek(preference)) {
-                try { prefs.set(preference, selectedFolder); }
-                catch { /* Remembering the folder is optional; still open the image. */ }
-            }
+            rememberSelectedFolder(preference, result.filePaths[0]);
         }
         return result;
     } finally {
@@ -622,11 +636,14 @@ async function open(win, current = false) {
         docs[win.id].nativeActionPending || docs[win.id].pickerOpen)) return;
     const doc = win && docs[win.id];
     if (argv.mcp && (!doc?.mcp || doc.mcpBusy)) return;
+    const preference = current ? openCurrentArtworkFolder : openArtworkFolder;
     current ||= !!doc?.mcp;
     if (doc) { doc.nativeActionPending = true; menu.update_state(doc); }
     try {
-        const files = electron.dialog.showOpenDialogSync(win, doc?.mcp ? {...openDialogOptions, properties: ["openFile"]} : openDialogOptions);
-        if (!files) return;
+        const options = doc?.mcp ? {...openDialogOptions, properties: ["openFile"]} : openDialogOptions;
+        const files = electron.dialog.showOpenDialogSync(win, withRememberedFolder(options, preference));
+        if (!files?.length) return;
+        rememberSelectedFolder(preference, files[0]);
         const seen = new Set();
         for (const file of files) {
             if (current && win) {

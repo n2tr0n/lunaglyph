@@ -254,7 +254,23 @@ app.whenReady().then(async () => {
             await dismissed;
             assert.ok(BrowserWindow.getAllWindows().some(win => isPage(win, 'document') && win.isVisible()),
                 'Welcome must leave a visible editor even without ready-to-show');
-        } else if (!expectation.settingsOSFile) await chooseNew(welcome);
+        } else if (!expectation.settingsOSFile) {
+            if (expectation.pickerFolders?.restarted) {
+                let pickerOptions;
+                const showOpenDialog = dialog.showOpenDialog;
+                try {
+                    dialog.showOpenDialog = async (_parent, options) => {
+                        pickerOptions = options;
+                        return {canceled: true, filePaths: []};
+                    };
+                    await welcome.webContents.executeJavaScript(`document.getElementById('welcome-open').click()`);
+                    await waitForWelcomeActions(welcome);
+                    assert.equal(pickerOptions?.defaultPath, expectation.pickerFolders.openFolder,
+                        'Welcome Open restores the regular Open folder after restarting');
+                } finally { dialog.showOpenDialog = showOpenDialog; }
+            }
+            await chooseNew(welcome);
+        }
         if (expectation.closeOnReady) {
             stage = 'waiting for in-flight ready versus Close';
             while (!closeOnReady) await new Promise(resolve => setTimeout(resolve, 20));
@@ -420,12 +436,60 @@ app.whenReady().then(async () => {
     }
     if (expectation.sources) assert.deepEqual(states.map(s => s.sourcePath).sort(), expectation.sources.sort());
     else if (expectation.windows) assert.equal(states[0].rows, 23);
+    if (expectation.pickerFolders) {
+        stage = 'checking artwork picker folders';
+        await checkArtworkPickerFolders(BrowserWindow.getAllWindows()[0], expectation.pickerFolders);
+    }
     for (const requested of expectation.errorPaths || []) assert.ok(errors.some(e => e.includes(requested)));
     assert.equal(Object.keys(require.cache).some(p => /\/discord\.js$|\/touchbar\.js$/.test(p)), false);
     assert.deepEqual(unhandled, []);
     fs.writeFileSync(process.env.MOEB5_STARTUP_RESULT, JSON.stringify({states, errors}));
     clearTimeout(timeout); app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timeout); app.exit(1); });
+
+async function checkArtworkPickerFolders(win, {openFolder, currentFolder, currentArtwork, restarted}) {
+    const menu = require('../../app/menu');
+    const showOpenDialogSync = dialog.showOpenDialogSync;
+    function pick(command, expectedFolder, files) {
+        let pickerOptions;
+        dialog.showOpenDialogSync = (_parent, options) => {
+            pickerOptions = options;
+            return files;
+        };
+        menu.emit(command, win);
+        assert.ok(pickerOptions, `${command} must open a picker`);
+        assert.equal(pickerOptions.defaultPath, expectedFolder, `${command} starting folder`);
+    }
+    try {
+        pick('open', openFolder);
+        if (restarted) {
+            pick('open_in_current_window', currentFolder);
+            if (process.platform !== 'win32' && process.getuid() !== 0) {
+                const mode = fs.statSync(currentFolder).mode;
+                fs.chmodSync(currentFolder, 0o000);
+                try { pick('open_in_current_window', undefined); }
+                finally { fs.chmodSync(currentFolder, mode); }
+            }
+            fs.unlinkSync(currentArtwork);
+            fs.rmdirSync(currentFolder);
+            pick('open_in_current_window', undefined);
+        } else {
+            const opened = new Promise(resolve => {
+                function onStatus(event, status) {
+                    if (event.sender !== win.webContents || status.sourcePath !== currentArtwork) return;
+                    ipcMain.removeListener('big5_session_status', onStatus);
+                    resolve();
+                }
+                ipcMain.on('big5_session_status', onStatus);
+            });
+            pick('open_in_current_window', undefined, [currentArtwork]);
+            await opened;
+            pick('open_in_current_window', currentFolder);
+            pick('open_in_current_window', currentFolder);
+        }
+        pick('open', openFolder);
+    } finally { dialog.showOpenDialogSync = showOpenDialogSync; }
+}
 
 async function checkWelcomeOpen(welcome) {
     assert.deepEqual(await welcome.webContents.executeJavaScript(welcomeActions), [false, false], 'Open must be enabled on Welcome');
