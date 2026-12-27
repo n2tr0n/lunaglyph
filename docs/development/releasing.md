@@ -68,7 +68,7 @@ including any prerelease suffix and without the tag's leading `v`.
 Use `Windows`, `macOS`, or `Linux` for the platform, and `x64`, `arm64`,
 or `universal` as applicable for the architecture.
 
-For example:
+The six release downloads we prepare and upload are:
 
 - `LunaGlyph-0.1.0-beta.2-Windows-x64-Setup.exe`
 - `LunaGlyph-0.1.0-beta.2-Windows-x64-Portable.zip`
@@ -76,16 +76,16 @@ For example:
 - `LunaGlyph-0.1.0-beta.2-Linux-x64.AppImage`
 - `LunaGlyph-0.1.0-beta.2-Linux-x64.deb`
 - `LunaGlyph-0.1.0-beta.2-Linux-x64.rpm`
-- `LunaGlyph-0.1.0-beta.2-Linux-x64-Ubuntu-Libraries-Source.tar.gz`
 
 The build configuration supplies versioned filenames. Before upload, use
 `x64` in Linux filenames where the build emits `amd64` or `x86_64`.
-Leave the GitHub release asset's display label blank so the versioned
-filename is visible in the **Assets** list.
-Name the manually prepared portable ZIP and Ubuntu source archive using
-the same convention. Verify the SHA-256 digest before and after any
-filename-only change. GitHub's automatically generated source archives
-are outside this convention.
+Name the manually prepared portable ZIP using the same convention.
+Verify the SHA-256 digest before and after any filename-only change.
+
+Leave the GitHub display label blank for each uploaded file. The text
+users see in **Assets** must match the full versioned filename, including
+the extension. GitHub adds **Source code (zip)** and **Source code (tar.gz)**
+automatically; leave those two entries as they are.
 
 The default Linux build produces only the AppImage. The DEB and RPM names
 above apply when those targets are selected explicitly.
@@ -106,31 +106,20 @@ above apply when those targets are selected explicitly.
 4. Tag the tested release commit with its version (e.g. `v0.1.0-beta.1`).
    Copy that version's notes into the GitHub release, list any known limits,
    and attach tested builds. Mark alpha and beta builds as pre-releases.
-5. For website distribution, publish the verified
-   [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
-   beside the AppImage as **Source for bundled Ubuntu libraries**.
+5. Open the release's **Assets** list and confirm every uploaded file shows
+   its full versioned filename. Clear any display label that hides it, then
+   test the download.
 6. Keep published files and names unchanged. Give each update a new version
-   and tag. The Beta 1 migration to versioned names is a one-time exception:
-   rename existing assets in place, keep the tag and file contents unchanged,
-   and confirm the asset IDs and SHA-256 digests still match.
+   and tag.
 
 ## Maintain the download page
 
 Publish from `/docs` on the branch configured under **Settings → Pages**.
 In [`docs/index.html`](../index.html), use the exact release tag and filename
-in each direct download link. Check the release's **Assets** list and test
-the downloads before adding links. Add or update the AppImage and **Source
-for bundled Ubuntu libraries** links together for the same release.
-Keep **All releases** linked to the release list.
-
-For the Beta 1 rename, first deploy and verify the link to the Beta 1 release
-page so downloads remain available throughout the change. After renaming,
-verify the new asset URLs before deploying direct links. Restore the Windows
-links once verified. Keep the release-page link for Linux until the matching
-Ubuntu source archive is available for the direct AppImage link. If verification
-fails, leave the release-page link in place and restore any renamed assets to
-their original names. Old direct URLs shared outside the website may stop
-working.
+in each direct download link. Keep the website's short link text, such as
+**AppImage**, and link directly to the verified file. Keep **All releases**
+linked to the release list. If the macOS DMG is pending, keep its versioned
+**Universal DMG** link in place; it will return 404 until the file is uploaded.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:
