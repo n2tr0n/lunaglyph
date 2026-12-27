@@ -155,6 +155,37 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         onSelect?.({bytes: [...entry.bytes], profileHash: catalog.profileHash});
         publishNavigation(); close(false); focusArtwork?.();
     }
+    function revealGlyph(key) {
+        if (placementBlocked() || chooserOpen || renderFailures.has(key)) return false;
+        const visibleSlot = activeRowEntries().findIndex(entry => entry?.key === key && entry.available);
+        if (visibleSlot !== -1) {
+            lastBankSlot = visibleSlot;
+            selectedKey = key;
+            render();
+            publishNavigation();
+            return true;
+        }
+        const categories = [...CHOOSER_GROUPS.map(({id}) => id), "private-slots", "all"];
+        for (const id of categories) {
+            const entries = fixedEntries(id);
+            const location = locateEntry(entries, key);
+            if (!location || !entries[location.bankPage * 12 + location.slot].available) continue;
+            personalSource = null;
+            group = id;
+            setActivePage(location.bankPage);
+            const overrides = currentOverride();
+            if (overrides?.[location.slot] !== undefined) {
+                delete overrides[location.slot];
+                if (!overrides.some(entry => entry !== undefined)) bankOverride = null;
+            }
+            lastBankSlot = location.slot;
+            selectedKey = key;
+            render();
+            publishNavigation();
+            return true;
+        }
+        return false;
+    }
     function paint(node, entry, token) {
         if (entry.privateSlot) {
             const bytes = entry.bytes.map(b=>b.toString(16).toUpperCase().padStart(2,"0")).join(" ");
@@ -186,6 +217,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function renderSlots(token) {
         slots.replaceChildren();
         const row = activeRowEntries();
+        const selectedSlot = row[lastBankSlot]?.key === selectedKey ? lastBankSlot : row.findIndex(entry => entry?.key === selectedKey);
         for (let i = 0; i < 12; i++) {
             const entry = row[i], item = el("div", undefined, slots); item.dataset.bankSlot = String(i); item.setAttribute("role", "listitem");
             if (!entry) {
@@ -197,12 +229,12 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             const glyph = el("button", undefined, item); glyph.type = "button"; glyph.dataset.glyph = ""; glyph.classList.add("big5-bank-glyph-surround"); glyph.dataset.key = entry.key; glyph.dataset.focusKey = `glyph-${entry.key}`;
             glyph.setAttribute("aria-label", `F${i + 1} ${entry.unicode === " " ? "Space" : entry.unicode}${entry.available ? "" : " unavailable"}`);
             glyph.title = `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}`;
-            if (entry.key === selectedKey) glyph.classList.add("chosen");
+            if (i === selectedSlot) glyph.classList.add("chosen");
             glyph.onclick = () => {
                 if (!glyph.isConnected || !entry.available || placementBlocked() || chooserOpen || renderFailures.has(entry.key)) return;
                 lastBankSlot = i;
                 selectedKey = entry.key;
-                slots.querySelectorAll("[data-glyph]").forEach(button => button.classList.toggle("chosen", button.dataset.key === selectedKey));
+                slots.querySelectorAll("[data-glyph]").forEach(button => button.classList.toggle("chosen", button === glyph));
                 const choice = {bytes: [...entry.bytes], profileHash: catalog.profileHash};
                 onSelect?.(choice);
                 onActivate?.(choice);
@@ -378,6 +410,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     render();
     return {
         setCompact,
+        revealGlyph,
         stepBank,
         requestChooser: requestOpen,
         setManageControl(control) {

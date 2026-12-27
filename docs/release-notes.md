@@ -9,6 +9,7 @@
 - Added a LunaGlyph website with versioned downloads and project links.
 - Fixed copying and pasting cells when LunaGlyph is launched from a lowercase Windows drive letter.
 - Fixed keyboard typing after changing character banks.
+- The eyedropper can now reveal the sampled glyph in Select/Text; turn this off in Settings.
 
 ## v0.1.0-beta.1
 

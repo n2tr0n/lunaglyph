@@ -17,8 +17,9 @@ function captureGlyphBorders(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalidRecord();
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw invalidRecord();
-    const keys = Reflect.ownKeys(value);
-    if (keys.length !== 3 || !['version', 'visible', 'color'].every((key) => keys.includes(key))) {
+    const keys = ['version', 'visible', 'color'];
+    if (Object.hasOwn(value, 'revealSampledGlyph')) keys.push('revealSampledGlyph');
+    if (Reflect.ownKeys(value).length !== keys.length) {
       throw invalidRecord();
     }
     for (const key of keys) {
@@ -29,8 +30,11 @@ function captureGlyphBorders(value) {
     }
     const {version, visible, color} = value;
     if (version !== 1 || typeof visible !== 'boolean' || typeof color !== 'string' ||
-        !/^#[0-9a-f]{6}$/.test(color)) throw invalidRecord();
-    return {version: 1, visible, color};
+        !/^#[0-9a-f]{6}$/.test(color) ||
+        (keys.length === 4 && typeof value.revealSampledGlyph !== 'boolean')) throw invalidRecord();
+    // Missing means enabled, including in preferences saved before this option.
+    return keys.length === 4 && value.revealSampledGlyph === false ?
+      {version, visible, color, revealSampledGlyph: false} : {version, visible, color};
   } catch (error) {
     if (error && error.code === 'GLYPH_BORDER_INVALID') throw error;
     throw invalidRecord();

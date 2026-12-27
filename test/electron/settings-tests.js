@@ -81,6 +81,15 @@ async function resetFlow() {
     const checkbox = panel.querySelector('input[type=checkbox]');
     assert.equal(reset.disabled, true, 'reset is disabled at defaults');
     const ui = await ready(), artworkBefore = structuredClone(ui.session.snapshot());
+    const reveal = panel.querySelector('[data-settings-reveal-sampled-glyph]');
+    assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
+    await input({kind: 'rejectNextSettingsWrite'});
+    reveal.focus(); reveal.click();
+    await wait(() => !reveal.disabled && !!panel.querySelector('[data-settings-error]').textContent);
+    assert.equal(reveal.checked, true, 'failed save restores the committed toggle');
+    assert.equal(document.activeElement, reveal);
+    reveal.click(); await wait(() => !reveal.disabled && !reveal.checked);
+    assert.equal(reset.disabled, false, 'the toggle alone enables Reset');
     checkbox.click(); await wait(() => !checkbox.disabled && checkbox.checked);
     panel.querySelector('[data-settings-color]').click();
     await wait(() => !!modal().querySelector('.gbp-hex'));
@@ -89,7 +98,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678'});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();
@@ -125,6 +134,7 @@ async function resetFlow() {
     panel.querySelector('[data-settings-reset-confirm]').click();
     await wait(() => !checkbox.disabled);
     assert.equal(checkbox.checked, before.visible);
+    assert.equal(reveal.checked, true, 'Reset enables eyedropper reveal again');
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(176, 232, 255)');
     assert.equal(reset.disabled, true);
     assert.equal(panel.querySelector('[data-settings-error]').textContent, '', 'successful retry clears the previous reset error');

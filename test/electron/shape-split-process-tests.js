@@ -55,6 +55,7 @@ app.whenReady().then(async()=>{
             if(control==='right-fg')await click('[data-draw-color="10"]');
             await pointer('mouseUp',6);assert.deepEqual(await state(),ownerBefore,`${family} ${control} cancels with late release`);
         }
+        await require("./tool-controls").setEyedropperRevealInWindow(win, false);
         await click('#big5-tool-eyedropper');await pointer('mouseDown',4);await pointer('mouseUp',4);
         assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-character`,'Accepted sample returns to owning shape');
         assert.equal(await js(`document.getElementById('big5-${family}-split').getAttribute('aria-pressed')`),'true');

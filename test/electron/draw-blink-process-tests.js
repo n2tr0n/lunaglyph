@@ -36,6 +36,7 @@ app.whenReady().then(async()=>{
     assert.deepEqual(await state(),removed,"right held movement removes only physical flags");
     await command({type:"undo"});assert.deepEqual(await state(),dragged);await command({type:"redo"});
     assert.equal(await js("(()=>{const e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});document.getElementById('canvas_container').dispatchEvent(e);return e.defaultPrevented})()"),true);
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click("#big5-tool-eyedropper");await stroke(3);
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),"draw-blink","Eyedropper returns to Blink");assert.deepEqual(await state(),removed);
     assert.equal(await js("document.getElementById('big5-drawing-split').getAttribute('aria-pressed')"),"true");

@@ -103,6 +103,7 @@ app.whenReady().then(async () => {
     await pointer('mouseMove',10); await pointer('mouseUp',10); assert.deepEqual(await state(),modeAfter);
     await command({type:'undo'}); assert.deepEqual(await state(),modeBefore);
     await command({type:'redo'}); await click('#big5-draw-colorize');
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click('#big5-tool-eyedropper'); await stroke(2);
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize','Eyedropper returns to the prior Draw Colorize mode');
     await command({type:'saveAs',destination:project});

@@ -19,7 +19,11 @@ async function environment() {
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (idle) await ui.idle();
     };
     const choose = async bytes => {
-        const key = Buffer.from(bytes).toString("hex"), entries = ui.session.activeResources().profile.entries(), index = entries.findIndex(e => Buffer.from(e.bytes).toString("hex") === key);
+        const key = Buffer.from(bytes).toString("hex");
+        const {profile, renderer, rendering} = ui.session.activeResources();
+        const {builtInBank, createCharacterCatalog} = require("../../app/big5/character-banks");
+        const entries = builtInBank(createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering}), "all");
+        const index = entries.findIndex(entry => entry.key === key);
         assert.ok(index >= 0); await require("./chooser-controls").openChooserReady(); require("./chooser-controls").selectCollection("all");
         const page = document.querySelector("[data-grid-page-input]"); page.value = String(Math.floor(index / 96) + 1); page.dispatchEvent(new Event("change", {bubbles: true}));
         const entry = document.querySelector(`[data-grid-entry][data-key="${key}"]`); assert.ok(entry); assert.equal(entry.disabled, false); entry.click(); await ui.idle();
@@ -52,8 +56,36 @@ async function interactions() {
     assert.deepEqual(context(ui.session.snapshot()), want, "Unified Draw click uses both split pairs exactly once");
     await ok({type: "undo"}); assert.deepEqual(context(ui.session.snapshot()), before); await ok({type: "redo"}); assert.deepEqual(context(ui.session.snapshot()), want);
     await tool("select"); await ok({type: "select", x: 11, y: 0}); assert.deepEqual(controls(), settings);
+    const {activeTool} = require("./tool-controls");
+    const bank = $("big5-bank-host");
+    const selectedGlyph = () => bank.querySelector("[data-glyph].chosen")?.dataset.key;
+    await choose([65]);
+    for (const half of [11, 10]) {
+        await tool("stamp"); await tool("eyedropper");
+        const beforeSample = ui.session.snapshot();
+        await event("mouseDown", half); await event("mouseUp", half);
+        assert.equal(activeTool(), "select");
+        assert.equal(selectedGlyph(), "a262");
+        assert.deepEqual(ui.session.snapshot(), beforeSample, "sampling does not change artwork or history");
+    }
+    bank.querySelector("[data-glyph].chosen").closest("[data-bank-slot]").querySelector("[data-slot-label]").click();
+    const chooser = require("./chooser-controls");
+    await chooser.openChooserReady(bank);
+    chooser.toggleFavourite("a262", bank);
+    await ui.idle();
+    chooser.commitCollection("personal:favourites", bank, "a262");
+    await ui.idle();
+    await tool("eyedropper"); await event("mouseDown", 11); await event("mouseUp", 11);
+    assert.equal(selectedGlyph(), "a262");
+    assert.equal(bank.querySelector("[data-bank-group]").value, "personal:favourites", "the visible Favorites bank is retained");
+    await choose([65]);
+    const pageBefore = bank.querySelector("[data-bank-page-input]").value;
+    await require("./tool-controls").setEyedropperReveal(ui, false);
     await tool("stamp"); await tool("eyedropper"); await event("mouseDown", 11); await event("mouseUp", 11);
-    assert.equal(require("./tool-controls").activeTool(), "freehand");
+    assert.equal(activeTool(), "freehand");
+    assert.equal(selectedGlyph(), "41");
+    assert.equal(bank.querySelector("[data-bank-page-input]").value, pageBefore);
+    await revealWithBankOverrides(ui);
     assert.deepEqual(controls(), [true, '12', '1', '3', '6']); await checkPreview([162, 98], pairs);
     await colours();
     await tool("freehand"); const freeBefore = context(ui.session.snapshot());
@@ -97,15 +129,59 @@ async function interactions() {
     // Restore the pre-Fill canvas so drawing-control fixtures start without its full-block pairs.
     await ok({type: "undo"}); assert.deepEqual(ui.session.snapshot().state, beforeFill.state, "drawing-control fixture starts from pre-Fill artwork");
     await controlChanges(e); await controllerReceipt(e); await stalePreviews(ui);
-    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "reset.mb5");
+    const file = require("node:path").join(require("@electron/remote").app.getPath("userData"), "reset.ans");
     const typingBeforeOpen = {...ui.session.snapshot().typingColors}; assert.deepEqual(typingBeforeOpen, {fg: 12, bg: 1}, "sidebar palette remains the documented shared Left/Typing selection");
     const savedArtwork = structuredClone(ui.session.snapshot().state); await ok({type: "saveAs", destination: file});
-    await ok({type: "open", kind: "project", path: file});
-    assert.deepEqual(ui.session.snapshot().state, savedArtwork, "same-window Open retains the saved artwork");
-    assert.deepEqual(ui.session.snapshot().typingColors, typingBeforeOpen, "project activation retains the shared Typing palette");
+    await ok({type: "open", kind: "ansi", path: file});
+    const reopened = ui.session.snapshot().state;
+    assert.deepEqual([reopened.columns, reopened.rows, reopened.rendering], [savedArtwork.columns, savedArtwork.rows, savedArtwork.rendering]);
+    require("../ansi-grid.cjs").assertAnsiGrid(savedArtwork.cells, reopened.cells);
+    assert.deepEqual(ui.session.snapshot().typingColors, typingBeforeOpen, "artwork activation retains the shared Typing palette");
     assert.deepEqual(controls(), [false, "12", "1", "7", "0"]); assert.equal($("big5-draw-controls").hidden, true);
-    assert.equal(ui.session.snapshot().canUndo, false, "project Open starts fresh history");
-    console.log("PASS: Same-window Split project Open retains artwork/Typing palette and resets split/right/history");
+    assert.equal(ui.session.snapshot().canUndo, false, "Open starts fresh history");
+    console.log("PASS: Same-window ANSI Open retains artwork/Typing palette and resets split/right/history");
+}
+
+async function revealWithBankOverrides(ui) {
+    const {createCharacterBankView} = require("../../app/big5/character-bank-view");
+    const {createCharacterCatalog, builtInBank, locateEntry} = require("../../app/big5/character-banks");
+    const {createBankNavigationPersistence} = require("../../app/big5/bank-navigation");
+    const {profile, renderer, rendering} = ui.session.activeResources();
+    const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
+    const root = document.createElement("div");
+    document.body.append(root);
+    let persistence;
+    const view = createCharacterBankView({root, catalog, rendering, renderGlyph: renderer.renderGlyph,
+        onNavigation: state => persistence?.changed(state)});
+    try {
+        const {pages} = view.snapshot();
+        const {bankPage, slot} = locateEntry(builtInBank(catalog, "ascii"), "41");
+        view.restoreNavigation({group: "ascii", pages: {...pages, ascii: bankPage}});
+        const overrides = Array(12).fill(null), otherSlot = slot === 0 ? 1 : 0;
+        overrides[slot] = "42"; overrides[otherSlot] = "43";
+        assert.equal(view.pushFavourites(overrides), true);
+        assert.equal(view.revealGlyph("41"), true);
+        assert.equal(root.querySelector(`[data-bank-slot="${otherSlot}"] [data-key]`)?.dataset.key, "43",
+            "revealing a covered slot preserves the other temporary assignments");
+
+        let release;
+        const saved = new Promise(resolve => { release = resolve; });
+        const pageCounts = Object.fromEntries(Object.keys(pages).map(id => [id, Math.ceil(builtInBank(catalog, id).length / 12)]));
+        persistence = createBankNavigationPersistence({profileHash: profile.fingerprint, pageCounts,
+            read: () => saved, write: async () => ({ok: true}), restore: view.restoreNavigation, feedback: () => {}});
+        assert.equal(view.revealGlyph("41"), true);
+        release({ok: true, navigation: {group: "drawing", pages}});
+        await persistence.idle();
+        assert.equal(view.snapshot().group, "ascii", "a late bank restore cannot hide the sampled glyph");
+        assert.equal(root.querySelector("[data-glyph].chosen")?.dataset.key, "41");
+        overrides[slot] = overrides[otherSlot] = "41";
+        assert.equal(view.pushFavourites(overrides), true);
+        assert.equal(view.revealGlyph("41"), true);
+        assert.equal(root.querySelectorAll("[data-glyph].chosen").length, 1, "duplicate bytes highlight only the selected slot");
+    } finally {
+        persistence?.dispose();
+        view.dispose(); root.remove();
+    }
 }
 
 async function controlChanges({ui, $, ok, event, change, tool, choose, colours}) {
