@@ -163,8 +163,8 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
                 <label class="big5-settings-toggle"><input type="checkbox" data-settings-borders>Show glyph preview borders</label>
                 <div class="big5-settings-color-row"><span>Border color</span><span data-settings-swatch role="img"></span><button type="button" data-settings-color>Choose border color…</button></div></section>
                 <section aria-labelledby="big5-settings-tools"><h2 class="gbp-eyebrow" id="big5-settings-tools">TOOLS</h2>
-                <label class="big5-settings-toggle"><input type="checkbox" data-settings-reveal-sampled-glyph aria-describedby="big5-settings-reveal-help">Reveal sampled glyph in Select/Text</label>
-                <p id="big5-settings-reveal-help">Opens the glyph’s bank and highlights its slot.</p></section>
+                <label class="big5-settings-toggle"><input type="checkbox" data-settings-reveal-sampled-glyph aria-describedby="big5-settings-reveal-help">Eyedropper: Show glyph in bank</label>
+                <p id="big5-settings-reveal-help">Switches to Select/Text and highlights the glyph you click.</p></section>
                 <p data-settings-error role="status" aria-live="polite"></p><footer><button type="button" data-settings-reset>Reset to defaults</button><button type="button" data-settings-close>Close</button></footer></div>`;
             root.append(panel); document.body.append(root);
             for (const node of document.body.children) if (node !== root && node !== feedback && node instanceof document.defaultView.HTMLElement) {
