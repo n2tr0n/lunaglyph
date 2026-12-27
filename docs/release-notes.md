@@ -12,6 +12,7 @@
 
 ## v0.1.0-beta.1
 
+- Added x64 DEB and RPM downloads for Linux.
 - Draw Taiwanese Big5-UAO ANSI art freehand or with lines, shapes and half blocks.
 - Set foreground, background and blink independently on each half of a two-cell character.
 - Trace reference images, save favourites and use custom character banks with F1–F12.
