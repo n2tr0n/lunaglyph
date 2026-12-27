@@ -80,6 +80,8 @@ For example:
 
 The build configuration supplies versioned filenames. Before upload, use
 `x64` in Linux filenames where the build emits `amd64` or `x86_64`.
+Leave the GitHub release asset's display label blank so the versioned
+filename is visible in the **Assets** list.
 Name the manually prepared portable ZIP and Ubuntu source archive using
 the same convention. Verify the SHA-256 digest before and after any
 filename-only change. GitHub's automatically generated source archives
