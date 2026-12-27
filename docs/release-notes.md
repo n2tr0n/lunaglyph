@@ -8,6 +8,7 @@
 - Made local drawing connections more reliable on shared Linux and macOS computers.
 - Added a LunaGlyph website with downloads and project links.
 - Fixed copying and pasting cells when LunaGlyph is launched from a lowercase Windows drive letter.
+- Fixed keyboard typing after changing character banks.
 
 ## v0.1.0-beta.1
 

@@ -140,5 +140,68 @@ app.whenReady().then(async () => {
         console.log('PASS: visible chooser/manager handoff and empty-bank recovery');
     }
     assert.deepEqual(await snapshot(), before, 'toolbar, chooser and manager interactions preserve complete artwork/history');
+    if (['all', 'typing'].includes(check)) {
+        const field = '[data-bank-page-input]';
+        const page = () => js(`Number(document.querySelector('${field}').value)`);
+        async function press(keyCode, text) {
+            win.webContents.sendInputEvent({type: 'keyDown', keyCode});
+            if (text) win.webContents.sendInputEvent({type: 'char', keyCode: text});
+            win.webContents.sendInputEvent({type: 'keyUp', keyCode});
+            await frame(); await idle();
+        }
+        async function holdEnter() {
+            win.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Enter'});
+            win.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Enter', modifiers: ['isAutoRepeat']});
+            win.webContents.sendInputEvent({type: 'keyUp', keyCode: 'Enter'});
+            await frame(); await idle();
+        }
+        async function pointerClick(selector) {
+            const point = await js(`(() => {
+                const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+                return {x: Math.floor(r.left + r.width / 2), y: Math.floor(r.top + r.height / 2)};
+            })()`);
+            for (const type of ['mouseDown', 'mouseUp']) {
+                win.webContents.sendInputEvent({type, ...point, button: 'left', clickCount: 1});
+            }
+            await frame(); await idle();
+        }
+        win.focus();
+        win.webContents.focus();
+        await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).chooseCollection('ascii')`);
+        await change(field, '1');
+        await pointerClick('[data-bank-next]');
+        assert.equal(await page(), 2);
+        await press('A', 'a');
+        await press('1', '1');
+        assert.deepEqual((await snapshot()).state.cells.slice(0, 2).map(cell => cell.bytes), [[97], [49]],
+            'Typing goes directly to the artwork after clicking Next bank');
+
+        await pointerClick('[data-bank-previous]');
+        assert.equal(await page(), 1);
+        await press('B', 'b');
+        await press('2', '2');
+        assert.deepEqual((await snapshot()).state.cells.slice(2, 4).map(cell => cell.bytes), [[98], [50]],
+            'Typing goes directly to the artwork after clicking Previous bank');
+
+        await pointerClick(field);
+        await js(`document.querySelector('${field}').select()`);
+        await press('3', '3');
+        assert.equal(await page(), 3, 'Digits still edit the focused bank-number field');
+        assert.equal((await snapshot()).cursor.x, 4);
+        await holdEnter();
+        assert.match(await js("document.querySelector('[data-bank-page-label]').textContent"), /^Bank 3 \//);
+        await press('D', 'd');
+        await press('4', '4');
+        assert.deepEqual((await snapshot()).state.cells.slice(4, 6).map(cell => cell.bytes), [[100], [52]],
+            'Enter confirms the bank and returns typing to the artwork without inserting a newline');
+
+        await js("document.querySelector('[data-bank-previous]').focus()");
+        await holdEnter();
+        assert.equal(await page(), 2, 'Holding Enter on a bank arrow changes page once');
+        await press('E', 'e');
+        assert.deepEqual((await snapshot()).state.cells[6].bytes, [101],
+            'Keyboard activation of a bank arrow returns typing to the artwork without inserting a newline');
+        console.log('PASS: typing after paging character banks');
+    }
     clearTimeout(watchdog); win.destroy(); app.quit();
 }).catch(error => { console.error(error); clearTimeout(watchdog); app.exit(1); });

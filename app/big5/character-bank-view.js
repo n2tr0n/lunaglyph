@@ -327,13 +327,29 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         gridPages[scriptFilter] = 0; render();
     };
     function stepBank(delta) {
-        if (isBlocked() || chooserOpen) return;
+        if (isBlocked() || chooserOpen) return false;
         setActivePage(stepPage(activePage(), delta, totalBanks())); render(); publishNavigation();
+        return true;
     }
-    previous.onclick = () => stepBank(-1);
-    next.onclick = () => stepBank(1);
+    function activateBankArrow(delta) {
+        if (stepBank(delta)) focusArtwork?.();
+    }
+    previous.onclick = () => activateBankArrow(-1);
+    next.onclick = () => activateBankArrow(1);
     bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
     bankInput.oninput = updateBankInputWidth;
+    const isBankEnter = event => event.key === "Enter" && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
+    for (const control of [previous, bankInput, next]) {
+        control.onkeydown = event => {
+            if (isBankEnter(event)) event.preventDefault();
+        };
+        control.onkeyup = event => {
+            if (!isBankEnter(event) || isBlocked() || chooserOpen) return;
+            // Wait for release so a held Enter cannot insert newlines in the artwork.
+            if (control === bankInput) focusArtwork?.(); // Blur commits the field through onchange.
+            else control.click();
+        };
+    }
     restoreRow.onclick = () => {
         if (!chooserOpen || restoreRow.hidden || isBlocked()) return;
         bankOverride = null;
