@@ -60,15 +60,44 @@ Zig `0.17.1`, manually verify the build host’s archive against the
 Put Zig on `PATH` or set `ZIG` to its executable before `npm run build-win`
 or `npm run build`. Installed users need no compiler.
 
+## Name release artifacts
+
+Use `LunaGlyph-<version>-<platform>-<arch>[-<variant>].<ext>` for every
+uploaded release artifact. Use the full version from `package.json`,
+including any prerelease suffix and without the tag's leading `v`.
+Use `Windows`, `macOS`, or `Linux` for the platform, and `x64`, `arm64`,
+or `universal` as applicable for the architecture.
+
+For example:
+
+- `LunaGlyph-0.1.0-beta.2-Windows-x64-Setup.exe`
+- `LunaGlyph-0.1.0-beta.2-Windows-x64-Portable.zip`
+- `LunaGlyph-0.1.0-beta.2-macOS-universal.dmg`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.AppImage`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.deb`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.rpm`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64-Ubuntu-Libraries-Source.tar.gz`
+
+The build configuration supplies versioned filenames. Before upload, use
+`x64` in Linux filenames where the build emits `amd64` or `x86_64`.
+Name the manually prepared portable ZIP and Ubuntu source archive using
+the same convention. Verify the SHA-256 digest before and after any
+filename-only change. GitHub's automatically generated source archives
+are outside this convention.
+
+The default Linux build produces only the AppImage. The DEB and RPM names
+above apply when those targets are selected explicitly.
+
 ## Test and publish
 
 1. Start the target version's section at the top of
    [Release notes](../release-notes.md) on its development branch. Before
    publishing a beta or stable release, review that section and include it
    in the release commit.
-2. Build and test the release commit: `npm run build-linux` (AppImage),
-   `npm run build-win` (x64 installer and portable) or `npm run build-mac`
-   (universal DMG, macOS 13 or later).
+2. Build and test the release commit with publishing disabled:
+   `npm run build-linux -- --publish never` (AppImage),
+   `npm run build-win -- --publish never` (x64 installer and portable), or
+   `npm run build-mac -- --publish never` (universal DMG, macOS 13 or later).
 3. Verify the new version on the title screen and in **Help → About**.
    Run [packaged MCP checks](local-drawing-platform-testing.md) before
    claiming platform support.
@@ -78,18 +107,28 @@ or `npm run build`. Installed users need no compiler.
 5. For website distribution, publish the verified
    [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
    beside the AppImage as **Source for bundled Ubuntu libraries**.
-6. Keep published files unchanged. Give each update a new version and tag.
+6. Keep published files and names unchanged. Give each update a new version
+   and tag. The Beta 1 migration to versioned names is a one-time exception:
+   rename existing assets in place, keep the tag and file contents unchanged,
+   and confirm the asset IDs and SHA-256 digests still match.
 
 ## Maintain the download page
 
-Publish from the default branch’s `/docs` folder under **Settings → Pages**.
-For each beta, update the tag and any changed filenames in
-[`docs/index.html`](../index.html). Use the release’s **Assets** list to confirm
-the filenames. Update the AppImage and **Source for bundled Ubuntu libraries**
-links together so they point to assets from the same release.
-**All releases** stays the same. Once there is a stable release,
-links for assets with consistent filenames can use `/releases/latest/download/`.
-GitHub’s `latest` links skip pre-releases.
+Publish from `/docs` on the branch configured under **Settings → Pages**.
+In [`docs/index.html`](../index.html), use the exact release tag and filename
+in each direct download link. Check the release's **Assets** list and test
+the downloads before adding links. Add or update the AppImage and **Source
+for bundled Ubuntu libraries** links together for the same release.
+Keep **All releases** linked to the release list.
+
+For the Beta 1 rename, first deploy and verify the link to the Beta 1 release
+page so downloads remain available throughout the change. After renaming,
+verify the new asset URLs before deploying direct links. Restore the Windows
+links once verified. Keep the release-page link for Linux until the matching
+Ubuntu source archive is available for the direct AppImage link. If verification
+fails, leave the release-page link in place and restore any renamed assets to
+their original names. Old direct URLs shared outside the website may stop
+working.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:
