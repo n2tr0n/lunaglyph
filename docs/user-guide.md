@@ -71,7 +71,8 @@ Use **View → Drawing Grids** or **View → Open Reference Image…** for guide
 (**Ctrl+Alt+P**, **Ctrl+Option+P** on macOS).
 
 Use **View → Display → PTT-style** to turn on both smoothing controls in
-this window. **Smooth ANSI art** softens steps between matching blocks;
+this window. PTT-style is checked whenever both controls are on.
+**Smooth ANSI art** softens steps between matching blocks;
 **Smooth text** softens glyph edges. Turn off ANSI art smoothing to inspect
 the original block shapes. PNG exports follow the current display controls.
 Saving ANSI preserves the artwork's cells and colours.

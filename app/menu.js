@@ -9,6 +9,7 @@ const menus = [];
 const drawingGridStates = new WeakMap();
 const selectionModes = new WeakMap();
 const displayModes = new WeakMap();
+const matchesPttStyle = display => !!(display?.smoothAnsiArt && display.smoothText);
 const supported_app = {label: productName, submenu: [
     {role: "services"},
     {type: "separator"},
@@ -107,8 +108,10 @@ class MenuEvent extends events.EventEmitter {
         const display = doc.artworkDisplay ?? {smoothAnsiArt: false, smoothText: true};
         displayModes.set(doc.menu, display);
         const ansi = doc.menu.getMenuItemById("smooth_ansi_art"), text = doc.menu.getMenuItemById("smooth_artwork_text");
+        const ptt = doc.menu.getMenuItemById("ptt_style");
         if (ansi) ansi.checked = display.smoothAnsiArt;
         if (text) text.checked = display.smoothText;
+        if (ptt) ptt.checked = matchesPttStyle(display);
         const floating = editable && viewAvailable && doc.selectionMode === "preview";
         const mode = doc.selectionMode === "preview" ? doc.placementMode ?? "over" : null;
         selectionModes.set(doc.menu, mode);
@@ -127,7 +130,9 @@ class MenuEvent extends events.EventEmitter {
         const gridState = {presetId: null, requestId: 0};
         const displayCommand = option => item => {
             const menu = menus[win.id];
-            if (option !== "pttStyle") item.checked = displayModes.get(menu)?.[option] ?? (option === "smoothText");
+            const display = displayModes.get(menu);
+            // Restore the last applied state until the renderer confirms the change.
+            item.checked = option === "pttStyle" ? matchesPttStyle(display) : display?.[option] ?? (option === "smoothText");
             if (menu?.getMenuItemById("artwork_display")?.enabled) win.send("big5_command", {type: "setArtworkDisplay", option});
         };
         function toggleDrawingGrid(presetId) {
@@ -191,7 +196,7 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Show Preview", id: "show_preview", type: "checkbox", checked: true,
                     accelerator: "Ctrl+Alt+P", enabled: false, click: enabledCommand("togglePreview", "show_preview")},
                 {label: "Display", id: "artwork_display", enabled: false, submenu: [
-                    {label: "PTT-style", id: "ptt_style", click: displayCommand("pttStyle")},
+                    {label: "PTT-style", id: "ptt_style", type: "checkbox", checked: false, click: displayCommand("pttStyle")},
                     {type: "separator"},
                     {label: "Smooth ANSI art", id: "smooth_ansi_art", type: "checkbox", checked: false, click: displayCommand("smoothAnsiArt")},
                     {label: "Smooth text", id: "smooth_artwork_text", type: "checkbox", checked: true, click: displayCommand("smoothText")}

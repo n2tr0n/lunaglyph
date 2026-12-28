@@ -15,6 +15,7 @@ async function displayControls() {
     const ui = await ready();
     const item = id => input({kind: 'menuState', id});
     assert.equal((await item('artwork_display')).submenu, true);
+    assert.equal((await item('ptt_style')).checked, false, 'the preset starts unchecked');
     assert.equal((await item('smooth_ansi_art')).checked, false);
     assert.equal((await item('smooth_artwork_text')).checked, true);
     const folder = require('node:fs').mkdtempSync('/tmp/opencode/lunaglyph-display-');
@@ -36,8 +37,10 @@ async function displayControls() {
     };
     await menu('ptt_style');
     await menuChecked('smooth_ansi_art', true);
+    assert.equal((await item('ptt_style')).checked, true);
     await input({kind: 'menu', id: 'smooth_artwork_text', checked: true});
     await menuChecked('smooth_artwork_text', false);
+    assert.equal((await item('ptt_style')).checked, false);
     assert.equal((await item('smooth_ansi_art')).checked, true, 'text toggle is independent');
     const after = ui.session.snapshot();
     assert.equal(after.state, before.state);
@@ -73,6 +76,17 @@ async function displayControls() {
     assert.deepEqual(Array.from(candidatePixels.slice(pixel, pixel + 4)), [192, 192, 192, 255]);
     assert.equal((await ui.command({type: 'placePreview'})).ok, true);
     assert.deepEqual(artwork(), candidatePixels);
+    await input({kind: 'menu', id: 'ptt_style', checked: true});
+    const display = ui.session.snapshot().display;
+    await ui.idle();
+    assert.equal(ui.session.snapshot().display, display, 'selecting an active preset leaves both options on');
+    assert.equal((await item('ptt_style')).checked, true, 'selecting an active preset keeps its checkmark');
+    await input({kind: 'menu', id: 'smooth_ansi_art', checked: true});
+    await menuChecked('smooth_ansi_art', false);
+    assert.equal((await item('ptt_style')).checked, false);
+    await input({kind: 'menu', id: 'smooth_ansi_art', checked: false});
+    await menuChecked('smooth_ansi_art', true);
+    assert.equal((await item('ptt_style')).checked, true, 'independent toggles can match the preset');
     console.log('PASS: native Display controls, canvas/PNG parity, clean history and identical ANSI saves');
 }
 async function panelToggleFocus({failure}) {
