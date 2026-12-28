@@ -13,12 +13,7 @@ function createGlyphBorderClient({read, write, onChanged, publish}) {
     }
     function accept(value) {
         const next = capture(value);
-        if (disposed || (current && next.revision < current.revision)) return;
-        if (current && next.revision === current.revision) {
-            // Equal revision must describe exactly the same committed settings.
-            if (next.settings.visible !== current.settings.visible || next.settings.color !== current.settings.color) return;
-            return;
-        }
+        if (disposed || (current && next.revision <= current.revision)) return;
         current = next;
         try { publish(snapshot()); } catch { /* View failure cannot turn a durable commit into a save failure. */ }
     }

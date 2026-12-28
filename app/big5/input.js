@@ -35,7 +35,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     let drag = null, interactions = Promise.resolve(), interactionWork = 0, shiftContext = null;
     let mousePosition = null;
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
-    let sampleGeneration = 0, sampleGesture = null, pendingSample = null;
+    let sampleGeneration = 0, sampleGesture = null;
     let fillBusy = false, fillGesture = null, suppressFillMouse = false;
     let hover = null;
     let drawingResults;
@@ -340,13 +340,12 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (disposed || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return;
         const sample = captureSample(); if (!sample) return;
         const generation = ++sampleGeneration;
-        pendingSample = generation;
         sampleGesture = event.pointerId;
         clear(); release(); sink.focus({preventScroll: true});
         run(async () => {
             await finishFreehand();
             return track(sample(cell, () => !disposed && generation === sampleGeneration && !artworkInputBlocked() && !compositionActive && !quarantined && getTool() === "eyedropper" && status.documentEpoch === snapshot().documentEpoch));
-        }).finally(() => { if (pendingSample === generation) pendingSample = null; });
+        });
     };
     const fillAt = (event, cell, status) => {
         event.preventDefault();
@@ -625,7 +624,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             } else if (status.rectangle || drag) {
                 release();
                 run(() => command({type: snapshot().preview ? "cancelPreview" : "deselect"}));
-            } else if (getTool() === "eyedropper" && (sampleGesture !== null || pendingSample === sampleGeneration)) {
+            } else if (getTool() === "eyedropper") {
                 sampleGeneration++; sampleGesture = null; cancelEyedropper();
             } else if (freehand) finishFreehand();
             else if (!quarantined && !halfBlock.busy() && !freehandWork && !lineWork && !interactionWork &&

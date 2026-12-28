@@ -53,6 +53,7 @@ app.whenReady().then(async()=>{
     assert.equal(await js("document.getElementById('big5-drawing-right-bg').dataset.colorIndex"),'3');
     assert.equal(await js("document.getElementById('big5-draw-paint-bg').getAttribute('aria-pressed')"),'true');
     await click('#big5-draw-replace');
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click('#big5-tool-eyedropper');await stroke([3,2]);assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-replace');
     assert.deepEqual(await state(),protectedState,'Eyedropper roundtrip does not edit');
     await click('#big5-draw-glyph');const guarded=await state();await stroke([8,2]);assert.deepEqual(await state(),guarded);await click('[data-chooser-cancel]');

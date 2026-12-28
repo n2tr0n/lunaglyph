@@ -300,11 +300,16 @@ async function attributePicker({scratch}) {
         assertClosed(); checkColors(fg, bg);
     }
     for (const [button, expected] of [["draw", "freehand"], ["line", "line-character"], ["rectangle", "rectangle-character"],
-        ["ellipse", "ellipse-character"], ["fill", "fill"], ["eyedropper", "eyedropper"]]) {
+        ["ellipse", "ellipse-character"], ["fill", "fill"]]) {
         await tool(button); assert.equal(activeTool(), expected);
         await assertOpens(`in idle ${button}`); await key("Escape"); assertClosed();
         assert.equal(activeTool(), expected, `${button} stays selected`);
     }
+    await tool("eyedropper");
+    assert.equal(activeTool(), "eyedropper");
+    await key("Escape");
+    assertClosed();
+    assert.equal(activeTool(), "fill", "Escape cancels idle Eyedropper and returns to the prior tool");
     assert.deepEqual(artworkHistory(snap()), before);
     assert.deepEqual(snap().cursor, beforeCursor);
 

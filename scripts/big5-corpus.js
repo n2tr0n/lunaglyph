@@ -4,7 +4,7 @@ const {isDeepStrictEqual} = require("node:util");
 const UPNG = require("upng-js");
 const {fail, hash, parseJson, readBounded} = require("../app/big5/util");
 const {importAnsi} = require("../app/big5/import");
-const {geometricMask} = require("../app/big5/geometry");
+const {geometricMask, sharpDrawingMask, SHARP_DRAWING_GEOMETRY, PTT_DRAWING_GEOMETRY} = require("../app/big5/geometry");
 const {comparePixels, verifySnapshot} = require("./big5-compare");
 
 const defaultManifest = path.resolve(".local-corpus/intake-manifest.json");
@@ -26,7 +26,11 @@ async function assessCorpus(options) { return processCorpus(options); }
 async function verifyCorpus(options) {
     if (typeof options.acceptancePath !== "string" || !options.acceptancePath.trim()) fail("INVALID_ACCEPTANCE", "Verification requires a reviewed acceptance manifest");
     const approved = parseJson(await readBounded(options.acceptancePath, 1024 * 1024), 1024 * 1024);
-    if (approved.version !== 1 || approved.id !== "p1a-canvas-clipped-v1" || !Array.isArray(approved.fixtures) || approved.fixtures.length !== ids.length) fail("INVALID_ACCEPTANCE", "Expected exactly 31 reviewed P1a outcomes");
+    if (approved.version !== 1 || !["p1a-canvas-clipped-v1", "lunaglyph-packaged-v1"].includes(approved.id) ||
+        !Array.isArray(approved.fixtures) || approved.fixtures.length !== ids.length) fail("INVALID_ACCEPTANCE", "Expected exactly 31 reviewed outcomes");
+    if (approved.id === "lunaglyph-packaged-v1" && !isDeepStrictEqual(approved.rendering, options.rendering)) {
+        fail("RESOURCE_MISMATCH", "Reviewed rendering configuration differs");
+    }
     const reviewed = new Map();
     for (const row of approved.fixtures) {
         if (!row || !ids.includes(row.id) || reviewed.has(row.id) || row.review?.accepted !== true ||
@@ -117,15 +121,29 @@ async function processCorpus({manifestPath = defaultManifest, intakeRoot = defau
         const identities = new Map();
         for (const cell of state.cells) if (cell.bytes) identities.set(Buffer.from(cell.bytes).toString("hex"), profile.lookup(cell.bytes));
         row.mappingCoverage = {checked: identities.size, missing: [], complete: true};
-        const glyphs = new Set(), geometric = new Set();
+        const missing = new Set(), geometric = new Set();
+        const geometry = rendering.geometryVersion;
         for (const entry of identities.values()) {
-            if (geometricMask(entry.unicode) !== null) geometric.add(entry.unicode); else glyphs.add(entry.unicode);
+            const width = entry.width * rendering.cellWidth, height = rendering.cellHeight;
+            if (geometricMask(entry.unicode, width, height, geometry) ||
+                ([SHARP_DRAWING_GEOMETRY, PTT_DRAWING_GEOMETRY].includes(geometry) && sharpDrawingMask(entry.unicode, width, height, geometry))) {
+                geometric.add(entry.unicode);
+            }
+            if (renderer.glyphStatus(entry.bytes).available) continue;
+            // Some imported bytes are deliberately absent from the picker but still render.
+            try {
+                await renderer.renderGlyph({bytes: entry.bytes, rendering,
+                    attrs: Array.from({length: entry.width}, () => ({fg: 7, bg: 0}))});
+            } catch (error) {
+                if (error.code !== "MISSING_GLYPH") throw error;
+                missing.add(entry.unicode);
+            }
         }
-        row.glyphCoverage = {checked: glyphs.size, missing: [...glyphs].filter(u => !font.hasGlyph(u)), geometric: [...geometric], complete: true};
+        row.glyphCoverage = {checked: identities.size, missing: [...missing], geometric: [...geometric], complete: true};
         row.dimensions = {actual: {width: state.columns * 10, height: state.rows * 20}, reference: row.dimensions.reference, columns: state.columns, rows: state.rows};
         row.diagnostics = [...state.source.diagnostics];
         if (row.glyphCoverage.missing.length) {
-            row.diagnostics.unshift({code: "MISSING_GLYPH", offset: null, message: "Pinned face lacks required non-geometric identities"});
+            row.diagnostics.unshift({code: "MISSING_GLYPH", offset: null, message: "Renderer lacks a required glyph"});
             finish(row); continue;
         }
         const encoded = Buffer.from(await renderer.exportPng(state)), actual = decode(encoded);
@@ -157,16 +175,9 @@ async function run({configPath, manifestPath = defaultManifest, intakeRoot = def
     if (!["assess", "verify"].includes(mode) || mode === "assess" && acceptancePath !== undefined) fail("UNSUPPORTED_MODE", "Expected assess or verify mode");
     if (mode === "verify" && (typeof acceptancePath !== "string" || !acceptancePath.trim())) fail("INVALID_ACCEPTANCE", "Verification requires acceptancePath");
     if (mode === "verify" && (out !== undefined || checkRendering)) fail("INVALID_OUTPUT", "Verification cannot write candidates or rendering checks");
-    const {loadLocalConfig} = require("../app/big5/profile-config");
-    const {loadFontResource} = require("../app/big5/font-resource");
-    const {createRenderer} = require("../app/big5/renderer");
-    const {runtimeFingerprint} = require("../app/big5/runtime");
-    const config = await loadLocalConfig(configPath), font = await loadFontResource(config);
-    const rendering = {id: "converter-canvas-v1", fontHash: config.fontHash, faceIndex: config.faceIndex, cellWidth: 10, cellHeight: 20, fontSize: 20, baselinePx: 17,
-        palette: ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0", "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"],
-        geometryVersion: "converter-shapes-v1", runtimeFingerprint: runtimeFingerprint(process.versions, process.platform)};
-    const renderer = createRenderer({profile: config.profile, font});
-    const options = {manifestPath, intakeRoot, out, acceptancePath, profile: config.profile, font, rendering, renderer};
+    const {loadResourceBundle} = require("../app/big5/resource-bundle");
+    const bundle = await loadResourceBundle(configPath);
+    const options = {manifestPath, intakeRoot, out, acceptancePath, ...bundle};
     const report = mode === "verify" ? await verifyCorpus(options) : await assessCorpus(options);
     if (checkRendering) {
         const checks = await require("../test/electron/corpus-tests").run({...options, report});

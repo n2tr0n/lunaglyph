@@ -45,7 +45,7 @@ fileAssociations:
     name: ANSI Art
     role: Editor
 mac:
-  artifactName: ${productName}.dmg
+  artifactName: ${productName}-${version}-macOS-${arch}.${ext}
   category: public.app-category.graphics-design
   # Keep the original runtime notices inside the .app in the DMG.
   extraResources:
@@ -58,7 +58,7 @@ mac:
     arch: [universal]
   darkModeSupport: true
 win:
-  artifactName: ${productName}.Setup.exe
+  artifactName: ${productName}-${version}-Windows-${arch}-Setup.${ext}
   extraResources:
     - from: dist/windows-mcp/lunaglyph-mcp.exe
       to: lunaglyph-mcp.exe
@@ -68,9 +68,9 @@ win:
   - target: portable
     arch: [x64]
 portable:
-  artifactName: ${productName}.exe
+  artifactName: ${productName}-${version}-Windows-${arch}-Portable.${ext}
 linux:
-  artifactName: ${productName}.${ext}
+  artifactName: ${productName}-${version}-Linux-${arch}.${ext}
   target:
   - target: appImage
   description: LunaGlyph is a drawing editor for Taiwanese Big5-family ANSI artwork with split-colour editing and PNG export.

@@ -45,6 +45,20 @@ test("valid persisted visibility true and false are both reconstructed unchanged
         assert.deepEqual(store.readGlyphBorderSettings(), {revision: 0, settings: saved});
     }
 });
+test("eyedropper reveal can be disabled durably without changing existing border settings", async t => {
+    const dir = await fs.mkdtemp("/tmp/opencode/eyedropper-prefs-");
+    t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const file = path.join(dir, "prefs.json");
+    const saved = {version: 1, visible: true, color: "#123456"};
+    const store = createBig5PreferenceStore({file, preferences: {big5_glyph_borders: saved}});
+    assert.notEqual(store.readGlyphBorderSettings().settings.revealSampledGlyph, false);
+    const disabled = {...saved, revealSampledGlyph: false};
+    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 0, settings: disabled}), {revision: 1, settings: disabled});
+    const preferences = JSON5.parse(await fs.readFile(file, "utf8"));
+    const reopened = createBig5PreferenceStore({file, preferences});
+    assert.deepEqual(reopened.readGlyphBorderSettings().settings, disabled);
+    assert.deepEqual(await reopened.rememberGlyphBorderSettings({expectedRevision: 0, settings: saved}), {revision: 1, settings: saved});
+});
 test("same revision competitors conflict, including stale no-op; input and error snapshots are defensive", async () => {
     const s = fixture({boundary: "write"}), value = request();
     const first = s.store.rememberGlyphBorderSettings(value); value.settings.color = "#ffffff";

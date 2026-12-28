@@ -1,0 +1,297 @@
+name: Build release packages
+
+on:
+  push:
+    branches: [ci/release-rehearsal]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+      kind: ${{ steps.version.outputs.kind }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: version
+        name: Check source version and tag
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          lock_version=$(node -p 'require("./package-lock.json").packages[""].version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+          test "$lock_version" = "$version"
+          kind=rehearsal
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "Release tag $GITHUB_REF_NAME must match v$version." >&2
+              exit 1
+            fi
+            kind=release
+          fi
+          {
+            echo "version=$version"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "kind=$kind"
+          } >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install packaging and display tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y rpm rpm2cpio cpio fakeroot \
+            xvfb xauth libgtk-3-0t64 libasound2t64
+      - name: Install, audit and test
+        run: |
+          npm ci
+          npm audit --package-lock-only --audit-level=high
+          # The existing core tests create fixtures under this directory.
+          mkdir -p /tmp/opencode
+          npm run test:big5
+      - name: Build and check the Linux packages
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP" npm run build-linux -- AppImage deb rpm --x64 --publish never \
+            '-c.linux.artifactName=${productName}-${version}-Linux-x64.${ext}' \
+            '-c.linux.maintainer=Paul Lopez <161380167+n2tr0n@users.noreply.github.com>' \
+            -c.rpm.compression=gzip
+          base="$PWD/dist/LunaGlyph-$VERSION-Linux-x64"
+          scratch=$(mktemp -d "$RUNNER_TEMP/lunaglyph-linux.XXXXXX")
+          test "$(dpkg-deb -f "$base.deb" Architecture)" = amd64
+          apt-get -s install "$base.deb"
+          mkdir "$scratch/rpmdb" "$scratch/rpm" "$scratch/smoke cwd"
+          rpm --dbpath "$scratch/rpmdb" -K "$base.rpm"
+          test "$(rpm --dbpath "$scratch/rpmdb" -qp --queryformat '%{ARCH}' "$base.rpm")" = x86_64
+          dpkg-deb -x "$base.deb" "$scratch/deb"
+          dpkg-deb -e "$base.deb" "$scratch/deb-control"
+          (cd "$scratch/deb" && md5sum --quiet -c ../deb-control/md5sums)
+          rpm2cpio "$base.rpm" | (cd "$scratch/rpm" && cpio -idm --quiet)
+          cmp "$scratch/deb/opt/LunaGlyph/resources/app.asar" \
+            "$scratch/rpm/opt/LunaGlyph/resources/app.asar"
+          (cd "$scratch" && "$base.AppImage" --appimage-extract > /dev/null)
+          for executable in "$scratch/squashfs-root/lunaglyph" \
+            "$scratch/deb/opt/LunaGlyph/lunaglyph" "$scratch/rpm/opt/LunaGlyph/lunaglyph"; do
+            test -x "$executable"
+            profile=$(mktemp -d "$scratch/profile.XXXXXX")
+            bash scripts/headless-run.sh node scripts/smoke-local-drawing.js \
+              --exe "$executable" --cwd "$scratch/smoke cwd" -- "--user-data-dir=$profile" --no-sandbox --mcp
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: packages-linux
+          path: |
+            dist/LunaGlyph-${{ env.VERSION }}-Linux-x64.AppImage
+            dist/LunaGlyph-${{ env.VERSION }}-Linux-x64.deb
+            dist/LunaGlyph-${{ env.VERSION }}-Linux-x64.rpm
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
+  windows:
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Download and verify Zig
+        shell: pwsh
+        run: |
+          $archive = 'zig-x86_64-windows-0.17.1'
+          $zip = Join-Path $env:RUNNER_TEMP "$archive.zip"
+          Invoke-WebRequest "https://ziglang.org/download/0.17.1/$archive.zip" -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e') {
+            throw 'Zig archive SHA-256 mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          "ZIG=$(Join-Path $env:RUNNER_TEMP "$archive/zig.exe")" >> $env:GITHUB_ENV
+      - name: Build the installer and portable executable
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+          npm run build-win -- --x64 --publish never
+      - name: Verify the installed app and portable ZIP
+        shell: pwsh
+        env:
+          MOEB5_ENABLE_GPU: '0'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = "LunaGlyph-${env:VERSION}-Windows-x64"
+          $setup = (Resolve-Path "dist/${base}-Setup.exe").Path
+          $portableName = "${base}-Portable.exe"
+          $portable = (Resolve-Path "dist/$portableName").Path
+          $zip = "dist/${base}-Portable.zip"
+          Compress-Archive -LiteralPath $portable -DestinationPath $zip -CompressionLevel NoCompression
+          $unpacked = Join-Path $env:RUNNER_TEMP 'portable zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $extracted = Join-Path $unpacked $portableName
+          if ((Get-FileHash -LiteralPath $extracted).Hash -ne (Get-FileHash -LiteralPath $portable).Hash) {
+            throw 'The portable ZIP did not preserve its executable'
+          }
+
+          $install = Join-Path $env:RUNNER_TEMP 'LunaGlyph-install'
+          $installer = Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
+          $launcher = Join-Path $install 'resources/lunaglyph-mcp.exe'
+          $editor = Join-Path $install 'LunaGlyph.exe'
+          node scripts/smoke-local-drawing.js --exe $launcher --cwd $unpacked -- --mcp $editor
+
+          $portableProcess = Start-Process -FilePath $extracted -WorkingDirectory $unpacked -PassThru
+          try {
+            $window = $null
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              $window = Get-Process -Name LunaGlyph -ErrorAction SilentlyContinue |
+                Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -ne $editor } |
+                Select-Object -First 1
+              if ($window -or $portableProcess.HasExited) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (!$window) { throw 'The portable app did not open a LunaGlyph window' }
+            Write-Host "Portable window opened: $($window.MainWindowTitle)"
+            if (!$window.CloseMainWindow() -or !$portableProcess.WaitForExit(20000)) {
+              throw 'The portable app did not close'
+            }
+            if ($portableProcess.ExitCode -ne 0) { throw "Portable app exited with $($portableProcess.ExitCode)" }
+          } finally {
+            if (!$portableProcess.HasExited) { Stop-Process -Id $portableProcess.Id -Force }
+          }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: packages-windows
+          path: |
+            dist/LunaGlyph-${{ env.VERSION }}-Windows-x64-Setup.exe
+            dist/LunaGlyph-${{ env.VERSION }}-Windows-x64-Portable.zip
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
+  macos:
+    needs: version
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Build and smoke-test the Universal DMG on Intel
+        shell: bash
+        run: |
+          npm ci
+          npm run build-mac -- --universal --publish never
+          bash scripts/smoke-release-dmg.sh "dist/LunaGlyph-$VERSION-macOS-universal.dmg" x86_64
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: packages-macos
+          path: dist/LunaGlyph-${{ env.VERSION }}-macOS-universal.dmg
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
+
+  macos-arm64:
+    name: Smoke-test the same DMG on Apple silicon
+    needs: [version, macos]
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: packages-macos
+          path: dist
+      - shell: bash
+        run: bash scripts/smoke-release-dmg.sh "dist/LunaGlyph-$VERSION-macOS-universal.dmg" arm64
+
+  review:
+    needs: [version, linux, windows, macos, macos-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.version.outputs.commit }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: packages-*
+          path: review
+          merge-multiple: true
+      - name: Check the six filenames and write checksums
+        shell: bash
+        working-directory: review
+        run: |
+          prefix="LunaGlyph-$VERSION"
+          files=(
+            "$prefix-Linux-x64.AppImage"
+            "$prefix-Linux-x64.deb"
+            "$prefix-Linux-x64.rpm"
+            "$prefix-Windows-x64-Setup.exe"
+            "$prefix-Windows-x64-Portable.zip"
+            "$prefix-macOS-universal.dmg"
+          )
+          diff -u <(printf '%s\n' "${files[@]}" | LC_ALL=C sort) \
+            <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
+          for file in "${files[@]}"; do test -f "$file" && test -s "$file" || exit 1; done
+          sha256sum -- "${files[@]}" | tee SHA256SUMS
+          printf 'Source: `%s` (%s)\n' "$SOURCE_COMMIT" "$GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ needs.version.outputs.kind }}-review-${{ env.VERSION }}
+          path: review/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0

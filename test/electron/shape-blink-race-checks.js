@@ -40,7 +40,7 @@ async function run(d,dir) {
             if(reason==='geometry'||reason==='released-geometry') await js("document.getElementById('canvas_container').style.transform='translateX(10px)';true");
             if(reason==='capture') await js("document.getElementById('canvas_container').releasePointerCapture(window.__shapePointer);true");
             if(reason==='blur') await js("window.dispatchEvent(new Event('blur'));true");
-            if(reason==='style') await js(`(()=>{const n=document.getElementById('big5-${family}-fill');n.value='filled';n.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+             if(reason==='style') await js(`document.getElementById('big5-tool-${family}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}));true`);
             if(['undo','png','close'].includes(reason)) await js(`${controller}.then(ui=>{window.__shapeCompeting=ui.command(${reason==='undo'?"{type:'undo'}":reason==='png'?"{type:'exportPng'}":"{type:'close',confirm:async()=> 'cancel'}"});return true;})`);
             await release(); if(['undo','png','close'].includes(reason)) await js('window.__shapeCompeting.then(()=>true)'); await idle();
             await js("document.getElementById('canvas_container').style.transform='';true");
@@ -71,12 +71,13 @@ async function run(d,dir) {
     }
     // Saving while a candidate raster is pending saves only committed flags;
     // the later matching release cannot sneak the discarded candidate into history.
-    await shape('rectangle','filled'); const saveBase=await state(),destination=path.join(dir,'pending-shape.mb5');
+    await shape('rectangle','filled'); const saveBase=await state(),destination=path.join(dir,'pending-shape.ans');
     await arm(); await pointer('mousePressed',3); await entered(); await pointer('mouseMoved',7,3);
     await js(`${controller}.then(ui=>{window.__shapeSave=ui.command({type:'saveAs',destination:${JSON.stringify(destination)}});return true;})`);
-    await release(); await js('window.__shapeSave.then(r=>{if(!r.ok)throw Error(r.error.message);return true;})'); await idle();
+    await release(); const saved = await js('window.__shapeSave.then(r=>({ok:r.ok,error:r.error}))');
+    assert.equal(saved.ok,true,JSON.stringify(saved)); await idle();
     await pointer('mouseReleased',7,3); await idle(); assert.deepEqual(await state(),saveBase);
-    assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(destination)).state,saveBase); assert.equal((await status()).dirty,false);
+    await require("./saved-ansi.cjs").assertSavedAnsi(destination,saveBase); assert.equal((await status()).dirty,false);
     // Replacement and successful close while a candidate raster is pending retire late publication.
     await shape('line'); await arm(); await pointer('mousePressed',3); await entered();
     await js(`${controller}.then(ui=>{window.__shapeReplace=ui.command({type:'open',kind:'ansi',path:${JSON.stringify(plain)},confirm:async()=> 'discard'});return true;})`);

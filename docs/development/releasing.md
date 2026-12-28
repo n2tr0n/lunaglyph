@@ -44,8 +44,9 @@ Review at native window size. Commit each ANSI with its PNG in
 
 ## Build the Windows launcher
 
-Windows packaging builds the x64 MCP console launcher. Before extracting
-Zig `0.17.1`, manually verify the build host’s archive against the
+Windows packaging builds the x64 MCP console launcher. The release workflow
+downloads and verifies Zig `0.17.1` on the Windows runner. For a local build,
+verify the archive before extracting it. Compare its checksum with the
 [official Zig release index](https://ziglang.org/download/index.json):
 
 | Zig archive | SHA-256 |
@@ -60,36 +61,81 @@ Zig `0.17.1`, manually verify the build host’s archive against the
 Put Zig on `PATH` or set `ZIG` to its executable before `npm run build-win`
 or `npm run build`. Installed users need no compiler.
 
-## Test and publish
+## Name release artifacts
 
-1. Start the target version's section at the top of
-   [Release notes](../release-notes.md) on its development branch. Before
-   publishing a beta or stable release, review that section and include it
-   in the release commit.
-2. Build and test the release commit: `npm run build-linux` (AppImage),
-   `npm run build-win` (x64 installer and portable) or `npm run build-mac`
-   (universal DMG, macOS 13 or later).
-3. Verify the new version on the title screen and in **Help → About**.
-   Run [packaged MCP checks](local-drawing-platform-testing.md) before
-   claiming platform support.
-4. Tag the tested release commit with its version (e.g. `v0.1.0-beta.1`).
-   Copy that version's notes into the GitHub release, list any known limits,
-   and attach tested builds. Mark alpha and beta builds as pre-releases.
-5. For website distribution, publish the verified
-   [Ubuntu source archive](../../third-party/appimage/notices/README.md#ubuntu-libraries)
-   beside the AppImage as **Source for bundled Ubuntu libraries**.
-6. Keep published files unchanged. Give each update a new version and tag.
+Use `LunaGlyph-<version>-<platform>-<arch>[-<variant>].<ext>` for every
+uploaded release artifact. Use the full version from `package.json`,
+including any prerelease suffix and without the tag's leading `v`.
+Use `Windows`, `macOS`, or `Linux` for the platform, and `x64`, `arm64`,
+or `universal` as applicable for the architecture.
+
+The six release downloads we prepare and upload are:
+
+- `LunaGlyph-0.1.0-beta.2-Windows-x64-Setup.exe`
+- `LunaGlyph-0.1.0-beta.2-Windows-x64-Portable.zip`
+- `LunaGlyph-0.1.0-beta.2-macOS-universal.dmg`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.AppImage`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.deb`
+- `LunaGlyph-0.1.0-beta.2-Linux-x64.rpm`
+
+The build configuration supplies versioned filenames. Before upload, use
+`x64` in Linux filenames where the build emits `amd64` or `x86_64`.
+Name the manually prepared portable ZIP using the same convention.
+Verify the SHA-256 digest before and after any filename-only change.
+
+Leave the GitHub display label blank for each uploaded file. The text
+users see in **Assets** must match the full versioned filename, including
+the extension. GitHub adds **Source code (zip)** and **Source code (tar.gz)**
+automatically; leave those two entries as they are.
+
+The local default Linux build produces only the AppImage. The release
+workflow selects all three Linux targets and wraps the Windows portable
+executable in the release ZIP.
+
+## Rehearse and build on GitHub Actions
+
+1. Prepare the version, artwork, and [release notes](../release-notes.md) on
+   the release branch. Confirm the notes cover the commit to be released.
+2. With approval, push the candidate to `ci/release-rehearsal`. In
+   **Actions → Build release packages**, open that run and check every job.
+   The workflow builds on Ubuntu x64, Windows x64, and an Intel Mac. An
+   Apple silicon runner launches the same DMG built on Intel. The workflow
+   does not publish a release or change the website.
+3. Download `rehearsal-review-<version>` before it expires (seven days).
+   Check `SHA256SUMS`, confirm all six files are present, and review the
+   source commit in the run summary. Verify the version on the title screen
+   and in **Help → About**. Do the applicable
+   [packaged MCP checks](local-drawing-platform-testing.md) on the intended
+   platforms; a runner smoke test does not replace interactive testing or
+   an install test on an RPM-based distribution.
+4. Once the rehearsal passes, get approval to tag and push the frozen
+   release commit as `v<version>`, for example `v0.1.0-beta.2`. The tag must
+   match `package.json` and the commit must include the workflow. Repeat
+   the review using `release-review-<version>` from the **tag run**. Use its
+   files for the release, not the rehearsal files. A failed job prevents the
+   review bundle from being produced.
+
+## Publish the reviewed build
+
+1. After approval, attach only the six package files from the verified tag
+   run to a GitHub release for that tag. Keep `SHA256SUMS` for review.
+   Copy the release notes, list any known limits (including unsigned or
+   unnotarized builds), and mark alpha and beta builds as pre-releases.
+2. Open the release's **Assets** list and confirm every uploaded file shows
+   its full versioned filename. Clear any display label that hides it, then
+   test the public downloads and compare their hashes to the tag run.
+3. Keep published files and names unchanged. Give each update a new version
+   and tag.
 
 ## Maintain the download page
 
-Publish from the default branch’s `/docs` folder under **Settings → Pages**.
-For each beta, update the tag and any changed filenames in
-[`docs/index.html`](../index.html). Use the release’s **Assets** list to confirm
-the filenames. Update the AppImage and **Source for bundled Ubuntu libraries**
-links together so they point to assets from the same release.
-**All releases** stays the same. Once there is a stable release,
-links for assets with consistent filenames can use `/releases/latest/download/`.
-GitHub’s `latest` links skip pre-releases.
+Keep the previous release links live during build and review. After publishing,
+update the heading and all six URLs in [`docs/index.html`](../index.html) on
+the release development branch. Use the new release's exact tag and filenames.
+Keep short labels such as
+**AppImage**, and keep **All releases** linked to the release list. If the
+macOS DMG is deliberately pending, keep its versioned **Universal DMG** link
+in place; it will return 404 until the file is uploaded.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:
@@ -103,3 +149,16 @@ from 1). Keep other art outside these cells and check the website PNG if the
 version area changes.
 
 Replace `docs/site-assets/icon.png` to update both the footer icon and favicon.
+
+## Land the release through two pull requests
+
+1. After approval, merge the release development branch into the release
+   integration branch through the first PR. For Beta 2, this is
+   `0.1.0-beta.2-2026-26-12-dev` into `0.1.0-beta.2-main`.
+2. Review the updated integration-to-`main` PR and check its results after
+   the first merge. Merge it after approval. Select **Create a merge
+   commit** for both PRs so the exact release-tagged commit stays in
+   `main`'s history.
+3. After the second merge, confirm **Settings → Pages** serves `main` →
+   `/docs`. If needed, switch it to that source. Check the live heading
+   and verify the direct links point to the published release assets.

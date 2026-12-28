@@ -33,7 +33,7 @@ function createGlyphBorderPicker({root, snapshot, apply, onApplied = () => {}, o
     // mutable incoming authority. Conflict is sticky until explicit Reload/success.
     const dirty = () => Object.entries(draftState()).some(([key, value]) => value !== base[key]);
     const validHex = () => { try { normalizeHex(rawHex); return true; } catch (_) { return false; } };
-    const settings = () => ({version: 1, visible, color});
+    const settings = () => ({...current.settings, visible, color});
     function adopt(next) {
         baseRevision = next.revision; color = next.settings.color; visible = next.settings.visible;
         rawHex = color; hsl = hexToHsl(color); fieldX = hsl.h / 360; base = draftState(); conflict = failure = false;

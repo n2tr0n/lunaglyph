@@ -13,6 +13,8 @@ function assertSampled(right,split) {
 async function run(fixtures) {
     const ui=await require("../../app/big5/controller").ready;await ui.idle();
     const $=id=>document.getElementById(id),ok=async cmd=>{const r=await ui.command(cmd);assert.equal(r.ok,true,JSON.stringify(r));return r;};
+    // This suite exercises the existing sample-and-return workflow, now opt-out.
+    await require("./tool-controls").setEyedropperReveal(ui, false);
     const event=async(type,x,y=0,held=false,idle=true,extra={})=>{const s=ui.session.snapshot(),r=$("canvas_container").getBoundingClientRect();await ipcRenderer.invoke("eyedropper_test_pointer",{type,x:Math.round(r.left+(x+.5)*r.width/s.state.columns),y:Math.round(r.top+(y+.5)*r.height/s.state.rows),button:"left",clickCount:1,...(held?{modifiers:["leftButtonDown"]}:{}),...extra});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(idle)await ui.idle();};
     const tool = (value, options) => selectTool(value, options);
     const brush=async bytes=>{
@@ -31,7 +33,10 @@ async function run(fixtures) {
         await ui.idle();assert.equal(activeTool(),previous,"Drawing probe returns to the exact previous mode");
     };
     const chooseBrush=async bytes=>{
-        const profile=ui.session.activeResources().profile,key=Buffer.from(bytes).toString("hex"),index=profile.entries().findIndex(entry=>Buffer.from(entry.bytes).toString("hex")===key);
+        const {profile,renderer,rendering}=ui.session.activeResources(),key=Buffer.from(bytes).toString("hex");
+        const {builtInBank,createCharacterCatalog}=require("../../app/big5/character-banks");
+        const entries=builtInBank(createCharacterCatalog({profile,glyphStatus:renderer.glyphStatus,rendering}),"all");
+        const index=entries.findIndex(entry=>entry.key===key);
         assert.ok(index>=0,`Can choose exact brush bytes ${key}`);
         await require("./chooser-controls").openChooserReady($("big5-bank-host")); require("./chooser-controls").selectCollection("all", $("big5-bank-host"));
         const page=$("big5-bank-host").querySelector("[data-grid-page-input]");
@@ -192,7 +197,7 @@ async function isolated(ui) {
     assert.deepEqual(drawState(root),activatedDraw);assert.deepEqual(panel.getDrawingChoice(),activatedChoice);
     apply=await arm();panel.dispose();assert.equal(apply(sample),false);
     let renders=0;
-    const previewPanel=createPanel({profile:p,rendering:rendering(),renderer:{glyphStatus:()=>({available:true,reason:null}),renderGlyph:()=>{renders++;throw Error("removed preview must not render");}},command:()=>Promise.resolve({ok:true})});
+    const previewPanel=createPanel({profile:p,rendering:rendering(),revealSampledGlyph:()=>false,renderer:{glyphStatus:()=>({available:true,reason:null}),renderGlyph:()=>{renders++;throw Error("removed preview must not render");}},command:()=>Promise.resolve({ok:true})});
     const previewRoot=[...document.querySelectorAll("#big5-panel")].at(-1),previewSidebar=[...document.querySelectorAll("#big5-toolbox")].at(-1);previewPanel.update(s.snapshot());
     previewSidebar.querySelector("#big5-tool-eyedropper").click();
     await previewPanel.idle(); renders=0;
