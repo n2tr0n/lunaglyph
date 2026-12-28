@@ -10,7 +10,7 @@
 - Fixed copying and pasting cells when LunaGlyph is launched from a lowercase Windows drive letter.
 - Fixed keyboard typing after changing character banks.
 - The eyedropper can now reveal the sampled glyph in Select/Text; turn this off in Settings.
-- Added a PTT-style artwork preset with optional block smoothing that follows ptt-term’s joins, and corrected dark underscore strokes.
+- Added PTT-style display controls and improved ANSI artwork rendering.
 
 ## v0.1.0-beta.1
 
