@@ -625,8 +625,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
         send("big5_session_status", {path: status.savePath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0,
-            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
-            placementMode: status.preview?.mode ?? null, editMode: status.editMode});
+             selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
+             placementMode: status.preview?.mode ?? null, editMode: status.editMode, display: status.display});
     }});
     async function chooseDestination() {
         const status = session.snapshot();

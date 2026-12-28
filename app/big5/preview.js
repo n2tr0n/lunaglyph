@@ -81,7 +81,11 @@ function createPreview({layer, outline, showArtwork, viewport}) {
             }
             const {blockRender} = display;
             const {canvases, hiddenCanvases} = blockRender;
-            if (blockRender.paintBand) {
+            if (status.display?.smoothAnsiArt) {
+                // The destination already includes the floating cells. An
+                // isolated raster would cover their joins with the neighbors.
+                floating.replaceChildren();
+            } else if (blockRender.paintBand) {
                 floating.replaceChildren();
                 const update = createViewportBands(blockRender, ({visible, hidden}, offset) => {
                     const mounted = [mountBandCanvas(maskCanvas(visible, hidden ? "visible" : null, offset / 20), floating, offset)];

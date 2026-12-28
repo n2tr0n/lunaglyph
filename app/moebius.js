@@ -310,7 +310,10 @@ require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMai
 electron.ipcMain.on("big5_session_status", (event, status) => {
     event.returnValue = false;
     const hasPlacement = !!status && Object.hasOwn(status, "placementMode");
-    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode", ...(hasPlacement ? ["placementMode"] : [])]) ||
+    const hasDisplay = !!status && Object.hasOwn(status, "display");
+    if (!payloadKeys(status, ["id", "path", "sourcePath", "dirty", "saving", "canUndo", "canRedo", "blocked", "selectionMode", "hasRectangle", "previewValid", "editMode", ...(hasPlacement ? ["placementMode"] : []), ...(hasDisplay ? ["display"] : [])]) ||
+        (hasDisplay && (!payloadKeys(status.display, ["smoothAnsiArt", "smoothText"]) ||
+            typeof status.display.smoothAnsiArt !== "boolean" || typeof status.display.smoothText !== "boolean")) ||
         !["dirty", "saving", "canUndo", "canRedo", "blocked", "hasRectangle", "previewValid"].every(key => typeof status[key] === "boolean") ||
         !["unit", "rectangle", "preview"].includes(status.selectionMode) ||
         (status.selectionMode === "rectangle" && !status.hasRectangle) || (status.selectionMode === "unit" && status.hasRectangle) ||
@@ -328,6 +331,7 @@ electron.ipcMain.on("big5_session_status", (event, status) => {
     for (const file of [status.path, status.sourcePath]) if (file && file !== doc.file && file !== doc.sourcePath) electron.app.addRecentDocument(file);
     doc.file = status.path; doc.sourcePath = status.sourcePath; doc.edited = status.dirty; doc.saving = status.saving;
     doc.editMode = status.editMode;
+    if (hasDisplay) doc.artworkDisplay = status.display;
     Object.assign(doc, {blocked: status.blocked, canUndo: status.canUndo, canRedo: status.canRedo, selectionMode: status.selectionMode,
         hasRectangle: status.hasRectangle, previewValid: status.previewValid, placementMode: status.placementMode});
     doc.win.setRepresentedFilename(status.path || ""); doc.win.setDocumentEdited(status.dirty);

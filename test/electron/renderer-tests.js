@@ -17,6 +17,45 @@ const at = (bytes, x, y, width) => Array.from(bytes.slice((y * width + x) * 4, (
 async function verifySharpDrawing() {
     const {profile, rendering, renderer} = await loadResourceBundle(path.resolve("app/big5/data/private-slots-default-config.json"));
     const attrs = [{fg: 15, bg: 0}, {fg: 10, bg: 4}];
+    const underscores = importAnsi(Buffer.from([0x5f, 0x20, 0xa1, 0xc4, 13, 10, 0xa2, 0x69, 0xa2, 0x69]), profile, rendering);
+    const underscoreCanvas = (await renderer.render(underscores)).canvases[0];
+    const underscorePixels = pixels(underscoreCanvas);
+    for (const x of [5, 20, 39]) {
+        assert.deepEqual(at(underscorePixels, x, 19, underscoreCanvas.width), [192, 192, 192, 255]);
+        assert.deepEqual(at(underscorePixels, x, 20, underscoreCanvas.width), [192, 192, 192, 255]);
+    }
+    assert.ok(at(underscorePixels, 5, 18, underscoreCanvas.width)[0] > 0);
+    assert.deepEqual(at(underscorePixels, 20, 18, underscoreCanvas.width), [0, 0, 0, 255]);
+    renderer.setDisplay({smoothAnsiArt: false, smoothText: false});
+    const crisp = (await renderer.render(underscores)).canvases[0];
+    assert.deepEqual(at(pixels(crisp), 5, 18, crisp.width), [0, 0, 0, 255]);
+    assert.deepEqual(at(pixels(crisp), 5, 19, crisp.width), [192, 192, 192, 255]);
+    const steps = importAnsi(Buffer.from([0xa2, 0x62, 0xa2, 0x65, 0xa2, 0x68]), profile, rendering);
+    const flat = pixels((await renderer.render(steps)).canvases[0]);
+    renderer.setDisplay({smoothAnsiArt: true, smoothText: false});
+    const sloped = (await renderer.render(steps)).canvases[0];
+    assert.notDeepEqual(pixels(sloped), flat);
+    assert.ok(pixels(sloped).some((v, i) => i % 4 === 0 && v > 0 && v < 192), "sloped shapes have blended edge pixels with text smoothing off");
+    const smoothPng = UPNG.decode(Uint8Array.from(await renderer.exportPng(steps)).buffer);
+    assert.deepEqual(new Uint8Array(UPNG.toRGBA8(smoothPng)[0]), Uint8Array.from(pixels(sloped)));
+    const edited = importAnsi(Buffer.from([0xa2, 0x62, 0xa2, 0x67, 0xa2, 0x68]), profile, rendering);
+    const updated = await renderer.render(edited, {state: steps, cursor: {y: 0}});
+    const updatedCanvas = (updated.full?.() ?? updated).canvases[0];
+    assert.deepEqual(pixels(updatedCanvas), pixels((await renderer.render(edited)).canvases[0]));
+    assert.notDeepEqual(at(pixels(updatedCanvas), 19, 13, updatedCanvas.width), at(pixels(sloped), 19, 13, sloped.width));
+    const columns = 2, boundary = createBlank({columns, rows: 101, profile, rendering});
+    const leftBlock = glyph => profile.entries().find(entry => entry.unicode === glyph).bytes;
+    const upper = applyOperation(boundary, {type: "place", x: 0, y: 99, bytes: leftBlock("▏")}, profile).state;
+    const beforeBand = (await renderer.render(upper)).canvases[0];
+    const across = applyOperation(upper, {type: "place", x: 0, y: 100, bytes: leftBlock("▉")}, profile).state;
+    const frame = await renderer.render(across, {state: upper, cursor: {y: 100}});
+    const bands = (frame.full?.() ?? frame).canvases;
+    assert.equal(bands.length, 2);
+    assert.deepEqual(at(pixels(beforeBand), 8, 1999, 20), [0, 0, 0, 255]);
+    assert.deepEqual(at(pixels(bands[0]), 8, 1999, 20), [192, 192, 192, 255]);
+    const bandPng = UPNG.decode(Uint8Array.from(await renderer.exportPng(across)).buffer);
+    assert.deepEqual(at(new Uint8Array(UPNG.toRGBA8(bandPng)[0]), 8, 1999, 20), [192, 192, 192, 255]);
+    renderer.setDisplay({smoothAnsiArt: false, smoothText: true});
     const splitAt = (ink, x) => x < 10 ? (ink ? [255, 255, 255, 255] : [0, 0, 0, 255]) :
         (ink ? [0, 255, 0, 255] : [0, 0, 128, 255]);
     const shapes = [

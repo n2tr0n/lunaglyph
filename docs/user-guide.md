@@ -70,6 +70,12 @@ Use **View → Drawing Grids** or **View → Open Reference Image…** for guide
 **View → Show Preview** toggles the right-hand preview in this window
 (**Ctrl+Alt+P**, **Ctrl+Option+P** on macOS).
 
+Use **View → Display → PTT-style** to turn on both smoothing controls in
+this window. **Smooth ANSI art** softens steps between matching blocks;
+**Smooth text** softens glyph edges. Turn off ANSI art smoothing to inspect
+the original block shapes. PNG exports follow the current display controls.
+Saving ANSI preserves the artwork's cells and colours.
+
 ## Split colours
 
 Split colour (雙色字) gives each half of a two-cell character its own
