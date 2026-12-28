@@ -53,11 +53,12 @@ async function openDrawingAudit() {
             retiredPrivate: isRetiredPrivatePair(entry), ...renderer.glyphStatus(entry.bytes)
         })),
         resources: { profile: profile.id, profileHash: profile.fingerprint, rendering },
-        async fixture(encoded, captureCells) {
+        async fixture(encoded, captureCells, smoothAnsiArt = false) {
             let stage = "import";
             try {
                 const state = importAnsi(Buffer.from(encoded, "base64"), profile, rendering);
                 stage = "render";
+                renderer.setDisplay({smoothAnsiArt, smoothText: true});
                 const visible = `data:image/png;base64,${Buffer.from(await renderer.exportPng(state)).toString("base64")}`;
                 const frame = await renderer.render(state);
                 let hidden;
@@ -78,6 +79,8 @@ async function openDrawingAudit() {
             } catch (error) {
                 if (!error.code || (stage === "render" && error.code !== "MISSING_GLYPH")) throw error;
                 return { stage, code: error.code, offset: error.offset };
+            } finally {
+                renderer.setDisplay({smoothAnsiArt: false, smoothText: true});
             }
         },
         async capture(encoded, placements, entries, status) {

@@ -2,7 +2,7 @@ const {captureState} = require("./model");
 const {geometricMask, sharpDrawingMask, CONVERTER_GEOMETRY, SHARP_DRAWING_GEOMETRY, PTT_DRAWING_GEOMETRY} = require("./geometry");
 const {fail} = require("./util");
 const {encodePng} = require("./png-encode");
-const {rampMask} = require("./ansi-smoothing");
+const {blockPaint} = require("./ansi-smoothing");
 const {SUPPLEMENT_RENDERING_ID, supplementDescriptor, supplementIdentityFor, sameSupplement} = require("./supplement-policy");
 const {OBSERVED_RENDERING_ID, compatibleMapping, observedPolicy, observedGlyphFor, observedDescriptor, usesPttDigitMapping, candidateBaseMatches, PRIVATE_SLOTS_POLICY_ID, isPrivateSlot, isRetiredPrivatePair} = require("./supplement-policy");
 
@@ -104,14 +104,15 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         return mask;
     }
     const colorsFor = r => r.palette.map(hex => [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16)));
-    function artworkMask(state, read, entry, x, y, cell, mode) {
-        return (mode.smoothAnsiArt && rampMask(state, read, profile.lookup, entry, x, y, cell, ramps)) ||
-            maskFor(entry, state.rendering, cell.bytes, mode.smoothText);
+    function artworkPaint(state, read, entry, x, y, cell, mode) {
+        const mask = maskFor(entry, state.rendering, cell.bytes, mode.smoothText);
+        return (mode.smoothAnsiArt && blockPaint(state, read, profile.lookup, entry, x, y, mask, ramps)) || {mask};
     }
-    function paintGlyph(image, width, x, y, glyphWidth, attrs, colors, mask) {
+    function paintGlyph(image, width, x, y, glyphWidth, attrs, colors, mask, foreground) {
         for (let gy = 0; gy < 20; gy++) for (let gx = 0; gx < glyphWidth; gx++) {
             const half = Math.floor(gx / 10), cell = attrs[half];
-            const bg = colors[cell.bg], fg = colors[cell.fg], alpha = mask[gy * glyphWidth + gx];
+            const sample = gy * glyphWidth + gx;
+            const bg = colors[cell.bg], fg = colors[foreground?.[sample]] ?? colors[cell.fg], alpha = mask[sample];
             const pos = ((y * 20 + gy) * width + x * 10 + gx) * 4;
             for (let channel = 0; channel < 3; channel++) image.data[pos + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
             image.data[pos + 3] = 255;
@@ -125,7 +126,8 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
                 const owner = y * state.columns + x, cell = read(owner);
                 if (cell.owner !== owner) continue;
                 const trail = cell.bytes.length === 2 ? read(owner + 1) : null;
-                const mask = mode.smoothAnsiArt ? artworkMask(state, read, profile.lookup(cell.bytes), x, y, cell, mode) : null;
+                const paint = mode.smoothAnsiArt ? artworkPaint(state, read, profile.lookup(cell.bytes), x, y, cell, mode) : null;
+                const mask = paint?.mask;
                 if (mask && !maskIds.has(mask)) maskIds.set(mask, maskIds.size);
                 const id = mask ? maskIds.get(mask) : cell.bytes[0] * 256 + (cell.bytes[1] ?? 0);
                 const key = (id * 128 + cell.fg * 8 + cell.bg) * 128 +
@@ -135,7 +137,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
                     const tileWidth = cell.bytes.length * 10;
                     const tile = new Uint8ClampedArray(tileWidth * 20 * 4);
                     paintGlyph({data: tile}, tileWidth, 0, 0, tileWidth, trail ? [cell, trail] : [cell], colors,
-                        mask ?? maskFor(profile.lookup(cell.bytes), state.rendering, cell.bytes, mode.smoothText));
+                        mask ?? maskFor(profile.lookup(cell.bytes), state.rendering, cell.bytes, mode.smoothText), paint?.foreground);
                     lines = Array.from({length: 20}, (_, py) => tile.subarray(py * tileWidth * 4, (py + 1) * tileWidth * 4));
                     if (tiles.size === 2048) tiles.clear();
                     tiles.set(key, lines);
@@ -155,6 +157,15 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         ctx.putImageData(image, 0, 0);
         if (!hasBlink) return {visible, hidden: null};
         const hidden = canvas(width, rowCount * 20);
+        if (mode.smoothAnsiArt) {
+            // Rebuild joins using the colors visible in this blink phase.
+            rasterRows(state, image, rowStart, rowCount, colors, mode, left, right, index => {
+                const cell = read(index);
+                return cell.blink ? {...cell, fg: cell.bg} : cell;
+            });
+            hidden.getContext("2d").putImageData(image, 0, 0);
+            return {visible, hidden};
+        }
         for (let y = rowStart; y < rowStart + rowCount; y++) for (let x = left; x < right; x++) {
             const cell = read(y * state.columns + x);
             if (!cell.blink) continue;
@@ -167,7 +178,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         hidden.getContext("2d").putImageData(image, 0, 0);
         return {visible, hidden};
     }
-    function thumbnailRegion(state, scale, colors, glyphMasks, mode, ctx, left, top, right, bottom, read = index => state.cells[index]) {
+    function thumbnailRegion(state, scale, colors, glyphPaints, mode, ctx, left, top, right, bottom, read = index => state.cells[index]) {
         if (right <= left || bottom <= top) return;
         const width = right - left, image = ctx.createImageData(width, bottom - top);
         for (let y = top; y < bottom; y++) {
@@ -178,13 +189,15 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
                 const cell = read(row + Math.floor(px / 10));
                 const lead = read(cell.owner), bytes = lead.bytes;
                 const key = mode.smoothAnsiArt ? cell.owner : bytes[0] * 256 + (bytes[1] ?? 0);
-                let mask = glyphMasks.get(key);
-                if (!mask) {
-                    mask = artworkMask(state, read, profile.lookup(bytes), cell.owner % state.columns, Math.floor(py / 20), lead, mode);
-                    glyphMasks.set(key, mask);
+                let paint = glyphPaints.get(key);
+                if (!paint) {
+                    paint = artworkPaint(state, read, profile.lookup(bytes), cell.owner % state.columns, Math.floor(py / 20), lead, mode);
+                    glyphPaints.set(key, paint);
                 }
-                const alpha = mask[(py % 20) * bytes.length * 10 + px - (cell.owner % state.columns) * 10];
-                const fg = colors[cell.fg], bg = colors[cell.bg], offset = ((y - top) * width + x - left) * 4;
+                const sample = (py % 20) * bytes.length * 10 + px - (cell.owner % state.columns) * 10;
+                const alpha = paint.mask[sample];
+                const fg = colors[paint.foreground?.[sample]] ?? colors[cell.fg], bg = colors[cell.bg];
+                const offset = ((y - top) * width + x - left) * 4;
                 for (let channel = 0; channel < 3; channel++) {
                     image.data[offset + channel] = Math.round((fg[channel] * alpha + bg[channel] * (255 - alpha)) / 255);
                 }
@@ -312,7 +325,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
             for (const cell of changes ? changes.values() : state.cells) {
                 if (cell.bytes === null) continue;
                 const bytes = cell.bytes, key = bytes[0] * 256 + (bytes[1] ?? 0);
-                if (!glyphMasks.has(key)) glyphMasks.set(key, maskFor(profile.lookup(bytes), r, bytes, mode.smoothText));
+                if (!glyphMasks.has(key)) glyphMasks.set(key, {mask: maskFor(profile.lookup(bytes), r, bytes, mode.smoothText)});
             }
             return {...artwork, canvases, hiddenCanvases,
                 paintThumbnail: () => changes

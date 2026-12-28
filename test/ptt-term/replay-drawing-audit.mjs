@@ -123,7 +123,15 @@ function mixedFixture(pttInventory, editorInventory) {
 async function captureFixtures({ execPtt, execEditor, pttInventory, editorInventory, decodeCapture, sha256, write, corpus }) {
     const fixtures = [
         ["welcome-logo", readFileSync(new URL("../../assets/ansi/NI-LOGO1.ANS", import.meta.url))],
-        ["mixed-drawing", mixedFixture(pttInventory, editorInventory)]
+        ["mixed-drawing", mixedFixture(pttInventory, editorInventory)],
+        ["block-joins", Buffer.from([
+            "\xa2\x62\xa2\x69", "\xa2\x65\xa2\x65\xa2\x69", "\xa2\x62\xa2\x65\xa2\x68",
+            "\xa2\x69\xa2\x69\xa2\x69", "\xa2\x69  \xa2\x69", "\xa2\x69\xa2\x69\xa2\x69",
+            "\xa2\x1b[31m\x65\xa2\x68\x1b[0m", "\xa2\x62\x1b[5m\xa2\x68\x1b[0m",
+            " \x1b[43m \x1b[0m ", " \x1b[33m\xa2\x6f\x1b[0m", "  \x1b[43m \x1b[0m ",
+            "", "", "\x1b[30;47m\xa2\x79\x1b[0m", "\x1b[47m  \x1b[0m\xa2\x6d",
+            "", "", "  \xa2\x69\xa2\xab", "\x1b[47m  \x1b[0m\xa2\x69",
+        ].join("\r\n"), "latin1")]
     ];
     if (corpus) {
         for (const id of ["B5-0021", "B5-0012", "B5-0022", "B5-0027"]) fixtures.push([id, readSample(corpus, id).bytes]);
@@ -132,17 +140,44 @@ async function captureFixtures({ execPtt, execEditor, pttInventory, editorInvent
     for (const [name, raw] of fixtures) {
         const { artwork, error } = corpusArtwork(raw);
         const ptt = await execPtt(`window.captureDrawingFixture(${JSON.stringify(artwork.toString("base64"))})`);
-        const editor = await execEditor(`globalThis.drawingAudit.fixture(${JSON.stringify(raw.toString("base64"))}, ${name === "mixed-drawing"})`);
+        const args = JSON.stringify(raw.toString("base64"));
+        const editor = await execEditor(`globalThis.drawingAudit.fixture(${args}, ${name === "mixed-drawing"})`);
+        const editorSmoothed = await execEditor(`globalThis.drawingAudit.fixture(${args}, false, true)`);
         const save = (label, data) => {
             if (!data) return null;
             const image = decodeCapture(data, sha256);
             write(`${name}.${label}.png`, image.png);
             return image;
         };
-        const variants = [["ptt", ptt.smoothed], ["ptt-unsmoothed", ptt.unsmoothed], ["editor", editor]];
-        const screens = Object.fromEntries(variants.map(([label, variant]) => [label, {
-            visible: save(label, variant.visible)?.evidence,
-            hidden: save(`${label}-hidden`, variant.hidden)?.evidence
+        const variants = [["ptt", ptt.smoothed], ["ptt-unsmoothed", ptt.unsmoothed], ["editor", editor], ["editor-smoothed", editorSmoothed]];
+        const captures = variants.map(([label, variant]) => [label, {
+            visible: save(label, variant.visible),
+            hidden: save(`${label}-hidden`, variant.hidden)
+        }]);
+        if (name === "block-joins") {
+            const images = Object.fromEntries(captures);
+            const probe = (image, cellWidth, cellHeight, row, x, y, phase) => {
+                const {rgba, evidence: {width}} = image[phase];
+                const offset = ((row * cellHeight + Math.floor(y * cellHeight)) * width + Math.floor(x * cellWidth)) * 4;
+                return [...rgba.subarray(offset, offset + 3)];
+            };
+            for (const [row, x, y, phase, color] of [
+                [0, 1.85, 0.62, "visible", 0], [1, 3.85, 0.32, "visible", 0],
+                [2, 0.02, 0.91, "visible", 0], [2, 5.95, 0.08, "visible", 192],
+                [4, 3.5, 0.4, "visible", 0], [6, 1.95, 0.47, "visible", 128],
+                [7, 1.95, 0.62, "visible", 192], [7, 1.95, 0.62, "hidden", 0],
+                [8, 2.02, 0.98, "visible", 128],
+                [14, 2.35, 0.025, "visible", 0], [14, 3.75, 0.975, "visible", 192],
+                [18, 3.75, 0.525, "visible", 192]
+            ]) {
+                const reference = probe(images.ptt, 13, 26, row, x, y, phase);
+                assert.equal(reference[0], color, `pinned ptt-term probe ${row},${x},${y},${phase}`);
+                assert.deepEqual(probe(images["editor-smoothed"], 10, 20, row, x, y, phase), reference, `LunaGlyph probe ${row},${x},${y},${phase}`);
+            }
+        }
+        const screens = Object.fromEntries(captures.map(([label, images]) => [label, {
+            visible: images.visible?.evidence,
+            hidden: images.hidden?.evidence
         }]));
         if (name === "welcome-logo" || name === "mixed-drawing") assert.ok(editor.visible, `${name}: ${editor.code}`);
         if (name === "mixed-drawing") assert.ok(editor.hidden && ptt.smoothed.hidden, "Mixed fixture must exercise both blink phases");
@@ -154,7 +189,7 @@ async function captureFixtures({ execPtt, execEditor, pttInventory, editorInvent
     return results;
 }
 
-export async function runDrawingAudit({ ptt, BrowserWindow, identity, captureEnvironment, decodeCapture, sha256, write, corpus }) {
+export async function runDrawingAudit({ ptt, BrowserWindow, identity, captureEnvironment, decodeCapture, sha256, write, corpus, fixturesOnly }) {
     const execPtt = script => ptt.executeJavaScript(script);
     const baseline = await execPtt("window.beginCharacterSweep()");
     const environment = captureEnvironment(baseline.environment, sha256);
@@ -189,6 +224,11 @@ export async function runDrawingAudit({ ptt, BrowserWindow, identity, captureEnv
         });
         const fixtures = await captureFixtures({ execPtt, execEditor, pttInventory, editorInventory,
             decodeCapture, sha256, write, corpus });
+        if (fixturesOnly) {
+            write("report.json", JSON.stringify({ ...identity, environment, resources, fixtures }) + "\n");
+            console.log(`Compared ${fixtures.length} drawing fixtures in both smoothing modes`);
+            return;
+        }
         const counts = {};
         const pages = [];
         const seen = new Set();

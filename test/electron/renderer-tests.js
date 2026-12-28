@@ -34,6 +34,37 @@ async function verifySharpDrawing() {
     const flat = pixels((await renderer.render(steps)).canvases[0]);
     renderer.setDisplay({smoothAnsiArt: true, smoothText: false});
     const sloped = (await renderer.render(steps)).canvases[0];
+    // Samples from the pinned ptt-term renderer at 10×20 pixels per cell.
+    for (const [x, y, red] of [[0, 18, 0], [10, 18, 192], [39, 8, 192], [59, 1, 192]]) {
+        assert.equal(at(pixels(sloped), x, y, sloped.width)[0], red, `PTT staircase at ${x},${y}`);
+    }
+    for (const pattern of [[0x62, 0x69], [0x65, 0x65, 0x69]]) {
+        const join = importAnsi(Buffer.from(pattern.flatMap(byte => [0xa2, byte])), profile, rendering);
+        const smoothed = pixels((await renderer.render(join)).canvases[0]);
+        renderer.setDisplay({smoothAnsiArt: false, smoothText: false});
+        assert.deepEqual(smoothed, pixels((await renderer.render(join)).canvases[0]), "PTT leaves a short step or flat bar square");
+        renderer.setDisplay({smoothAnsiArt: true, smoothText: false});
+    }
+    const capture = async ansi => renderer.render(importAnsi(Buffer.from(ansi, "latin1"), profile, rendering));
+    const split = (await capture("\xa2\x1b[31m\x65\xa2\x68")).canvases[0];
+    assert.deepEqual(at(pixels(split), 9, 8, split.width), [0, 0, 0, 255], "no gray bevel against the red half");
+    assert.deepEqual(at(pixels(split), 19, 9, split.width), [128, 0, 0, 255], "the red half joins the red slope");
+    const blink = await capture("\xa2\x62\x1b[5m\xa2\x68");
+    assert.deepEqual(at(pixels(blink.canvases[0]), 19, 12, blink.width), [192, 192, 192, 255]);
+    assert.deepEqual(at(pixels(blink.hiddenCanvases[0]), 19, 12, blink.width), [0, 0, 0, 255], "a hidden block no longer drives its neighbor's ramp");
+    const wedge = (await capture(" \x1b[43m \x1b[0m \r\n \x1b[33m\xa2\x6f\x1b[0m\r\n  \x1b[43m \x1b[0m ")).canvases[0];
+    assert.deepEqual(at(pixels(wedge), 20, 19, wedge.width), [128, 128, 0, 255], "ramp continues into neighboring background fill");
+    assert.deepEqual(at(pixels(wedge), 21, 0, wedge.width), [0, 0, 0, 255], "the continuation tapers at the outside edge");
+    const corner = (await capture("\xa2\xa8")).canvases[0];
+    const diagonal = at(pixels(corner), 10, 9, corner.width)[0];
+    assert.ok(diagonal > 0 && diagonal < 192, "PTT triangles soften the diagonal but keep solid fill");
+    assert.deepEqual(at(pixels(corner), 18, 18, corner.width), [192, 192, 192, 255]);
+    const inverted = (await capture("\x1b[30;47m\xa2\x79\x1b[0m\r\n\x1b[47m  \x1b[0m\xa2\x6d")).canvases[0];
+    assert.deepEqual(at(pixels(inverted), 23, 20, inverted.width), [0, 0, 0, 255], "inverted blocks pin the same two-color contour");
+    assert.deepEqual(at(pixels(inverted), 37, 39, inverted.width), [192, 192, 192, 255]);
+    const cornerBesideBlock = (await capture("  \xa2\x69\xa2\xab\r\n\x1b[47m  \x1b[0m\xa2\x69")).canvases[0];
+    assert.deepEqual(at(pixels(cornerBesideBlock), 37, 30, cornerBesideBlock.width), [192, 192, 192, 255],
+        "a neighboring triangle alone does not bevel a full block");
     assert.notDeepEqual(pixels(sloped), flat);
     assert.ok(pixels(sloped).some((v, i) => i % 4 === 0 && v > 0 && v < 192), "sloped shapes have blended edge pixels with text smoothing off");
     const smoothPng = UPNG.decode(Uint8Array.from(await renderer.exportPng(steps)).buffer);
