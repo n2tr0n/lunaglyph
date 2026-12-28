@@ -44,8 +44,9 @@ Review at native window size. Commit each ANSI with its PNG in
 
 ## Build the Windows launcher
 
-Windows packaging builds the x64 MCP console launcher. Before extracting
-Zig `0.17.1`, manually verify the build host’s archive against the
+Windows packaging builds the x64 MCP console launcher. The release workflow
+downloads and verifies Zig `0.17.1` on the Windows runner. For a local build,
+verify the archive before extracting it. Compare its checksum with the
 [official Zig release index](https://ziglang.org/download/index.json):
 
 | Zig archive | SHA-256 |
@@ -87,39 +88,58 @@ users see in **Assets** must match the full versioned filename, including
 the extension. GitHub adds **Source code (zip)** and **Source code (tar.gz)**
 automatically; leave those two entries as they are.
 
-The default Linux build produces only the AppImage. The DEB and RPM names
-above apply when those targets are selected explicitly.
+The local default Linux build produces only the AppImage. The release
+workflow selects all three Linux targets and wraps the Windows portable
+executable in the release ZIP.
 
-## Test and publish
+## Rehearse and build on GitHub Actions
 
-1. Start the target version's section at the top of
-   [Release notes](../release-notes.md) on its development branch. Before
-   publishing a beta or stable release, review that section and include it
-   in the release commit.
-2. Build and test the release commit with publishing disabled:
-   `npm run build-linux -- --publish never` (AppImage),
-   `npm run build-win -- --publish never` (x64 installer and portable), or
-   `npm run build-mac -- --publish never` (universal DMG, macOS 13 or later).
-3. Verify the new version on the title screen and in **Help → About**.
-   Run [packaged MCP checks](local-drawing-platform-testing.md) before
-   claiming platform support.
-4. Tag the tested release commit with its version (e.g. `v0.1.0-beta.1`).
-   Copy that version's notes into the GitHub release, list any known limits,
-   and attach tested builds. Mark alpha and beta builds as pre-releases.
-5. Open the release's **Assets** list and confirm every uploaded file shows
+1. Prepare the version, artwork, and [release notes](../release-notes.md) on
+   the release branch. Confirm the notes cover the commit to be released.
+2. With approval, push the candidate to `ci/release-rehearsal`. In
+   **Actions → Build release packages**, open that run and check every job.
+   The workflow builds on Ubuntu x64, Windows x64, and an Intel Mac. An
+   Apple silicon runner launches the same DMG built on Intel. The workflow
+   does not publish a release or change the website.
+3. Download `rehearsal-review-<version>` before it expires (seven days).
+   Check `SHA256SUMS`, confirm all six files are present, and review the
+   source commit in the run summary. Verify the version on the title screen
+   and in **Help → About**. Do the applicable
+   [packaged MCP checks](local-drawing-platform-testing.md) on the intended
+   platforms; a runner smoke test does not replace interactive testing or
+   an install test on an RPM-based distribution.
+4. Once the rehearsal passes, get approval to tag and push the frozen
+   release commit as `v<version>`, for example `v0.1.0-beta.2`. The tag must
+   match `package.json` and the commit must include the workflow. Repeat
+   the review using `release-review-<version>` from the **tag run**. Use its
+   files for the release, not the rehearsal files. A failed job prevents the
+   review bundle from being produced.
+
+## Publish the reviewed build
+
+1. After approval, attach only the six package files from the verified tag
+   run to a GitHub release for that tag. Keep `SHA256SUMS` for review.
+   Copy the release notes, list any known limits (including unsigned or
+   unnotarized builds), and mark alpha and beta builds as pre-releases.
+2. Open the release's **Assets** list and confirm every uploaded file shows
    its full versioned filename. Clear any display label that hides it, then
-   test the download.
-6. Keep published files and names unchanged. Give each update a new version
+   test the public downloads and compare their hashes to the tag run.
+3. Keep published files and names unchanged. Give each update a new version
    and tag.
 
 ## Maintain the download page
 
 Publish from `/docs` on the branch configured under **Settings → Pages**.
-In [`docs/index.html`](../index.html), use the exact release tag and filename
-in each direct download link. Keep the website's short link text, such as
-**AppImage**, and link directly to the verified file. Keep **All releases**
-linked to the release list. If the macOS DMG is pending, keep its versioned
-**Universal DMG** link in place; it will return 404 until the file is uploaded.
+Keep the previous release links live during build and review. After publishing,
+update the heading and all six URLs in [`docs/index.html`](../index.html) to
+the new release's exact tag and filenames. Keep short labels such as
+**AppImage**, and keep **All releases** linked to the release list. If the
+macOS DMG is deliberately pending, keep its versioned **Universal DMG** link
+in place; it will return 404 until the file is uploaded.
+
+For the Beta 2 cutover, also remove the construction banner. After approval,
+merge the complete release branch into `main`, preserving the tagged commit
+in its history. Switch Pages to `main` → `/docs` and verify the live links.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:
