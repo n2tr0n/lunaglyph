@@ -129,17 +129,13 @@ executable in the release ZIP.
 
 ## Maintain the download page
 
-Publish from `/docs` on the branch configured under **Settings → Pages**.
 Keep the previous release links live during build and review. After publishing,
-update the heading and all six URLs in [`docs/index.html`](../index.html) to
-the new release's exact tag and filenames. Keep short labels such as
+update the heading and all six URLs in [`docs/index.html`](../index.html) on
+the release development branch. Use the new release's exact tag and filenames.
+Keep short labels such as
 **AppImage**, and keep **All releases** linked to the release list. If the
 macOS DMG is deliberately pending, keep its versioned **Universal DMG** link
 in place; it will return 404 until the file is uploaded.
-
-For the Beta 2 cutover, also remove the construction banner. After approval,
-merge the complete release branch into `main`, preserving the tagged commit
-in its history. Switch Pages to `main` → `/docs` and verify the live links.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:
@@ -153,3 +149,16 @@ from 1). Keep other art outside these cells and check the website PNG if the
 version area changes.
 
 Replace `docs/site-assets/icon.png` to update both the footer icon and favicon.
+
+## Land the release through two pull requests
+
+1. After approval, merge the release development branch into the release
+   integration branch through the first PR. For Beta 2, this is
+   `0.1.0-beta.2-2026-26-12-dev` into `0.1.0-beta.2-main`.
+2. Review the updated integration-to-`main` PR and check its results after
+   the first merge. Merge it after approval. Select **Create a merge
+   commit** for both PRs so the exact release-tagged commit stays in
+   `main`'s history.
+3. After the second merge, confirm **Settings → Pages** serves `main` →
+   `/docs`. If needed, switch it to that source. Check the live heading
+   and verify the direct links point to the published release assets.
