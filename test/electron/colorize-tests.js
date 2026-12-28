@@ -59,8 +59,8 @@ async function interactions() {
     console.log("PASS: Colorize production defaults/channels/continuation/held pixels/no-op Redo/reverse diagonal/Shift/primary only");
 }
 async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck}) {
-    const faults = require("./freehand-faults"), fs = require("node:fs"), path = require("node:path");
-    const file = path.join(require("@electron/remote").app.getPath("userData"), "queued-colorize.mb5");
+    const faults = require("./freehand-faults"), path = require("node:path");
+    const file = path.join(require("@electron/remote").app.getPath("userData"), "queued-colorize.ans");
     await tool(); await channels(true, false); await ok({type: "setTypingColors", fg: 6, bg: 3}); await ok({type: "saveAs", destination: file});
     for (const type of ["save", "undo", "open"]) {
         const before = context(ui.session.snapshot()), epoch = ui.session.snapshot().documentEpoch, want = structuredClone(before), gate = faults.gateRender(); faults.takeCommands();
@@ -69,12 +69,12 @@ async function queuedAndFailure({ui, ok, event, tool, channels, pixels, pngCheck
         await event("mouseDown", 25, y, false, false); await gate.entered;
         await event("mouseMove", 29, y, true, false); await event("mouseMove", 29, y+2, true, false);
         let received; const receipt = new Promise(r => { received = (e, cmd) => { if (cmd.type === type) r(); }; ipcRenderer.on("big5_command", received); });
-        await ipcRenderer.invoke("colorize_test_native", {command: type === "open" ? {type, path: file, kind: "project"} : {type}, cancelOpen: type === "open"});
+        await ipcRenderer.invoke("colorize_test_native", {command: type === "open" ? {type, path: file, kind: "ansi"} : {type}, cancelOpen: type === "open"});
         await receipt; ipcRenderer.removeListener("big5_command", received);
         await event("mouseMove", 40, y+2, true, false); gate.release(); await ui.idle();
         assert.equal(faults.takeCommands().filter(c => c === "endColorize").length, 1);
         assert.deepEqual(context(ui.session.snapshot()), type === "undo" ? before : want);
-        if (type === "save") assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state, want.state);
+        if (type === "save") await require("./saved-ansi.cjs").assertSavedAnsi(file, want.state, ui.session.activeResources().profile);
         if (type === "open") assert.equal(ui.session.snapshot().documentEpoch, epoch);
         await event("mouseUp", 40, y+2);
     }
@@ -140,19 +140,20 @@ async function guardsAndInterruptions({ui, ok, event, tool, channels}) {
     // Replacement outcomes preserve transient choices unless activation succeeds.
     await channels(false,true);await ui.idle();await event("mouseDown",70,6);await event("mouseUp",70,6);
     const retained=context(ui.session.snapshot()),epoch=ui.session.snapshot().documentEpoch;
-    const file=require("node:path").join(require("@electron/remote").app.getPath("userData"),"queued-colorize.mb5");
-    await ipcRenderer.invoke("colorize_test_native",{command:{type:"open",path:file,kind:"project"},cancelOpen:true});await ui.idle();
+    const file=require("node:path").join(require("@electron/remote").app.getPath("userData"),"colorize-reopen.ans");
+    await ipcRenderer.invoke("colorize_test_native",{command:{type:"open",path:file,kind:"ansi"},cancelOpen:true});await ui.idle();
     assert.deepEqual(context(ui.session.snapshot()),retained);assert.equal(ui.session.snapshot().documentEpoch,epoch);
     const assertRetained=()=>{assert.equal(require("./tool-controls").activeTool(),"draw-colorize");assert.equal(document.getElementById("big5-shape-mode"),null);assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'),'false');assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'),'true');};
-    assertRetained();const failed=await ui.command({type:"open",path:`${file}.missing`,kind:"project"});assert.equal(failed.ok,false);assert.deepEqual(context(ui.session.snapshot()),retained);assertRetained();
-    await ok({type:"saveAs",destination:file});await ok({type:"open",path:file,kind:"project"});
+    assertRetained();const failed=await ui.command({type:"open",path:file,kind:"ansi"});assert.equal(failed.ok,false);assert.deepEqual(context(ui.session.snapshot()),retained);assertRetained();
+    await ok({type:"saveAs",destination:file});await ok({type:"open",path:file,kind:"ansi",confirm:async()=>"discard"});
     assert.equal(require("./tool-controls").activeTool(),"select");assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'),'true');assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'),'false');assert.equal(document.getElementById("big5-colorize-channels"),null);
     console.log("PASS: Colorize trusted departure/escape and explicitly simulated blur/cancel/capture guards/native stroke rejection");
 }
 async function authentic({rawPath, file, expected, continued = false, expectSplit = false}) {
     const {ui, ok, event, tool, channels, pngCheck} = await environment();
-    await ok({type: "open", kind: expected ? "project" : "ansi", path: expected ? file : rawPath});
-    if (expected) assert.deepEqual(ui.session.snapshot().state, expected);
+    const {assertReopenedAnsi, assertSavedAnsi} = require("./saved-ansi.cjs");
+    await ok({type: "open", kind: "ansi", path: expected ? file : rawPath});
+    if (expected) assertReopenedAnsi(ui.session.snapshot().state, expected);
     assert.equal(require("./tool-controls").activeTool(), "select"); assert.equal(document.getElementById("big5-draw-paint-fg").getAttribute('aria-pressed'), 'true'); assert.equal(document.getElementById("big5-draw-paint-bg").getAttribute('aria-pressed'), 'false');
     const base = ui.session.snapshot().state;
     const i = base.cells.findIndex((c,i) => c.bytes?.length === 2 && Math.floor(i/base.columns) < 4 && i%base.columns < 65 && (!expectSplit || c.fg !== base.cells[i+1].fg || c.bg !== base.cells[i+1].bg));
@@ -167,7 +168,8 @@ async function authentic({rawPath, file, expected, continued = false, expectSpli
     await event("mouseDown",x,y); await event("mouseUp",x,y); assert.deepEqual(context(ui.session.snapshot()),want);
     await ok({type:"undo"}); assert.deepEqual(context(ui.session.snapshot()),bgBefore); await ok({type:"redo"}); assert.deepEqual(context(ui.session.snapshot()),want);
     for (let k=0;k<base.cells.length;k++) { assert.deepEqual(want.state.cells[k].bytes,base.cells[k].bytes); assert.equal(want.state.cells[k].owner,base.cells[k].owner); }
-    await ok({type:"saveAs",destination:file}); assert.deepEqual(require("../../app/big5/project").decodeProject(require("node:fs").readFileSync(file)).state,want.state);
+    await ok(expected ? {type:"save"} : {type:"saveAs",destination:file});
+    await assertSavedAnsi(file, want.state, ui.session.activeResources().profile);
     assert.deepEqual(want.state.source,base.source); assert.deepEqual(want.state.rendering,base.rendering);
     const png = await pngCheck(); await ok({type:"selectRectangle",anchor:{x:0,y:0},focus:{x:3,y:1}}); assert.equal(document.getElementById("big5-selection").hidden,false);
     assert.deepEqual(await pngCheck(),png);
@@ -180,7 +182,7 @@ module.exports = {interactions, authentic};
 async function isolatedInputAndPanel({ui}) {
     const {createSession} = require("../../app/big5/session"), {bindInput} = require("../../app/big5/input");
     const {profile, rendering} = require("../big5/helpers"), p = profile(), options = {}, saved = [];
-    const s = createSession({profile:p,rendering:rendering(),io:{async save({state,destination}){saved.push(state);return {savedState:state,path:destination};}},
+    const s = createSession({profile:p,rendering:rendering(),ansiDefaults:{},io:{async saveAnsi({state,destination}){saved.push(state);return {path:destination,canonicalPath:destination};}},
         renderer:{glyphStatus(){throw Error("No Colorize brush glyph lookup");},async render(){if(options.gate){options.started();await options.gate;}return {};}}});
     const element = document.createElement("div"); element.style.cssText="position:absolute;left:0;top:0;width:800px;height:460px;z-index:99999"; document.body.appendChild(element);
     let blocked=false, tool="draw-colorize"; const choice={profileHash:p.fingerprint,paintFg:true,paintBg:false,fg:6,bg:3};
@@ -201,7 +203,8 @@ async function isolatedInputAndPanel({ui}) {
         Object.assign(choice,{paintFg:true,paintBg:false,fg:6});
         let release;options.gate=new Promise(r=>{release=r;});const reached=new Promise(r=>{options.started=r;});
         await event("mouseDown",25);await reached;await event("mouseMove",29,true);await event("mouseUp",29);await event("mouseDown",35);
-        const saving=input.finishFreehand().then(()=>s.dispatch({type:"save",destination:"/rapid.mb5"}));options.gate=null;release();await saving;await input.idle();await event("mouseUp",35);
+        const saving=input.finishFreehand().then(()=>s.dispatch({type:"saveAs",destination:"/rapid.ans"}));options.gate=null;release();
+        const result=await saving;assert.equal(result.ok,true,JSON.stringify(result));await input.idle();await event("mouseUp",35);
         const rapid=structuredClone(before.state);for(let x=25;x<=29;x++)rapid.cells[x].fg=6;assert.deepEqual(saved.at(-1),rapid,"Rapid press cannot steal terminal drain");
         const rect=element.getBoundingClientRect();const simulated=(type,id,x,buttons=1)=>element.dispatchEvent(new PointerEvent(type,{button:0,buttons,pointerId:id,pointerType:"mouse",clientX:rect.left+x*10+5,clientY:rect.top+25}));
         simulated("pointerdown",17,40);await input.idle();element.dispatchEvent(new MouseEvent("mousemove",{buttons:1,clientX:rect.left+435,clientY:rect.top+25}));await input.idle();

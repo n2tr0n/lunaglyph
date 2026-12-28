@@ -203,7 +203,9 @@ LIMIT=240s capture --audit --corpus "$CORPUS" --out "$OUT/audit-1" &&
     diff -qr "$OUT/audit-1" "$OUT/audit-2"
 ```
 
-Omit `--corpus` for generated sheets, welcome logo and mixed drawing only.
+Use `capture --audit --fixtures-only --corpus "$CORPUS" --out "$OUT/joins"`
+to check the fixed block-join samples and capture real artwork without
+sweeping every glyph. Omit `--corpus` to leave out the original works.
 Both renderers receive identical ANSI. Each byte sequence appears alone
 and repeated horizontally and vertically. Captures retain aliases, cell
 attributes, native PNGs and placement offsets.
@@ -213,8 +215,8 @@ across joins. Inspect flagged PNGs: weight, deliberate slopes or different
 edge coverage can flag connected strokes. Unsupported editor glyphs may
 lack a PNG. A `ptt-term` placeholder match requires visible substitution ink.
 
-Mixed and corpus captures show default smoothing and smoothing off, with
-both blink phases where present. The report distinguishes terminal scroll
+Fixture captures show smoothing on and off in both clients, with both blink
+phases where present. The report distinguishes terminal scroll
 and editor refusals from pixel mismatches between comparable views.
 
 **Pinned Linux reference:** Decoded identities agree for all 19,877 byte

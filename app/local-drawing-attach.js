@@ -1,67 +1,97 @@
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
-const {fail, hash} = require("./big5/util");
+const {fail} = require("./big5/util");
 const {startLocalDrawingServer} = require("./local-drawing-server");
 
 const sessionPattern = /^([1-9]\d*)-([1-9]\d*)$/;
+const endpointPrefix = "/tmp/lunaglyph-mcp-";
+const endpointPattern = /^\/tmp\/lunaglyph-mcp-[a-zA-Z0-9]{6}$/;
 let nextSession = Date.now();
 
-function sessionDirectory(profile) {
-    // A short, private directory keeps socket paths within the Unix limit,
-    // even when the profile path is long or the two clients have different TMPDIRs.
-    const dir = `/tmp/lunaglyph-mcp-${process.getuid()}-${hash(profile).slice(0, 12)}`;
-    try { fs.mkdirSync(dir, {mode: 0o700}); }
-    catch (error) { if (error.code !== "EEXIST") throw error; }
-    const stat = fs.lstatSync(dir);
-    if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) {
+function sessionRegistry(profile, create) {
+    if (create) fs.mkdirSync(profile, {recursive: true, mode: 0o700});
+    const profileStat = fs.statSync(profile, {throwIfNoEntry: false});
+    if (!profileStat) return;
+    if (!profileStat.isDirectory() || profileStat.uid !== process.getuid() || (profileStat.mode & 0o022)) {
+        fail("INVALID_MCP_DIRECTORY", "LunaGlyph's profile must be owned by you and writable only by you");
+    }
+    const registry = path.join(profile, "mcp-sessions");
+    if (create) {
+        try { fs.mkdirSync(registry, {mode: 0o700}); }
+        catch (error) { if (error.code !== "EEXIST") throw error; }
+    }
+    const stat = fs.lstatSync(registry, {throwIfNoEntry: false});
+    if (!stat) return;
+    if (!privateDirectory(stat)) {
         fail("INVALID_MCP_DIRECTORY", "LunaGlyph's local connection directory is not private");
     }
-    return dir;
+    return registry;
 }
 
-function findSession(dir, requested) {
-    const live = fs.readdirSync(dir).filter(name => {
-        const match = sessionPattern.exec(name);
-        if (!match || (requested && requested !== name)) return false;
-        try { process.kill(Number(match[1]), 0); return true; }
-        catch { return false; }
-    });
+function privateDirectory(stat) {
+    return stat?.isDirectory() && stat.uid === process.getuid() && !(stat.mode & 0o077);
+}
+
+function findSession(registry, requested) {
+    const live = [];
+    for (const file of registry ? fs.readdirSync(registry) : []) {
+        if (!file.endsWith(".json")) continue;
+        const id = file.slice(0, -5);
+        const match = sessionPattern.exec(id);
+        if (!match || (requested && requested !== id)) continue;
+        try {
+            process.kill(Number(match[1]), 0);
+            const {name, directory} = JSON.parse(fs.readFileSync(path.join(registry, file), "utf8"));
+            if (typeof directory !== "string" || !endpointPattern.test(directory) ||
+                !privateDirectory(fs.lstatSync(directory, {throwIfNoEntry: false}))) continue;
+            const socketPath = path.join(directory, "socket");
+            if (fs.lstatSync(socketPath, {throwIfNoEntry: false})?.isSocket()) live.push({id, name, socketPath});
+        } catch {
+            // The session may have exited or removed its record during discovery.
+        }
+    }
     if (!live.length) fail("MCP_SESSION_NOT_FOUND", "No matching LunaGlyph MCP window is open");
     if (live.length > 1) {
-        const choices = live.map(id => {
-            try { return `${id} (${JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), "utf8")).name})`; }
-            catch { return id; }
-        });
+        const choices = live.map(({id, name}) => `${id} (${name})`);
         fail("MCP_SESSION_AMBIGUOUS", `Multiple MCP windows are open. Use --mcp-attach=<sessionId>: ${choices.join(", ")}`);
     }
     return live[0];
 }
 
 async function startAttachableDrawing(profile, invoke, {stdio = true, name = "Untitled", onConnectionChange = () => {}} = {}) {
-    const dir = sessionDirectory(profile);
+    const registry = sessionRegistry(profile, true);
     const sessionId = `${process.pid}-${++nextSession}`;
-    const infoPath = path.join(dir, `${sessionId}.json`);
+    const infoPath = path.join(registry, `${sessionId}.json`);
+    const pendingInfo = `${infoPath}.tmp`;
+    // Keep socket paths short, even with long profiles or different TMPDIRs.
+    const directory = fs.mkdtempSync(endpointPrefix);
+    const socketPath = path.join(directory, "socket");
     let lastName;
     function setName(next) {
         if (next === lastName) return;
-        fs.writeFileSync(infoPath, JSON.stringify({name: next}), {mode: 0o600});
+        try {
+            fs.writeFileSync(pendingInfo, JSON.stringify({name: next, directory}), {mode: 0o600, flag: "wx"});
+            fs.renameSync(pendingInfo, infoPath);
+        } catch (error) {
+            removeFile(pendingInfo);
+            throw error;
+        }
         lastName = next;
     }
-    function removeInfo() {
-        try { fs.rmSync(infoPath, {force: true}); }
-        catch (error) { console.error(`Could not remove drawing session information: ${error.message}`); }
+    function removeFile(file) {
+        try { fs.rmSync(file, {force: true}); }
+        catch (error) { console.error(`Could not remove drawing session file: ${error.message}`); }
+    }
+    function removeDirectory() {
+        try { fs.rmdirSync(directory); }
+        catch (error) { console.error(`Could not remove drawing session directory: ${error.message}`); }
     }
     const dispatch = async (tool, args, signal) => {
         const result = await invoke(tool, args, signal);
         return tool === "canvas" && result.ok ? {...result, sessionId} : result;
     };
-    // Reserve the original transport before advertising the local endpoint.
-    let active = stdio ? startLocalDrawingServer(dispatch, {onClose() {
-        active = null;
-        process.stdout.end();
-        onConnectionChange(false);
-    }}) : null;
+    let active = null;
     const listener = net.createServer(socket => {
         socket.on("error", () => socket.destroy());
         if (active) { socket.end("0"); return; }
@@ -75,14 +105,21 @@ async function startAttachableDrawing(profile, invoke, {stdio = true, name = "Un
         onConnectionChange(true);
     });
     try {
-        setName(name);
+        // Reserve the original transport before advertising the local endpoint.
+        if (stdio) active = startLocalDrawingServer(dispatch, {onClose() {
+            active = null;
+            process.stdout.end();
+            onConnectionChange(false);
+        }});
         await new Promise((resolve, reject) => {
             listener.once("error", reject);
-            listener.listen(path.join(dir, sessionId), resolve);
+            listener.listen(socketPath, resolve);
         });
+        setName(name);
     } catch (error) {
+        if (listener.listening) listener.close();
         active?.close();
-        removeInfo();
+        removeDirectory();
         throw error;
     }
     let closed = false;
@@ -91,18 +128,18 @@ async function startAttachableDrawing(profile, invoke, {stdio = true, name = "Un
         close() {
             if (closed) return;
             closed = true;
+            removeFile(infoPath);
             listener.close();
+            removeDirectory();
             active?.close();
-            removeInfo();
         }
     };
 }
 
 async function attachDrawing(profile, requested, {stdin = process.stdin, stdout = process.stdout} = {}) {
     if (requested && !sessionPattern.test(requested)) fail("INVALID_MCP_SESSION", "Use the sessionId returned by canvas");
-    const dir = sessionDirectory(profile);
-    const sessionId = findSession(dir, requested);
-    const socket = net.createConnection(path.join(dir, sessionId));
+    const {socketPath} = findSession(sessionRegistry(profile, false), requested);
+    const socket = net.createConnection(socketPath);
     try {
         await new Promise((resolve, reject) => {
             const failConnection = () => reject(Error("The LunaGlyph MCP window is no longer available"));

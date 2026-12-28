@@ -10,7 +10,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -174,8 +174,11 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         transitionWork.add(work); updateToolControls(); return work;
     }
     function cancelEyedropper() {
+        return finishEyedropper(previousTool);
+    }
+    function finishEyedropper(next) {
         if (getTool() !== "eyedropper") return false;
-        sampleGeneration++; transitionGeneration++; toolState.selectTool(previousTool);
+        sampleGeneration++; transitionGeneration++; toolState.selectTool(next);
         updateToolControls(); return true;
     }
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
@@ -517,7 +520,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             // The owning session already checked this exact renderer's glyph.
             const [left, right = left] = sample.attrs;
             drawingRight = {...right}; drawingSplit = left.fg !== right.fg || left.bg !== right.bg;
-            typingPalette.update({colors: {...left}}); cancelEyedropper(); paintBrush(entry, true); return true;
+            const reveal = revealSampledGlyph();
+            typingPalette.update({colors: {...left}});
+            finishEyedropper(reveal ? "select" : previousTool);
+            paintBrush(entry, true);
+            if (reveal) banks?.revealGlyph(Buffer.from(sample.bytes).toString("hex"));
+            return true;
         };
     },
     captureHalfBlockChoice: () => {

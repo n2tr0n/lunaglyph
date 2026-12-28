@@ -35,7 +35,9 @@ function geometricMask(unicode, width = 20, height = 20, geometryVersion = CONVE
     const code = typeof unicode === "string" && Array.from(unicode).length === 1 ? unicode.codePointAt(0) : -1;
     let covers;
     // Match the straight pixel-aligned block edges in the pinned ptt-term Canvas capture.
-    if (geometryVersion === PTT_DRAWING_GEOMETRY && code >= 0x2589 && code <= 0x258f) {
+    if (geometryVersion === PTT_DRAWING_GEOMETRY && code === 0xff3f) {
+        covers = (x, y) => y === height - 1;
+    } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code >= 0x2589 && code <= 0x258f) {
         const right = Math.round((0x2590 - code) * width / 8);
         covers = x => x < right;
     } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code === 0x2595) {

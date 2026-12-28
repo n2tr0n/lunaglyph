@@ -160,6 +160,12 @@ app.whenReady().then(async () => {
         clearTimeout(timer); app.quit(); return;
     }
     const regression = process.env.MOEB5_SETTINGS_REGRESSION;
+    if (regression === 'display') {
+        const win = await create(configPath);
+        await invoke(win, 'displayControls');
+        for (const window of BrowserWindow.getAllWindows()) window.destroy();
+        clearTimeout(timer); app.exit(0); return;
+    }
     if (!regression) await panelFocusChecks();
     if (!regression || regression === 'checkbox') {
         const errors = [];
@@ -452,6 +458,7 @@ app.whenReady().then(async () => {
     await invoke(win, 'parentAfterCancel');
     const panelScreenshot = await win.webContents.debugger.sendCommand('Page.captureScreenshot', {format: 'png'});
     fs.writeFileSync(path.join(artifacts, `settings-panel-${options['--config'] ? 'configured' : 'local-profile'}.png`), Buffer.from(panelScreenshot.data, 'base64'));
+    await invoke(await create(configPath), 'displayControls');
     console.log('PASS: complete Settings panel integration and authentic checks');
     for (const window of BrowserWindow.getAllWindows()) window.destroy();
     clearTimeout(timer); app.exit(0);

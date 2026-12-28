@@ -60,6 +60,7 @@ app.whenReady().then(async()=>{
     await click('[data-bank-slot="0"] [data-glyph]');
     const bankCell=(await state()).cells[401];assert.equal(bankCell.bg,4);assert.equal(bankCell.fg,14);assert.equal(bankCell.blink,true,'bank activation resolves raw BG');
     // Dark stored BG plus Blink remains a dark sampled BG even when returning to Replace.
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click('#big5-tool-draw');await click('#big5-draw-replace');await click('#big5-tool-eyedropper');await stroke([20,6]);
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-replace');
     assert.deepEqual(await js(`${d.controller}.then(ui=>ui.session.snapshot().typingColors)`),{fg:2,bg:4});

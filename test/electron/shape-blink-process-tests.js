@@ -26,6 +26,7 @@ app.whenReady().then(async()=>{
         await pointer('mouseReleased',3,1,'right'); await idle(); assert.deepEqual(await state(),before);
         await command({type:'undo'}); assert.deepEqual(await state(),marked); await command({type:'redo'});
         assert.equal(await js("(()=>{const e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});document.getElementById('canvas_container').dispatchEvent(e);return e.defaultPrevented})()"),true);
+        await require("./tool-controls").setEyedropperRevealInWindow(win, false);
         await click('#big5-tool-eyedropper'); await stroke([3,1]);
         assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-blink`); assert.deepEqual(await state(),before);
         await click(`#big5-${family}-blink`); assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-character`);

@@ -56,15 +56,18 @@ async function run(ui) {
      try{assert.deepEqual(read(),['—','—','—'],'native dialog immediately clears stationary hover');plus();await move(0);assert.deepEqual(read(),['—','—','—'],'native dialog rejects new hover');plus();}
     finally{await ipcRenderer.invoke('eyedropper_test_dialog','release');await dialog;}
      plus();assert.deepEqual(read(),['—','—','—'],'canceling native dialog does not revive retired hover');
-    // Real document and resource replacement while a glyph request is suspended.
-    const resources=ui.session.activeResources(),state=require('../../app/big5/model').createBlank({columns:80,rows:23,profile:resources.profile,rendering:resources.rendering});
-    const file=path.join(require('@electron/remote').app.getPath('userData'),'eyedropper-hover-reset.mb5');fs.writeFileSync(file,JSON.stringify({format:'moeB5ius-experiment',version:2,state}));
-     await move(-1);const epoch=faults.gateGlyph();await move(0,0,false);await epoch.entered;await ok({type:'open',path:file,kind:'project',confirm:async()=>'discard'});epoch.release();await ui.idle();assert.deepEqual(read(),['—','—','—']);assert.equal(glyph(),null);plus();
-    await tool('eyedropper');await move(-1);const retire=faults.gateGlyph(),old=$('big5-eyedropper-code-glyph');await move(0,0,false);await retire.entered;
-     const blocked=structuredClone(state);blocked.rendering.fontHash='0'.repeat(64);const blockedFile=file.replace('.mb5','-blocked.mb5');fs.writeFileSync(blockedFile,JSON.stringify({format:'moeB5ius-experiment',version:2,state:blocked}));await ok({type:'open',path:blockedFile,kind:'project'});retire.release();await ui.idle();assert.equal(old.isConnected,false);assert.equal(old.querySelector('canvas'),null);await move(0);assert.deepEqual(read(),['—','—','—']);plus();await ok({type:'open',path:file,kind:'project'});
-     await tool('eyedropper');await move(0);assert.equal(read()[0],'20');plus();
+    // A suspended glyph render must not publish into the replacement ANSI document.
+    const file=path.join(require('@electron/remote').app.getPath('userData'),'eyedropper-hover-reset.ans');
+    fs.writeFileSync(file, Buffer.from([66]));
+    await move(-1);
+    const epoch=faults.gateGlyph();
+    await move(0,0,false);await epoch.entered;
+    await ok({type:'open',path:file,kind:'ansi',confirm:async()=>'discard'});
+    epoch.release();await ui.idle();
+    assert.deepEqual(read(),['—','—','—']);assert.equal(glyph(),null);
+    await tool('eyedropper');await move(0);assert.equal(read()[0],'42');plus();
      const sink=$('big5-text-input');sink.dispatchEvent(new CompositionEvent('compositionstart'));await ui.idle();assert.deepEqual(read(),['—','—','—']);plus();sink.dispatchEvent(new CompositionEvent('compositionend'));await move(2);assert.deepEqual(read(),['—','—','—']);plus();
      await ok({type:'close',confirm:async()=>'discard'});await move(0);assert.deepEqual(read(),['—','—','—']);plus();
-    console.log('PASS: Eyedropper pending document/resource retirement, blocker, quarantine, closed-state cursor admission');
+    console.log('PASS: Eyedropper pending document retirement, quarantine and closed-state cursor admission');
 }
 module.exports={run};

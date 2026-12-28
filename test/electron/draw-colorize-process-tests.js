@@ -8,7 +8,8 @@ const temporary = fs.mkdtempSync('/tmp/opencode/draw-colorize-process-');
 app.setPath('userData', path.join(temporary, 'user'));
 const watchdog = setTimeout(() => { console.error('Draw Colorize timeout'); app.exit(1); }, 115000);
 app.whenReady().then(async () => {
-    const win = await require('../../app/moebius').new_document_window({backend:'big5', configPath:path.resolve(process.env.DRAW_COLORIZE_CONFIG || 'app/big5/data/default-config.json')});
+    const configPath = path.resolve(process.env.DRAW_COLORIZE_CONFIG || process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/private-slots-default-config.json');
+    const win = await require('../../app/moebius').new_document_window({backend:'big5', configPath});
     const controller = `require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready`;
     const js = source => win.webContents.executeJavaScript(source);
     const idle = () => js(`${controller}.then(ui=>ui.idle())`);
@@ -33,7 +34,7 @@ app.whenReady().then(async () => {
     const stroke = async (a,b=a) => { await pointer('mouseDown',a); if(a!==b)await pointer('mouseMove',b); await pointer('mouseUp',b); };
     await idle();
     const identity=await state();
-    assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(process.env.DRAW_COLORIZE_CONFIG || 'app/big5/data/default-config.json')).profileHash);
+    assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(configPath)).profileHash);
     assert.equal(identity.rendering.fontHash,'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
     assert.equal(identity.rendering.faceIndex,0);assert.equal(identity.rendering.cellWidth,10);assert.equal(identity.rendering.cellHeight,20);
     assert.equal(identity.rendering.runtimeFingerprint,'linux-electron-45.8.2-chrome-156.0.8078.159-software');
@@ -86,11 +87,11 @@ app.whenReady().then(async () => {
     // Chooser owns artwork input; cancelling it preserves the mode and exact state.
     await click('#big5-draw-glyph'); const guarded=await state();
     await stroke(2); assert.deepEqual(await state(),guarded); await click('[data-chooser-cancel]');
-    const project=path.join(temporary,'recolor.mb5');
+    const project=path.join(temporary,'recolor.ans');
     await command({type:'saveAs',destination:project});
     const saved=await state();
-    await command({type:'open',path:project,kind:'project'});
-    assert.deepEqual(await state(),saved,'editable reopen retains exact owner bytes/attributes/rendering');
+    await command({type:'open',path:project,kind:'ansi'});
+    require("./saved-ansi.cjs").assertReopenedAnsi(await state(),saved);
     await command({type:'setTypingColors',fg:10,bg:3});
     await click('#big5-tool-draw'); await click('#big5-draw-colorize'); await stroke(3);
     const continued=await state(); assert.deepEqual(continued.cells[82],saved.cells[82]);
@@ -103,9 +104,10 @@ app.whenReady().then(async () => {
     await pointer('mouseMove',10); await pointer('mouseUp',10); assert.deepEqual(await state(),modeAfter);
     await command({type:'undo'}); assert.deepEqual(await state(),modeBefore);
     await command({type:'redo'}); await click('#big5-draw-colorize');
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click('#big5-tool-eyedropper'); await stroke(2);
     assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-colorize','Eyedropper returns to the prior Draw Colorize mode');
-    await command({type:'saveAs',destination:project});
+    await command({type:'save'});
     const manifest=JSON.parse(fs.readFileSync('.local-corpus/intake-manifest.json'));
     const sample=manifest.files.find(r=>r.sample_id==='B5-0012');
     const raw=path.resolve('.local-corpus/intake',sample.relative_path);

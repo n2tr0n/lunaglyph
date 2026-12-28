@@ -11,6 +11,84 @@ const key = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await input({kind: 'key', params: {type, key, code, windowsVirtualKeyCode, modifiers}});
 };
 const ready = () => require('../../app/big5/controller').ready;
+async function displayControls() {
+    const ui = await ready();
+    const item = id => input({kind: 'menuState', id});
+    assert.equal((await item('artwork_display')).submenu, true);
+    assert.equal((await item('ptt_style')).checked, false, 'the preset starts unchecked');
+    assert.equal((await item('smooth_ansi_art')).checked, false);
+    assert.equal((await item('smooth_artwork_text')).checked, true);
+    const folder = require('node:fs').mkdtempSync('/tmp/opencode/lunaglyph-display-');
+    const file = `${folder}/original.ans`;
+    const original = Buffer.from([0x5f, 0x20, 0xa2, 0x62, 0xa2, 0x65, 0xa2, 0x68]);
+    const fs = require('node:fs');
+    fs.writeFileSync(file, original);
+    assert.equal((await ui.command({type: 'open', kind: 'ansi', path: file})).ok, true);
+    const baseline = `${folder}/before.ans`;
+    assert.equal((await ui.command({type: 'saveAs', destination: baseline})).ok, true);
+    const before = ui.session.snapshot();
+    const beforePng = (await ui.command({type: 'exportPng'})).bytes;
+    const menuChecked = async (id, checked) => {
+        const until = Date.now() + 4000;
+        while ((await item(id)).checked !== checked) {
+            assert.ok(Date.now() < until, `${id} did not become ${checked}`);
+            await tick();
+        }
+    };
+    await menu('ptt_style');
+    await menuChecked('smooth_ansi_art', true);
+    assert.equal((await item('ptt_style')).checked, true);
+    await input({kind: 'menu', id: 'smooth_artwork_text', checked: true});
+    await menuChecked('smooth_artwork_text', false);
+    assert.equal((await item('ptt_style')).checked, false);
+    assert.equal((await item('smooth_ansi_art')).checked, true, 'text toggle is independent');
+    const after = ui.session.snapshot();
+    assert.equal(after.state, before.state);
+    assert.equal(after.dirty, false);
+    assert.equal(after.canUndo, before.canUndo);
+    const pngBytes = (await ui.command({type: 'exportPng'})).bytes;
+    assert.notDeepEqual(pngBytes, beforePng);
+    const png = require('upng-js').decode(Uint8Array.from(pngBytes).buffer);
+    const canvas = document.querySelector('#ice_color_container canvas');
+    assert.deepEqual(new Uint8Array(require('upng-js').toRGBA8(png)[0]),
+        new Uint8Array(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data));
+    const saved = `${folder}/after.ans`;
+    assert.equal((await ui.command({type: 'saveAs', destination: saved})).ok, true);
+    assert.deepEqual(fs.readFileSync(saved), fs.readFileSync(baseline));
+    assert.deepEqual(fs.readFileSync(file), original);
+    const pendingOpen = await ui.session.prepareOpen(file, 'ansi');
+    await menu('ptt_style');
+    await menuChecked('smooth_artwork_text', true);
+    assert.equal((await item('smooth_ansi_art')).checked, true);
+    await assert.rejects(ui.session.activate(pendingOpen), {code: 'INVALID_LIFECYCLE'});
+    assert.equal(ui.session.snapshot().savePath, saved);
+    assert.equal((await ui.command({type: 'selectRectangle', anchor: {x: 2, y: 0}, focus: {x: 3, y: 0}})).ok, true);
+    assert.equal((await ui.command({type: 'beginCopyBlock'})).ok, true);
+    assert.equal((await ui.command({type: 'positionPreview', x: 8, y: 0})).ok, true);
+    assert.equal(document.querySelector('#big5-floating-preview').hidden, false, 'keep the placement outline');
+    assert.equal(document.querySelector('#big5-floating-preview canvas'), null, 'the destination render owns the visible smoothed pixels');
+    const artwork = () => {
+        const canvas = document.querySelector('#ice_color_container canvas');
+        return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const candidatePixels = artwork();
+    const pixel = (12 * document.querySelector('#ice_color_container canvas').width + 80) * 4;
+    assert.deepEqual(Array.from(candidatePixels.slice(pixel, pixel + 4)), [192, 192, 192, 255]);
+    assert.equal((await ui.command({type: 'placePreview'})).ok, true);
+    assert.deepEqual(artwork(), candidatePixels);
+    await input({kind: 'menu', id: 'ptt_style', checked: true});
+    const display = ui.session.snapshot().display;
+    await ui.idle();
+    assert.equal(ui.session.snapshot().display, display, 'selecting an active preset leaves both options on');
+    assert.equal((await item('ptt_style')).checked, true, 'selecting an active preset keeps its checkmark');
+    await input({kind: 'menu', id: 'smooth_ansi_art', checked: true});
+    await menuChecked('smooth_ansi_art', false);
+    assert.equal((await item('ptt_style')).checked, false);
+    await input({kind: 'menu', id: 'smooth_ansi_art', checked: false});
+    await menuChecked('smooth_ansi_art', true);
+    assert.equal((await item('ptt_style')).checked, true, 'independent toggles can match the preset');
+    console.log('PASS: native Display controls, canvas/PNG parity, clean history and identical ANSI saves');
+}
 async function panelToggleFocus({failure}) {
     await ready();
     const artwork = document.getElementById('big5-text-input'); artwork.focus();
@@ -81,6 +159,15 @@ async function resetFlow() {
     const checkbox = panel.querySelector('input[type=checkbox]');
     assert.equal(reset.disabled, true, 'reset is disabled at defaults');
     const ui = await ready(), artworkBefore = structuredClone(ui.session.snapshot());
+    const reveal = panel.querySelector('[data-settings-reveal-sampled-glyph]');
+    assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
+    await input({kind: 'rejectNextSettingsWrite'});
+    reveal.focus(); reveal.click();
+    await wait(() => !reveal.disabled && !!panel.querySelector('[data-settings-error]').textContent);
+    assert.equal(reveal.checked, true, 'failed save restores the committed toggle');
+    assert.equal(document.activeElement, reveal);
+    reveal.click(); await wait(() => !reveal.disabled && !reveal.checked);
+    assert.equal(reset.disabled, false, 'the toggle alone enables Reset');
     checkbox.click(); await wait(() => !checkbox.disabled && checkbox.checked);
     panel.querySelector('[data-settings-color]').click();
     await wait(() => !!modal().querySelector('.gbp-hex'));
@@ -89,7 +176,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678'});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();
@@ -125,6 +212,7 @@ async function resetFlow() {
     panel.querySelector('[data-settings-reset-confirm]').click();
     await wait(() => !checkbox.disabled);
     assert.equal(checkbox.checked, before.visible);
+    assert.equal(reveal.checked, true, 'Reset enables eyedropper reveal again');
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(176, 232, 255)');
     assert.equal(reset.disabled, true);
     assert.equal(panel.querySelector('[data-settings-error]').textContent, '', 'successful retry clears the previous reset error');
@@ -479,4 +567,4 @@ async function authenticSettings({id, rawPath, file, expected}) {
     console.log(`PASS: Settings ${id} ${expected ? 'continued' : 'initial'} four independent visible/hidden default/custom combinations; full snapshot/history/source/split attrs/save bytes/native PNG pixels+bytes`);
     return want;
 }
-module.exports = {startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};
+module.exports = {displayControls, startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};

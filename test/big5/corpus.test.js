@@ -23,8 +23,16 @@ async function fixture(t, first = Buffer.from("A"), width = 800) {
     }
     const manifestPath = path.join(root, "manifest.json");
     const save = () => fs.writeFile(manifestPath, JSON.stringify({files})); await save();
-    return {files, save, options: {manifestPath, intakeRoot, profile: profile(), rendering: rendering(), font: {hasGlyph: () => true},
-        renderer: {exportPng: async state => Buffer.from(UPNG.encode([new Uint8Array(state.columns * state.rows * 800).buffer], state.columns * 10, state.rows * 20, 0))}, out: path.join(root, "out")}};
+    const mapping = profile(), font = {hasGlyph: () => true};
+    return {files, save, options: {manifestPath, intakeRoot, profile: mapping, rendering: rendering(), font,
+        renderer: {
+            glyphStatus: bytes => {
+                const entry = mapping.lookup(bytes);
+                return {available: entry.unicode === "█" || font.hasGlyph(entry.unicode)};
+            },
+            renderGlyph: async () => { throw Object.assign(Error("Fixture cannot render glyph"), {code: "MISSING_GLYPH"}); },
+            exportPng: async state => Buffer.from(UPNG.encode([new Uint8Array(state.columns * state.rows * 800).buffer], state.columns * 10, state.rows * 20, 0))
+        }, out: path.join(root, "out")}};
 }
 test("all_31_ids_once", async t => {
     const {options, files} = await fixture(t); const report = await assessCorpus(options);
@@ -59,6 +67,19 @@ test("missing_font_glyph_is_explicit", async t => {
     const r = (await assessCorpus(f.options)).fixtures[0]; assert.equal(r.status, "blocked"); assert.deepEqual(r.glyphCoverage.missing, ["一"]);
     const g = await fixture(t, Buffer.from([0xa2, 0x69])); g.options.font.hasGlyph = u => u !== "█";
     const s = (await assessCorpus(g.options)).fixtures[0]; assert.equal(s.status, "supported"); assert.ok(s.glyphCoverage.geometric.includes("█"));
+});
+test("corpus uses the renderer's exact-byte coverage even when the base font lacks a glyph", async t => {
+    const {options} = await fixture(t, Buffer.from([0xa4, 0x40]));
+    options.font.hasGlyph = unicode => unicode !== "一";
+    const checked = [];
+    options.renderer.glyphStatus = bytes => {
+        checked.push([...bytes]);
+        return {available: true};
+    };
+    const {fixtures} = await assessCorpus(options);
+    assert.equal(fixtures[0].status, "supported");
+    assert.deepEqual(fixtures[0].glyphCoverage.missing, []);
+    assert.ok(checked.some(bytes => bytes.length === 2 && bytes[0] === 0xa4 && bytes[1] === 0x40));
 });
 test("dimension_mismatch_never_crops", async t => {
     const f = await fixture(t, Buffer.from("A"), 790); const r = (await assessCorpus(f.options)).fixtures[0];
@@ -139,6 +160,16 @@ test("missing_review_rejects", async t => {
         f.acceptance.fixtures[0].review = review; await f.saveAcceptance();
         await assert.rejects(verifyCorpus(f.options), {code: "INVALID_ACCEPTANCE"});
     }
+});
+test("packaged acceptance pins the complete rendering configuration", async t => {
+    const f = await reviewedFixture(t);
+    f.acceptance.id = "lunaglyph-packaged-v1";
+    f.acceptance.rendering = structuredClone(f.options.rendering);
+    await f.saveAcceptance();
+    assert.equal((await verifyCorpus(f.options)).status, "pass-reviewed-outcomes");
+    f.acceptance.rendering.supplement = {policyId: "different-policy"};
+    await f.saveAcceptance();
+    await assert.rejects(verifyCorpus(f.options), {code: "RESOURCE_MISMATCH", message: "Reviewed rendering configuration differs"});
 });
 test("exact_reviewed_inventory_required", async t => {
     const f = await reviewedFixture(t);

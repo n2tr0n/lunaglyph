@@ -13,7 +13,7 @@ const { readAnsiDimensions } = require("../../app/big5/ansi-sauce");
 
 const scheme = "ptt-replay";
 const host = "local";
-const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep | --audit [--corpus DIR] | --collection DIR [--pilot | --only NAME]) --out NEW_DIR";
+const usage = "Usage: replay-harness.cjs --upstream DIR (--controls | --sample ID --corpus DIR [--edited FILE] | --file FILE | --sweep | --audit [--fixtures-only] [--corpus DIR] | --collection DIR [--pilot | --only NAME]) --out NEW_DIR";
 const contentTypes = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html",
     ".css": "text/css", ".woff2": "font/woff2" };
 
@@ -139,12 +139,13 @@ async function run() {
     const { values } = parseArgs({ args: process.argv.slice(2), options: {
         upstream: { type: "string" }, controls: { type: "boolean" }, sweep: { type: "boolean" }, audit: { type: "boolean" },
         sample: { type: "string" }, corpus: { type: "string" }, edited: { type: "string" },
-        file: { type: "string" }, out: { type: "string" }, collection: { type: "string" },
+        file: { type: "string" }, out: { type: "string" }, collection: { type: "string" }, "fixtures-only": { type: "boolean" },
         pilot: { type: "boolean" }, only: { type: "string" }
     } });
     const { upstream, controls, sweep, audit, sample, corpus, edited, file, out, collection, pilot, only } = values;
     const hasSample = sample !== undefined;
     if (!upstream || !out || [controls, sweep, audit, hasSample, file !== undefined, collection !== undefined].filter(Boolean).length !== 1 ||
+        (values["fixtures-only"] && !audit) ||
         ((pilot || only !== undefined) && !collection) || (pilot && only !== undefined) ||
         (hasSample ? !sample || !corpus : !audit && corpus !== undefined) ||
         (file !== undefined && extname(file).toLowerCase() !== ".ans") ||
@@ -199,7 +200,8 @@ async function run() {
             await writeSweep(win, write, { revision, upstreamHashes }, sha256);
         } else if (audit) {
             const { runDrawingAudit } = await import("./replay-drawing-audit.mjs");
-            await runDrawingAudit({ ptt: win.webContents, BrowserWindow, identity, captureEnvironment, decodeCapture, sha256, write, corpus });
+            await runDrawingAudit({ ptt: win.webContents, BrowserWindow, identity, captureEnvironment, decodeCapture, sha256, write, corpus,
+                fixturesOnly: values["fixtures-only"] });
         } else {
             await writeStreams(win, write, identity, streams, sha256);
         }

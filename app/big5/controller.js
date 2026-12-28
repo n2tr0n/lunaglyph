@@ -1,9 +1,10 @@
-const {ipcRenderer, nativeImage} = require("electron");
+const {ipcRenderer} = require("electron");
 const remote = require("@electron/remote");
 const {realpath} = require("node:fs/promises");
 const path = require("node:path");
 const {isDeepStrictEqual, types: {isProxy}} = require('node:util');
 const {writePng} = require("./png-io");
+const {referenceImageDataUrl} = require("./reference-image");
 const {loadResourceBundle} = require("./resource-bundle");
 const ansiConfig = require("./data/private-slots-default-config.json");
 const {createSession} = require("./session");
@@ -332,10 +333,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         referenceImage.style.opacity = referenceOpacity / 100;
     }
     function loadReference(file) {
-        if (!file || !/\.(png|jpe?g)$/i.test(file)) throw new Error("Choose a PNG or JPEG image.");
-        const image = nativeImage.createFromPath(file);
-        if (image.isEmpty()) throw new Error("The selected PNG or JPEG could not be read.");
-        referenceImage.style.backgroundImage = `url("${image.toDataURL()}")`;
+        referenceImage.style.backgroundImage = `url("${referenceImageDataUrl(file)}")`;
         setReferenceOpacity(defaultReferenceOpacity);
         referenceLoaded = referenceShown = true;
         publishReferenceState();
@@ -365,7 +363,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     }
     function referenceWheel(event) {
         if (!referenceShown || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            !event.deltaY || !referenceActionAllowed()) return;
+            !event.deltaY || !viewActionAllowed()) return;
         event.preventDefault();
         setReferenceOpacity(referenceOpacity + (event.deltaY < 0 ? 5 : -5));
     }
@@ -430,7 +428,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 retry: () => personalAllowed() ? ownedClient.retry() : refusePersonal(),
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
-                getBrushSize: () => drawBrushSize, setBrushSize,
+                 getBrushSize: () => drawBrushSize, setBrushSize, revealSampledGlyph: settingsShell.revealSampledGlyph,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
@@ -627,8 +625,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         $("columns").textContent = status.state.columns; $("rows").textContent = status.state.rows;
         $("cursor_x").textContent = status.cursor.x + 1; $("cursor_y").textContent = status.cursor.y + 1;
         send("big5_session_status", {path: status.savePath, sourcePath: status.sourcePath, dirty: status.dirty, saving: status.saving, canUndo: status.canUndo, canRedo: status.canRedo, blocked: status.blockedReasons.length > 0,
-            selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
-            placementMode: status.preview?.mode ?? null, editMode: status.editMode});
+             selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
+             placementMode: status.preview?.mode ?? null, editMode: status.editMode, display: status.display});
     }});
     async function chooseDestination() {
         const status = session.snapshot();

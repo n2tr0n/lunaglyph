@@ -30,6 +30,20 @@ scripts/headless-run.sh npm run test:big5-authentic-workflow
 npm run test:big5-all
 ```
 
+## Corpus assessment
+
+Corpus assessment uses the packaged LunaGlyph mapping, fonts and renderer by
+default. To generate candidates for visual review, pass a new output directory:
+
+```sh
+scripts/headless-run.sh npm run assess:big5-corpus -- --out /tmp/opencode/corpus-review --check-rendering
+```
+
+To verify the reviewed candidates, pass the acceptance manifest with
+`--acceptance`. A `lunaglyph-packaged-v1` manifest records the `rendering` object
+from the assessment report as well as the reviewed fixtures. Keep older
+baselines separate and pass their matching configuration with `--config`.
+
 ## Aggregate scheduling
 
 `test:big5-all` stops on failure. Each group runs sequentially under

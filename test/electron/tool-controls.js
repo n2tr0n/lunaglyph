@@ -53,4 +53,26 @@ async function selectTool(value, {root = document.getElementById("big5-panel"), 
     if (!requestOnly) await (idle ? idle() : require("../../app/big5/controller").ready.then(ui => ui.idle()));
 }
 
-module.exports = {selectTool, activeTool};
+async function setEyedropperReveal(ui, enabled) {
+    assert.equal((await ui.localDrawing("editor", {action: "showSettings"})).ok, true);
+    const settings = document.getElementById("big5-settings-modal");
+    const toggle = settings.querySelector("[data-settings-reveal-sampled-glyph]");
+    const waitFor = async condition => {
+        const deadline = Date.now() + 2000;
+        while (!condition() && Date.now() < deadline) await new Promise(requestAnimationFrame);
+        assert.ok(condition(), "Settings operation finished");
+    };
+    if (toggle.checked !== enabled) toggle.click();
+    await waitFor(() => !toggle.disabled && toggle.checked === enabled);
+    settings.querySelector("[data-settings-close]").click();
+    await waitFor(() => !settings.isConnected);
+    return true;
+}
+
+function setEyedropperRevealInWindow(win, enabled) {
+    const controller = JSON.stringify(require.resolve("../../app/big5/controller"));
+    return win.webContents.executeJavaScript(
+        `require(${controller}).ready.then(ui => require(${JSON.stringify(__filename)}).setEyedropperReveal(ui, ${enabled}))`);
+}
+
+module.exports = {selectTool, activeTool, setEyedropperReveal, setEyedropperRevealInWindow};

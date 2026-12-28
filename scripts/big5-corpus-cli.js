@@ -7,7 +7,7 @@ function parseArgs(argv) {
     if (!["assess", "verify"].includes(mode) || mode === "assess" && args.acceptance !== undefined) fail("UNSUPPORTED_MODE", "Expected assess or verify mode");
     if (mode === "verify" && (typeof args.acceptance !== "string" || !args.acceptance.trim())) fail("INVALID_ACCEPTANCE", "--mode verify requires --acceptance <reviewed-manifest>");
     if (mode === "verify" && (args.out !== undefined || args["check-rendering"])) fail("INVALID_OUTPUT", "Verify mode is read-only; omit --out and --check-rendering");
-    return {configPath: args.config || path.resolve(".local-corpus/moebius-experiment/profile-p1a-v1/config.json"),
+    return {configPath: args.config || path.resolve(__dirname, "../app/big5/data/private-slots-default-config.json"),
         out: args.out, mode, acceptancePath: args.acceptance, manifestPath: args.manifest, intakeRoot: args["intake-root"], checkRendering: args["check-rendering"]};
 }
 module.exports = {parseArgs};

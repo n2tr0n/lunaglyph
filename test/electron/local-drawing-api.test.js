@@ -1,13 +1,47 @@
 const assert = require("node:assert/strict");
 const {spawn, execFileSync} = require("node:child_process");
 const {once} = require("node:events");
-const {mkdtempSync, readFileSync, rmSync} = require("node:fs");
+const {existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {createInterface} = require("node:readline");
 const path = require("node:path");
 const {promisify} = require("node:util");
 const {test} = require("node:test");
 const execFile = promisify(require("node:child_process").execFile);
+
+test("Unix drawing sessions use separate private endpoints and remove them on close", async t => {
+    const home = mkdtempSync(path.join(tmpdir(), "lunaglyph-private-"));
+    t.after(() => rmSync(home, {recursive: true, force: true}));
+    const profile = path.join(home, "long-profile-".repeat(12));
+    const registry = path.join(profile, "mcp-sessions");
+    const {startAttachableDrawing, attachDrawing} = require("../../app/local-drawing-attach");
+    const first = await startAttachableDrawing(profile, async () => ({ok: true}), {stdio: false, name: "First"});
+    t.after(() => first.close());
+    const second = await startAttachableDrawing(profile, async () => ({ok: true}), {stdio: false, name: "Second"});
+    t.after(() => second.close());
+    const record = session => path.join(registry, `${session.sessionId}.json`);
+    const endpoint = session => JSON.parse(readFileSync(record(session), "utf8")).directory;
+    const firstDirectory = endpoint(first), secondDirectory = endpoint(second);
+    assert.notEqual(firstDirectory, secondDirectory);
+    assert.equal(lstatSync(registry).mode & 0o077, 0);
+    for (const directory of [firstDirectory, secondDirectory]) {
+        assert.equal(lstatSync(directory).mode & 0o077, 0);
+        assert.ok(lstatSync(path.join(directory, "socket")).isSocket());
+    }
+    first.setName("Renamed");
+    await assert.rejects(attachDrawing(profile), {code: "MCP_SESSION_AMBIGUOUS", message: /Renamed.*Second/});
+    const otherProfile = path.join(home, "other");
+    await assert.rejects(attachDrawing(otherProfile, first.sessionId), {code: "MCP_SESSION_NOT_FOUND"});
+    assert.equal(existsSync(otherProfile), false);
+
+    first.close();
+    assert.equal(existsSync(firstDirectory), false);
+    assert.deepEqual(readdirSync(registry), [path.basename(record(second))]);
+    assert.equal(existsSync(secondDirectory), true);
+    second.close();
+    assert.equal(existsSync(secondDirectory), false);
+    assert.deepEqual(readdirSync(registry), []);
+});
 
 function clientLauncher(t) {
     const configHome = mkdtempSync(path.join(tmpdir(), "lunaglyph-mcp-config-"));

@@ -60,6 +60,7 @@ async function createDrawing({file, calibration}) {
     await transact("new Split Freehand independent cells", async () => { if (calibration !== "draw") await drag([4, 4], [8, 4]); });
     await tool("draw-colorize"); await change('#big5-drawing-split', false); await ok({type: "setTypingColors", fg: 9, bg: 0}); want.cells[245].fg = 9;
     await transact("new physical-half Colorize", () => drag([5, 3]));
+    await require("./tool-controls").setEyedropperReveal(ui, false);
     unchanged = context(ui.session.snapshot()); await tool("eyedropper"); await drag([5, 3]);
     assert.deepEqual(context(ui.session.snapshot()), unchanged); assert.equal($("#big5-shape-mode"), null); assert.equal(require("./tool-controls").activeTool(), "draw-colorize");
     assert.deepEqual(ui.session.snapshot().typingColors, {fg: 12, bg: 1}, 'Sampling either half supplies physical left to the sidebar');

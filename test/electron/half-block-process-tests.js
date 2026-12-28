@@ -24,6 +24,7 @@ app.whenReady().then(async()=>{
     assert.deepEqual(painted.state.cells[83],{owner:82,bytes:null,fg:0,bg:0,blink:false});
     await command({type:'undo'});assert.deepEqual(await status(),{...before,canRedo:true});await command({type:'redo'});assert.deepEqual(await status(),painted);
     await stroke([4,2],[4,3],'right');assert.equal((await state()).cells[84].fg,4);
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click('#big5-tool-eyedropper');await stroke([2,2]);assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),'draw-half-block');
     for(const family of ['line','rectangle','ellipse']) {await click('#big5-tool-'+family);assert.equal(await js(`document.getElementById('big5-${family}-half-block').disabled`),false);}
     await click('#big5-tool-draw');await click('#big5-draw-half-block');

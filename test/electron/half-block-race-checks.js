@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {assertReopenedAnsi, assertSavedAnsi}=require('./saved-ansi.cjs');
 const gateScript=`(()=>{const original=Promise.resolve;let release;const promise=new Promise(r=>release=r);window.__halfGate={entered:false,release};Promise.resolve=function(value){const stack=new Error().stack;if(stack.includes('/app/big5/renderer.js')&&/at (?:Object\\.)?render \\(/.test(stack)){Promise.resolve=original;window.__halfGate.entered=true;return promise;}return original.call(Promise,value);};return true;})()`;
 async function run(d,dir){
     const {win,controller,js,idle,state,status,command,pointer,click,colors}=d;
@@ -48,22 +49,21 @@ async function run(d,dir){
     // Held native Save interrupts; a normally released Save drains instead.
     for(const released of [false,true]){
         await colors(14,4);await click('#big5-tool-draw');await click('#big5-draw-half-block');
+        const destination=path.join(dir,`save-${released}.ans`);
+        await command({type:'saveAs',destination});
         const before=await state();await arm();await pointer('mousePressed',6,2);await entered();
         if(released)await pointer('mouseReleased',6,3,'left',0,false);
-        const destination=path.join(dir,`save-${released}.mb5`);
-        win.webContents.send('big5_command',{type:'save',destination});
+        win.webContents.send('big5_command',{type:'save'});
         await d.frame();await release();await idle();await pointer('mouseReleased',6,3);await idle();
-        const bytes=fs.readFileSync(destination);assert.equal(JSON.parse(bytes).version,2);
-        const saved=require("../../app/big5/project").decodeProject(bytes);
-        assert.deepEqual(saved.state,await state());
-        if(released){assert.equal(saved.state.cells[86].fg,14);await command({type:'undo'});assert.deepEqual(await state(),before);}
-        else assert.deepEqual(saved.state,before,'held Save must not serialize pending begin');
+        const saved=await assertSavedAnsi(destination,released?await state():before);
+        if(released){assert.equal(saved.cells[86].fg,14);await command({type:'undo'});assert.deepEqual(await state(),before);}
+        else assert.deepEqual(await state(),before,'held Save must not publish pending begin');
     }
     console.log('PASS Half Block real-render quick release, final target, safe-prefix retirement and native ordered Save');
     await lifecycle(d,dir,plain);
     await previewRaces(d,dir);
     await maximumAndDisposal(dir);
-    await recovery(dir);
+    await failedOpenRecovery(dir);
 }
 async function fresh(){
     const win=await require('../../app/moebius').new_document_window({backend:'big5',configPath:path.resolve(process.env.MOEB5_LOCAL_CONFIG)}),d=await require('./half-block-driver').createDriver(win);
@@ -74,21 +74,22 @@ async function lifecycle(d,dir,plain){
     const {js,controller,idle,state,command,click,colors,pointer}=d;
     for(const reason of ['undo','saveAs','png','selection','close-cancel','open','revert']){
         await click('#big5-tool-draw');await click('#big5-draw-half-block');await colors(14,4);
-        const before=await state(),seed=path.join(dir,'lifecycle-seed.mb5');await command({type:'saveAs',destination:seed});
+        const before=await state(),seed=path.join(dir,`lifecycle-${reason}-seed.ans`);await command({type:'saveAs',destination:seed});
         await pointer('mousePressed',8,2);await idle();const prefix=await state();
         await js(gateScript);await pointer('mouseMoved',8,3);await entered(d);
-        const destination=path.join(dir,'lifecycle-saveas.mb5');
+        const destination=path.join(dir,'lifecycle-saveas.ans');
         const competing={undo:"{type:'undo'}",saveAs:`{type:'saveAs',destination:${JSON.stringify(destination)}}`,png:"{type:'exportPng'}",selection:"{type:'selectRectangle',anchor:{x:10,y:1},focus:{x:11,y:1}}",'close-cancel':"{type:'close',confirm:async()=> 'cancel'}",open:`{type:'open',kind:'ansi',path:${JSON.stringify(plain)},confirm:async()=> 'discard'}`,revert:"{type:'revert',confirm:async()=> 'discard'}"}[reason];
         await js(`${controller}.then(ui=>{window.__halfCompeting=ui.command(${competing});return true;})`);
         await js('window.__halfGate.release();true');
         const result=await js('window.__halfCompeting.then(r=>({ok:r.ok,error:r.error,canceled:r.canceled,closed:r.closed,png:!!r.bytes?.length}))');assert.equal(result.ok,true,JSON.stringify(result));
         await idle();await pointer('mouseReleased',8,3);await idle();
         assert.equal(await js(`${controller}.then(ui=>ui.session.snapshot().halfBlock)`),null);
-        if(reason==='undo'||reason==='revert')assert.deepEqual(await state(),before,`${reason} excludes unpublished work`);
+        if(reason==='revert')assertReopenedAnsi(await state(),before);
+        else if(reason==='undo')assert.deepEqual(await state(),before,`${reason} excludes unpublished work`);
         else if(reason==='open')assert.equal((await state()).cells[88].bytes[0],32);
         else {
             assert.deepEqual(await state(),prefix,`${reason} keeps only published prefix`);
-            if(reason==='saveAs')assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(destination)).state,prefix);
+            if(reason==='saveAs')await assertSavedAnsi(destination,prefix);
             if(reason==='png')assert.equal(result.png,true);
             if(reason==='close-cancel')assert.equal(result.canceled,true);
             if(reason==='selection')await command({type:'deselect'});
@@ -115,26 +116,23 @@ async function previewRaces(d,dir){
     await pointer('mouseMoved',14,2,'left',0,false);await js('window.__halfPreviewGate.release();true');await js('window.__halfPreviewChanges.then(()=>true)');await idle();
     assert.match(await js("document.getElementById('big5-half-block-status').textContent"),/skipped/,'late old preview cannot replace protected source/colour transition');
     await command({type:'undo'});await colors(14,4);
-    const primary=await d.state(),full=await require('../../app/big5/profile-config').loadLocalConfig(path.resolve('app/big5/data/default-config.json'));
-    const local=await require('../../app/big5/profile-config').loadLocalConfig(path.resolve('.local-corpus/moebius-experiment/profile-v1/config.json'));
-    const primaryProfile=primary.profileHash===full.profile.fingerprint?full.profile:local.profile,alternate=primaryProfile===full.profile?local.profile:full.profile;
-    const saved=path.join(dir,'preview-primary.mb5'),replacement=path.join(dir,'preview-alternate.mb5');
-    fs.writeFileSync(saved,require('../../app/big5/project').encodeProject(primary,primaryProfile));
-    fs.writeFileSync(replacement,require('../../app/big5/project').encodeProject(require('../../app/big5/model').createBlank({columns:80,rows:23,profile:alternate,rendering:primary.rendering}),alternate));
+    const saved=path.join(dir,'preview-primary.ans'),replacement=path.join(dir,'preview-alternate.ans');
+    await command({type:'saveAs',destination:saved});
+    fs.writeFileSync(replacement,'B');
     await js(`(()=>{const original=Promise.resolve;let release;const promise=new Promise(r=>release=r);window.__halfResourcePreview={entered:false,release};Promise.resolve=function(value){if(new Error().stack.includes('renderGlyph (')){Promise.resolve=original;window.__halfResourcePreview.entered=true;return promise;}return original.call(Promise,value);};return true;})()`);
     await pointer('mouseMoved',12,2,'left',0,false);assert.equal(await js('window.__halfResourcePreview.entered'),true);
-    await js(`${controller}.then(ui=>{window.__halfResourceOpen=ui.command({type:'open',kind:'project',path:${JSON.stringify(replacement)},confirm:async()=> 'discard'});return true;})`);
-    assert.equal(await js('window.__halfResourceOpen.then(r=>r.ok)'),true);assert.equal((await d.state()).profileHash,alternate.fingerprint);
-    await js('window.__halfResourcePreview.release();true');await idle();assert.equal(await js("document.getElementById('big5-half-block-preview').hidden"),true,'old resource preview cannot publish into replacement');
-    await command({type:'open',kind:'project',path:saved});await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await colors(14,4);
+    await js(`${controller}.then(ui=>{window.__halfResourceOpen=ui.command({type:'open',kind:'ansi',path:${JSON.stringify(replacement)},confirm:async()=> 'discard'});return true;})`);
+    assert.equal(await js('window.__halfResourceOpen.then(r=>r.ok)'),true);assert.deepEqual((await d.state()).cells[0].bytes,[66]);
+    await js('window.__halfResourcePreview.release();true');await idle();assert.equal(await js("document.getElementById('big5-half-block-preview').hidden"),true,'old preview cannot publish into replacement artwork');
+    await command({type:'open',kind:'ansi',path:saved});await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await colors(14,4);
     console.log('PASS Half Block delayed preview idle, colour away/back and source invalidation');
 }
 async function maximumAndDisposal(dir){
     let d=await fresh();
-    const config=await require('../../app/big5/profile-config').loadLocalConfig(path.resolve(process.env.MOEB5_LOCAL_CONFIG)),rendering=(await d.state()).rendering;
-    const seed=require('../../app/big5/model').createBlank({columns:80,rows:300,profile:config.profile,rendering}),project=path.join(dir,'maximum.mb5');
-    fs.writeFileSync(project,require('../../app/big5/project').encodeProject(seed,config.profile));
-    await d.command({type:'open',kind:'project',path:project});await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.colors(14,0);
+    const project=path.join(dir,'maximum.ans');
+    await d.command({type:'resizeCanvas',columns:80,rows:300});
+    await d.command({type:'saveAs',destination:project});
+    await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.colors(14,0);
     await d.js("document.getElementById('viewport').scrollTop=100000;true");await d.frame();const base=await d.state();
     await d.stroke([79,599]);const painted=await d.state();assert.equal(painted.cells.length,24000);assert.equal(painted.cells[23999].owner,23998);assert.equal(painted.cells[23999].fg,14);
     await d.command({type:'undo'});assert.deepEqual(await d.state(),base);await d.command({type:'redo'});assert.deepEqual(await d.state(),painted);
@@ -146,21 +144,17 @@ async function maximumAndDisposal(dir){
     assert.equal(await d.js('window.__halfClosing.then(r=>r.closed)'),true);assert.deepEqual(await d.state(),prefix);d.win.destroy();
     console.log('PASS Half Block maximum80×300 last half-cell publication/history, gated disposal and successful safe-prefix close');
 }
-async function recovery(dir){
-    const original=path.resolve('.local-corpus/moebius-experiment/profile-v1/config.json'),config=JSON.parse(fs.readFileSync(original));
-    for(const key of ['profilePath','fontPath'])config[key]=path.resolve(path.dirname(original),config[key]);config.resourceConfigPaths=[];
-    const configPath=path.join(dir,'isolated-recovery-config.json');fs.writeFileSync(configPath,JSON.stringify(config));
-    const shipped=path.resolve('app/big5/data/default-config.json'),full=await require('../../app/big5/profile-config').loadLocalConfig(shipped);
-    const win=await require('../../app/moebius').new_document_window({backend:'big5',configPath}),d=await require('./half-block-driver').createDriver(win);await d.idle();win.show();win.focus();
-    const seed=structuredClone(require('../../app/big5/model').createBlank({columns:80,rows:23,profile:full.profile,rendering:(await d.state()).rendering}));
-    seed.cells[0]={owner:0,bytes:[0xa2,0x69],fg:14,bg:0,blink:true};seed.cells[1]={owner:0,bytes:null,fg:0,bg:0,blink:false};
-    const project=path.join(dir,'recover-half-block.mb5');fs.writeFileSync(project,require('../../app/big5/project').encodeProject(seed,full.profile));
-    await d.command({type:'open',kind:'project',path:project});assert.equal(await d.js(`${d.controller}.then(ui=>ui.session.snapshot().blockedReasons.includes('PROFILE_UNAVAILABLE'))`),true);
-    await d.js(`(async()=>{window.__halfResources=await require(${JSON.stringify(path.resolve('app/big5/resource-bundle.js'))}).loadResourceBundle(${JSON.stringify(shipped)});return true;})()`);
-    await d.js(gateScript);await d.js(`${d.controller}.then(ui=>{window.__halfRecovery=ui.command({type:'resolveResources',bundle:window.__halfResources});return true;})`);await entered(d);
-    assert.equal(await d.js("document.querySelectorAll('#ice_color_container canvas,#blink_off_container canvas').length"),0);
-    await d.js('window.__halfGate.release();true');assert.equal(await d.js('window.__halfRecovery.then(r=>r.ok)'),true);await d.idle();assert.deepEqual(await d.state(),seed);
-    await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.colors(11,0);await d.stroke([2,2]);assert.equal((await d.state()).cells[82].bg,3);d.win.destroy();
-    console.log('PASS Half Block exact-resource blocked recovery, atomic paired publication and continued captured input');
+async function failedOpenRecovery(dir){
+    const d=await fresh(), file=path.join(dir,'recover-half-block.ans');
+    try {
+        const before=await d.state(), request={type:'open',kind:'ansi',path:file};
+        const result=await d.js(`${d.controller}.then(ui=>ui.command(${JSON.stringify(request)}))`);
+        assert.equal(result.ok,false);assert.deepEqual(await d.state(),before);
+        fs.writeFileSync(file,Buffer.from([65]));
+        await d.command(request);assert.deepEqual((await d.state()).cells[0].bytes,[65]);
+        await d.click('#big5-tool-draw');await d.click('#big5-draw-half-block');await d.colors(11,0);
+        await d.stroke([2,2],[2,3]);assert.equal((await d.state()).cells[82].fg,11);
+    } finally {d.win.destroy();}
+    console.log('PASS Half Block failed ANSI open preserves artwork and supports retry and continued drawing');
 }
 module.exports={run,gateScript};

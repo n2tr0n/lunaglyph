@@ -55,11 +55,12 @@ app.whenReady().then(async () => {
         for (const id of ["B5-0021", "B5-0012"]) {
             const record = manifest.files.find(r => r.sample_id === id), rawPath = path.resolve(".local-corpus/intake", record.relative_path);
             assert.equal(hash(rawPath), record.sha256_before);
-            const file = path.join(app.getPath("userData"), `${id}.mb5`), expectSplit = id === "B5-0012";
+            const file = path.join(app.getPath("userData"), `${id}.ans`), expectSplit = id === "B5-0012";
             const first = await create(), expected = await invoke(first, "authentic", {rawPath, file, expectSplit}); await close(first);
             const next = await create(), saved = await invoke(next, "authentic", {rawPath, file, expectSplit, expected, continued: true}); await close(next);
             const last = await create();
-            await last.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(async ui=>{await ui.idle();const r=await ui.command({type:'open',kind:'project',path:${JSON.stringify(file)}});require('node:assert/strict').equal(r.ok,true);require('node:assert/strict').deepEqual(ui.session.snapshot().state,${JSON.stringify(saved)});return true})`);
+            const reopened = await last.webContents.executeJavaScript(`require(${JSON.stringify(path.resolve("app/big5/controller.js"))}).ready.then(async ui=>{await ui.idle();const r=await ui.command({type:'open',kind:'ansi',path:${JSON.stringify(file)}});require('node:assert/strict').equal(r.ok,true,JSON.stringify(r));return ui.session.snapshot().state})`);
+            require("./saved-ansi.cjs").assertReopenedAnsi(reopened, saved);
             await close(last); assert.equal(hash(rawPath), record.sha256_before);
             console.log(`PASS: Colorize ${id} two genuine Close/reopens and unchanged source ${record.sha256_before}`);
         }

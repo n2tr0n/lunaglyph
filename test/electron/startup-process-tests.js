@@ -9,6 +9,12 @@ const missing = path.join(scratch, 'missing.ans'), unsupported = path.join(scrat
 const digit = path.join(scratch, 'split-digit.ans');
 const digitHex = '1b5b33316d981b5b33326d41';
 fs.writeFileSync(digit, Buffer.from(digitHex, 'hex'));
+const openFolder = path.join(scratch, 'open-folder'), currentFolder = path.join(scratch, 'current-folder');
+fs.mkdirSync(openFolder);
+fs.mkdirSync(currentFolder);
+const openArtwork = path.join(openFolder, 'open.ans'), currentArtwork = path.join(currentFolder, 'current.ans');
+fs.writeFileSync(openArtwork, 'A');
+fs.writeFileSync(currentArtwork, 'B');
 const candidate = {defaultProfile: '0ad4749b9b77e4ebd65ab3dc0ee32f31b51774890e591b15ea7f8516e8652df8', defaultEntries: 19877};
 const legacyFavourites = {version: 1, profiles: {
     [candidate.defaultProfile]: {revision: 1, favourites: ['41'], banks: [],
@@ -66,6 +72,11 @@ const cases = [
             recoveryConfig: process.env.MOEB5_LOCAL_CONFIG}},
     {name: 'welcome-open-ansi', args: [],
         expected: {welcomeOpen: 'ansi', windows: 2, errors: 1, sources: [one, two], missing, errorPaths: ['missing.ans']}},
+    {name: 'artwork-picker-folders-save', userDataName: 'artwork-picker-folders', args: [],
+        expected: {welcomeOpen: 'picker-folders', windows: 1, errors: 0, sources: [openArtwork],
+            pickerFolders: {openFolder, currentFolder, currentArtwork}}},
+    {name: 'artwork-picker-folders-restart', userDataName: 'artwork-picker-folders', args: [],
+        expected: {windows: 1, errors: 0, pickerFolders: {openFolder, currentFolder, currentArtwork, restarted: true}}},
     {name: 'welcome-open-saved-ansi', args: [], environmentPath: undefined,
         expected: {welcomeOpen: 'saved-ansi', windows: 1, errors: 0, savedAnsi: path.join(scratch, 'welcome.ans')}},
     {name: 'welcome-open-existing', args: [],
@@ -89,7 +100,7 @@ const cases = [
 ];
 for (const item of cases) {
     if (process.env.MOEB5_STARTUP_CASE && !item.name.includes(process.env.MOEB5_STARTUP_CASE)) continue;
-    const appData = path.join(scratch, item.name);
+    const appData = path.join(scratch, item.userDataName || item.name);
     const userData = item.legacyPreferences ? path.join(appData, 'LunaGlyph') : appData;
     fs.mkdirSync(userData, {recursive: true});
     const legacyFile = path.join(appData, 'moebius', 'preferences.json');

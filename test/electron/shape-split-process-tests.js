@@ -55,6 +55,7 @@ app.whenReady().then(async()=>{
             if(control==='right-fg')await click('[data-draw-color="10"]');
             await pointer('mouseUp',6);assert.deepEqual(await state(),ownerBefore,`${family} ${control} cancels with late release`);
         }
+        await require("./tool-controls").setEyedropperRevealInWindow(win, false);
         await click('#big5-tool-eyedropper');await pointer('mouseDown',4);await pointer('mouseUp',4);
         assert.equal(await js("document.getElementById('big5-panel').dataset.activeTool"),`${family}-character`,'Accepted sample returns to owning shape');
         assert.equal(await js(`document.getElementById('big5-${family}-split').getAttribute('aria-pressed')`),'true');
@@ -62,14 +63,15 @@ app.whenReady().then(async()=>{
         await pointer('mouseDown',21);await pointer('mouseUp',21);
         const sampled=structuredClone(ownerBefore);sampled.cells[101]={blink: false, owner:101,bytes:[164,64],fg:9,bg:4};sampled.cells[102]={blink: false, owner:101,bytes:null,fg:14,bg:2};
         assert.deepEqual(await state(),sampled,'Eyedropper both halves feed shape Character drawing');
-        const file=path.join(app.getPath('userData'),`${family}-split.mb5`);
-        await command({type:'saveAs',destination:file});assert.deepEqual(require("../../app/big5/project").decodeProject(fs.readFileSync(file)).state,sampled);
+        const file=path.join(app.getPath('userData'),`${family}-split.ans`);
+        const {assertSavedAnsi, assertReopenedAnsi} = require("./saved-ansi.cjs");
+        await command({type:'saveAs',destination:file});await assertSavedAnsi(file,sampled);
         const pngCheck=`${controller}.then(async ui=>{const r=await ui.command({type:'exportPng'});if(!r.ok)throw Error('PNG failed');const UPNG=require('upng-js'),b=r.bytes,image=UPNG.decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));const pixels=[...document.querySelectorAll('#ice_color_container canvas')].flatMap(c=>[...c.getContext('2d').getImageData(0,0,c.width,c.height).data]);return image.width===800&&image.height===460&&JSON.stringify([...new Uint8Array(UPNG.toRGBA8(image)[0])])===JSON.stringify(pixels)})`;
         assert.equal(await js(pngCheck),true,'Split PNG matches editor pixels');
         const reopened=await require('../../app/moebius').new_document_window({backend:'big5',configPath:path.resolve(process.env.MOEB5_LOCAL_CONFIG||'app/big5/data/default-config.json')});
         try{
-            assert.equal(await reopened.webContents.executeJavaScript(`${controller}.then(ui=>ui.command(${JSON.stringify({type:'open',kind:'project',path:file})})).then(r=>r.ok)`),true);
-            assert.deepEqual(await reopened.webContents.executeJavaScript(`${controller}.then(ui=>ui.session.snapshot().state)`),sampled);
+            assert.equal(await reopened.webContents.executeJavaScript(`${controller}.then(ui=>ui.command(${JSON.stringify({type:'open',kind:'ansi',path:file})})).then(r=>r.ok)`),true);
+            assertReopenedAnsi(await reopened.webContents.executeJavaScript(`${controller}.then(ui=>ui.session.snapshot().state)`),sampled);
             assert.equal(await reopened.webContents.executeJavaScript(pngCheck),true,'Reopened split PNG matches editor pixels');
         }finally{reopened.destroy();win.focus();}
         await command({type:'undo'});assert.deepEqual(await state(),ownerBefore);

@@ -8,6 +8,8 @@ const darwin = process.platform === "darwin";
 const menus = [];
 const drawingGridStates = new WeakMap();
 const selectionModes = new WeakMap();
+const displayModes = new WeakMap();
+const matchesPttStyle = display => !!(display?.smoothAnsiArt && display.smoothText);
 const supported_app = {label: productName, submenu: [
     {role: "services"},
     {type: "separator"},
@@ -83,7 +85,8 @@ class MenuEvent extends events.EventEmitter {
              settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
              set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
               drawing_grids: viewAvailable,
-              show_preview: viewAvailable,
+               show_preview: viewAvailable,
+               artwork_display: viewAvailable && !doc.mcpBusy && doc.selectionMode !== "preview",
              open_reference_image: viewAvailable,
              show_reference_image: viewAvailable && !!doc.referenceLoaded,
              increase_reference_opacity: viewAvailable && !!doc.referenceShown,
@@ -102,6 +105,13 @@ class MenuEvent extends events.EventEmitter {
         if (reference) reference.checked = !!doc.referenceShown;
         const preview = doc.menu.getMenuItemById("show_preview");
         if (preview) preview.checked = doc.previewShown !== false;
+        const display = doc.artworkDisplay ?? {smoothAnsiArt: false, smoothText: true};
+        displayModes.set(doc.menu, display);
+        const ansi = doc.menu.getMenuItemById("smooth_ansi_art"), text = doc.menu.getMenuItemById("smooth_artwork_text");
+        const ptt = doc.menu.getMenuItemById("ptt_style");
+        if (ansi) ansi.checked = display.smoothAnsiArt;
+        if (text) text.checked = display.smoothText;
+        if (ptt) ptt.checked = matchesPttStyle(display);
         const floating = editable && viewAvailable && doc.selectionMode === "preview";
         const mode = doc.selectionMode === "preview" ? doc.placementMode ?? "over" : null;
         selectionModes.set(doc.menu, mode);
@@ -118,6 +128,13 @@ class MenuEvent extends events.EventEmitter {
             if (menus[win.id]?.getMenuItemById(id)?.enabled) win.send("big5_command", {type});
         };
         const gridState = {presetId: null, requestId: 0};
+        const displayCommand = option => item => {
+            const menu = menus[win.id];
+            const display = displayModes.get(menu);
+            // Restore the last applied state until the renderer confirms the change.
+            item.checked = option === "pttStyle" ? matchesPttStyle(display) : display?.[option] ?? (option === "smoothText");
+            if (menu?.getMenuItemById("artwork_display")?.enabled) win.send("big5_command", {type: "setArtworkDisplay", option});
+        };
         function toggleDrawingGrid(presetId) {
             const grids = menus[win.id]?.getMenuItemById("drawing_grids");
             if (!grids) return;
@@ -178,6 +195,12 @@ class MenuEvent extends events.EventEmitter {
                 {label: "Actual Size", id: "actual_size", accelerator: "CmdorCtrl+0", click: command("actualSize")},
                 {label: "Show Preview", id: "show_preview", type: "checkbox", checked: true,
                     accelerator: "Ctrl+Alt+P", enabled: false, click: enabledCommand("togglePreview", "show_preview")},
+                {label: "Display", id: "artwork_display", enabled: false, submenu: [
+                    {label: "PTT-style", id: "ptt_style", type: "checkbox", checked: false, click: displayCommand("pttStyle")},
+                    {type: "separator"},
+                    {label: "Smooth ANSI art", id: "smooth_ansi_art", type: "checkbox", checked: false, click: displayCommand("smoothAnsiArt")},
+                    {label: "Smooth text", id: "smooth_artwork_text", type: "checkbox", checked: true, click: displayCommand("smoothText")}
+                ]},
                 {label: "Drawing Grids", id: "drawing_grids", enabled: false, submenu: drawingGridPresets.map(({id, columns, rows}) => ({
                     id, label: `${columns}×${rows}`, type: "checkbox", checked: false, click: () => toggleDrawingGrid(id)
                 }))},

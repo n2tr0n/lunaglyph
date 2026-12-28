@@ -34,6 +34,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     let sourcePath = null, ansiBacking = null;
     const savePath = () => ansiBacking?.path ?? null;
     let typingColors = freeze({fg: 7, bg: 0}), editMode = "overwrite", documentEpoch = 0;
+    let display = freeze({smoothAnsiArt: false, smoothText: true});
     let inputFeedback = freeze([]), feedbackId = 0;
     const blockedReasons = freeze([]);
     let saving = false, closed = false, destructivePending = 0;
@@ -43,7 +44,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     const candidates = new WeakMap();
     const saveCommands = ["save", "saveAs"];
     const allowed = new Set(["new", "open", "revert", ...saveCommands, "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate",
-        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "dismissInputFeedback", "reportInputFeedback",
+        "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "setArtworkDisplay", "dismissInputFeedback", "reportInputFeedback",
         "blockRuns", "recolor", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
@@ -60,7 +61,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             liveDirty = {candidate, history, dirty: history.isDirty(candidate)};
         return liveDirty.dirty;
     }
-    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, savePath: savePath(), typingColors, editMode, documentEpoch, inputFeedback,
+    const snapshot = () => Object.freeze({...effectiveSnapshot(), sourcePath, savePath: savePath(), typingColors, editMode, display, documentEpoch, inputFeedback,
         freehand: freehandCoordinator.snapshot(),
         halfBlock: halfBlockCoordinator.snapshot(),
         // Retain the existing render-only Lines slot for all three endpoint shapes.
@@ -251,6 +252,19 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             if (!["overwrite", "insert"].includes(command.mode)) fail("INVALID_COMMAND", "Invalid edit mode");
             editMode = command.mode; publish(); return {ok: true, changed: false};
         }
+        if (command.type === "setArtworkDisplay") {
+            const {option} = command;
+            const next = freeze(option === "pttStyle" ? {smoothAnsiArt: true, smoothText: true} :
+                {...display, [option]: !display[option]});
+            if (next.smoothAnsiArt === display.smoothAnsiArt && next.smoothText === display.smoothText) return {ok: true, changed: false};
+            renderer.setDisplay(next);
+            let painted;
+            try { painted = await renderer.render(history.snapshot().state); }
+            catch (error) { renderer.setDisplay(display); throw error; }
+            display = next;
+            publish(painted);
+            return {ok: true, changed: false};
+        }
         if (command.type === "dismissInputFeedback") {
             inputFeedback = freeze([]); publish(); return {ok: true, changed: false};
         }
@@ -363,6 +377,13 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
                 const fields = Object.getOwnPropertyDescriptors(command);
                 if (Reflect.ownKeys(fields).length !== 3 || ["type", "fg", "bg"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid typing colour fields");
                 command = freeze({type:type.value, ...captureColourSelection({fg:fields.fg.value, bg:fields.bg.value})});
+            }
+            if (type.value === "setArtworkDisplay") {
+                const fields = Object.getOwnPropertyDescriptors(command);
+                const option = fields.option?.value;
+                if (Reflect.ownKeys(fields).length !== 2 || !fields.option?.enumerable ||
+                    !["pttStyle", "smoothAnsiArt", "smoothText"].includes(option)) fail("INVALID_COMMAND", "Invalid artwork display option");
+                command = {type: type.value, option};
             }
             if (halfBlockCommands.includes(type.value)) {
                 command = halfBlockCoordinator.admit(captureHalfBlockCommand(command));

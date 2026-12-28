@@ -127,6 +127,7 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.getElementById('big5-${family}-right-fg').dataset.colorIndex`), "14");
     assert.equal(await js(`document.getElementById('big5-${family}-paint-bg').getAttribute('aria-pressed')`), "true");
     await click(`#big5-${family}-replace`);
+    await require("./tool-controls").setEyedropperRevealInWindow(win, false);
     await click("#big5-tool-eyedropper"); await stroke([3, 2]); assert.equal(await mode(), `${family}-replace`);
     console.log("SHAPE_REPLACE_COMPLETE", family, initial.profileHash);
     win.destroy(); clearTimeout(watchdog); app.exit(0);

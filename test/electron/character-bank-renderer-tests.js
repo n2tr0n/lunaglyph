@@ -66,7 +66,7 @@ async function run({configPath}) {
         const decoded = UPNG.decode(encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength));
         assert.deepEqual(new Uint8Array(UPNG.toRGBA8(decoded)[0]), Uint8Array.from(pixels(preview.canvas)));
     }
-    const missing = createRenderer({profile: profile(), font: {...bundle.font, hasGlyph: () => false}});
+    const missing = createRenderer({profile: profile(), font: {...bundle.font, hasGlyph: () => false}, geometryVersion: r.geometryVersion});
     assert.deepEqual(missing.glyphStatus([65]), {available: false, reason: "MISSING_GLYPH"});
     assert.deepEqual(missing.glyphStatus([162, 105]), {available: true, reason: null});
     assert.throws(() => missing.glyphStatus([0]), {code: "INVALID_INPUT"});
