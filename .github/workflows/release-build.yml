@@ -70,6 +70,8 @@ jobs:
         run: |
           npm ci
           npm audit --package-lock-only --audit-level=high
+          # The existing core tests create fixtures under this directory.
+          mkdir -p /tmp/opencode
           npm run test:big5
       - name: Build and check the Linux packages
         shell: bash
