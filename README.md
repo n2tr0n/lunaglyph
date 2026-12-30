@@ -88,7 +88,8 @@ See [MCP setup](docs/local-drawing-api.md#connect) for installed and source buil
 
 ---
 
-LunaGlyph © 2026 Paul Lopez. Based on [Moebius](https://github.com/blocktronics/moebius)
-and the work of its original contributors. 
-Moebius © 2022 Andrew Herbert.
+LunaGlyph © 2026 Paul Lopez. 
+
+Based on [Moebius](https://github.com/blocktronics/moebius) and the work of its original contributors. Moebius © 2022 Andrew Herbert.
+
 [License terms](LICENSE.md)
