@@ -1,5 +1,9 @@
 # LunaGlyph release notes
 
+## v0.1.0-beta.3
+
+In development.
+
 ## v0.1.0-beta.2
 
 - Improved reference image handling.
