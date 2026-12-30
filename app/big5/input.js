@@ -572,14 +572,25 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (canceledLine) cancelLine();
         const starting = pendingSelectionStart();
         if (artworkInputBlocked() && !starting) { clear(); return; }
-        if (formFocused(event.target) && !ownsFocus(event.target)) return;
-        if (formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
+        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        const namedBankShortcut = functionKey && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+        if (!namedBankShortcut && formFocused(event.target) && !ownsFocus(event.target)) return;
+        if (!namedBankShortcut && formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
         clear();
         if (compositionActive || event.isComposing || event.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(event.key)) return;
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
         if (starting) {
             if (ownsFocus(event.target) && focused() && !event.altKey && !event.ctrlKey && !event.metaKey) {
                 previewKey(event, snapshot(), starting, action);
+            }
+            return;
+        }
+        if (namedBankShortcut) {
+            event.preventDefault();
+            suppressedRepeats.add(code);
+            const status = snapshot();
+            if (!event.repeat && !quarantined && !status.closed && !status.saving && !status.blockedReasons.length) {
+                selectNamedBank(Number(functionKey[1]) - 1);
             }
             return;
         }
@@ -598,17 +609,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             (event.target === document.body || event.target === element);
         if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.metaKey) return;
         const status = snapshot();
-        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
-        if (event.ctrlKey) {
-            if (functionKey && !event.shiftKey) {
-                event.preventDefault();
-                suppressedRepeats.add(code);
-                if (!event.repeat && !quarantined && !status.closed && !status.saving && !status.blockedReasons.length) {
-                    selectNamedBank(Number(functionKey[1]) - 1);
-                }
-            }
-            return;
-        }
+        if (event.ctrlKey) return;
         const block = {c: "beginCopyBlock", m: "beginMoveBlock"}[event.key.toLowerCase()];
         if (block && !event.shiftKey && event.repeat && ["rectangle", "preview"].includes(status.selectionMode)) {
             event.preventDefault(); return;

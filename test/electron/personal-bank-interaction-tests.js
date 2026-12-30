@@ -263,12 +263,33 @@ async function run({configPath}) {
             await idle();
             assert.deepEqual(await row(), saved.banks[0].slots, "Ctrl+F1 loads the first named bank");
             assert.deepEqual(await context(), placed, "The shortcut does not draw");
+            for (const target of ["#statusbar", "[data-bank-page-input]"]) {
+                await change("[data-bank-group]", "ascii"); await idle();
+                await trustedClick(target);
+                const focus = () => js(`({
+                    id: document.activeElement.id,
+                    tag: document.activeElement.tagName,
+                    onTarget: document.activeElement.matches(${JSON.stringify(target)})
+                })`);
+                const focusedBefore = await focus();
+                assert.notEqual(focusedBefore.id, "big5-text-input", `${target} moves focus off the artwork`);
+                await sendInput(win.webContents, {type: "keyDown", keyCode: "F1", modifiers: ["control"]});
+                await sendInput(win.webContents, {type: "keyUp", keyCode: "F1", modifiers: ["control"]});
+                await idle();
+                assert.deepEqual(await row(), saved.banks[0].slots, `Ctrl+F1 selects the bank after clicking ${target}`);
+                assert.deepEqual(await focus(), focusedBefore, "Switching banks preserves focus");
+                await sendInput(win.webContents, {type: "keyDown", keyCode: "F1"});
+                await sendInput(win.webContents, {type: "keyUp", keyCode: "F1"});
+                await idle();
+                assert.deepEqual(await context(), placed, "Neither shortcut switching nor plain F1 off artwork draws");
+            }
+            await js("document.getElementById('big5-text-input').focus();void 0");
             await sendInput(win.webContents, {type: "keyDown", keyCode: "F1"});
             await sendInput(win.webContents, {type: "keyUp", keyCode: "F1"});
             await idle();
             assert.deepEqual((await context()).state.cells[2].bytes, [Number.parseInt(saved.banks[0].slots[0], 16)],
                 "Plain F1 places the glyph from the selected bank");
-            console.log("PASS: Manager and Ctrl+F1 select a saved bank without drawing; plain F1 uses its slot");
+            console.log("PASS: Ctrl+F1 switches banks from canvas, status bar, and toolbar without drawing or moving focus");
         }
         const peer = await create();
         assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-script-filter]').value"), `personal:bank:${bankId}`);
