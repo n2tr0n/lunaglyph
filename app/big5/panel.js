@@ -345,6 +345,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             settled();
         });
     }
+    function canOpenFavoritesManager() {
+        return !!manager && !manager.isOpen() && !disposed && !!status && !status.closed && !status.saving &&
+            !status.blockedReasons.length && !attributePicker.isOpen() && !drawingPopupOpen() && isToolChangeAllowed();
+    }
+    async function openFavoritesManager() {
+        if (!canOpenFavoritesManager()) return;
+        const epoch = status.documentEpoch, tool = getTool();
+        await (pendingFill() || finishFreehand());
+        if (canOpenFavoritesManager() && epoch === status.documentEpoch && tool === getTool() && banks.closeForManagement()) manager.open();
+    }
     if (renderer) {
         const host = make("div", "big5-bank-host");
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
@@ -357,7 +367,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                 if (!pendingEdit) return true;
                 return pendingEdit.then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
             },
-            personalState: personalClient?.snapshot().effective,
+             personalState: personalClient?.snapshot().effective,
+             onOpenFavoritesManager: openFavoritesManager,
             onPersonalOperation: operation => personalClient.submit(operation),
             personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
@@ -388,12 +399,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                         retry.focus({preventScroll: true});
                     else focusArtwork();
                 }});
-            manage.onclick = async () => {
-                const epoch = status?.documentEpoch;
-                await finishFreehand();
-                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length &&
-                    !manager.isOpen() && banks.closeForManagement()) manager.open();
-            };
+            manage.onclick = openFavoritesManager;
             banks.setManageControl(manage);
             const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
             retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); };
@@ -497,7 +503,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     },
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
-    browseFavorites() { if (!disposed) banks?.browseFavorites(); },
+    openFavoritesManager,
     openAttributePicker() {
         if (toolAllowed() && status.selectionMode === "unit") attributePicker.open(typingColors());
     },

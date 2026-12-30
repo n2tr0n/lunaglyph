@@ -121,8 +121,8 @@ function receive(cmd) {
         if (cmd.type !== 'close') return;
         settingsShell.idle().then(() => settingsShell.close()).then(closed => { if (closed) receive(cmd); }); return;
     }
-    if (cmd.type === "browseFavorites") {
-        if (Object.keys(cmd).length === 1) ui?.browseFavorites();
+    if (cmd.type === "openFavoritesManager") {
+        if (Object.keys(cmd).length === 1) ui?.openFavoritesManager();
         return;
     }
     // Stroke batches are local input/session work, never native menu IPC work.
@@ -947,7 +947,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
-            browseFavorites: () => panel?.browseFavorites(),
+            openFavoritesManager: () => panel?.openFavoritesManager(),
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
              nativeContext: type => {
                  const status = session.snapshot(), floating = floatingActions.includes(type);

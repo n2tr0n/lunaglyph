@@ -57,13 +57,13 @@ app.whenReady().then(async () => {
         let waited;
         try {
             await frame();
-            waited = await js("document.querySelector('[data-chooser]').hidden");
+            waited = await js("document.querySelector('[data-chooser]').hidden && document.getElementById('big5-personal-manager').hidden");
         } finally { await js('favoritesFillGate.release();true'); }
         await idle(); await frame();
         assert.equal(waited, true, 'Favorites waits for the accepted Fill');
         assert.equal((await snapshot()).state.cells[0].bg, 3, 'the accepted Fill still commits');
-        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false);
-        assert.equal(await js("document.querySelector('[data-script-filter]').value"), 'personal:favourites');
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), true);
+        assert.equal(await js("document.getElementById('big5-personal-manager').hidden"), false);
         assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"), 'none', 'Fill keeps its compact toolbar');
         console.log('PASS: Favorites waits for Fill to commit before opening');
     }
@@ -164,11 +164,10 @@ app.whenReady().then(async () => {
     }
     if (['all', 'chooser'].includes(check)) {
          const favorites = '[data-browse-favorites]';
-         const picker = () => js("({open:!document.querySelector('[data-chooser]').hidden,source:document.querySelector('[data-script-filter]').value,tool:document.getElementById('big5-panel').dataset.activeTool})");
+         const favoritesState = () => js("({manager:!document.getElementById('big5-personal-manager').hidden,picker:!document.querySelector('[data-chooser]').hidden,tool:document.getElementById('big5-panel').dataset.activeTool})");
          await click(favorites);
-         assert.deepEqual(await picker(), {open:true, source:'personal:favourites', tool:'select'});
-         assert.match(await js("document.querySelector('[data-chooser]').textContent"), /No favorites yet/);
-         await click('[data-chooser-cancel]');
+         assert.deepEqual(await favoritesState(), {manager:true, picker:false, tool:'select'});
+         await click('[data-personal-close]');
          assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'all');
          await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('freehand', {idle:()=>${controller}.then(ui=>ui.idle())})`);
          await js("document.querySelector('#big5-draw-glyph').focus();true");
@@ -176,9 +175,9 @@ app.whenReady().then(async () => {
          win.focus();
          win.webContents.sendInputEvent({type:'keyDown', keyCode:'F', modifiers:['control']});
          win.webContents.sendInputEvent({type:'keyUp', keyCode:'F', modifiers:['control']});
-         for (let attempt = 0; attempt < 30 && !(await picker()).open; attempt++) await frame();
-         assert.deepEqual(await picker(), {open:true, source:'personal:favourites', tool:'freehand'});
-         await click('[data-chooser-cancel]');
+         for (let attempt = 0; attempt < 30 && !(await favoritesState()).manager; attempt++) await frame();
+         assert.deepEqual(await favoritesState(), {manager:true, picker:false, tool:'freehand'});
+         await click('[data-personal-close]');
          await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('select', {idle:()=>${controller}.then(ui=>ui.idle())})`);
          assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
         await click('[data-bank-slot="0"] [data-slot-label]');

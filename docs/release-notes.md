@@ -5,7 +5,7 @@
 In development.
 
 - Switch between up to 12 named favorite banks with Ctrl+F1 through Ctrl+F12 from anywhere in the editor.
-- Open Favorites directly with the Select toolbar button or Ctrl+F.
+- Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Browse named banks in the character picker.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 

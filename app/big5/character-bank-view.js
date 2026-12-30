@@ -7,7 +7,7 @@ const FAVOURITES = "personal:favourites";
 const namedSource = id => `personal:bank:${id}`;
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
-    personalState, onPersonalOperation, onPersonalNavigation, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
+    personalState, onPersonalOperation, onPersonalNavigation, onOpenFavoritesManager, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
     if (!root || !Array.isArray(catalog?.all) || !catalog.chooserGroups) throw new TypeError("Invalid character bank view inputs");
     const banks = Object.fromEntries(groupIds.map(id => [id, builtInBank(catalog, id) || []]));
     const fixedEntries = id => banks[id];
@@ -36,7 +36,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const favorites = el("button", undefined, bankControls); favorites.type = "button"; favorites.dataset.browseFavorites = "";
     favorites.setAttribute("aria-haspopup", "dialog");
     favorites.setAttribute("aria-keyshortcuts", "Control+F");
-    favorites.title = "Browse Favorites (Ctrl+F)";
+    favorites.title = "Open Favorites Manager (Ctrl+F)";
     const star = el("span", "☆", favorites); star.setAttribute("aria-hidden", "true");
     el("span", "Favorites", favorites);
     const strip = el("div"); strip.className = "big5-bank-strip";
@@ -129,10 +129,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
         (selected || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
     }
-    function open(key, source) {
+    function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
-        if (source === FAVOURITES && personal) personalSource = FAVOURITES;
         scriptFilter = personalSource ? "all" : group;
         if (key) {
             selectedKey = key;
@@ -154,20 +153,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         chooser.hidden = false; onChooserState?.(true); render();
         focusChooser();
     }
-    function requestOpen(key, source) {
+    function requestOpen(key) {
         const allowed = beforeOpen?.();
         if (allowed === false) return;
         const request = ++openRequest;
         if (allowed?.then) {
-            allowed.then(ok => { if (ok && request === openRequest) open(key, source); });
-        } else open(key, source);
-    }
-    function browseFavorites() {
-        if (!personal || isBlocked() || assignment) return;
-        if (!chooserOpen) return requestOpen(undefined, FAVOURITES);
-        personalSource = FAVOURITES;
-        render();
-        focusChooser();
+            allowed.then(ok => { if (ok && request === openRequest) open(key); });
+        } else open(key);
     }
     function close(restore, chosen = false) {
         if (!chooserOpen) return;
@@ -429,7 +421,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     previous.onclick = () => activateBankArrow(-1);
     next.onclick = () => activateBankArrow(1);
-    favorites.onclick = browseFavorites;
+    favorites.onclick = onOpenFavoritesManager;
     bankInput.onchange = () => changePage(bankInput, totalBanks, setBankPosition);
     bankInput.oninput = updateBankInputWidth;
     const isBankEnter = event => event.key === "Enter" && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
@@ -474,15 +466,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         revealGlyph,
         stepBank,
         requestChooser: requestOpen,
-        browseFavorites,
         setManageControl(control) {
             manageControl = control;
             gridBar.appendChild(control);
             applyControlState();
         },
         closeForManagement() {
-            if (disposed || isBlocked() || !chooserOpen || assignment) return false;
-            close(true);
+            if (isBlocked() || assignment) return false;
+            if (chooserOpen) close(true);
             return true;
         },
         update(next = {}) {

@@ -16,23 +16,6 @@ async function run({configPath}) {
     let personal = emptyPersonalProfile();
     personal = reducePersonalBanks(personal, {type: "createBank", name: "My lines"}, {createBankId: () => id}).state;
     personal = reducePersonalBanks(personal, {type: "assignSlot", bankId: id, slot: 1, key: "41"}).state;
-    const deferredHost = document.createElement("div"); document.body.append(deferredHost);
-    let release;
-    const gate = new Promise(resolve => { release = resolve; });
-    const deferredView = createCharacterBankView({root: deferredHost, catalog, renderGlyph: renderer.renderGlyph, rendering,
-        personalState: personal, beforeOpen: () => gate});
-    try {
-        deferredView.requestChooser();
-        deferredView.browseFavorites();
-        release(true);
-        await gate;
-        assert.equal(deferredHost.querySelector("[data-script-filter]").value, "personal:favourites",
-            "the direct Favorites request wins over a regular picker waiting on the same edit");
-        deferredHost.querySelector("[data-chooser-cancel]").click();
-        assert.equal(deferredHost.querySelector("[data-bank-group]").value, "all");
-    } finally {
-        deferredView.dispose(); deferredHost.remove();
-    }
     const view = createCharacterBankView({root: host, catalog, renderGlyph: renderer.renderGlyph, rendering,
         personalState: personal, onPersonalOperation: async operation => {
             operations.push(operation); personal = reducePersonalBanks(personal, operation).state; return {ok: true, state: personal};

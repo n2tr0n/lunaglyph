@@ -113,7 +113,7 @@ async function new_document_window(options = {}) {
             const key = input.key.toLowerCase();
             if (key === "f" && input.control && !input.alt && !input.meta && !input.shift) {
                 event.preventDefault();
-                const item = doc.menu.getMenuItemById("browse_favorites");
+                const item = doc.menu.getMenuItemById("open_favorites_manager");
                 if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
                 return;
             }
