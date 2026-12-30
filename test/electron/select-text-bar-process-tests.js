@@ -9,7 +9,21 @@ const configPath = path.resolve(process.env.MOEB5_SELECT_CONFIG || process.env.M
 const check = process.env.MOEB5_SELECT_CHECK || 'all';
 const watchdog = setTimeout(() => { console.error('Select/Text timeout; STOP, no retry'); app.exit(1); }, 115000);
 app.whenReady().then(async () => {
-    const main = require('../../app/moebius');
+    let main;
+    if (check === 'favorites-fill') {
+        const Module = require('node:module'), load = Module._load;
+        Module._load = function(request, parent, ...args) {
+            const result = load.call(this, request, parent, ...args);
+            if (request !== 'electron' || parent?.filename !== path.resolve('app/window.js')) return result;
+            return {...result, BrowserWindow: class extends result.BrowserWindow {
+                constructor(options) {
+                    super({...options, webPreferences: {...options.webPreferences, preload: path.join(__dirname, 'freehand-fault-preload.js')}});
+                }
+            }};
+        };
+        try { main = require('../../app/moebius'); }
+        finally { Module._load = load; }
+    } else main = require('../../app/moebius');
     const win = await main.new_document_window({backend: 'big5', configPath});
     const controller = `require(${JSON.stringify(path.resolve('app/big5/controller.js'))}).ready`;
     const js = source => win.webContents.executeJavaScript(source);
@@ -25,9 +39,52 @@ app.whenReady().then(async () => {
     };
     const snapshot = () => js(`${controller}.then(ui=>{const s=ui.session.snapshot();return {state:s.state,cursor:s.cursor,selection:s.selection,rectangle:s.rectangle,typingColors:s.typingColors,dirty:s.dirty,canUndo:s.canUndo,canRedo:s.canRedo}})`);
     await idle(); await frame();
+    if (check === 'favorites-fill') {
+        await js(`${controller}.then(ui=>ui.command({type:'setTypingColors',fg:3,bg:0}))`);
+        await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('fill', {idle:()=>${controller}.then(ui=>ui.idle())})`);
+        const faults = JSON.stringify(path.join(__dirname, 'freehand-faults.js'));
+        await js(`globalThis.favoritesFillGate = require(${faults}).gateRender();true`);
+        const point = await js(`(()=>{
+            const rect = document.getElementById('canvas_container').getBoundingClientRect();
+            return {x:Math.round(rect.left + 5),y:Math.round(rect.top + 10)};
+        })()`);
+        win.focus();
+        win.webContents.sendInputEvent({type:'mouseDown', ...point, button:'left', clickCount:1});
+        await js('favoritesFillGate.entered.then(()=>true)');
+        win.webContents.sendInputEvent({type:'mouseUp', ...point, button:'left', clickCount:1});
+        win.webContents.sendInputEvent({type:'keyDown', keyCode:'F', modifiers:['control']});
+        win.webContents.sendInputEvent({type:'keyUp', keyCode:'F', modifiers:['control']});
+        let waited;
+        try {
+            await frame();
+            waited = await js("document.querySelector('[data-chooser]').hidden");
+        } finally { await js('favoritesFillGate.release();true'); }
+        await idle(); await frame();
+        assert.equal(waited, true, 'Favorites waits for the accepted Fill');
+        assert.equal((await snapshot()).state.cells[0].bg, 3, 'the accepted Fill still commits');
+        assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false);
+        assert.equal(await js("document.querySelector('[data-script-filter]').value"), 'personal:favourites');
+        assert.equal(await js("getComputedStyle(document.querySelector('.big5-bank-strip')).display"), 'none', 'Fill keeps its compact toolbar');
+        console.log('PASS: Favorites waits for Fill to commit before opening');
+    }
     const before = await snapshot();
     if (['all', 'layout'].includes(check)) {
-        for (const width of [1200, 800, 533]) {
+         const pagerPositions = () => js(`['[data-bank-previous]','[data-bank-next]','[data-browse-favorites]']
+             .map(selector=>document.querySelector(selector)?.getBoundingClientRect().left ?? null)`);
+         await click('[data-bank-slot="0"] [data-slot-label]');
+         await change('[data-bank-group]', 'all');
+         await change('[data-script-filter]', 'all');
+         await click('[data-grid-entry]:not([disabled])');
+         await change('[data-bank-page-input]', '9');
+         const positions = await pagerPositions();
+         await change('[data-bank-page-input]', '10');
+         assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), '10');
+         assert.ok(positions.every(Number.isFinite), 'all three controls are visible');
+         assert.deepEqual(await pagerPositions(), positions, 'bank digit count does not move the arrows or Favorites');
+         const arrowAlignment = await js(`['[data-bank-previous]','[data-bank-next]']
+             .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundPositionX)`);
+         assert.deepEqual(arrowAlignment, ['100%', '0%'], 'arrow icons sit on the inner edges of their click areas');
+         for (const width of [1200, 800, 533]) {
             win.setContentSize(width + 348, 900); await frame();
             const layout = await js(`(()=>{
                 const panel=document.getElementById('big5-panel'), toolbar=document.getElementById('toolbar');
@@ -85,7 +142,13 @@ app.whenReady().then(async () => {
             }
         }
         win.webContents.setZoomFactor(1.5); await frame();
-        assert.equal(await js("document.getElementById('big5-panel').scrollWidth <= document.getElementById('big5-panel').clientWidth"), true, '150% zoom remains reachable');
+         const zoomLayout = await js(`Object.fromEntries(
+             ['#big5-panel','.big5-bank-strip','.big5-bank-slots','.big5-bank-controls'].map(selector=>{
+                 const {clientWidth, scrollWidth} = document.querySelector(selector);
+                 return [selector, {clientWidth, scrollWidth}];
+             }))`);
+         assert.ok(zoomLayout['#big5-panel'].scrollWidth <= zoomLayout['#big5-panel'].clientWidth,
+             `150% zoom remains reachable: ${JSON.stringify(zoomLayout)}`);
         win.webContents.setZoomFactor(1); win.setContentSize(1280, 900); await frame();
         for (const tool of ['freehand', 'draw-colorize', 'line', 'rectangle', 'ellipse', 'fill', 'eyedropper', 'select']) {
             await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool(${JSON.stringify(tool)}, {idle:()=>${controller}.then(ui=>ui.idle())})`);
@@ -100,7 +163,24 @@ app.whenReady().then(async () => {
         console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');
     }
     if (['all', 'chooser'].includes(check)) {
-        assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
+         const favorites = '[data-browse-favorites]';
+         const picker = () => js("({open:!document.querySelector('[data-chooser]').hidden,source:document.querySelector('[data-script-filter]').value,tool:document.getElementById('big5-panel').dataset.activeTool})");
+         await click(favorites);
+         assert.deepEqual(await picker(), {open:true, source:'personal:favourites', tool:'select'});
+         assert.match(await js("document.querySelector('[data-chooser]').textContent"), /No favorites yet/);
+         await click('[data-chooser-cancel]');
+         assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'all');
+         await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('freehand', {idle:()=>${controller}.then(ui=>ui.idle())})`);
+         await js("document.querySelector('#big5-draw-glyph').focus();true");
+         assert.equal(await js("document.activeElement.id"), 'big5-draw-glyph');
+         win.focus();
+         win.webContents.sendInputEvent({type:'keyDown', keyCode:'F', modifiers:['control']});
+         win.webContents.sendInputEvent({type:'keyUp', keyCode:'F', modifiers:['control']});
+         for (let attempt = 0; attempt < 30 && !(await picker()).open; attempt++) await frame();
+         assert.deepEqual(await picker(), {open:true, source:'personal:favourites', tool:'freehand'});
+         await click('[data-chooser-cancel]');
+         await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('select', {idle:()=>${controller}.then(ui=>ui.idle())})`);
+         assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
         await click('[data-bank-slot="0"] [data-slot-label]');
         assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), false, 'collection selector is usable inside chooser');
         assert.equal(await js("document.getElementById('big5-personal-manage').closest('[data-chooser]') !== null"), true, 'management entry belongs inside chooser');

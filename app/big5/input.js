@@ -758,6 +758,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover, drawGesture,
         suppressKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
         interactionBusy,
+        pendingFill: () => fillBusy ? interactions : null,
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
         freehandBusy: () => halfBlock.busy() || line?.mode === 'half-block' || !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,

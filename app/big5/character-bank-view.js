@@ -19,16 +19,26 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const renderFailures = new Map();
     const pendingFavourites = new Set();
     let previewGeneration = 0, previewKey = null, personalRevision = 0;
+    let openRequest = 0;
     let status = {}, renderedColors;
     const el = (tag, text, parent) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; (parent || root).appendChild(node); return node; };
     root.replaceChildren(); root.classList.add("big5-bank-view");
     const bankControls = document.createElement("div"); bankControls.className = "big5-bank-controls";
-    const previous = el("button", "‹", bankControls); previous.type = "button"; previous.dataset.bankPrevious = ""; previous.dataset.focusKey = "bank-previous"; previous.setAttribute("aria-label", "Previous bank");
-    const bankInput = el("input", undefined, bankControls); bankInput.type = "number"; bankInput.min = "1"; bankInput.step = "1"; bankInput.dataset.bankPageInput = ""; bankInput.dataset.focusKey = "bank-page"; bankInput.setAttribute("aria-label", "Bank number");
-    const updateBankInputWidth = () => { bankInput.style.width = `${Math.max(1, bankInput.value.length)}ch`; };
-    const bankPageTotal = el("span", undefined, bankControls); bankPageTotal.dataset.bankPageTotal = ""; bankPageTotal.setAttribute("aria-hidden", "true");
-    const next = el("button", "›", bankControls); next.type = "button"; next.dataset.bankNext = ""; next.dataset.focusKey = "bank-next"; next.setAttribute("aria-label", "Next bank");
-    const bankLabel = el("span", undefined, bankControls); bankLabel.dataset.bankPageLabel = "";
+    const pagerDigits = String(Math.ceil(catalog.all.length / 12)).length;
+    bankControls.style.setProperty("--big5-bank-page-width", `${Math.max(3, pagerDigits)}ch`);
+    const pager = el("div", undefined, bankControls); pager.className = "big5-bank-pager";
+    const previous = el("button", "‹", pager); previous.type = "button"; previous.dataset.bankPrevious = ""; previous.dataset.focusKey = "bank-previous"; previous.setAttribute("aria-label", "Previous bank");
+    const bankInput = el("input", undefined, pager); bankInput.type = "number"; bankInput.min = "1"; bankInput.step = "1"; bankInput.dataset.bankPageInput = ""; bankInput.dataset.focusKey = "bank-page"; bankInput.setAttribute("aria-label", "Bank number");
+    const updateBankInputWidth = () => { bankInput.style.width = root.dataset.compact === "true" ? "" : `${Math.max(1, bankInput.value.length)}ch`; };
+    const bankPageTotal = el("span", undefined, pager); bankPageTotal.dataset.bankPageTotal = ""; bankPageTotal.setAttribute("aria-hidden", "true");
+    const next = el("button", "›", pager); next.type = "button"; next.dataset.bankNext = ""; next.dataset.focusKey = "bank-next"; next.setAttribute("aria-label", "Next bank");
+    const bankLabel = el("span", undefined, pager); bankLabel.dataset.bankPageLabel = "";
+    const favorites = el("button", undefined, bankControls); favorites.type = "button"; favorites.dataset.browseFavorites = "";
+    favorites.setAttribute("aria-haspopup", "dialog");
+    favorites.setAttribute("aria-keyshortcuts", "Control+F");
+    favorites.title = "Browse Favorites (Ctrl+F)";
+    const star = el("span", "☆", favorites); star.setAttribute("aria-hidden", "true");
+    el("span", "Favorites", favorites);
     const strip = el("div"); strip.className = "big5-bank-strip";
     const slots = el("div", undefined, strip); slots.className = "big5-bank-slots"; slots.setAttribute("role", "list");
     strip.appendChild(bankControls);
@@ -66,6 +76,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     };
     function setCompact(value) {
         root.dataset.compact = String(!!value);
+        updateBankInputWidth();
     }
     const namedBankIndex = () => personal?.banks.findIndex(bank => namedSource(bank.id) === personalSource) ?? -1;
     const personalKeys = () => personalSource === FAVOURITES ? personal.favourites : personal.banks[namedBankIndex()]?.slots ?? [];
@@ -114,9 +125,14 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         gridPages[scriptFilter] = 0;
         render();
     }
-    function open(key) {
+    function focusChooser() {
+        const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
+        (selected || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
+    }
+    function open(key, source) {
         if (chooserOpen || disposed || isBlocked()) return;
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
+        if (source === FAVOURITES && personal) personalSource = FAVOURITES;
         scriptFilter = personalSource ? "all" : group;
         if (key) {
             selectedKey = key;
@@ -136,13 +152,22 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         }
         chooserOpen = true; document.addEventListener("focusin", onFocusIn, true); document.addEventListener("keydown", onKeyDown, true);
         chooser.hidden = false; onChooserState?.(true); render();
-        const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
-        (selected || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
+        focusChooser();
     }
-    function requestOpen(key) {
+    function requestOpen(key, source) {
         const allowed = beforeOpen?.();
-        if (allowed?.then) allowed.then(ok => { if (ok) open(key); });
-        else if (allowed !== false) open(key);
+        if (allowed === false) return;
+        const request = ++openRequest;
+        if (allowed?.then) {
+            allowed.then(ok => { if (ok && request === openRequest) open(key, source); });
+        } else open(key, source);
+    }
+    function browseFavorites() {
+        if (!personal || isBlocked() || assignment) return;
+        if (!chooserOpen) return requestOpen(undefined, FAVOURITES);
+        personalSource = FAVOURITES;
+        render();
+        focusChooser();
     }
     function close(restore, chosen = false) {
         if (!chooserOpen) return;
@@ -349,6 +374,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const blocked = isBlocked();
         const row = activeRowEntries();
         bankControls.querySelectorAll("button, input").forEach(control => { control.disabled = blocked || chooserOpen; });
+        favorites.hidden = !personal;
         slots.querySelectorAll("[data-glyph]").forEach(control => {
             control.disabled = blocked || chooserOpen || status.selectionMode === "rectangle" || status.selectionMode === "preview" ||
                 !row.some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
@@ -363,7 +389,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         renderedColors = JSON.stringify(getTypingColors?.() || {fg: 7, bg: 0});
         const focusKey = chooserOpen && chooser.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
         const token = ++generation; refreshFeedback();
-        hint.textContent = assignment ? "Left-click: Assign to slot · Right-click: Add/remove favorite" : "Left-click: Set active row · Right-click: Add/remove favorite";
+        hint.textContent = personalSource === FAVOURITES && !personal.favourites.length ?
+            "No favorites yet. Choose All characters and right-click a glyph to add it." :
+            assignment ? "Left-click: Assign to slot · Right-click: Add/remove favorite" : "Left-click: Set active row · Right-click: Add/remove favorite";
         renderSlots(token); if (chooserOpen) renderGrid(token);
         applyControlState();
         if (focusKey && chooserOpen) {
@@ -401,10 +429,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     previous.onclick = () => activateBankArrow(-1);
     next.onclick = () => activateBankArrow(1);
+    favorites.onclick = browseFavorites;
     bankInput.onchange = () => changePage(bankInput, totalBanks, setBankPosition);
     bankInput.oninput = updateBankInputWidth;
     const isBankEnter = event => event.key === "Enter" && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
-    for (const control of [previous, bankInput, next]) {
+    for (const control of [previous, bankInput, next, favorites]) {
         control.onkeydown = event => {
             if (isBankEnter(event)) event.preventDefault();
         };
@@ -445,6 +474,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         revealGlyph,
         stepBank,
         requestChooser: requestOpen,
+        browseFavorites,
         setManageControl(control) {
             manageControl = control;
             gridBar.appendChild(control);

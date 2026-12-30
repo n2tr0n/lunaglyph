@@ -109,8 +109,15 @@ async function new_document_window(options = {}) {
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
-            if (doc.destroyed || doc.formFocused || input.isComposing || !(darwin ? input.meta : input.control)) return;
+            if (doc.destroyed || input.isComposing) return;
             const key = input.key.toLowerCase();
+            if (key === "f" && input.control && !input.alt && !input.meta && !input.shift) {
+                event.preventDefault();
+                const item = doc.menu.getMenuItemById("browse_favorites");
+                if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
+                return;
+            }
+            if (doc.formFocused || !(darwin ? input.meta : input.control)) return;
             if (input.alt) {
                 if (input.shift || (darwin ? input.control : input.meta) || (input.code !== "KeyC" && key !== "c")) return;
                 event.preventDefault();

@@ -121,6 +121,10 @@ function receive(cmd) {
         if (cmd.type !== 'close') return;
         settingsShell.idle().then(() => settingsShell.close()).then(closed => { if (closed) receive(cmd); }); return;
     }
+    if (cmd.type === "browseFavorites") {
+        if (Object.keys(cmd).length === 1) ui?.browseFavorites();
+        return;
+    }
     // Stroke batches are local input/session work, never native menu IPC work.
     if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
@@ -430,7 +434,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                  getBrushSize: () => drawBrushSize, setBrushSize, revealSampledGlyph: settingsShell.revealSampledGlyph,
                  closeFavoritesOnBankSelect: settingsShell.closeFavoritesOnBankSelect,
-                personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
+                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
+                 pendingFill: () => input?.pendingFill(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
@@ -942,6 +947,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
+            browseFavorites: () => panel?.browseFavorites(),
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
              nativeContext: type => {
                  const status = session.snapshot(), floating = floatingActions.includes(type);

@@ -10,7 +10,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, pendingFill = () => null, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -352,9 +352,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             compact: getTool() === "select",
             beforeOpen: () => {
                 if (!toolAllowed()) return false;
-                if (!strokeBusy()) return true;
                 const epoch = status?.documentEpoch, generation = transitionGeneration;
-                return finishFreehand().then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
+                const pendingEdit = pendingFill() || (strokeBusy() ? finishFreehand() : null);
+                if (!pendingEdit) return true;
+                return pendingEdit.then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
             },
             personalState: personalClient?.snapshot().effective,
             onPersonalOperation: operation => personalClient.submit(operation),
@@ -496,6 +497,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     },
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
+    browseFavorites() { if (!disposed) banks?.browseFavorites(); },
     openAttributePicker() {
         if (toolAllowed() && status.selectionMode === "unit") attributePicker.open(typingColors());
     },
