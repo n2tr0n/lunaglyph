@@ -133,7 +133,7 @@ async function persistenceWrite() {
 }
 async function persistenceRead({id, otherId, keys, admitted = false, transferId = null}) {
     const {ui, $, click, change, idle} = await environment(); await idle();
-    assert.equal($('[data-bank-group]').value, `personal:bank:${id}`);
+    assert.equal($('[data-script-filter]').value, `personal:bank:${id}`);
     assert.equal($('[data-bank-slot="0"] [data-glyph]').dataset.key, keys[0]);
     assert.equal($('[data-bank-slot="1"] [data-empty-slot]').disabled, true);
     assert.equal($('[data-bank-slot="2"] [data-glyph]').dataset.key, keys[1]);

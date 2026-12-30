@@ -10,7 +10,7 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -375,7 +375,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
                 getTransferStatus: () => personalClient.snapshot(),
-                getLastBankSlot: banks.getLastBankSlot, pushFavourites: banks.pushFavourites,
+                 selectActiveBank: banks.selectActiveBank, closeFavoritesOnBankSelect,
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
@@ -480,7 +480,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         updateDrawingControls();
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();
-    }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+     selectNamedBank: index => !modalOpen() && banks?.selectNamedBank(index),
     drawingShortcut(type, value, delta) {
         if (!toolAllowed() || status.preview || transitionWork.size) return;
         if (type === "tool") return requestToolboxTool(value);

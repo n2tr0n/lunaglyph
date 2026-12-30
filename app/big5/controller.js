@@ -429,6 +429,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                  getBrushSize: () => drawBrushSize, setBrushSize, revealSampledGlyph: settingsShell.revealSampledGlyph,
+                 closeFavoritesOnBankSelect: settingsShell.closeFavoritesOnBankSelect,
                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
@@ -917,7 +918,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), pendingSelectionStart: () => selectionStartPending,
+            getBankSlot: index => panel?.getBankSlot(index), selectNamedBank: index => panel?.selectNamedBank(index),
+            pendingSelectionStart: () => selectionStartPending,
             artworkInputBlocked: () => !alive() || !!resizeOwner || settingsShell.isOpen() || !!selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,

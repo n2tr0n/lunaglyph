@@ -113,6 +113,8 @@ function capturePersonalOperation(value) {
     }
     return freeze(op);
 }
+const MAX_NAMED_BANKS = 12;
+
 function reducePersonalBanks(value, input, {createBankId, lookupEntry} = {}) {
     const before = captureProfile(value), op = capturePersonalOperation(input);
     const state = {revision: before.revision, favourites: [...before.favourites], banks: before.banks.map(bank => ({...bank, slots: [...bank.slots]})), navigation: {...before.navigation}};
@@ -131,7 +133,7 @@ function reducePersonalBanks(value, input, {createBankId, lookupEntry} = {}) {
         case "favouriteRemove": state.favourites = state.favourites.filter(key => key !== op.key); break;
         case "createBank":
         case "transferFavourites": {
-            if (state.banks.length === 64) fail(LIMIT, "At most 64 custom banks per profile");
+            if (state.banks.length >= MAX_NAMED_BANKS) fail(LIMIT, `At most ${MAX_NAMED_BANKS} named favorites per profile`);
             let id;
             for (let attempt = 0; attempt < 3; attempt++) { id = bankId(createBankId()); if (!state.banks.some(bank => bank.id === id)) break; id = null; }
             if (!id) fail(LIMIT, "Unable to allocate a unique bank ID");
@@ -157,4 +159,4 @@ function resolvePersonalEntry(value, catalog) {
 }
 module.exports = {emptyPersonalProfile, capturePersonalOperation, validatePersonalPreferences, reducePersonalBanks, resolvePersonalEntry,
     capturePersonalProfile: captureProfile, capturePersonalRecord: record, validatePersonalProfileHash: profileHash,
-    captureFavouriteSlots, captureTransferSlots};
+    captureFavouriteSlots, captureTransferSlots, MAX_NAMED_BANKS};

@@ -147,14 +147,11 @@ async function run({configPath}) {
             `Footer remains reachable by scrolling: ${JSON.stringify(constrainedManager)}`);
         for (const source of [`[data-personal-select-bank="${bankId}"]`, "[data-personal-show-favourites]"]) {
             await click(source);
-            const positions = await js(`(() => {
-                const whole = document.querySelector("[data-personal-push-whole]").getBoundingClientRect();
-                const one = document.querySelector("[data-personal-push-selected]").getBoundingClientRect();
-                return [whole.width, one.width, whole.top, one.top, whole.right, one.left, one.right, innerWidth];
+            const [left, right, viewport] = await js(`(() => {
+                const button = document.querySelector("[data-personal-activate]").getBoundingClientRect();
+                return [button.left, button.right, innerWidth];
             })()`);
-            const [wholeWidth, oneWidth, wholeTop, oneTop, wholeRight, oneLeft, oneRight, viewportWidth] = positions;
-            assert.ok(wholeWidth > 0 && oneWidth > 0 && wholeTop === oneTop && wholeRight <= oneLeft && oneRight <= viewportWidth,
-                `Push actions stay side by side within the narrow viewport: ${JSON.stringify(positions)}`);
+            assert.ok(left >= 0 && right > left && right <= viewport, "Select as Active Bank fits in the narrow viewport");
         }
         await click(`[data-personal-select-bank="${bankId}"]`);
         await win.webContents.debugger.sendCommand("Emulation.clearDeviceMetricsOverride");
@@ -245,56 +242,36 @@ async function run({configPath}) {
         await assertNoBrushFavourite();
         assert.deepEqual(await context(), placed, "Chooser favourite must not edit artwork/history/colours");
         {
-            const workflow = path.resolve(__dirname, "personal-bank-workflow.js");
-            const toggle = key => js(`require(${JSON.stringify(workflow)}).toggleFavourite(${JSON.stringify(key)})`);
-            const openManager = async () => {
-                await js(`require(${JSON.stringify(chooserControls)}).openManager()`);
-                await idle();
-            };
             const row = () => js("[...document.querySelectorAll('[data-bank-slot]')].map(slot=>slot.querySelector('[data-glyph]')?.dataset.key ?? null)");
             const savedProfile = () => require("json5").parse(fs.readFileSync(path.join(app.getPath("userData"), "preferences.json"), "utf8"))
                 .big5_personal_character_banks.profiles[assignedProfile];
-            const customSource = `personal:bank:${bankId}`;
-            await toggle("43"); await toggle("44"); await idle();
             const saved = savedProfile();
-            await openManager();
-            await trustedClick('[data-personal-favourite="44"]');
-            await click("[data-personal-push-selected]");
-            await click("[data-personal-close]");
-            assert.deepEqual((await row()).slice(0, 4), ["41", null, "44", null], "Push selected replaces the last used F3 slot only");
-            assert.deepEqual(savedProfile(), saved, "Push selected must not save any preferences");
-            assert.deepEqual(await context(), placed, "Pushing a character does not draw it");
-            await js(`require(${JSON.stringify(chooserControls)}).openChooserReady().then(() => true)`);
-            assert.equal(await js("document.querySelector('[data-chooser-cancel]').textContent"), "Close");
-            await click("[data-chooser-cancel]");
-            assert.equal((await row())[2], "44", "Dismissing the picker preserves the override");
-            await change("[data-bank-group]", customSource); await idle();
-            assert.equal((await row())[2], "42", "Reselecting the custom row restores its saved slots");
-
             await change("[data-bank-group]", "ascii"); await idle();
-            const builtIn = await row();
-            const savedBuiltIn = savedProfile();
-            await openManager();
-            await click("[data-personal-push-whole]");
-            await click("[data-personal-close]");
+            await js(`require(${JSON.stringify(chooserControls)}).openManager()`); await idle();
+            await click("[data-personal-activate]");
+            assert.equal(await js("document.querySelector('[data-personal-manager]').hidden"), true);
+            assert.equal(await js("document.activeElement.id"), "big5-text-input");
+            await idle();
             assert.deepEqual(await row(), [...saved.favourites, ...Array(12 - saved.favourites.length).fill(null)],
-                "Push whole replaces the built-in row and clears its unused slots");
-            assert.deepEqual(savedProfile(), savedBuiltIn, "Push whole must not save any preferences");
+                "Select as Active Bank loads regular Favorites into the strip");
+            assert.deepEqual(savedProfile().banks, saved.banks);
+            assert.deepEqual(savedProfile().favourites, saved.favourites);
+            assert.deepEqual(await context(), placed, "Selecting a bank does not draw");
             await js("document.getElementById('big5-text-input').focus();void 0");
+            await sendInput(win.webContents, {type: "keyDown", keyCode: "F1", modifiers: ["control"]});
+            await sendInput(win.webContents, {type: "keyUp", keyCode: "F1", modifiers: ["control"]});
+            await idle();
+            assert.deepEqual(await row(), saved.banks[0].slots, "Ctrl+F1 loads the first named bank");
+            assert.deepEqual(await context(), placed, "The shortcut does not draw");
             await sendInput(win.webContents, {type: "keyDown", keyCode: "F1"});
             await sendInput(win.webContents, {type: "keyUp", keyCode: "F1"});
             await idle();
-            assert.deepEqual((await context()).state.cells[2].bytes, [Number.parseInt(saved.favourites[0], 16)],
-                "F1 places the pushed glyph shown in the row");
-            await js(`require(${JSON.stringify(chooserControls)}).chooseCollection("ascii", document, ${JSON.stringify(builtIn[0])})`);
-            await idle();
-            assert.deepEqual(await row(), builtIn, "Reselecting the built-in row restores it");
-            await toggle("43"); await toggle("44"); await idle();
-            await change("[data-bank-group]", customSource); await idle();
-            console.log("PASS: Favorites push overrides built-in and custom rows without saving; picker reset and F-key placement work");
+            assert.deepEqual((await context()).state.cells[2].bytes, [Number.parseInt(saved.banks[0].slots[0], 16)],
+                "Plain F1 places the glyph from the selected bank");
+            console.log("PASS: Manager and Ctrl+F1 select a saved bank without drawing; plain F1 uses its slot");
         }
         const peer = await create();
-        assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), `personal:bank:${bankId}`);
+        assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-script-filter]').value"), `personal:bank:${bankId}`);
         const disk = require('json5').parse(fs.readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
         const identity = await js(`${controller}.then(ui=>({profileHash:ui.session.snapshot().state.profileHash,rendering:ui.session.snapshot().state.rendering}))`);
         assert.equal(identity.profileHash, JSON.parse(fs.readFileSync(configPath)).profileHash);
@@ -377,9 +354,10 @@ async function run({configPath}) {
             return {response: options.buttons[0] === 'Stay' ? personalDecision : artworkDecision};
         };
         try {
-            for (const type of ['open', 'revert', 'close', 'resolveResources']) {
+            for (const type of ['open', 'revert', 'close', 'new']) {
                 const result = await js(`${controller}.then(ui=>ui.command({type:${JSON.stringify(type)},path:'/not-authorized-to-open',kind:'project'}))`);
-                assert.equal(result.canceled, true); assert.deepEqual(await context(), personalBeforeLeave);
+                assert.equal(result.canceled, true, `${type}: ${JSON.stringify(result)}`);
+                assert.deepEqual(await context(), personalBeforeLeave);
             }
             assert.equal(calls.length, 4); assert.ok(calls.every(options => options.defaultId === 0 && options.cancelId === 0 && options.buttons.join(',') === 'Stay,Discard'));
             let releasePrompt, reachedPrompt;
@@ -421,7 +399,7 @@ async function run({configPath}) {
         assert.equal(await peer.webContents.executeJavaScript("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'Peer navigation remains local');
         const otherConfig = path.resolve(identity.profileHash === 'c7ae48e752cb94d9592397139e4625117ae89bee18c9aeae2c8c34b90e2c61d6' ? '.local-corpus/moebius-experiment/profile-v1/config.json' : 'app/big5/data/default-config.json');
         const isolated = await create(otherConfig);
-        assert.equal(await isolated.webContents.executeJavaScript("document.querySelectorAll('[data-bank-group] option[value^=\"personal:bank:\"]').length"), 0, 'Different exact profile has no copied custom banks');
+        assert.equal(await isolated.webContents.executeJavaScript(`(async()=>{const controls=require(${JSON.stringify(chooserControls)});await controls.openChooserReady();controls.selectCollection('personal:favourites');return [...document.querySelectorAll('[data-script-filter] option')].filter(option=>option.value.startsWith('personal:bank:')).length})()`), 0, 'Different exact profile has no copied custom banks');
         peer.focus(); await peer.webContents.executeJavaScript(`(async()=>{const ui=await ${controller};require(${JSON.stringify(chooserControls)}).openManager();await ui.idle();document.querySelector('[data-personal-delete]').click();document.querySelector('[data-personal-confirm-delete]').click();await ui.idle();return true})()`);
         await js('new Promise(resolve=>setTimeout(resolve,0))'); await idle();
         assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'Peer deletion falls back without recreating the active bank');

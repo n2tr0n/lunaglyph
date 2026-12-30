@@ -1,7 +1,10 @@
 const {builtInBank, bankPage, gridPage, locateEntry, stepPage} = require("./character-banks");
 const {BANK_GROUP_IDS: groupIds} = require("./bank-preferences");
 const {CHOOSER_GROUPS} = require("./chooser-categories");
-const {capturePersonalProfile, resolvePersonalEntry} = require("./personal-banks");
+const {capturePersonalProfile, resolvePersonalEntry, MAX_NAMED_BANKS} = require("./personal-banks");
+
+const FAVOURITES = "personal:favourites";
+const namedSource = id => `personal:bank:${id}`;
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
     personalState, onPersonalOperation, onPersonalNavigation, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
@@ -12,7 +15,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     let pages = Object.fromEntries(groupIds.map(id => [id, 0])), gridPages = Object.fromEntries(groupIds.map(id => [id, 0]));
     let chooserOpen = false, chooserOrigin = null, selectedKey = null, scriptFilter = "all", disposed = false, generation = 0;
     let personal = personalState ? capturePersonalProfile(personalState) : null, personalSource = null, favouritePage = 0, assignment = null;
-    let bankOverride = null, lastBankSlot = null;
+    let lastBankSlot = null;
     const renderFailures = new Map();
     const pendingFavourites = new Set();
     let previewGeneration = 0, previewKey = null, personalRevision = 0;
@@ -55,7 +58,6 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const gridNext = el("button", "›", paging); gridNext.type = "button"; gridNext.dataset.gridNext = ""; gridNext.dataset.focusKey = "grid-next"; gridNext.setAttribute("aria-label", "Next grid page");
     const counts = el("span", undefined, paging); counts.dataset.gridCounts = "";
     const footer = el("div", undefined, chooser); footer.className = "big5-character-footer";
-    const restoreRow = el("button", "Restore active row", footer); restoreRow.type = "button"; restoreRow.dataset.bankRestoreRow = ""; restoreRow.dataset.focusKey = "restore-row"; restoreRow.hidden = true;
     const cancel = el("button", "Close", footer); cancel.type = "button"; cancel.dataset.chooserCancel = ""; cancel.dataset.focusKey = "chooser-cancel";
     const personalEntry = key => {
         if (key === null) return null;
@@ -65,40 +67,48 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function setCompact(value) {
         root.dataset.compact = String(!!value);
     }
-    const entries = () => personalSource === "personal:favourites" ? personal.favourites.map(personalEntry) : personalSource ?
-        (personal.banks.find(bank => `personal:bank:${bank.id}` === personalSource)?.slots || Array(12).fill(null)).map(personalEntry) :
-        fixedEntries(group);
-    const gridEntries = () => {
-        const filtered = fixedEntries(scriptFilter);
-        if (!personalSource) return filtered;
-        return entries().filter(Boolean);
-    };
+    const namedBankIndex = () => personal?.banks.findIndex(bank => namedSource(bank.id) === personalSource) ?? -1;
+    const personalKeys = () => personalSource === FAVOURITES ? personal.favourites : personal.banks[namedBankIndex()]?.slots ?? [];
     const isBlocked = () => disposed || !!status.closed || !!status.blockedReasons?.length;
     const placementBlocked = () => isBlocked() || status.selectionMode === "rectangle" || status.selectionMode === "preview";
-    const totalBanks = () => Math.ceil(entries().length / 12);
-    const activePage = () => personalSource ? (personalSource === "personal:favourites" ? favouritePage : 0) : pages[group];
+    const totalBanks = () => !personalSource ? Math.ceil(fixedEntries(group).length / 12) :
+        personalSource === FAVOURITES ? Math.ceil(personal.favourites.length / 12) : personal.banks.length;
+    const activePage = () => personalSource ? (personalSource === FAVOURITES ? favouritePage : 0) : pages[group];
+    const bankPosition = () => personalSource && personalSource !== FAVOURITES ? namedBankIndex() : activePage();
     const activeSource = () => personalSource || group;
-    const currentOverride = () => bankOverride?.source === activeSource() && bankOverride.page === activePage() ? bankOverride.entries : null;
-    function activeRowEntries() {
-        const baseRow = bankPage(entries(), activePage()).entries;
-        const overrides = currentOverride();
-        if (!overrides) return baseRow;
-        return Array.from({length: 12}, (_, slot) => overrides[slot] === undefined ? baseRow[slot] : overrides[slot]);
+    const activeRowEntries = () => personalSource ? bankPage(personalKeys(), activePage()).entries.map(personalEntry) :
+        bankPage(fixedEntries(group), activePage()).entries;
+    function setActivePage(value) { if (personalSource === FAVOURITES) favouritePage = value; else if (!personalSource) pages[group] = value; }
+    function setBankPosition(value) {
+        if (personalSource && personalSource !== FAVOURITES) personalSource = namedSource(personal.banks[value].id);
+        else setActivePage(value);
     }
-    function setActivePage(value) { if (personalSource === "personal:favourites") favouritePage = value; else if (!personalSource) pages[group] = value; }
-    const personalNavigation = () => ({kind: !personalSource ? "fixed" : personalSource === "personal:favourites" ? "favourites" : "custom",
-        bankId: personalSource?.startsWith("personal:bank:") ? personalSource.slice(14) : null, page: personalSource === "personal:favourites" ? favouritePage : 0});
+    const personalNavigation = () => ({kind: !personalSource ? "fixed" : personalSource === FAVOURITES ? "favourites" : "custom",
+        bankId: personal?.banks[namedBankIndex()]?.id ?? null, page: personalSource === FAVOURITES ? favouritePage : 0});
     function repairPersonalSource() {
         if (!personal) return;
-        if (personalSource?.startsWith("personal:bank:") && !personal.banks.some(bank => personalSource === `personal:bank:${bank.id}`)) personalSource = "personal:favourites";
+        if (personalSource && personalSource !== FAVOURITES && namedBankIndex() < 0) {
+            personalSource = FAVOURITES;
+            favouritePage = 0;
+        }
         favouritePage = Math.min(favouritePage, Math.max(0, Math.ceil(personal.favourites.length / 12) - 1));
     }
     const navigation = () => ({group, pages: {...pages}});
     function publishNavigation() { if (!personalSource) onNavigation?.(navigation()); if (personal) onPersonalNavigation?.(personalNavigation()); }
+    function selectActiveBank(bankId) {
+        if (!personal || isBlocked() || chooserOpen || (bankId !== null && !personal.banks.some(bank => bank.id === bankId))) return false;
+        personalSource = bankId === null ? FAVOURITES : namedSource(bankId);
+        if (bankId === null) favouritePage = 0;
+        render();
+        publishNavigation();
+        return true;
+    }
     function setGroup(value) {
         if (isBlocked() || !chooserOpen) return;
         if (value === "all") personalSource = null;
-        else if (personal && (value === "personal:favourites" || personal.banks.some(bank => value === `personal:bank:${bank.id}`))) personalSource = value;
+        else if (personal && value === FAVOURITES) {
+            if (!personalSource) personalSource = FAVOURITES;
+        }
         else return;
         scriptFilter = "all";
         gridPages[scriptFilter] = 0;
@@ -106,19 +116,23 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     function open(key) {
         if (chooserOpen || disposed || isBlocked()) return;
-        restoreRow.hidden = !currentOverride();
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
         scriptFilter = personalSource ? "all" : group;
         if (key) {
             selectedKey = key;
-            if (!personalSource && catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
-            let location = locateEntry(gridEntries(), key);
-            if (!location && scriptFilter !== "all") {
-                // A direct chooser entry point can supply a glyph from another category.
-                scriptFilter = "all";
-                location = locateEntry(gridEntries(), key);
+            if (personalSource === FAVOURITES) {
+                const index = personal.favourites.indexOf(key);
+                if (index >= 0) favouritePage = Math.floor(index / 12);
+            } else if (!personalSource) {
+                if (catalog.privateSlots?.some(entry => entry.key === key)) scriptFilter = "private-slots";
+                let location = locateEntry(fixedEntries(scriptFilter), key);
+                if (!location && scriptFilter !== "all") {
+                    // A direct chooser entry point can supply a glyph from another category.
+                    scriptFilter = "all";
+                    location = locateEntry(fixedEntries(scriptFilter), key);
+                }
+                if (location) gridPages[scriptFilter] = location.gridPage;
             }
-            if (location) gridPages[scriptFilter] = location.gridPage;
         }
         chooserOpen = true; document.addEventListener("focusin", onFocusIn, true); document.addEventListener("keydown", onKeyDown, true);
         chooser.hidden = false; onChooserState?.(true); render();
@@ -144,13 +158,19 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function choose(entry) {
         if (!chooserOpen || !entry || !entry.available || isBlocked() || renderFailures.has(entry.key)) return;
         if (assignment) { const callback = assignment.onChoose; close(true, true); callback?.(entry.key); return; }
-        if (!personalSource) group = scriptFilter;
-        const loc = locateEntry(entries(), entry.key);
-        if (!loc) return;
-        bankOverride = null;
-        lastBankSlot = loc.slot;
-        setActivePage(loc.bankPage); selectedKey = entry.key; if (group === "all") scriptFilter = "all";
-        gridPages[scriptFilter] = locateEntry(gridEntries(),entry.key)?.gridPage ?? 0;
+        if (personalSource) {
+            const slot = bankPage(personalKeys(), activePage()).entries.indexOf(entry.key);
+            if (slot < 0) return;
+            lastBankSlot = slot;
+        } else {
+            const location = locateEntry(fixedEntries(scriptFilter), entry.key);
+            if (!location) return;
+            group = scriptFilter;
+            lastBankSlot = location.slot;
+            setActivePage(location.bankPage);
+            gridPages[scriptFilter] = location.gridPage;
+        }
+        selectedKey = entry.key;
         render();
         onSelect?.({bytes: [...entry.bytes], profileHash: catalog.profileHash});
         publishNavigation(); close(false); focusArtwork?.();
@@ -173,11 +193,6 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             personalSource = null;
             group = id;
             setActivePage(location.bankPage);
-            const overrides = currentOverride();
-            if (overrides?.[location.slot] !== undefined) {
-                delete overrides[location.slot];
-                if (!overrides.some(entry => entry !== undefined)) bankOverride = null;
-            }
             lastBankSlot = location.slot;
             selectedKey = key;
             render();
@@ -241,30 +256,40 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             };
             paint(glyph, entry, token);
         }
-        bankInput.value = String(activePage() + 1); bankInput.max = String(Math.max(1, totalBanks())); updateBankInputWidth();
-        bankLabel.textContent = `Bank ${activePage() + 1} / ${totalBanks()}`;
+        bankInput.value = String(bankPosition() + 1); bankInput.max = String(Math.max(1, totalBanks())); updateBankInputWidth();
+        const bankName = personal?.banks[namedBankIndex()]?.name ?? (personalSource ? "Favorites" : "Bank");
+        bankLabel.textContent = `${bankName} ${bankPosition() + 1} / ${totalBanks()}`;
         bankPageTotal.textContent = `/${totalBanks()}`;
         bankInput.title = bankLabel.textContent;
         groupSelect.replaceChildren();
-        for (const item of [{id: "all", label: "All characters"}, ...(personal ? [{id: "personal:favourites", label: "Favorites"}, ...personal.banks.map(bank => ({id: `personal:bank:${bank.id}`, label: bank.name}))] : [])]) {
+        for (const item of [{id: "all", label: "All characters"}, ...(personal ? [{id: FAVOURITES, label: "Favorites"}] : [])]) {
             const option = el("option", item.label, groupSelect); option.value = item.id;
         }
-        groupSelect.value = personalSource || "all";
+        groupSelect.value = personalSource ? FAVOURITES : "all";
         typeSelect.replaceChildren();
-        for (const item of [{id: "all", label: "All types"}, ...CHOOSER_GROUPS,
-            ...(catalog.privateSlots?.length ? [{id: "private-slots", label: "Private-use slots"}] : [])]) {
+        const types = personalSource ? [{id: FAVOURITES, label: "Favorites"}, ...personal.banks.map(bank => ({id: namedSource(bank.id), label: bank.name}))] :
+            [{id: "all", label: "All types"}, ...CHOOSER_GROUPS, ...(catalog.privateSlots?.length ? [{id: "private-slots", label: "Private-use slots"}] : [])];
+        for (const item of types) {
             const option = el("option", item.label, typeSelect); option.value = item.id;
         }
-        typeSelect.value = scriptFilter;
+        typeSelect.value = personalSource || scriptFilter;
         groupSelect.title = groupSelect.selectedOptions[0]?.textContent || "";
-        if (!entries().length) feedback.textContent = personalSource ? "No favourites yet. Add characters in the chooser or manage personal banks." : "No characters are available in this bank. Browse All characters.";
+        if (personalSource === FAVOURITES && !personal.favourites.length) feedback.textContent = "No favorites yet. Add characters in the chooser or manage personal banks.";
+        else if (!personalSource && !fixedEntries(group).length) feedback.textContent = "No characters are available in this bank. Browse All characters.";
+    }
+    const gridPosition = () => personalSource ? bankPosition() : gridPages[scriptFilter];
+    const gridPageCount = () => personalSource ? totalBanks() : Math.ceil(fixedEntries(scriptFilter).length / 96);
+    function setGridPosition(value) {
+        if (personalSource) setBankPosition(value);
+        else gridPages[scriptFilter] = value;
     }
     function renderGrid(token) {
         gridNode.replaceChildren();
-        const source = gridEntries();
-        gridPages[scriptFilter] = Math.min(gridPages[scriptFilter], Math.max(0, Math.ceil(source.length / 96) - 1));
-        const page = gridPage(source, gridPages[scriptFilter]);
-        for (const entry of page.entries) {
+        const grids = gridPageCount();
+        if (!personalSource) gridPages[scriptFilter] = Math.min(gridPosition(), Math.max(0, grids - 1));
+        const position = gridPosition();
+        const visibleEntries = personalSource ? activeRowEntries().filter(Boolean) : gridPage(fixedEntries(scriptFilter), position).entries;
+        for (const entry of visibleEntries) {
             const button = el("button", undefined, gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`; button.dataset.favourite = String(!!personal?.favourites.includes(entry.key));
             button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.dataset.glyphAvailable = String(entry.available); button.classList.toggle("chosen", entry.key === selectedKey);
             button.setAttribute("aria-label", `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}${entry.available ? "" : " · unavailable: pinned font has no glyph"}`);
@@ -274,11 +299,12 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             button.oncontextmenu = event => toggleFavourite(event, button, entry);
             button.onkeydown = event => { if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) toggleFavourite(event, button, entry); };
         }
-        const grids = Math.ceil(source.length / 96);
-        gridInput.value = String(page.page + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `/${grids}`;
-        gridInput.setAttribute("aria-label", `Chooser page number, ${page.page + 1} of ${grids}`);
-        counts.textContent = `${source.length} ${source.length === 1 ? "character" : "characters"}, ${grids} ${grids === 1 ? "page" : "pages"}`;
-        const selected = source.find(entry => entry.key === previewKey) || source.find(entry => entry.key === selectedKey);
+        gridInput.value = String(position + 1); gridInput.max = String(Math.max(1, grids)); gridLabel.textContent = `/${grids}`;
+        gridInput.setAttribute("aria-label", `${personalSource && personalSource !== FAVOURITES ? "Named bank" : "Chooser page"} number, ${position + 1} of ${grids}`);
+        const count = personalSource === FAVOURITES ? personal.favourites.length : personalSource ? visibleEntries.length : fixedEntries(scriptFilter).length;
+        counts.textContent = `${count} ${count === 1 ? "character" : "characters"}` +
+            (personalSource && personalSource !== FAVOURITES ? ` · ${personal.banks[position].name}` : `, ${grids} ${grids === 1 ? "page" : "pages"}`);
+        const selected = visibleEntries.find(entry => entry.key === previewKey) || visibleEntries.find(entry => entry.key === selectedKey);
         updateDetails(selected);
     }
     function updateDetails(entry) {
@@ -328,7 +354,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
                 !row.some(entry => entry?.key === control.dataset.key && entry.available) || renderFailures.has(control.dataset.key);
         });
         slots.querySelectorAll("[data-slot-label]").forEach(control => { control.disabled = blocked || chooserOpen; });
-        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked || (control === typeSelect && !!personalSource) ||
+        chooser.querySelectorAll("button, input, select").forEach(control => { control.disabled = blocked ||
             (control.dataset.gridEntry !== undefined && (control.dataset.glyphAvailable !== "true" || renderFailures.has(control.dataset.key))); });
         if (manageControl) manageControl.hidden = !!assignment;
     }
@@ -348,19 +374,26 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function changePage(input, count, assign) {
         const number = Number(input.value);
         if (isBlocked() || (input === bankInput && chooserOpen) || (input === gridInput && !chooserOpen)) return;
-        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? activePage() : gridPages[scriptFilter]) + 1); if (input === bankInput) updateBankInputWidth(); return; }
+        if (!Number.isSafeInteger(number) || number < 1 || number > Math.max(1, count())) { input.value = String((input === bankInput ? bankPosition() : gridPosition()) + 1); if (input === bankInput) updateBankInputWidth(); return; }
         assign(number - 1); render(); if (input === bankInput) publishNavigation();
     }
     groupSelect.onchange = () => setGroup(groupSelect.value);
     typeSelect.onchange = () => {
-        if (isBlocked() || !chooserOpen || personalSource || !(typeSelect.value === "all" || Object.hasOwn(catalog.chooserGroups, typeSelect.value) ||
-            (typeSelect.value === "private-slots" && catalog.privateSlots?.length))) return;
-        scriptFilter = typeSelect.value;
-        gridPages[scriptFilter] = 0; render();
+        if (isBlocked() || !chooserOpen) return;
+        const value = typeSelect.value;
+        if (personalSource) {
+            if (value !== FAVOURITES && !personal.banks.some(bank => namedSource(bank.id) === value)) return;
+            personalSource = value;
+        } else {
+            if (!(value === "all" || Object.hasOwn(catalog.chooserGroups, value) || (value === "private-slots" && catalog.privateSlots?.length))) return;
+            scriptFilter = value;
+            gridPages[scriptFilter] = 0;
+        }
+        render();
     };
     function stepBank(delta) {
         if (isBlocked() || chooserOpen) return false;
-        setActivePage(stepPage(activePage(), delta, totalBanks())); render(); publishNavigation();
+        setBankPosition(stepPage(bankPosition(), delta, totalBanks())); render(); publishNavigation();
         return true;
     }
     function activateBankArrow(delta) {
@@ -368,7 +401,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     previous.onclick = () => activateBankArrow(-1);
     next.onclick = () => activateBankArrow(1);
-    bankInput.onchange = () => changePage(bankInput, totalBanks, setActivePage);
+    bankInput.onchange = () => changePage(bankInput, totalBanks, setBankPosition);
     bankInput.oninput = updateBankInputWidth;
     const isBankEnter = event => event.key === "Enter" && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229;
     for (const control of [previous, bankInput, next]) {
@@ -382,16 +415,15 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             else control.click();
         };
     }
-    restoreRow.onclick = () => {
-        if (!chooserOpen || restoreRow.hidden || isBlocked()) return;
-        bankOverride = null;
-        close(true);
-    };
     cancel.onclick = () => close(true);
-    const gridPageCount = () => Math.ceil(gridEntries().length / 96);
-    gridPrevious.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[scriptFilter] = stepPage(gridPages[scriptFilter], -1, gridPageCount()); render(); };
-    gridNext.onclick = () => { if (isBlocked() || !chooserOpen) return; gridPages[scriptFilter] = stepPage(gridPages[scriptFilter], 1, gridPageCount()); render(); };
-    gridInput.onchange = () => changePage(gridInput, gridPageCount, value => { gridPages[scriptFilter] = value; });
+    function stepGrid(delta) {
+        if (isBlocked() || !chooserOpen) return;
+        setGridPosition(stepPage(gridPosition(), delta, gridPageCount()));
+        render();
+    }
+    gridPrevious.onclick = () => stepGrid(-1);
+    gridNext.onclick = () => stepGrid(1);
+    gridInput.onchange = () => changePage(gridInput, gridPageCount, setGridPosition);
     function onKeyDown(event) {
         if (!chooserOpen) return;
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
@@ -439,15 +471,11 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         },
         snapshot: () => ({...navigation(), chooserOpen}),
         getActiveSource: activeSource,
-        getLastBankSlot: () => lastBankSlot,
-        pushFavourites(keys, slot = null) {
-            if (isBlocked() || chooserOpen || keys.length !== (slot === null ? 12 : 1)) return false;
-            if (slot !== null && slot !== lastBankSlot) return false;
-            const overrides = slot === null ? keys.map(personalEntry) : (currentOverride()?.slice() || Array(12));
-            if (slot !== null) overrides[slot] = personalEntry(keys[0]);
-            bankOverride = {source: activeSource(), page: activePage(), entries: overrides};
-            render();
-            return true;
+        selectActiveBank,
+        selectNamedBank(index) {
+            if (!Number.isInteger(index) || index < 0 || index >= MAX_NAMED_BANKS) return false;
+            const bank = personal?.banks[index];
+            return !!bank && selectActiveBank(bank.id);
         },
         updatePersonal(state) {
             if (disposed) return;
@@ -457,11 +485,19 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             render();
         },
         restorePersonalNavigation(nav) {
-            if (disposed || !personal || chooserOpen || !nav || !Number.isSafeInteger(nav.page) || nav.page < 0) return false;
-            if (nav.kind === "fixed" && nav.bankId === null && nav.page === 0) personalSource = null;
-            else if (nav.kind === "favourites" && nav.bankId === null && nav.page < Math.max(1, Math.ceil(personal.favourites.length / 12))) { personalSource = "personal:favourites"; favouritePage = nav.page; }
-            else if (nav.kind === "custom" && nav.page === 0 && personal.banks.some(bank => bank.id === nav.bankId)) personalSource = `personal:bank:${nav.bankId}`;
+            if (disposed || !personal || !nav || !Number.isSafeInteger(nav.page) || nav.page < 0) return false;
+            let source;
+            if (nav.kind === "fixed" && nav.bankId === null && nav.page === 0) source = null;
+            else if (nav.kind === "favourites" && nav.bankId === null && nav.page < Math.max(1, Math.ceil(personal.favourites.length / 12))) source = FAVOURITES;
+            else if (nav.kind === "custom" && nav.page === 0 && personal.banks.some(bank => bank.id === nav.bankId)) source = namedSource(nav.bankId);
             else return false;
+            if (chooserOpen && chooserOrigin) {
+                chooserOrigin.personalSource = source;
+                if (source === FAVOURITES) chooserOrigin.favouritePage = nav.page;
+                return true;
+            }
+            personalSource = source;
+            if (source === FAVOURITES) favouritePage = nav.page;
             render(); return true;
         },
         openAssignmentChooser({initialKey, onChoose, onCancel}) {
@@ -469,10 +505,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             open(initialKey);
             if (!chooserOpen) return false;
             assignment = {onChoose, onCancel};
-            restoreRow.hidden = true;
             personalSource = null;
             scriptFilter = catalog.privateSlots?.some(entry => entry.key === initialKey) ? "private-slots" : "all";
-            const location = initialKey && locateEntry(gridEntries(), initialKey);
+            const location = initialKey && locateEntry(fixedEntries(scriptFilter), initialKey);
             gridPages[scriptFilter] = location ? location.gridPage : 0;
             render();
             (gridNode.querySelector("[data-grid-entry].chosen:not([disabled])") || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();

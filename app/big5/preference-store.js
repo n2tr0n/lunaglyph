@@ -48,7 +48,8 @@ function createBig5PreferenceStore({file, preferences, io = {
                 if (request.expectedRevision !== glyphRevision) throw Object.assign(Error("Glyph borders changed in another window; review before retrying"), {code: "GLYPH_BORDER_CONFLICT"});
                 const before = readGlyphBorderSettings().settings;
                 if (before.visible === settings.visible && before.color === settings.color &&
-                    before.revealSampledGlyph === settings.revealSampledGlyph) return readGlyphBorderSettings();
+                    before.revealSampledGlyph === settings.revealSampledGlyph &&
+                    before.closeFavoritesOnBankSelect === settings.closeFavoritesOnBankSelect) return readGlyphBorderSettings();
                 await transaction(() => ({big5_glyph_borders: {...settings}}), authorize);
                 glyphRevision++;
                 return readGlyphBorderSettings();

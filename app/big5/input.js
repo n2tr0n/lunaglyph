@@ -18,7 +18,7 @@ function fillPointFromPointer(event, element, state) {
     if (nativeX < 0 || nativeX >= state.columns * 10 || nativeY < 0 || nativeY >= state.rows * 20) return null;
     return {x: Math.floor(nativeX / 10), y: Math.floor(nativeY / 20), pixelX: nativeX % 10, pixelY: nativeY % 20};
 }
-function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
+function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, selectNamedBank = () => {}, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
 }, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, onDrawingShortcut = () => {}, pendingSelectionStart = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
@@ -596,9 +596,19 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         }
         const artworkEscape = event.key === "Escape" && event.target === document.activeElement &&
             (event.target === document.body || event.target === element);
-        if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.ctrlKey || event.metaKey) return;
+        if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.metaKey) return;
         const status = snapshot();
         const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        if (event.ctrlKey) {
+            if (functionKey && !event.shiftKey) {
+                event.preventDefault();
+                suppressedRepeats.add(code);
+                if (!event.repeat && !quarantined && !status.closed && !status.saving && !status.blockedReasons.length) {
+                    selectNamedBank(Number(functionKey[1]) - 1);
+                }
+            }
+            return;
+        }
         const block = {c: "beginCopyBlock", m: "beginMoveBlock"}[event.key.toLowerCase()];
         if (block && !event.shiftKey && event.repeat && ["rectangle", "preview"].includes(status.selectionMode)) {
             event.preventDefault(); return;

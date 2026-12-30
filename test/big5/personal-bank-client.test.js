@@ -99,6 +99,30 @@ test('navigation_publication_does_not_jump_peer; deletion fallback and pages cla
     f.peer({...emptyPersonalProfile(), revision: 6});
     assert.deepEqual(f.client.snapshot().localNavigation, {kind: 'favourites', bankId: null, page: 0});
 });
+test('rapid bank changes persist the latest selection after the in-flight save', async () => {
+    const secondId = 'd'.repeat(32);
+    const initial = {...emptyPersonalProfile(), banks: [
+        {id: bankId, name: 'First', slots: Array(12).fill(null)},
+        {id: secondId, name: 'Second', slots: Array(12).fill(null)}
+    ]};
+    const f = setup(initial), hold = gate();
+    await f.client.start();
+    const navigate = id => ({kind: 'custom', bankId: id, page: 0});
+    f.setMode(async request => {
+        await hold.promise;
+        const state = {...initial, navigation: navigate(bankId), revision: 1};
+        f.peer(state);
+        return {ok: true, profileHash: hash, subscriptionId, requestId: request.requestId, state};
+    });
+    const saving = f.client.setLocalNavigation(navigate(bankId));
+    await f.client.setLocalNavigation(navigate(secondId));
+    assert.deepEqual(f.client.snapshot().localNavigation, navigate(secondId));
+    f.setMode(null);
+    hold.resolve();
+    await saving;
+    await f.client.idle();
+    assert.deepEqual(f.state().navigation, navigate(secondId));
+});
 test('duplicate publication cannot clear another pending attempt; invalid state/ownership never admitted', async () => {
     const f = setup(); await f.client.start(); await f.client.submit({type: 'favouriteAdd', key: '41'});
     const held = gate(); f.setMode(() => held.promise);

@@ -4,6 +4,10 @@
 
 In development.
 
+- Switch between up to 12 named favorite banks with Ctrl+F1 through Ctrl+F12.
+- Browse Favorites and named banks in the character picker.
+- Favorites Manager auto-close is on by default and toggleable in Settings.
+
 ## v0.1.0-beta.2
 
 - Improved reference image handling.

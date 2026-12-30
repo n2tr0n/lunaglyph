@@ -28,10 +28,11 @@ function selectCollection(value, root = document) {
     const chooser = openChooser(root);
     if (chooser.hidden) throw new Error("Wait for stroke admission before browsing collections");
     const select = chooser.querySelector("[data-bank-group]");
-    const bank = value === "all" || value.startsWith("personal:") ? value : "all";
+    const personal = value.startsWith("personal:");
+    const bank = personal ? "personal:favourites" : "all";
     if (!select || select.disabled || ![...select.options].some(option => option.value === bank)) throw new Error(`Unavailable collection ${value}`);
     select.value = bank; select.dispatchEvent(new Event("change", {bubbles: true}));
-    if (bank !== value) {
+    if (personal || bank !== value) {
         const type = chooser.querySelector("[data-script-filter]");
         if (!type || ![...type.options].some(option => option.value === value)) throw new Error(`Unavailable type ${value}`);
         type.value = value; type.dispatchEvent(new Event("change", {bubbles: true}));
@@ -51,8 +52,10 @@ function commitCollection(value, root = document, key) {
     const chooser = selectCollection(value, root);
     const toolbarKeys = [...root.querySelectorAll("[data-glyph]")].map(node => node.dataset.key);
     const input = chooser.querySelector("[data-grid-page-input]");
-    const page = Math.floor((Number(root.querySelector("[data-bank-page-input]").value) - 1) / 8) + 1;
-    const pages = [...new Set([Math.min(page, Number(input.max)), ...Array.from({length: Number(input.max)}, (_, i) => i + 1)])];
+    const personal = value.startsWith("personal:");
+    const page = personal ? Number(input.value) : Math.floor((Number(root.querySelector("[data-bank-page-input]").value) - 1) / 8) + 1;
+    const count = value.startsWith("personal:bank:") ? 0 : Number(input.max);
+    const pages = [...new Set([page, ...Array.from({length: count}, (_, i) => i + 1)])].filter(candidate => candidate <= Number(input.max));
     let first;
     for (const page of pages) {
         input.value = String(page); input.dispatchEvent(new Event("change", {bubbles: true}));

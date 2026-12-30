@@ -137,8 +137,8 @@ async function run({catalog, profile, renderer, rendering}) {
     assert.equal([...menu.options].some(option => option.textContent === "All scripts"), false);
     for (const value of ["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative", "han", "hiragana", "katakana", "bopomofo", "other", "personal:favourites", `personal:bank:${id}`]) {
         selectCollection(value, root);
-        assert.equal(menu.value, value.startsWith("personal:") ? value : "all", `Bank browses ${value}`);
-        assert.equal(root.querySelector("[data-script-filter]").value, value.startsWith("personal:") ? "all" : value, `Type browses ${value}`);
+        assert.equal(menu.value, value.startsWith("personal:") ? "personal:favourites" : "all", `Bank browses ${value}`);
+        assert.equal(root.querySelector("[data-script-filter]").value, value, `Type browses ${value}`);
     }
     assert.deepEqual(nav, []); assert.deepEqual(personalNav, []); assert.deepEqual(chosen, []);
     cancel(); assert.deepEqual(view.snapshot(), origin, "Cancel restores origin after browsing all collection types");
@@ -156,7 +156,7 @@ async function run({catalog, profile, renderer, rendering}) {
     selectCollection("personal:favourites", root); changePage(2);
     selectCollection(`personal:bank:${id}`, root);
     const type = root.querySelector("[data-script-filter]");
-    assert.equal(type.disabled, true, "custom banks use their saved slots rather than a global Type filter");
+    assert.equal(type.disabled, false, "Type can switch between saved personal banks");
     assert.deepEqual([...root.querySelectorAll("[data-grid-entry]")].map(node => node.dataset.key), ["41"]);
     root.querySelector('[data-grid-entry][data-key="41"]').click();
     assert.deepEqual(assigned, ["41"], "assignment can choose exact personal encoded entries without changing artwork navigation");

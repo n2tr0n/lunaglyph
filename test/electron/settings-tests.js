@@ -161,6 +161,10 @@ async function resetFlow() {
     const ui = await ready(), artworkBefore = structuredClone(ui.session.snapshot());
     const reveal = panel.querySelector('[data-settings-reveal-sampled-glyph]');
     assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
+    const closeFavorites = panel.querySelector('[data-settings-close-favorites-on-bank-select]');
+    assert.ok(closeFavorites?.checked, 'closing Favorites Manager defaults on');
+    closeFavorites.click(); await wait(() => !closeFavorites.disabled && !closeFavorites.checked);
+    assert.equal(reset.disabled, false, 'the Favorites toggle alone enables Reset');
     await input({kind: 'rejectNextSettingsWrite'});
     reveal.focus(); reveal.click();
     await wait(() => !reveal.disabled && !!panel.querySelector('[data-settings-error]').textContent);
@@ -176,7 +180,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();
@@ -213,12 +217,35 @@ async function resetFlow() {
     await wait(() => !checkbox.disabled);
     assert.equal(checkbox.checked, before.visible);
     assert.equal(reveal.checked, true, 'Reset enables eyedropper reveal again');
+    assert.equal(closeFavorites.checked, true, 'Reset enables closing Favorites Manager again');
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(176, 232, 255)');
     assert.equal(reset.disabled, true);
     assert.equal(panel.querySelector('[data-settings-error]').textContent, '', 'successful retry clears the previous reset error');
     assert.equal(document.activeElement, checkbox, 'successful Reset focuses an enabled fallback when Reset becomes disabled');
     assert.deepEqual((await input({kind: 'settingsAuthority'})).snapshot.settings, before);
     assert.deepEqual(ui.session.snapshot(), artworkBefore, 'reset preserves the open artwork and its history');
+    await closePanel();
+    const chooser = require('./chooser-controls');
+    const activateFavorites = async expectedClosed => {
+        await chooser.openChooserReady();
+        chooser.openManager();
+        const manager = document.querySelector('[data-personal-manager]');
+        await wait(() => !manager.hidden && !manager.querySelector('[data-personal-activate]').disabled);
+        manager.querySelector('[data-personal-activate]').click();
+        assert.equal(manager.hidden, expectedClosed);
+        if (expectedClosed) assert.equal(document.activeElement.id, 'big5-text-input');
+        else manager.querySelector('[data-personal-close]').click();
+        await ui.idle();
+    };
+    await activateFavorites(true);
+    await openPanel();
+    const toggle = () => modal().querySelector('[data-settings-close-favorites-on-bank-select]');
+    toggle().click(); await wait(() => !toggle().disabled && !toggle().checked);
+    await closePanel();
+    await activateFavorites(false);
+    await openPanel();
+    assert.equal(toggle().checked, false, 'reopening Settings retains the disabled choice');
+    toggle().click(); await wait(() => !toggle().disabled && toggle().checked);
     await closePanel();
     return 'PASS: shared Settings Reset confirms, cancels without writing, persists scoped defaults, preserves unrelated preferences and open artwork';
 }

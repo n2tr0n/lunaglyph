@@ -109,6 +109,21 @@ test("retained unknown and missing-glyph identities remain disabled, distinct an
     assert.deepEqual(apply(state, {type: "favouriteRemove", key: "8140"}).state.favourites, ["a440", "41"]);
 });
 
+test("the twelfth named favorite is allowed but New, Copy and Cut cannot create a thirteenth", () => {
+    const banks = Array.from({length: 11}, (_, n) => ({id: n.toString(16).padStart(32, "0"), name: `B${n}`, slots: Array(12).fill(null)}));
+    const favourites = ["41"];
+    const sourceSlots = ["41", ...Array(11).fill(null)];
+    const state = apply({...blank(), favourites, banks}, {type: "createBank", name: "Twelfth"}).state;
+    assert.equal(state.banks.length, 12);
+    assert.throws(() => apply(state, {type: "createBank", name: "New"}, {createBankId: () => second}), limit);
+    for (const mode of ["copy", "cut"]) {
+        assert.throws(() => apply(state, {type: "transferFavourites", mode, name: "New", sourceSlots}, {createBankId: () => second}), limit);
+    }
+    assert.deepEqual(state.favourites, ["41"]);
+    const legacy = {...state, banks: [...state.banks, {id: second, name: "Legacy", slots: Array(12).fill(null)}]};
+    assert.equal(apply(legacy, {type: "renameBank", bankId: second, name: "Renamed"}).state.banks[12].name, "Renamed");
+});
+
 test("transfer keeps unavailable bytes, aliases and empty positions without filling from the tail", () => {
     const favourites = ["41", "8140", "a440", "a2cc", "a451"];
     const short = {...blank(), favourites};
