@@ -8,9 +8,7 @@ In development.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Browse named banks in the character picker.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
-- Improved Favorites Manager layout and scrolling.
-- Drag to reorder favorite banks, glyphs, and F1–F12 slots.
-- Clear all glyphs from Favorites in one step, with confirmation.
+- Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
 
 ## v0.1.0-beta.2
 

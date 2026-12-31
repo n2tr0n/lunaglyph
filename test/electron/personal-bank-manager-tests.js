@@ -465,7 +465,9 @@ async function integrationCorrections(resources, catalog) {
         const tile = query('[data-personal-favourite="41"]');
         assert.equal(tile.textContent, "");
         assert.equal(tile.querySelector("[data-personal-favourite-remove]"), null);
-        assert.equal(getComputedStyle(tile.querySelector("canvas")).filter, "invert(1)");
+        assert.equal(getComputedStyle(tile.querySelector("canvas")).filter, "none", "Manager glyphs keep their original colors");
+        assert.equal(getComputedStyle(tile).backgroundColor, "rgb(0, 0, 0)");
+        assert.equal(getComputedStyle(tile, "::after").content, "none", "Manager glyphs do not need a favorite marker");
         assert.ok(tile.getBoundingClientRect().width <= 40);
     });
     check("unavailable and failed favourites explicitly removable", () => {

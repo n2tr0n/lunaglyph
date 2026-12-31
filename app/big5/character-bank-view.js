@@ -307,9 +307,10 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const position = gridPosition();
         const visibleEntries = personalSource ? activeRowEntries().filter(Boolean) : gridPage(fixedEntries(scriptFilter), position).entries;
         for (const entry of visibleEntries) {
-            const button = el("button", undefined, gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`; button.dataset.favourite = String(!!personal?.favourites.includes(entry.key));
+            const favourite = !!personal?.favourites.includes(entry.key);
+            const button = el("button", undefined, gridNode); button.type = "button"; button.dataset.gridEntry = ""; button.dataset.key = entry.key; button.dataset.focusKey = `grid-entry-${entry.key}`; button.dataset.favourite = String(favourite);
             button.setAttribute("role", "gridcell"); button.disabled = !entry.available; button.dataset.glyphAvailable = String(entry.available); button.classList.toggle("chosen", entry.key === selectedKey);
-            button.setAttribute("aria-label", `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}${entry.available ? "" : " · unavailable: pinned font has no glyph"}`);
+            button.setAttribute("aria-label", `${entry.unicode === " " ? "Space" : entry.unicode} · ${entry.key.toUpperCase()}${favourite ? " · favorite" : ""}${entry.available ? "" : " · unavailable: pinned font has no glyph"}`);
             button.onfocus = button.onmouseenter = () => updateDetails(entry);
             button.onclick = () => { if (!button.isConnected || !chooserOpen || isBlocked()) return; selectedKey = entry.key; updateDetails(entry); if (entry.available && !renderFailures.has(entry.key)) choose(entry); };
             paint(button, entry, token);
