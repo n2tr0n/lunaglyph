@@ -30,7 +30,7 @@ async function run({configPath}) {
     assert.equal(host.querySelectorAll("[data-bank-slot]").length, 12, "fixed bank has twelve slots");
     const collection = host.querySelector("[data-bank-group]");
     assert.ok(host.querySelector("[data-chooser]").contains(collection), "collection browsing belongs inside the chooser, not the drawing toolbar");
-    assert.equal(collection.closest("label").firstChild.textContent, "Collection ", "source selector is labelled Collection");
+    assert.equal(host.querySelector("[data-collection-choice]").closest("[role='group']").getAttribute("aria-label"), "Collection");
     assert.deepEqual([...collection.options].map(option => option.textContent), ["All characters"], "Bank holds sources, not the Type filters");
     assert.notEqual(collection, host.querySelector("[data-script-filter]"), "Bank and Type are independently operable controls");
     assert.ok(host.querySelector("[data-entry-preview]"), "chooser exposes a native canvas preview pane");
@@ -257,7 +257,8 @@ async function run({configPath}) {
     const navBeforeFilter = view.snapshot(), allKey = catalog.all.find(entry => entry.unicode === "十" && entry.available)?.key || catalog.scripts.han.find(entry => entry.available).key;
     openChooser();
     const scriptSelect = host.querySelector("[data-script-filter]");
-    assert.equal(scriptSelect.value, "all"); assert.equal(scriptSelect.options.length, 13);
+    assert.equal(scriptSelect.value, "all");
+    assert.ok([...scriptSelect.options].some(option => option.value === "hakka"));
     scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.ok([...host.querySelectorAll("[data-grid-entry]")].every(entry => catalog.scripts.han.some(item => item.key === entry.dataset.key)));
     click("[data-chooser-cancel]");
@@ -497,7 +498,7 @@ async function run({configPath}) {
     openChooser(blockHost);
     assert.equal(blockHost.querySelectorAll("[data-grid-entry]").length, 4, "Grid contains distinct block keys and the ASCII spacer");
     const blockCancel = blockHost.querySelector("[data-chooser-cancel]");
-    const firstVisibleControl = blockHost.querySelector("[data-bank-group]");
+    const firstVisibleControl = blockHost.querySelector('[data-collection-choice="all"]');
     assert.equal(firstVisibleControl.hidden, false);
     blockCancel.focus();
     blockCancel.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));

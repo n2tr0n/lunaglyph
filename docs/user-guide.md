@@ -31,9 +31,14 @@ to fit a two-cell character.
 In **Select/Text**, the top strip holds twelve characters:
 
 - Click an **F1–F12 label** to open the picker. Under **Type**, choose
-  **Drawing glyphs** for blocks, lines, corners and diagonals, or
-  **Han characters** for Chinese text. Click a character to load its row into
-  the strip. Use the arrows to browse rows.
+  **Drawing glyphs** for blocks, lines, corners and diagonals, or a type under
+  **Han** to browse characters used in a writing tradition. The lists can
+  overlap. Cantonese, Taiwanese Hokkien, and Taiwanese Hakka offer starter
+  selections; **All Han** shows every Han character in the active mapping.
+  Hover or use the arrow keys in the **Type** list to preview the grid. Click
+  or press **Enter** to apply a type, or press **Esc** to keep the current
+  one. Select **Favorites** to show your banks in the same list. Click a
+  character to load its row into the strip. Use the arrows to browse rows.
 - Click a strip **character** to place it at the cursor, or press its
   function key with the canvas focused.
 - Right-click a character in the picker to add it to **Favorites**.

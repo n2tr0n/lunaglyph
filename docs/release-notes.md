@@ -7,6 +7,7 @@ In development.
 - Switch between up to 12 named favorite banks with Ctrl+F1 through Ctrl+F12 from anywhere in the editor.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Browse named banks in the character picker.
+- Browse grouped character types in a fixed side list with live previews, or switch to Favorites to browse your banks.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 - Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
