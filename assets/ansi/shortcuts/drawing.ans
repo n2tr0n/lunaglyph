@@ -5,7 +5,7 @@
 שר[0m  [0;1mDRAWING & CHARACTER BANKS[0m                                   [0;1;36mPAGE 1 / 5[0m    [0;1;30mשר
 שר[0m                                                                            [0;1;30mשר
 שר[0m  [0;1;44m [0;1;36;44m01  TOOLS[0;1;44m                          [0m [0;1;44m [0;1;35;44m03  COLOUR[0;1;44m                         [0m [0;1;30mשר
-שר[0m                                                                            [0;1;30mשר
+שר[0m   [0;1;33mP+Up/Down[0m       [0;1mPrev/next tool[0m                                           [0;1;30mשר
 שר[0m   [0;1;33mP+1[0m             [0;1mSelect / Text[0m        [0;1;33mP+Sh+Up/Down[0m    [0;1mCycle foreground[0m    [0;1;30mשר
 שר[0m   [0;1;33mP+2[0m             [0;1mDraw[0m                 [0;1;33mP+Sh+Left/Right[0m [0;1mCycle background[0m    [0;1;30mשר
 שר[0m   [0;1;33mP+3[0m             [0;1mFill[0m                 [0;1;33mCtrl+click[0m      [0;1mSwatch sets BG[0m      [0;1;30mשר

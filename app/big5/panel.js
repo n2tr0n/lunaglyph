@@ -7,7 +7,7 @@ const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createAttributePicker} = require("./attribute-picker-view");
 const {createToolState} = require("./tool-state");
-const {createToolboxView} = require("./toolbox-view");
+const {createToolboxView, TOOLBOX_TOOLS} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
 function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, pendingFill = () => null, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
@@ -492,6 +492,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     drawingShortcut(type, value, delta) {
         if (!toolAllowed() || status.preview || transitionWork.size) return;
         if (type === "tool") return requestToolboxTool(value);
+        if (type === "cycleTool") {
+            const current = drawingTool() ? "draw" : getTool();
+            const index = TOOLBOX_TOOLS.findIndex(([id]) => id === current || current.startsWith(`${id}-`));
+            const next = (index + value + TOOLBOX_TOOLS.length) % TOOLBOX_TOOLS.length;
+            return requestToolboxTool(TOOLBOX_TOOLS[next][0]);
+        }
         if (type === "width") return stepBrushWidth(value);
         if (type === "bank" && getTool() === "select") return banks?.stepBank(value);
         if (type === "colour") {

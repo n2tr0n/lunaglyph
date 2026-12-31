@@ -235,7 +235,7 @@ app.whenReady().then(async () => {
         canvas.width = 800; canvas.height = 560;
         const context = canvas.getContext('2d');
         context.drawImage(artwork, 0, 0);
-        return [76, 133].map(x => [360, 374].map(y => {
+        return [76, 133].map(x => [340, 354].map(y => {
             const stroke = context.getImageData(x, y, 1, 5).data;
             return [0, 4, 8, 12, 16].some(offset => stroke[offset] > 100 && stroke[offset + 1] > 100);
         }));

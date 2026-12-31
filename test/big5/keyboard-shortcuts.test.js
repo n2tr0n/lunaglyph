@@ -44,7 +44,8 @@ test("Editable Big5 shortcut pages retain their dimensions and show the current 
     const {rendering} = require("./helpers");
     const {profile} = await loadLocalConfig(path.join(root, "app/big5/data/private-slots-default-config.json"));
     for (const [page, number, labels] of [
-         ["drawing", 1, ["DRAWING & CHARACTER BANKS", "F1-F12", "P+[ / P+]", "Ctrl+F          Manage Favorites", "Ctrl+F1-F12     Switch named bank"]],
+         ["drawing", 1, ["DRAWING & CHARACTER BANKS", "P+Up/Down       Prev/next tool", "F1-F12", "P+[ / P+]",
+             "Ctrl+F          Manage Favorites", "Ctrl+F1-F12     Switch named bank"]],
         ["editing", 2, ["Copy selection/cell", "Paste cell / block", "Clear selection", "Extend to row edge"]],
         ["floating", 3, ["FLOATING BLOCKS", "Stamp; keep floating", "Switch to Underneath", "Return to Over"]],
         ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab"]],

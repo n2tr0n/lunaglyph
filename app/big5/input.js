@@ -522,6 +522,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             return Object.hasOwn(COLOUR_ARROW_STEPS, event.key) ? ["colour", ...COLOUR_ARROW_STEPS[event.key]] : null;
         }
         if (/^[1-7]$/.test(event.key)) return ["tool", TOOLBOX_TOOLS[Number(event.key) - 1][0]];
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") return ["cycleTool", event.key === "ArrowUp" ? -1 : 1];
         if (event.key === "[" || event.key === "]") return ["width", event.key === "[" ? -1 : 1];
         if (event.key === "PageUp" || event.key === "PageDown") return ["bank", event.key === "PageUp" ? -1 : 1];
         return null;

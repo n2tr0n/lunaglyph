@@ -9,6 +9,7 @@ In development.
 - Browse named banks in the character picker.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
+- Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
 
 ## v0.1.0-beta.2
 

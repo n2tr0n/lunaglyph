@@ -52,6 +52,32 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
         assert.equal(await activeTool(), tool, `${modifier}+${digit} selects ${tool}`);
     }
 
+    for (const [arrow, tool] of [["ArrowUp", "ellipse-character"], ["ArrowDown", "select"],
+        ["ArrowDown", "freehand"], ["ArrowDown", "fill"], ["ArrowDown", "eyedropper"], ["ArrowDown", "line-character"],
+        ["ArrowDown", "rectangle-character"], ["ArrowDown", "ellipse-character"], ["ArrowDown", "select"]]) {
+        await key(arrow);
+        assert.equal(await activeTool(), tool, `${modifier}+${arrow} cycles to ${tool}`);
+    }
+    const repeat = keyParams("ArrowDown", [modifier]);
+    await dispatch("dispatchKeyEvent", {...repeat, type: "rawKeyDown"});
+    await idle(win);
+    await dispatch("dispatchKeyEvent", {...repeat, type: "rawKeyDown", autoRepeat: true});
+    await dispatch("dispatchKeyEvent", {...repeat, type: "keyUp"});
+    await idle(win);
+    assert.equal(await activeTool(), "freehand", "A held chord selects just one tool");
+    await evalInEditor("document.getElementById('big5-draw-half-block').click()");
+    await idle(win);
+    assert.equal(await activeTool(), "draw-half-block");
+    await key("ArrowDown");
+    assert.equal(await activeTool(), "fill", "Draw variants cycle from the Draw toolbox position");
+    await key("5");
+    await evalInEditor("document.getElementById('big5-line-half-block').click()");
+    await idle(win);
+    assert.equal(await activeTool(), "line-half-block");
+    await key("ArrowUp");
+    assert.equal(await activeTool(), "eyedropper", "Shape variants cycle from their toolbox position");
+    await key("1");
+
     const firstPage = await page();
     await key("PageDown");
     assert.equal(await page(), firstPage + 1);
@@ -105,6 +131,7 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     assert.equal((await snapshot(win)).selectionMode, "preview", "Selection C still starts floating copy");
     await key("2");
     await key("PageUp");
+    await key("ArrowDown");
     await key("ArrowDown", [modifier, "shift"]);
     assert.equal(await activeTool(), "select");
     assert.equal(await page(), firstPage + 1);
@@ -144,6 +171,8 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     assert.equal((await snapshot(win)).lineActive, false, "The modifier has canceled and drained the shape");
     await key("2");
     assert.equal(await activeTool(), "line-character", "A chord started during a shape cannot switch tools after its modifier cancels the shape");
+    await key("ArrowDown");
+    assert.equal(await activeTool(), "line-character", "Tool cycling also respects the gesture guard");
     await showNotification();
     await evalInEditor("document.getElementById('big5-notification-list').focus()");
     assert.equal(await evalInEditor("document.activeElement.id"), "big5-notification-list");
@@ -172,6 +201,12 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     assert.equal(await activeTool(), "select", "The colour picker keeps drawing shortcuts out of artwork");
     await key("Escape", []);
     assert.equal(await evalInEditor("document.activeElement.id"), "big5-text-input");
+
+    await evalInEditor("document.querySelector('[data-bank-page-input]').focus()");
+    await key("ArrowDown");
+    assert.equal(await activeTool(), "select", "Tool cycling leaves the bank field alone");
+    assert.equal(await evalInEditor("document.activeElement.matches('[data-bank-page-input]')"), true);
+    await focusArtwork();
 
     await key("2", []);
     await key("[", []);
