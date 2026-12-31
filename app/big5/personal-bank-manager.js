@@ -27,18 +27,19 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
     const workspace = node("div"); workspace.dataset.personalWorkspace = "";
     const navigation = node("nav", undefined, workspace); navigation.dataset.personalNavigation = "";
     const favouritesButton = node("button", "Favorites", navigation); favouritesButton.type = "button"; favouritesButton.dataset.personalShowFavourites = "";
-    const favouriteList = node("div", undefined, workspace); favouriteList.dataset.personalFavourites = "";
-    const transferActions = node("div", undefined, favouriteList); transferActions.dataset.personalTransferActions = "";
+    const favourites = node("section", undefined, workspace); favourites.dataset.personalFavourites = "";
+    const transferActions = node("div", undefined, favourites); transferActions.dataset.personalTransferActions = "";
     const transferCopy = node("button", "Copy to new favorite", transferActions); transferCopy.type = "button"; transferCopy.dataset.personalTransferCopy = "";
     const transferCut = node("button", "Cut to new favorite", transferActions); transferCut.type = "button"; transferCut.dataset.personalTransferCut = "";
-    const activeActions = node("div", undefined, favouriteList); activeActions.dataset.personalActiveActions = "";
-    const activateButton = node("button", "Select as Active Bank", activeActions); activateButton.type = "button"; activateButton.dataset.personalActivate = "";
-    const transferForm = node("form", undefined, favouriteList); transferForm.dataset.personalTransferForm = ""; transferForm.hidden = true;
+    const transferForm = node("form", undefined, favourites); transferForm.dataset.personalTransferForm = ""; transferForm.hidden = true;
     const transferLabel = node("label", "Favorite name", transferForm);
     const transferName = node("input", undefined, transferLabel); transferName.dataset.personalTransferName = ""; transferName.setAttribute("aria-label", "Favorite name");
     const transferSubmit = node("button", "", transferForm); transferSubmit.type = "submit"; transferSubmit.dataset.personalTransferSubmit = "";
     const transferCancel = node("button", "Cancel", transferForm); transferCancel.type = "button"; transferCancel.dataset.personalTransferCancel = "";
     const transferLocalError = node("small", undefined, transferForm); transferLocalError.setAttribute("role", "alert");
+    const activeActions = node("div", undefined, transferActions); activeActions.dataset.personalActiveActions = "";
+    const activateButton = node("button", "Select as Active Bank", activeActions); activateButton.type = "button"; activateButton.dataset.personalActivate = "";
+    const favouriteList = node("div", undefined, favourites); favouriteList.dataset.personalFavouriteList = "";
     const bankList = node("ul", undefined, navigation); bankList.dataset.personalBanks = "";
     const nameField = node("label", "Favorite name", navigation); nameField.dataset.personalNameField = "";
     const nameInput = node("input", undefined, nameField); nameInput.dataset.personalName = ""; nameInput.setAttribute("aria-label", "Favorite name");
@@ -185,7 +186,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             if (!disposed && open && token === generation) showError(error);
         }
     }
-    function preview(target, key, token, unavailable) {
+    function preview(target, key, token, unavailable, recovered) {
         const item = resolvePersonalEntry(key, catalog);
         const failed = reason => {
             target.textContent = `${key.toUpperCase()} · ${reason}`;
@@ -201,6 +202,11 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             if (!canvas?.classList) throw Error("Renderer returned no glyph canvas");
             canvas.classList.add("big5-bank-glyph-preview");
             canvas.setAttribute("aria-hidden", "true");
+            if (target.dataset.renderError) {
+                target.textContent = "";
+                delete target.dataset.renderError;
+                recovered?.();
+            }
             target.append(canvas);
         }).catch(error => {
             if (disposed || !open || token !== generation || !target.isConnected) return;
@@ -219,28 +225,50 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         const focusField = ["personalFavouriteRemove", "personalFavourite", "personalSlotSelect", "personalSelectBank"].find(field => active?.dataset?.[field] !== undefined);
         const focusKey = focusField && active.dataset[focusField];
         const favouriteIndex = [...favouriteList.children].findIndex(item => item === active || item.contains(active));
+        const bankScroll = bankList.scrollTop, favouriteScroll = favouriteList.scrollTop;
+        const failedPreviews = new Map(
+            [...favouriteList.querySelectorAll("[data-unavailable]")].map(tile => [tile.dataset.personalFavourite, tile.dataset.unavailable])
+        );
         if (!state.banks.some(item => item.id === bankId)) { bankId = state.banks[0]?.id || null; choiceGeneration++; renameIntent = null; }
         const token = ++generation;
         favouriteList.replaceChildren();
         if (!state.favourites.length) node("p", "No favourites yet.", favouriteList);
         for (const key of state.favourites) {
             const identity = node("div", undefined, favouriteList); identity.dataset.personalFavourite = key;
-            identity.setAttribute("aria-label", `Favourite bytes ${key.toUpperCase()}. Right-click or press Shift+F10 to remove.`);
+            const label = `Favourite bytes ${key.toUpperCase()}`;
+            const defaultLabel = `${label}. Right-click or press Shift+F10 to remove.`;
+            identity.setAttribute("aria-label", defaultLabel);
             identity.tabIndex = 0;
             identity.setAttribute("role", "group");
             const value = node("span", undefined, identity);
-            preview(value, key, token, reason => {
-                identity.dataset.unavailable = "true";
-                identity.setAttribute("aria-label", `Favourite bytes ${key.toUpperCase()} · ${reason}`);
-                const remove = node("button", "Remove", identity); remove.type = "button"; remove.dataset.personalFavouriteRemove = key;
+            let remove;
+            const showUnavailable = reason => {
+                identity.dataset.unavailable = reason;
+                identity.setAttribute("aria-label", `${label} · ${reason}`);
+                if (!remove) {
+                    remove = node("button", "Remove", identity); remove.type = "button"; remove.dataset.personalFavouriteRemove = key;
+                    remove.disabled = !!transferIntent;
+                    remove.onclick = () => apply({type: "favouriteRemove", key}, token);
+                }
                 remove.setAttribute("aria-label", `Remove favourite bytes ${key.toUpperCase()} · ${reason}`);
-                remove.onclick = () => apply({type: "favouriteRemove", key}, token);
+            };
+            // Keep failed rows at their full size while retrying previews.
+            if (failedPreviews.has(key)) {
+                const reason = failedPreviews.get(key);
+                value.textContent = `${key.toUpperCase()} · ${reason}`;
+                value.dataset.renderError = "true";
+                showUnavailable(reason);
+            }
+            preview(value, key, token, showUnavailable, () => {
+                delete identity.dataset.unavailable;
+                identity.setAttribute("aria-label", defaultLabel);
+                if (document.activeElement === remove) identity.focus();
+                remove?.remove();
             });
             identity.oncontextmenu = event => { event.preventDefault(); if (!transferIntent) apply({type: "favouriteRemove", key}, token); };
         }
-        favouriteList.append(transferActions, transferForm);
-        const activeParent = showFavourites ? favouriteList : bankEditor;
-        activeParent.append(activeActions);
+        const activeParent = showFavourites ? transferActions : bankEditor;
+        if (activeActions.parentElement !== activeParent) activeParent.append(activeActions);
         transferActions.hidden = !showFavourites || !!transferIntent;
         transferForm.hidden = !showFavourites || !transferIntent;
         transferLocalError.textContent = transferError;
@@ -259,7 +287,7 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
         favouritesButton.onclick = () => {
             showFavourites = true; choiceGeneration++; renameIntent = null; confirmId = null; deletion.hidden = true; render();
         };
-        favouriteList.hidden = !showFavourites;
+        favourites.hidden = !showFavourites;
         bankEditor.hidden = showFavourites;
         const bank = selectedBank(state);
         slotList.replaceChildren();
@@ -306,6 +334,8 @@ function createPersonalBankManager({root, catalog, renderGlyph, rendering, getTy
             nameInput.value = bank?.name || ""; nameBankId = bankId; nameBaseline = nameInput.value;
             cleanNameEditGeneration = nameEditGeneration;
         }
+        bankList.scrollTop = bankScroll;
+        favouriteList.scrollTop = favouriteScroll;
         if (focusField && !active.isConnected) {
             const replacement = [...root.querySelectorAll("[data-personal-favourite], [data-personal-favourite-remove], [data-personal-slot-select], [data-personal-select-bank]")]
                 .find(item => item.dataset[focusField] === focusKey && !item.closest("[hidden]"));

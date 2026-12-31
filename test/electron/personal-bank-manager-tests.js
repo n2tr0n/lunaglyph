@@ -197,8 +197,8 @@ async function stableFavoritesManagerLayout(catalog) {
     try {
         manager.open();
         const baseline = bounds();
-        assert.ok(baseline.height >= 440 && baseline.height <= 460,
-            `wide manager remains compact near 450px: ${JSON.stringify(baseline)}`);
+        assert.equal(baseline.height, Math.min(560, innerHeight - 48),
+            `wide manager opens at 560px when the viewport allows: ${JSON.stringify(baseline)}`);
         assert.ok(baseline.left >= 0 && baseline.top >= 0 && baseline.left + baseline.width <= innerWidth &&
             baseline.top + baseline.height <= innerHeight, `manager stays inside viewport: ${JSON.stringify(baseline)}`);
         const empty = root.querySelector("[data-personal-slot-value='1']");
@@ -259,6 +259,99 @@ async function stableFavoritesManagerLayout(catalog) {
     }
 }
 
+async function favoritesScrollIndependently() {
+    const entries = Array.from({length: 94}, (_, index) => {
+        const byte = 0x21 + index;
+        return {key: byte.toString(16), bytes: [byte], width: 1, available: true};
+    });
+    let state = {
+        ...emptyPersonalProfile(),
+        favourites: entries.map(entry => entry.key),
+        banks: Array.from({length: 12}, (_, index) => ({
+            id: index.toString(16).padStart(32, "0"),
+            name: `Favorite ${index + 1}`,
+            slots: Array(12).fill(null)
+        }))
+    };
+    const root = document.createElement("div");
+    root.style.height = "390px";
+    document.body.append(root);
+    const manager = createPersonalBankManager({root, catalog: {all: entries}, getState: () => state,
+        renderGlyph: ({bytes}) => {
+            if (bytes[0] % 8 === 0) throw Error("Preview failed");
+            return document.createElement("canvas");
+        }, mutate: async () => ({ok: true}),
+        selectActiveBank: () => true});
+    const query = selector => root.querySelector(selector);
+    const tops = selectors => selectors.map(selector => query(selector).getBoundingClientRect().top);
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const fixed = ["h2", "[data-personal-show-favourites]", "[data-personal-name]", "[data-personal-create]", "footer"];
+    try {
+        manager.open();
+        await settle();
+        const banks = query("[data-personal-banks]");
+        const thumb = getComputedStyle(banks, "::-webkit-scrollbar-thumb");
+        assert.equal(thumb.borderInlineStartWidth, "6px", "The scrollbar thumb has a gap beside the favorite buttons");
+        assert.equal(thumb.borderInlineStartColor, "rgba(0, 0, 0, 0)");
+        assert.equal(thumb.backgroundClip, "padding-box");
+        const wasDark = document.body.classList.contains("dark");
+        try {
+            for (const [dark, color] of [[true, "rgb(150, 157, 168)"], [false, "rgb(96, 105, 118)"]]) {
+                document.body.classList.toggle("dark", dark);
+                assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-thumb").backgroundColor, color);
+                assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-track").backgroundColor, "rgba(0, 0, 0, 0)");
+            }
+        } finally {
+            document.body.classList.toggle("dark", wasDark);
+        }
+        const glyph = query("[data-personal-favourite]");
+        const glyphs = glyph.parentElement;
+        const common = [...fixed, "[data-personal-transfer-copy]", "[data-personal-transfer-cut]", "[data-personal-activate]"];
+        const before = tops(common);
+        const glyphTop = glyph.getBoundingClientRect().top;
+        banks.lastElementChild.firstElementChild.focus();
+        assert.ok(banks.scrollTop > 0, "Keyboard focus reveals the 12th named favorite inside the sidebar");
+        assert.equal(glyph.getBoundingClientRect().top, glyphTop, "The glyph grid does not move when named favorites scroll");
+        assert.deepEqual(tops(common), before, "Controls remain fixed when named favorites scroll");
+
+        glyphs.lastElementChild.focus();
+        assert.ok(glyphs.scrollTop > 0, "Keyboard focus reveals the last glyph inside its list");
+        const scrollPositions = [banks.scrollTop, glyphs.scrollTop];
+        assert.ok(glyph.getBoundingClientRect().top < glyphTop, "Glyph rows scroll inside the list");
+        assert.deepEqual(tops(common), before, "Controls remain fixed when glyphs scroll");
+        query("[data-personal-close]").focus();
+        manager.update();
+        await settle();
+        assert.deepEqual([banks.scrollTop, glyphs.scrollTop], scrollPositions, "A live update keeps both list positions");
+
+        state = {...state, banks: state.banks.slice(0, 11)};
+        manager.update();
+        const closeTop = query("[data-personal-close]").getBoundingClientRect().top;
+        query("[data-personal-transfer-copy]").click();
+        const form = query("[data-personal-transfer-form]");
+        assert.equal(form.hidden, false, "Copy opens the transfer form");
+        assert.ok(form.getBoundingClientRect().bottom <= glyphs.getBoundingClientRect().top, "The transfer form is above the scrolling glyphs");
+        const formTop = form.getBoundingClientRect().top;
+        glyphs.scrollTop = 0;
+        glyphs.scrollTop = glyphs.scrollHeight;
+        assert.ok(glyphs.scrollTop > 0, "The glyph list can still scroll while the transfer form is open");
+        assert.equal(form.getBoundingClientRect().top, formTop, "Scrolling the glyphs keeps the transfer form fixed");
+        assert.equal(query("[data-personal-close]").getBoundingClientRect().top, closeTop);
+        assert.ok(query("[data-personal-close]").getBoundingClientRect().bottom <= root.getBoundingClientRect().bottom,
+            "Close stays visible in a short dialog");
+        query("[data-personal-transfer-cancel]").click();
+        query("[data-personal-select-bank]").click();
+        root.style.height = "300px";
+        const activate = query("[data-personal-activate]");
+        activate.focus();
+        assert.ok(activate.getBoundingClientRect().bottom <= query("footer").getBoundingClientRect().top,
+            "Keyboard focus reveals bank editor actions above the footer in a very short dialog");
+    } finally {
+        manager.dispose();
+        root.remove();
+    }
+}
+
 async function integrationCorrections(resources, catalog) {
     const failures = [];
     const check = (name, test) => { try { test(); } catch (error) { failures.push(`${name}: ${error.message}`); } };
@@ -300,9 +393,9 @@ async function integrationCorrections(resources, catalog) {
         assert.ok(query("[data-personal-collection-actions]").contains(query("[data-personal-rename]")));
         assert.ok(query("[data-personal-slot-actions]").contains(query("[data-personal-choose]")));
     });
-    check("compact content-sized modal", () => {
+    check("bounded modal with a two-column workspace", () => {
         const rect = root.getBoundingClientRect();
-        assert.ok(rect.width <= 740 && rect.height < innerHeight - 48, JSON.stringify(rect.toJSON()));
+        assert.ok(rect.width <= 740 && rect.height <= innerHeight - 48, JSON.stringify(rect.toJSON()));
         assert.equal(getComputedStyle(query("[data-personal-slots]")).gridTemplateColumns.split(" ").length, 6);
         const heading = query("[data-personal-editor-header]").getBoundingClientRect();
         const name = query("[data-personal-editor-header] h3").getBoundingClientRect();
@@ -379,19 +472,19 @@ async function integrationCorrections(resources, catalog) {
             assert.ok(tile.querySelector(`[data-personal-favourite-remove="${key}"]`));
         }
     });
-    const lastTile = query('[data-personal-favourite="a440"]');
-    lastTile.focus();
-    const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
-    lastTile.dispatchEvent(tab);
-    check("tile participates in modal keyboard trap", () => {
-        assert.equal(tab.defaultPrevented, true);
-        assert.equal(document.activeElement, query("[data-personal-transfer-copy]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-transfer-cut]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-close]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-show-favourites]"));
+    check("modal keyboard trap follows the visible layout", () => {
+        query("[data-personal-transfer-copy]").focus();
+        for (const next of ["[data-personal-transfer-cut]", '[data-personal-favourite="41"]']) {
+            const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
+            document.activeElement.dispatchEvent(tab);
+            assert.equal(tab.defaultPrevented, true);
+            assert.equal(document.activeElement, query(next));
+        }
+        query('[data-personal-favourite="a440"]').focus();
+        for (const next of ["[data-personal-close]", "[data-personal-show-favourites]"]) {
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
+            assert.equal(document.activeElement, query(next));
+        }
     });
     const firstTile = query('[data-personal-favourite="41"]'); firstTile.focus();
     firstTile.dispatchEvent(new KeyboardEvent("keydown", {key: "ContextMenu", bubbles: true, cancelable: true}));
@@ -670,6 +763,7 @@ async function run() {
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
     await selectActiveBank(resources);
     await initialEmptyManagerLayout(catalog);
+    await favoritesScrollIndependently();
     await stableFavoritesManagerLayout(catalog);
     await renamePublications(catalog);
     await integrationCorrections(resources, catalog);
