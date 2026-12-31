@@ -10,6 +10,7 @@ In development.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
 - Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
+- Fixed poor performance with ANSI smoothing enabled.
 
 ## v0.1.0-beta.2
 

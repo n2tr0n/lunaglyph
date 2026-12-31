@@ -512,15 +512,15 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         document.removeEventListener("visibilitychange", updateBlinkClock);
     }
     function patchArtwork(render) {
-        const {row, left, visible, hidden, paintThumbnail} = render.patch;
-        const band = Math.floor(row / render.bandRows), offset = band * render.bandRows * 20;
-        const x = left * 10, y = row * 20 - offset;
-        const [canvas, blinkCanvas] = updateArtworkBands ? updateArtworkBands.at(offset) || [] :
-            [displayedArtwork.canvases[band], displayedArtwork.hiddenCanvases?.[band]];
-        canvas?.getContext("2d").drawImage(visible, x, y);
-        blinkCanvas?.getContext("2d").drawImage(hidden || visible, x, y);
-        if (paintThumbnail) paintThumbnail(artworkPreviews[0]);
-        else {
+        const {left, strips, paintThumbnail} = render.patch;
+        const x = left * 10;
+        for (const {band, row, visible, hidden} of strips) {
+            const offset = band * render.bandRows * 20, y = row * 20 - offset;
+            const [canvas, blinkCanvas] = updateArtworkBands ? updateArtworkBands.at(offset) || [] :
+                [displayedArtwork.canvases[band], displayedArtwork.hiddenCanvases?.[band]];
+            canvas?.getContext("2d").drawImage(visible, x, y);
+            blinkCanvas?.getContext("2d").drawImage(hidden || visible, x, y);
+            if (paintThumbnail) continue;
             const preview = artworkPreviews[band], ctx = preview.getContext("2d");
             const sx = preview.width / canvas.width, sy = preview.height / canvas.height;
             // Include the pixels just outside the edit that downscaling can
@@ -534,13 +534,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             ctx.drawImage(canvas, 0, 0, preview.width, preview.height);
             ctx.restore();
         }
+        if (paintThumbnail) paintThumbnail(artworkPreviews[0]);
         // Existing bands stay mounted; newly scrolled-in bands use this state.
         displayedArtwork = {...displayedArtwork, state: render.state, hasBlink: render.hasBlink, paintBand: render.paintBand};
         updateBlinkClock(); showPhase(phaseVisible);
     }
     function showArtwork(render) {
         if (render?.patch) {
-            // A row patch cannot add or remove the hidden phase's canvas bands.
+            // A patch cannot add or remove the hidden phase's canvas bands.
             if (render.patch.base === displayedArtwork?.state && render.hasBlink === displayedArtwork.hasBlink) {
                 patchArtwork(render); return;
             }
