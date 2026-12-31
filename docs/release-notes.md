@@ -8,6 +8,7 @@ In development.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Browse named banks in the character picker.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
+- Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
 - Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
 - Fixed poor performance with ANSI smoothing enabled.

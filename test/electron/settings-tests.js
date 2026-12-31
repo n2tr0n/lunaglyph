@@ -11,6 +11,34 @@ const key = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await input({kind: 'key', params: {type, key, code, windowsVirtualKeyCode, modifiers}});
 };
 const ready = () => require('../../app/big5/controller').ready;
+const themeControl = () => modal().querySelector('[data-settings-theme]');
+exports.themeState = () => ({
+    choice: themeControl()?.value,
+    toolbar: getComputedStyle(document.getElementById('toolbar')).backgroundColor,
+    panel: getComputedStyle(modal().querySelector('.big5-settings-panel')).backgroundColor
+});
+exports.chooseTheme = async theme => {
+    const control = themeControl();
+    control.focus();
+    control.value = theme;
+    control.dispatchEvent(new Event('change', {bubbles: true}));
+    await wait(() => !control.disabled && control.value === theme);
+    assert.equal(document.activeElement, control);
+};
+exports.checkThemeScheme = theme => wait(() => matchMedia(`(prefers-color-scheme: ${theme})`).matches &&
+    document.body.classList.contains('dark') === (theme === 'dark'));
+exports.themeArtwork = async () => {
+    await closePanel();
+    const ui = await ready();
+    const {bytes} = await ui.command({type: 'exportPng'});
+    await openPanel();
+    return require('node:crypto').createHash('sha256').update(Uint8Array.from(bytes)).digest('hex');
+};
+exports.resetTheme = async () => {
+    modal().querySelector('[data-settings-reset]').click();
+    modal().querySelector('[data-settings-reset-confirm]').click();
+    await wait(() => !themeControl().disabled && themeControl().value === 'system');
+};
 async function displayControls() {
     const ui = await ready();
     const item = id => input({kind: 'menuState', id});
@@ -594,4 +622,4 @@ async function authenticSettings({id, rawPath, file, expected}) {
     console.log(`PASS: Settings ${id} ${expected ? 'continued' : 'initial'} four independent visible/hidden default/custom combinations; full snapshot/history/source/split attrs/save bytes/native PNG pixels+bytes`);
     return want;
 }
-module.exports = {displayControls, startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};
+Object.assign(exports, {displayControls, startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal});

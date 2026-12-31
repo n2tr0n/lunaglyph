@@ -20,6 +20,8 @@ function captureGlyphBorders(value) {
     const keys = ['version', 'visible', 'color'];
     const toggles = ['revealSampledGlyph', 'closeFavoritesOnBankSelect'].filter(key => Object.hasOwn(value, key));
     keys.push(...toggles);
+    const hasTheme = Object.hasOwn(value, 'theme');
+    if (hasTheme) keys.push('theme');
     if (Reflect.ownKeys(value).length !== keys.length) {
       throw invalidRecord();
     }
@@ -29,13 +31,15 @@ function captureGlyphBorders(value) {
         throw invalidRecord();
       }
     }
-    const {version, visible, color} = value;
+    const {version, visible, color, theme} = value;
     if (version !== 1 || typeof visible !== 'boolean' || typeof color !== 'string' ||
         !/^#[0-9a-f]{6}$/.test(color) ||
+        (hasTheme && !['system', 'light', 'dark'].includes(theme)) ||
         toggles.some(key => typeof value[key] !== 'boolean')) throw invalidRecord();
     // Missing means enabled, including in preferences saved before this option.
     const settings = {version, visible, color};
     for (const key of toggles) if (!value[key]) settings[key] = false;
+    if (hasTheme && theme !== 'system') settings.theme = theme;
     return settings;
   } catch (error) {
     if (error && error.code === 'GLYPH_BORDER_INVALID') throw error;

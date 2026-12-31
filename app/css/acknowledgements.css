@@ -1,8 +1,8 @@
 /* Modified for LunaGlyph: style the scrollable credits and notices. */
 #third-party-notices {
     min-height: 100%;
-    background: var(--dark-mid-color);
-    color: white;
+    background: var(--app-surface);
+    color: var(--app-text);
 }
 
 header {
@@ -13,7 +13,7 @@ header {
     justify-content: space-between;
     gap: 16px;
     padding: 16px 24px;
-    background: var(--dark-view-color);
+    background: light-dark(#e3e8ef, var(--dark-view-color));
 }
 
 h1 {

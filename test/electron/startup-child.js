@@ -89,6 +89,10 @@ app.whenReady().then(async () => {
         assert.deepEqual(readiness, []);
         assert.deepEqual(welcome.getContentSize(), [720, 600]);
         assert.equal(await welcome.webContents.executeJavaScript('document.title'), 'LunaGlyph');
+        if (expectation.startupTheme) {
+            assert.equal(require('electron').nativeTheme.themeSource, expectation.startupTheme);
+            assert.equal(await welcome.webContents.executeJavaScript(`matchMedia('(prefers-color-scheme: dark)').matches`), true);
+        }
         if (expectation.welcomeSettings) {
             stage = 'opening Settings from Welcome';
             const script = source => welcome.webContents.executeJavaScript(source);
@@ -99,6 +103,16 @@ app.whenReady().then(async () => {
                 while (!await script(source)) await new Promise(resolve => setTimeout(resolve, 20));
             };
             await wait(`!!document.querySelector('${modal} input')`);
+            if (expectation.startupTheme) {
+                assert.equal(await script(`document.querySelector('[data-settings-theme]').value`), expectation.startupTheme);
+                const darkBackground = await script(`getComputedStyle(document.body).backgroundColor`);
+                await script(`(() => {
+                    const theme = document.querySelector('[data-settings-theme]');
+                    theme.value = 'light'; theme.dispatchEvent(new Event('change', {bubbles: true})); return true;
+                })()`);
+                await wait(`!document.querySelector('[data-settings-theme]').disabled && matchMedia('(prefers-color-scheme: light)').matches`);
+                assert.notEqual(await script(`getComputedStyle(document.body).backgroundColor`), darkBackground);
+            }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
             assert.equal(await script(`document.querySelector('main').inert`), true);
             const menu = require('../../app/menu');
@@ -129,6 +143,8 @@ app.whenReady().then(async () => {
                 assert.equal(await script(`document.documentElement.dataset.big5GlyphGuides`), 'false');
                 assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
                     'Current border color #b0e8ff');
+                assert.equal(await script(`document.querySelector('[data-settings-theme]').value`), 'system');
+                assert.equal(require('electron').nativeTheme.themeSource, 'system');
             }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Native launch requests must wait while Settings is open');
             const closing = new Promise(resolve => ipcMain.once('test_welcome_settings_closing', resolve));

@@ -1,4 +1,15 @@
 :root {
+    color-scheme: light dark;
+    --app-surface: light-dark(#f4f5f7, #25282e);
+    --app-text: light-dark(#25282e, #eee);
+    --app-muted: light-dark(#536070, #bdc1c6);
+    --app-border: light-dark(#9aa5b2, #505762);
+    --app-divider: light-dark(#c7cdd5, #3b4049);
+    --app-control: light-dark(#fff, #30343c);
+    --app-hover: light-dark(#e3e8ef, #303134);
+    --app-accent: light-dark(#245f9d, #8ab4f8);
+    --app-error: light-dark(#9b2525, #ffaaaa);
+    --app-warning: light-dark(#805500, #ffd080);
     --mid-color: rgb(208, 208, 208);
     --dark-mid-color: rgb(41, 44, 51);
     --border-color: rgb(165, 165, 165);
@@ -18,10 +29,7 @@ body {
     margin: 0px;
     user-select: none;
     font-family: var(--system-font);
-    color: black;
-}
-body.dark {
-    color: white;
+    color: var(--app-text);
 }
 canvas {
     image-rendering: var(--scaling-type);
@@ -34,11 +42,11 @@ canvas {
 }
 
 ::-webkit-scrollbar-corner {
-    background: var(--dark-view-color);
+    background: light-dark(var(--mid-color), var(--dark-view-color));
 }
 
 ::-webkit-scrollbar-thumb {
     border-radius: 2px;
-    background: rgba(0, 0, 0, 0.4);
+    background: light-dark(#0006, #fff5);
     opacity: 0.5;
 }

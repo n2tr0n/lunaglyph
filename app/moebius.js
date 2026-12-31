@@ -17,6 +17,13 @@ const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1),
 const drawingProfile = win32 && argv.mcp && electron.app.commandLine.getSwitchValue("user-data-dir");
 if (drawingProfile) electron.app.setPath("userData", drawingProfile);
 const prefs = require("./prefs");
+function applyTheme({settings}) {
+    const theme = settings.theme ?? "system";
+    if (electron.nativeTheme.themeSource !== theme) electron.nativeTheme.themeSource = theme;
+}
+const restoreTheme = () => applyTheme(prefs.readGlyphBorderSettings());
+if (electron.app.isReady()) restoreTheme();
+else electron.app.once("ready", restoreTheme);
 const attachingMcp = Object.hasOwn(argv, "mcp-attach");
 if (argv.mcp || attachingMcp) {
     console.log = console.info = console.debug = (...args) => console.error(...args);
@@ -298,7 +305,7 @@ registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]?.nativeActionPending ? null : docs[id], listDocuments: () => Object.values(docs),
     getWelcome: () => welcome,
-    read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings,
+    read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings, settingsCommitted: applyTheme,
     modalChanged(changed) {
         if (changed === welcome) {
             if (!changed.settingsOpen && changed.deferredFiles) {

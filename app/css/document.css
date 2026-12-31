@@ -4,6 +4,7 @@
     --statusbar-height: 22px;
     --preview-width: 300px;
 }
+body { background: light-dark(var(--mid-color), var(--dark-mid-color)); }
 body:has(#preview[hidden]) {
     --preview-width: 0px;
 }
