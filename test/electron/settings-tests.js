@@ -191,6 +191,10 @@ async function resetFlow() {
     assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
     const closeFavorites = panel.querySelector('[data-settings-close-favorites-on-bank-select]');
     assert.ok(closeFavorites?.checked, 'closing Favorites Manager defaults on');
+    const overwrite = panel.querySelector('[data-settings-block-overwrite]');
+    assert.ok(overwrite?.checked, 'block overwrite defaults on');
+    overwrite.click(); await wait(() => !overwrite.disabled && !overwrite.checked);
+    assert.equal(reset.disabled, false, 'the overwrite toggle alone enables Reset');
     closeFavorites.click(); await wait(() => !closeFavorites.disabled && !closeFavorites.checked);
     assert.equal(reset.disabled, false, 'the Favorites toggle alone enables Reset');
     await input({kind: 'rejectNextSettingsWrite'});
@@ -208,7 +212,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false, allowBlockOverwrite: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();

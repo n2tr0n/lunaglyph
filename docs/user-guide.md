@@ -67,15 +67,31 @@ filled shapes. Release to finish a shape or press **Esc** mid-drag to cancel.
 
 With any of these tools, choose **Half Block** in the top bar to paint
 the upper or lower half of a cell. Left-click for foreground, right-click
-for background. Start on spaces: this mode skips characters it can’t
-reshape into blocks.
+for background. Half Block and Blocks can replace characters they cannot
+reshape. To protect existing artwork, turn off **Allow Half Block and Blocks
+to overwrite artwork** under **Settings → Tools**.
 
-Choose **Blocks** in the toolbox for **Horizontal** or **Vertical** stair
-steps. In **Horizontal**, the pointer height sets the thickness of the band.
+Choose **Blocks** in the toolbox for **Auto**, **Horizontal**, **Vertical**, or
+**Triangles**. In **Horizontal** and **Triangles**, the pointer height sets
+the thickness of the band.
 In **Vertical**, the pointer's horizontal position sets the width of the band.
-Use the arrows to choose the edge the paint grows from. In **Horizontal**,
-enable **Half Block Step** to work in one column at a time. This option is
-disabled in **Vertical**.
+Use the arrows to choose the edge the paint grows from. In the horizontal
+modes, enable **Half-width Steps** to work in one column at a time.
+**Auto** chooses Horizontal or Vertical. For **Line**, it updates the choice
+as you move the endpoint. **Freehand** keeps the direction of the first clear
+movement. **Curve** uses Horizontal on shallow sections and Vertical on steep
+ones. Auto reuses the arrow settings for each direction and applies
+**Half-width Steps** only when drawing horizontally.
+If two half steps need different heights that a Big5 glyph cannot represent,
+Blocks uses their shared height on blank cells to keep the edge joined.
+Choose **Freehand** to draw directly, or **Line** to drag from one endpoint
+to the other and release to paint. With **Curve**, drag between the endpoints,
+then drag the bend handle to shape the curve. Left- or right-click away from
+the handle in the artwork, or press **Enter**, to keep the curve. Press **Esc**
+to cancel a staged line or curve.
+Choose **Triangles** to use triangle glyphs with split colours
+where they fit a diagonal edge. On blank cells,
+near-45° strokes snap to joined corners when **Half-width Steps** is off.
 The hover preview shows the sharp glyph. If **Smooth ANSI art** is on,
 the canvas also blends its edges with neighbouring blocks after painting.
 

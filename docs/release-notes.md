@@ -12,7 +12,10 @@ In development.
 - Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
 - Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
-- Paint horizontal and vertical stair steps with the Blocks tool.
+- Paint stair steps freehand, along lines, or along curves with the Blocks tool. Use Triangles for joined corners and split-colour diagonal edges.
+- Use Auto in Blocks to choose horizontal or vertical stair steps, including both directions along one curve.
+- Blocks previews respond faster, and Half-width Steps uses a regular step to close gaps on blank cells.
+- Half Block and Blocks can overwrite existing artwork. Turn this off under Settings → Tools.
 - Fixed poor performance with ANSI smoothing enabled.
 - Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
 - Save As can overwrite an existing ANSI file after confirmation.

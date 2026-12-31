@@ -19,9 +19,13 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
     const controls = () => root ? [...root.querySelectorAll('input,select,button')].filter(node => !node.disabled && node.getClientRects().length) : [];
     const revealSampledGlyph = () => client.snapshot()?.settings.revealSampledGlyph !== false;
     const closeFavoritesOnBankSelect = () => client.snapshot()?.settings.closeFavoritesOnBankSelect !== false;
+    const allowBlockOverwrite = () => {
+        const snapshot = client.snapshot();
+        return !!snapshot && snapshot.settings.allowBlockOverwrite !== false;
+    };
     const isDefaultSettings = settings => settings?.visible === DEFAULT_GLYPH_BORDERS.visible &&
         settings?.color === DEFAULT_GLYPH_BORDERS.color && !settings.theme &&
-        settings.revealSampledGlyph !== false && settings.closeFavoritesOnBankSelect !== false;
+        settings.revealSampledGlyph !== false && settings.closeFavoritesOnBankSelect !== false && settings.allowBlockOverwrite !== false;
     const focusResetAction = () => {
         const reset = panel?.querySelector('[data-settings-reset]');
         (reset && !reset.disabled ? reset : panel?.querySelector('input:not(:disabled)') || root)?.focus({preventScroll: true});
@@ -34,6 +38,9 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             panel.querySelector('[data-settings-borders]').checked = snapshot.settings.visible;
             panel.querySelector('[data-settings-reveal-sampled-glyph]').checked = revealSampledGlyph();
             panel.querySelector('[data-settings-close-favorites-on-bank-select]').checked = closeFavoritesOnBankSelect();
+            panel.querySelector('[data-settings-block-overwrite]').checked = allowBlockOverwrite();
+            panel.querySelector('#big5-settings-block-overwrite-help').textContent = allowBlockOverwrite() ?
+                'Strokes can replace text and glyphs that get in the way.' : 'Strokes skip text and glyphs they cannot reshape.';
             const swatch = panel.querySelector('[data-settings-swatch]');
             swatch.style.backgroundColor = snapshot.settings.color;
             swatch.setAttribute('aria-label', `Current border color ${snapshot.settings.color}`);
@@ -169,7 +176,9 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
                 <section aria-labelledby="big5-settings-tools"><h2 class="gbp-eyebrow" id="big5-settings-tools">TOOLS</h2>
                 <label class="big5-settings-toggle"><input type="checkbox" data-settings-reveal-sampled-glyph aria-describedby="big5-settings-reveal-help">Eyedropper: Show glyph in bank</label>
                 <p id="big5-settings-reveal-help">Switches to Select/Text and highlights the glyph you click.</p>
-                <label class="big5-settings-toggle"><input type="checkbox" data-settings-close-favorites-on-bank-select>Close Favorites Manager after selecting a bank</label></section>
+                 <label class="big5-settings-toggle"><input type="checkbox" data-settings-close-favorites-on-bank-select>Close Favorites Manager after selecting a bank</label>
+                 <label class="big5-settings-toggle"><input type="checkbox" data-settings-block-overwrite aria-describedby="big5-settings-block-overwrite-help">Allow Half Block and Blocks to overwrite artwork</label>
+                 <p id="big5-settings-block-overwrite-help"></p></section>
                 <section aria-labelledby="big5-settings-appearance"><h2 class="gbp-eyebrow" id="big5-settings-appearance">APPEARANCE</h2>
                 <label class="big5-settings-toggle">Theme <select data-settings-theme>
                     <option value="system">Follow OS theme</option><option value="light">Light</option><option value="dark">Dark</option>
@@ -182,6 +191,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             panel.querySelector('[data-settings-borders]').addEventListener('change', event => setVisible(event.target.checked));
             panel.querySelector('[data-settings-reveal-sampled-glyph]').addEventListener('change', event => setBoolean('revealSampledGlyph', event.target.checked));
             panel.querySelector('[data-settings-close-favorites-on-bank-select]').addEventListener('change', event => setBoolean('closeFavoritesOnBankSelect', event.target.checked));
+            panel.querySelector('[data-settings-block-overwrite]').addEventListener('change', event => setBoolean('allowBlockOverwrite', event.target.checked));
             panel.querySelector('[data-settings-theme]').addEventListener('change', event => setPreference('theme', event.target.value));
             panel.querySelector('[data-settings-color]').addEventListener('click', chooseColor);
             panel.querySelector('[data-settings-close]').addEventListener('click', close);
@@ -231,7 +241,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             });
         return work;
     }
-    return {open, close, setVisible, publish, revealSampledGlyph, closeFavoritesOnBankSelect, isOpen: () => !!root || opening,
+    return {open, close, setVisible, publish, revealSampledGlyph, closeFavoritesOnBankSelect, allowBlockOverwrite, isOpen: () => !!root || opening,
         isPending: () => opening || settingsPending || resetConfirming || !!picker?.isPending(),
         setSampleRenderer(fn) { renderSample = fn; picker?.setSampleRenderer(fn); },
         idle: async () => { await openingTask; await work; await picker?.idle(); await client.idle(); await closingTask; },

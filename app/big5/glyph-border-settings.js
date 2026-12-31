@@ -18,7 +18,7 @@ function captureGlyphBorders(value) {
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw invalidRecord();
     const keys = ['version', 'visible', 'color'];
-    const toggles = ['revealSampledGlyph', 'closeFavoritesOnBankSelect'].filter(key => Object.hasOwn(value, key));
+    const toggles = ['revealSampledGlyph', 'closeFavoritesOnBankSelect', 'allowBlockOverwrite'].filter(key => Object.hasOwn(value, key));
     keys.push(...toggles);
     const hasTheme = Object.hasOwn(value, 'theme');
     if (hasTheme) keys.push('theme');

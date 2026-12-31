@@ -582,6 +582,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork, viewport: elements.viewport});
+    const blocksPathView = require("./blocks-path-view").createBlocksPathView({
+        layer: $("editing_layer"), toolbar: $("toolbar"), showArtwork: previewView.showStairPath,
+        previewPath: (...args) => session.previewBlocksPath(...args),
+        getContext: () => {
+            const {state} = session.snapshot();
+            return {state, baseRender: displayedArtwork?.state === state ? displayedArtwork : previewView.committedArtwork()};
+        }
+    });
     let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
     let halfBlockShapeView = null, halfBlockShapeColumns = null, halfBlockShapeVisible = false;
     function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
@@ -597,12 +605,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             const choice = shape ? panel.captureShapeHalfBlockChoice() : null;
             const before = {state: status.state, cursor: status.cursor, selection: status.selection, rectangle: status.rectangle};
             const outcome = shape ? require('./half-block-shape-edit').planHalfBlockShape(before, {family: 'Line', origin: {x: request.x, hy: request.hy},
-                endpoint: {x: request.x, hy: request.hy}, color: request.color}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
+                 endpoint: {x: request.x, hy: request.hy}, color: request.color,
+                 overwrite: settingsShell.allowBlockOverwrite()}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
             halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state &&
                 (shape ? !!choice?.allowed() && !session.snapshot().line : !!panel?.captureHalfBlockChoice()?.allowed()) && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
     const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(desktopClipboard),
+        allowBlockOverwrite: settingsShell.allowBlockOverwrite,
         canPatchText: before => displayedArtwork?.state === before,
         halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status, textPatch) {
@@ -932,7 +942,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         elements.canvas_container.addEventListener("wheel", referenceWheel, {passive: false});
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getBrushSize: () => drawBrushSize,
-            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+             getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+             previewBlocksPath: blocksPathView.show, clearBlocksPath: blocksPathView.clear,
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }
                 const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
@@ -980,7 +991,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         window.addEventListener("unload", () => {
               resizeDialog.dispose();
              elements.canvas_container.removeEventListener("wheel", referenceWheel);
-             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); blocksPathView.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         const localDrawing = createDrawingApi();
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
@@ -997,7 +1008,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                     authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() && (!floating || !!status.preview) &&
                     (!selectionStarts.has(type) || selectionStartAllowed()) && (type !== "showResizeCanvas" || resizeAllowed())};
             },
-             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await blocksPathView.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 
     function createDrawingApi() {

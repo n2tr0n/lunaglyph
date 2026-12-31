@@ -534,6 +534,12 @@ body:not(.dark) #big5-draw-controls #big5-draw-brush-size button { filter: brigh
 #big5-blocks-controls label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 #big5-blocks-controls button:disabled, #big5-blocks-controls label:has(:disabled) { opacity: .5; }
 #big5-blocks-controls .big5-draw-segments { max-width: 100%; }
+.big5-blocks-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#big5-blocks-curve-guide { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+#big5-blocks-curve-guide path { fill: none; stroke: #a8d6e7; stroke-opacity: .65; stroke-dasharray: 3 4; }
+#big5-blocks-curve-guide .big5-curve-endpoint { fill: #a8d6e7; stroke: #253039; }
+#big5-blocks-curve-guide .big5-curve-handle { fill: #253039; stroke: #b5eaff; stroke-width: 1.5; }
+#big5-blocks-curve-hint { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); z-index: 26; pointer-events: none; padding: 4px 9px; border-radius: 4px; background: #25282e; color: #e1e6ea; font: 12px sans-serif; white-space: nowrap; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-pending::after { content: ''; position: absolute; bottom: 1px; left: 35%; right: 35%; border-bottom: 2px solid #c8a535; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-inactive { opacity: .4; }
 .big5-draw-separator { height: 24px; border-left: 1px solid #7777; }

@@ -10,7 +10,8 @@ const {createToolState} = require("./tool-state");
 const {createToolboxView, TOOLBOX_TOOLS} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {createBlocksBarView} = require("./blocks-bar-view");
-const {stairAvailable} = require("./stair-step");
+const {isHorizontal, stairAvailable} = require("./stair-step");
+const {isTriangleGlyph} = require("./blocks-triangles");
 const {halfBlockAvailability} = require("./half-block-edit");
 const {feedbackExplanation} = require('./notification-catalog');
 function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, pendingFill = () => null, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
@@ -86,11 +87,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
-    let halfBlockStep = false;
-    const blocksEdges = {h: "bottom", v: "left"};
+    let blocksPath = "freehand";
+    const blocksEdges = {h: "bottom", v: "left", "horizontal-triangles": "bottom"};
+    const blocksSteps = {h: false, "horizontal-triangles": false};
+    const blocksStepMode = () => blocksMode === "auto" ? "h" : blocksMode;
+    const horizontalBlocksAvailable = stairAvailable(profile, rendering.geometryVersion, "bottom");
+    const verticalBlocksAvailable = stairAvailable(profile, rendering.geometryVersion, "left");
     const blocksAvailable = {
-        h: stairAvailable(profile, rendering.geometryVersion, "bottom"),
-        v: stairAvailable(profile, rendering.geometryVersion, "left")
+        h: horizontalBlocksAvailable,
+        v: verticalBlocksAvailable,
+        auto: horizontalBlocksAvailable && verticalBlocksAvailable,
+        "horizontal-triangles": horizontalBlocksAvailable && profile.entries().some(entry => entry.width === 2 && isTriangleGlyph(entry.unicode))
     };
     let blocksMode = !blocksAvailable.h && blocksAvailable.v ? "v" : "h";
     const toolboxOrder = TOOLBOX_TOOLS.filter(([id]) => id !== "blocks" || blocksAvailable[blocksMode]);
@@ -115,9 +122,15 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onMode: mode => requestTool(`blocks-${mode}`),
         onEdge: edge => {
             const mode = blocksMode;
-            changeDrawing(() => { blocksEdges[mode] = edge; }, () => getTool() === `blocks-${mode}`);
+            const orientation = mode === "auto" ? (isHorizontal(edge) ? "h" : "v") : mode;
+            changeDrawing(() => { blocksEdges[orientation] = edge; }, () => getTool() === `blocks-${mode}`);
         },
-        onStep: step => changeDrawing(() => { halfBlockStep = step; }, () => getTool() === "blocks-h")
+        onStep: step => {
+            const mode = blocksMode;
+            const orientation = blocksStepMode();
+            changeDrawing(() => { blocksSteps[orientation] = step; }, () => Object.hasOwn(blocksSteps, orientation) && getTool() === `blocks-${mode}`);
+        },
+        onPath: path => changeDrawing(() => { blocksPath = path; }, blocksTool)
     });
     const lineControls = make("div", "big5-line-controls", null, typing);
     const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
@@ -139,7 +152,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled,
                 blocksDisabled: !Object.values(blocksAvailable).some(Boolean), busy: transitionWork.size > 0, shapeStyles});
         }
-        blocksView.update({mode: blocksMode, edge: blocksEdges[blocksMode], step: halfBlockStep, available: blocksAvailable,
+        const activeEdges = blocksMode === "auto" ? [blocksEdges.h, blocksEdges.v] : [blocksEdges[blocksMode]];
+        blocksView.update({mode: blocksMode, activeEdges, step: !!blocksSteps[blocksStepMode()], path: blocksPath,
+            available: blocksAvailable,
             allowed: blocksTool() && toolAllowed() && !transitionWork.size && status?.selectionMode === "unit"});
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
@@ -579,7 +594,10 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         if (mode ? !blocksAvailable[mode] : !halfBlockAvailability(profile).available) return null;
         const generation = transitionGeneration, colors = typingColors(), epoch = status.documentEpoch, drawing = drawingGeneration;
         return {...colors, profileHash: profile.fingerprint,
-            ...(mode && {stair: {edge: blocksEdges[mode], step: mode === "h" && halfBlockStep}}),
+            ...(mode && {path: blocksPath, stair: {
+                edge: blocksEdges[blocksStepMode()], step: !!blocksSteps[blocksStepMode()], triangles: mode === "horizontal-triangles"
+            }}),
+            ...(mode === "auto" && {verticalStair: {edge: blocksEdges.v, step: false}}),
             allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch &&
                 getTool() === tool && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
     },

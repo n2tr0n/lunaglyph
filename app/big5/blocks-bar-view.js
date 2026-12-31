@@ -1,12 +1,12 @@
 "use strict";
-function createBlocksBarView({root, onMode, onEdge, onStep}) {
+function createBlocksBarView({root, onMode, onEdge, onStep, onPath}) {
     root.className = "big5-drawing-bar";
-    const group = label => {
+    const group = (label, parent = root) => {
         const node = document.createElement("div");
         node.className = "big5-draw-segments";
         node.setAttribute("role", "group");
         node.setAttribute("aria-label", label);
-        root.append(node);
+        parent.append(node);
         return node;
     };
     const button = (parent, id, text, action) => {
@@ -18,9 +18,19 @@ function createBlocksBarView({root, onMode, onEdge, onStep}) {
         parent.append(node);
         return node;
     };
-    const modes = group("Blocks mode");
-    const modeButtons = [["h", "Horizontal"], ["v", "Vertical"]]
-        .map(([id, label]) => [id, button(modes, id, label, () => onMode(id))]);
+    const modes = document.createElement("div");
+    modes.className = "big5-blocks-modes";
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "Blocks mode");
+    root.append(modes);
+    const orientation = group("Stair step orientation", modes);
+    const triangles = group("Triangle mode", modes);
+    const modeButtons = [["auto", "Auto"], ["h", "Horizontal"], ["v", "Vertical"], ["horizontal-triangles", "Triangles"]]
+        .map(([id, label]) => [id, button(id === "horizontal-triangles" ? triangles : orientation, id, label, () => onMode(id))]);
+    modeButtons[0][1].title = "Choose Horizontal or Vertical from the start of the drag.";
+    const paths = group("Blocks path");
+    const pathButtons = [["freehand", "Freehand"], ["line", "Line"], ["curve", "Curve"]]
+        .map(([id, text]) => [id, button(paths, id, text, () => onPath(id))]);
     const edges = group("Paint direction");
     const edgeButtons = [["bottom", "↑"], ["top", "↓"], ["left", "→"], ["right", "←"]]
         .map(([edge, arrow]) => {
@@ -34,22 +44,28 @@ function createBlocksBarView({root, onMode, onEdge, onStep}) {
     checkbox.id = "big5-blocks-step";
     checkbox.type = "checkbox";
     checkbox.onchange = () => onStep(checkbox.checked);
-    label.append(checkbox, "Half Block Step");
+    label.append(checkbox, "Half-width Steps");
     root.append(label);
-    return {update({mode, edge, step, allowed, available}) {
+    return {update({mode, activeEdges, step, path, allowed, available}) {
         for (const [id, node] of modeButtons) {
             node.disabled = !allowed || !available[id];
             node.setAttribute("aria-pressed", String(mode === id));
         }
         for (const [id, node] of edgeButtons) {
-            node.hidden = mode === "v" ? id === "top" || id === "bottom" : id === "left" || id === "right";
+            const vertical = id === "left" || id === "right";
+            node.hidden = mode !== "auto" && vertical !== (mode === "v");
             node.disabled = !allowed;
-            node.setAttribute("aria-pressed", String(edge === id));
+            node.setAttribute("aria-pressed", String(activeEdges.includes(id)));
         }
-        const supportsStep = mode === "h";
+        for (const [id, node] of pathButtons) {
+            node.disabled = !allowed;
+            node.setAttribute("aria-pressed", String(path === id));
+        }
+        const supportsStep = mode !== "v";
         checkbox.checked = supportsStep && step;
         checkbox.disabled = !allowed || !supportsStep;
-        label.title = supportsStep ? "" : "Half Block Step is available in Horizontal mode only.";
+        label.title = mode === "auto" ? "Applies when Auto chooses Horizontal." :
+            supportsStep ? "" : "Available in the horizontal modes.";
     }};
 }
 

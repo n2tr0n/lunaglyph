@@ -21,7 +21,7 @@ function fillPointFromPointer(event, element, state) {
 }
 function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, selectNamedBank = () => {}, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
-}, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, onDrawingShortcut = () => {}, pendingSelectionStart = () => null, artworkInputBlocked = () => false}) {
+}, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, previewBlocksPath, clearBlocksPath, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, onDrawingShortcut = () => {}, pendingSelectionStart = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
     const sink = document.createElement("textarea");
     sink.id = "big5-text-input"; sink.dataset.big5InputOwned = "true";
@@ -480,7 +480,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     const windowPointerMove = event => { trackMousePosition(event); if (halfBlock.pointerMove(event)) return; if (line && event.pointerId === line.id) moveLine(event); if (freehand && event.pointerId === freehand.id) moveFreehand(event); };
     const windowMouseMove = event => { if (halfBlock.mouseMove(event)) return; if (line?.pointerType === "mouse") moveLine(event); if (freehand?.pointerType === "mouse") moveFreehand(event); };
     const windowPointerUp = event => { if (halfBlock.pointerUp(event)) return; if (fillGesture === event.pointerId) fillGesture = null; if (line && event.pointerId === line.id) commitLine(event); if (sampleGesture === event.pointerId) sampleGesture = null; if (freehand && event.pointerId === freehand.id && event.button === freehand.button) finishFreehand(); };
-    const leaveArtwork = () => { halfBlock.leave(); shapeHover = null; clearHalfBlockPreview(); clearHover(); cancelLine(); if (freehand) finishFreehand(); };
+    const leaveArtwork = () => { halfBlock.pointerLeave(); shapeHover = null; clearHalfBlockPreview(); clearHover(); cancelLine(); if (freehand) finishFreehand(); };
     const shiftMove = async action => {
         const status = snapshot();
         const {moveCursor} = require("./edit-cursor"), {unitAt} = require("./model");
@@ -678,6 +678,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         }
     };
     const keyUp = event => {
+        halfBlock.keyUp(event);
         const code = event.code || event.key;
         suppressedRepeats.delete(code);
         gestureModifiers.delete(code);
@@ -713,14 +714,18 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     const windowBlur = () => { suppressedRepeats.clear(); gestureModifiers.clear(); blur(); };
     const halfBlock = require('./half-block-input').createHalfBlockInput({element, snapshot, command, getChoice: getHalfBlockChoice, getBrushSize,
         captureOwner: captureLineOwner, isBlocked: () => disposed || compositionActive || quarantined || artworkInputBlocked() || !!drag || !!freehand || !!freehandWork || !!line || !!lineWork || !!fillBusy,
-        onPreview: previewHalfBlock, onClearPreview: clearHalfBlockPreview, focusArtwork: () => { clear(); release(); shiftContext = null; sink.focus({preventScroll:true}); }});
+        onPreview: previewHalfBlock, onClearPreview: clearHalfBlockPreview, onPathPreview: previewBlocksPath, onClearPath: clearBlocksPath,
+        focusArtwork: () => { clear(); release(); shiftContext = null; sink.focus({preventScroll:true}); }});
     const contextmenu = event => { if (halfBlock.contextmenu(event)) return; if ((blinkTool() || shapeHalfTool()) && event.button === 2) event.preventDefault(); };
+    const viewport = element.closest("#viewport");
+    const viewportPointerDown = event => { if (event.target === viewport) halfBlock.clickOutside(event); };
     const listeners = [[element, "contextmenu", contextmenu], [element, "mousedown", click], [element, "pointerdown", pointerDown], [element, "pointermove", pointerMove], [element, "mousemove", mouseMove],
         [element, "pointerup", pointerUp], [element, "pointercancel", cancelPointer], [element, "lostpointercapture", cancelPointer],
         [element, "pointerleave", leaveArtwork], [element, "mouseleave", clearHover], [window, "pointermove", windowPointerMove], [window, "mousemove", windowMouseMove], [window, "pointerup", windowPointerUp],
         [document, "keydown", key], [document, "keyup", keyUp, true], [sink, "beforeinput", before], [sink, "input", input],
         [sink, "compositionstart", start], [sink, "compositionupdate", update], [sink, "compositionend", end],
         [sink, "blur", blur], [window, "blur", windowBlur], [sink, "paste", paste], [sink, "drop", disabled]];
+    if (viewport) listeners.push([viewport, "pointerdown", viewportPointerDown]);
     for (const [target, type, listener, capture] of listeners) target.addEventListener(type, listener, capture);
     async function idle() { await interactions; await freehandPending; await linePending; await halfBlock.idle(); }
     async function drawGesture({points, button = "primary", shift = false}) {
@@ -749,6 +754,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             pointerDown(events[0], true);
             if (!preview) for (const event of events.slice(1)) pointerMove(event, true);
             pointerUp({...events[preview ? 0 : events.length - 1], buttons: 0}, true);
+            halfBlock.applyPath();
             await idle();
             const completed = (await Promise.all(results)).filter(Boolean);
             if (!completed.length) fail("GESTURE_NOT_APPLIED", "The current tool or selection could not use this gesture");

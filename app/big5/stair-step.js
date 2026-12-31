@@ -13,12 +13,14 @@ const isEditableStairGlyph = glyph => glyph !== "￣" && acceptsStairGlyph(glyph
 function captureStairOptions(options) {
     if (!options || isProxy(options) || ![Object.prototype, null].includes(Object.getPrototypeOf(options))) fail("INVALID_COMMAND", "Expected Stair Step options");
     const fields = Object.getOwnPropertyDescriptors(options);
-    if (Reflect.ownKeys(fields).length !== 2 || !["edge", "step"].every(key => fields[key]?.enumerable && Object.hasOwn(fields[key], "value"))) {
+    const keys = Object.hasOwn(fields, "triangles") ? ["edge", "step", "triangles"] : ["edge", "step"];
+    if (Reflect.ownKeys(fields).length !== keys.length || !keys.every(key => fields[key]?.enumerable && Object.hasOwn(fields[key], "value"))) {
         fail("INVALID_COMMAND", "Invalid Stair Step fields");
     }
     const {edge, step} = {edge: fields.edge.value, step: fields.step.value};
     if (!["top", "bottom", "left", "right"].includes(edge) || typeof step !== "boolean") fail("INVALID_COMMAND", "Invalid Stair Step edge or increment");
-    return freeze({edge, step});
+    if (fields.triangles && typeof fields.triangles.value !== "boolean") fail("INVALID_COMMAND", "Invalid Triangles setting");
+    return freeze({edge, step, ...(fields.triangles && {triangles: fields.triangles.value})});
 }
 
 function stairRepertoire(profile, geometryVersion) {
@@ -66,13 +68,18 @@ function stairPaint(profile, geometryVersion, options, target, ownerX, previous)
     if (previous && previous.depths[part] >= closest) return {unchanged: true};
     const depths = previous ? [...previous.depths] : [0, 0];
     depths[part] = closest;
+    return {depths, paint: stairPixels(edge, step, depths), candidates: step ? repertoire : axis, axis};
+}
+
+function stairPixels(edge, step, depths) {
+    const h = isHorizontal(edge), forward = edge === "top" || edge === "left";
     const paint = new Uint8Array(400);
     for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) {
         const depth = depths[step ? Math.floor((h ? x : y) / 10) : 0];
         const coordinate = h ? y : x;
         if (forward ? coordinate < depth : coordinate >= 20 - depth) paint[y * 20 + x] = 1;
     }
-    return {depths, paint, candidates: step ? repertoire : axis};
+    return paint;
 }
 
 function validateStairPixels({hy, pixelX, pixelY}) {
@@ -82,4 +89,13 @@ function validateStairPixels({hy, pixelX, pixelY}) {
     }
 }
 
-module.exports = {isEditableStairGlyph, captureStairOptions, isHorizontal, stairAvailable, stairPaint, validateStairPixels};
+function captureStairTangent(value) {
+    if (!Array.isArray(value) || isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype) fail("INVALID_COMMAND", "Invalid Stair Step tangent");
+    const fields = Object.getOwnPropertyDescriptors(value);
+    const dx = fields[0]?.value, dy = fields[1]?.value;
+    if (Reflect.ownKeys(fields).length !== 3 || fields.length.value !== 2 ||
+        !Number.isFinite(dx) || !Number.isFinite(dy) || Math.max(Math.abs(dx), Math.abs(dy)) !== 1) fail("INVALID_COMMAND", "Invalid Stair Step tangent");
+    return [dx, dy];
+}
+
+module.exports = {isEditableStairGlyph, captureStairOptions, isHorizontal, stairAvailable, stairPaint, stairPixels, validateStairPixels, captureStairTangent};

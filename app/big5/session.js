@@ -24,7 +24,7 @@ const {halfBlockCommands, captureHalfBlockCommand, captureHalfBlockPreview} = re
 const {createHalfBlockCoordinator} = require("./session-half-block");
 const {planBlockRuns, planRecolor} = require("./local-drawing-edit");
 
-function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true, canPatchText = () => false}) {
+function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true, allowBlockOverwrite = () => false, canPatchText = () => false}) {
     if (defaultBundle) ({profile, rendering, renderer} = defaultBundle);
     const resources = Object.freeze({profile, rendering, renderer});
     let revision = 0;
@@ -75,8 +75,8 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     const freehandCoordinator = createFreehandCoordinator({getHistory: () => history, getProfile: () => profile,
         getRenderer: () => renderer, getEpoch: () => documentEpoch, publish, feedback});
     const halfBlockCoordinator = createHalfBlockCoordinator({getHistory: () => history, getProfile: () => profile,
-        getRenderer: () => renderer, getEpoch: () => documentEpoch, getResources: () => resources,
-        inputAllowed: halfBlockInputAllowed, publish, feedback, guard({admission = false} = {}) {
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, getResources: () => resources, getDisplay: () => display,
+        allowBlockOverwrite, inputAllowed: halfBlockInputAllowed, publish, feedback, guard({admission = false} = {}) {
             requireUsable();
             if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
             selectionCoordinator.guard("stampEncoded");
@@ -84,7 +84,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             if (freehandCoordinator.hasStroke() || lineCoordinator.hasLine()) fail("SESSION_BUSY", "Another drawing gesture owns artwork");
         }});
     const lineCoordinator = createLineCoordinator({getHistory: () => history, getProfile: () => profile,
-        getRenderer: () => renderer, getEpoch: () => documentEpoch, inputAllowed: lineInputAllowed, publish, feedback, guard({admission = true} = {}) {
+        getRenderer: () => renderer, getEpoch: () => documentEpoch, allowBlockOverwrite, inputAllowed: lineInputAllowed, publish, feedback, guard({admission = true} = {}) {
             requireUsable();
             if (admission && destructivePending) fail("SESSION_BUSY", "Document replacement is pending");
             selectionCoordinator.guard("stampEncoded");
@@ -581,7 +581,8 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
     function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
-    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, snapshot, activeResources,
+    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock,
+        previewBlocksPath: halfBlockCoordinator.previewPath, snapshot, activeResources,
         beginArtworkGroup: () => history.beginGroup(), revision: () => revision,
         async activate(candidate) {
         cancelFill();
