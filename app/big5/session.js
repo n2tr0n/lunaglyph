@@ -144,19 +144,40 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     async function saveActive(command) {
         requireUsable();
         const ordinary = command.type === "save";
-        const destination = command.destination !== undefined ? command.destination :
+        let destination = command.destination !== undefined ? command.destination :
             (ordinary ? savePath() : null) || (command.chooseDestination ? await command.chooseDestination() : null);
         if (!destination) return {ok: true, changed: false, canceled: true};
         const captured = history.snapshot(), state = captured.state;
         const extension = typeof destination === "string" ? path.extname(destination).toLowerCase() : "";
         if (extension !== ".ans") fail("INVALID_EXTENSION", "Choose an .ans file for Big5 ANSI.");
-        const replacing = ordinary && ansiBacking?.path === path.resolve(destination);
-        if (replacing && !history.isDirty()) return {ok: true, changed: false, path: ansiBacking.path};
+        let replacing = ordinary && ansiBacking?.path === path.resolve(destination);
+        let checkOnly = replacing && !history.isDirty();
         if (!ansiDefaults) fail("ANSI_RESOURCES", "Big5 ANSI save requires LunaGlyph’s packaged default configuration.");
         saving = true; publish();
         try {
-            const saved = await io.saveAnsi({state, defaults: ansiDefaults, destination,
-                ...(replacing && {expectedSha256: ansiBacking.sha256, expectedCanonicalPath: ansiBacking.canonicalPath})});
+            let expectedSha256 = replacing ? ansiBacking.sha256 : undefined;
+            let saved;
+            while (!saved) {
+                try {
+                    saved = await io.saveAnsi({state, defaults: ansiDefaults, destination,
+                        expectedSha256, checkOnly, expectedCanonicalPath: replacing ? ansiBacking.canonicalPath : undefined});
+                } catch (error) {
+                    if (!replacing || !command.confirmOverwrite || !error.conflictingSha256 || error.cleanupError) throw error;
+                    const choice = await command.confirmOverwrite(destination);
+                    if (choice === "overwrite") {
+                        expectedSha256 = error.conflictingSha256;
+                    } else if (choice === "saveAs") {
+                        destination = await command.chooseDestination?.();
+                        if (!destination) return {ok: true, changed: false, canceled: true};
+                        replacing = false;
+                        expectedSha256 = undefined;
+                    } else {
+                        return {ok: true, changed: false, canceled: true};
+                    }
+                    checkOnly = false;
+                }
+            }
+            if (saved.unchanged) return {ok: true, changed: false, path: saved.path};
             history.markSaved(captured);
             // A new stroke can start while the captured document is saving.
             liveDirty = null;
@@ -202,7 +223,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
                 // before activation; failure retains the legitimate saved work.
                 if (confirmation.saved) {
                     candidates.delete(candidate);
-                    candidate = await prepareOpenCandidate(file, kind);
+                    candidate = await prepareOpenCandidate(command.type === "revert" ? savePath() : file, kind);
                     if (revision !== candidates.get(candidate).revision) fail("INVALID_LIFECYCLE", "Work changed during preparation");
                 }
                 return {...activateCandidate(candidate, revision), ...(confirmation.saved && {confirmationSave: confirmation.saved})};
@@ -358,8 +379,8 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             if (!allowed.has(type.value)) fail("UNSUPPORTED_COMMAND", "Unsupported experimental command");
             if (type.value === "blockRuns" || type.value === "recolor") command = structuredClone(command);
             if (saveCommands.includes(type.value)) {
-                const {destination, chooseDestination} = command;
-                command = {type: type.value, destination, chooseDestination};
+                const {destination, chooseDestination, confirmOverwrite} = command;
+                command = {type: type.value, destination, chooseDestination, confirmOverwrite};
             }
             if (type.value === "resizeCanvas") {
                 const fields = Object.getOwnPropertyDescriptors(command);

@@ -660,6 +660,40 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 artwork?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1}));
         return ["save", "cancel", "discard"][response];
     }
+    async function confirmOverwrite(destination) {
+        const dialog = document.createElement("dialog");
+        dialog.id = "big5-save-conflict";
+        dialog.setAttribute("aria-labelledby", "big5-save-conflict-title");
+        dialog.setAttribute("aria-describedby", "big5-save-conflict-message");
+        dialog.innerHTML = `
+            <header id="big5-save-conflict-title">LunaGlyph</header>
+            <form method="dialog">
+                <p id="big5-save-conflict-message"></p>
+                <footer>
+                    <button value="overwrite">Overwrite</button>
+                    <button value="saveAs">Save As…</button>
+                    <button value="cancel" autofocus>Cancel</button>
+                </footer>
+            </form>`;
+        dialog.querySelector("p").textContent = `“${path.basename(destination)}” changed since you last opened, or saved it.`;
+        dialog.returnValue = "cancel";
+        dialog.addEventListener("keydown", event => {
+            event.stopPropagation();
+            if (event.key === "Escape" || event.key === "Enter") {
+                input?.suppressKeyRepeats([event.code || event.key]);
+                if (event.repeat) event.preventDefault();
+            }
+        });
+        document.body.append(dialog);
+        try {
+            return await nativeDialog(async () => {
+                const closed = new Promise(resolve => dialog.addEventListener("close", resolve, {once: true}));
+                dialog.showModal();
+                await closed;
+                return dialog.returnValue;
+            });
+        } finally { dialog.remove(); }
+    }
     function command(cmd, fillOwned, expectedPreview) {
         // Routing is itself part of capture: never read a caller's type getter
         // or Proxy before deciding which strict local command family owns it.
@@ -848,7 +882,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             }
             return;
         }
-        const result = await command(cmd);
+        const result = await command(!fromApi && (documentChanges.has(cmd.type) || cmd.type === "save") ?
+            {...cmd, confirmOverwrite} : cmd);
         if (cmd.type === "close" && result.closed) {
             // Keep this window authorized until captured navigation is durable.
             // Closing the document first prevents new artist navigation meanwhile.

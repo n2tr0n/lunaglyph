@@ -146,10 +146,13 @@ In the top bar with **Draw**, **Line**, **Rectangle** or **Ellipse**:
 **Big5 ANSI (`.ans`)** is the only editable format. It preserves character
 codes, colours and blink on each side. Reopening starts a new undo history.
 
-- **File → Save** updates the current file or asks for a name.
+- **File → Save** updates the current file or asks for a name. If another
+  app changes the file, choose **Overwrite**, **Save As…**, or **Cancel**.
+  If the file is missing but its original folder is still available, Save
+  recreates it there.
 - **File → Save As…** switches to a new file. Choose an unused name.
   Use it after recovery of an incomplete Big5 character or if the original
-  changed, is a symbolic link or has external SAUCE metadata. The original
+  is a symbolic link or has external SAUCE metadata. The original
   keeps its metadata; the new file omits author details and comments.
 - **File → Export PNG…** writes a still image to an unused filename.
   Place or cancel any floating block first. Blinking characters appear

@@ -402,6 +402,38 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 #big5-resize-dialog [role="alert"] { color: var(--app-error); max-width: 26ch; }
 #big5-resize-dialog [role="alert"]:empty { margin: 0; }
 #big5-resize-dialog footer { display: flex; gap: 8px; justify-content: flex-end; }
+#big5-save-conflict {
+    box-sizing: border-box;
+    width: min(28rem, calc(100vw - 32px));
+    padding: 0;
+    color: var(--app-text);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 10px;
+}
+#big5-save-conflict::backdrop { background: #0006; }
+#big5-save-conflict header {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--app-border);
+    font-weight: 600;
+    text-align: left;
+}
+#big5-save-conflict form { padding: 24px 16px 20px; text-align: center; }
+#big5-save-conflict p {
+    max-width: 30ch;
+    margin: 0 auto 20px;
+    line-height: 1.5;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+#big5-save-conflict footer {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    max-width: 21rem;
+    margin: auto;
+}
+#big5-save-conflict button { min-height: 36px; }
 .big5-attribute-cross {
     --swatch: min(20px, (100vw - 48px) / 17, (100vh - 48px) / 17);
     position: relative;

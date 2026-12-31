@@ -157,7 +157,7 @@ test("failed staged Open or Save leaves existing artwork, context and history in
     hooks.beforePaint = () => { throw Error("paint failed"); };
     assert.equal((await s.dispatch(open(alternate))).ok, false);
     hooks.beforePaint = null;
-    await fs.unlink(active);
+    await fs.writeFile(active, "External change");
     assert.equal((await s.dispatch(open(alternate, async () => "save"))).error.code, "ANSI_DESTINATION_CHANGED");
     assert.equal((await s.dispatch(open(alternate, async () => "cancel"))).canceled, true);
     assert.deepEqual(s.snapshot(), before);
