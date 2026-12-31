@@ -599,7 +599,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             const outcome = shape ? require('./half-block-shape-edit').planHalfBlockShape(before, {family: 'Line', origin: {x: request.x, hy: request.hy},
                 endpoint: {x: request.x, hy: request.hy}, color: request.color}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
             halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state &&
-                (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
+                (shape ? !!choice?.allowed() && !session.snapshot().line : !!panel?.captureHalfBlockChoice()?.allowed()) && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
     const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(desktopClipboard),

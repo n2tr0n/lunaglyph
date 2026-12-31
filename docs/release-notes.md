@@ -12,6 +12,7 @@ In development.
 - Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
 - Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
+- Paint horizontal and vertical stair steps with the Blocks tool.
 - Fixed poor performance with ANSI smoothing enabled.
 - Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
 - Save As can overwrite an existing ANSI file after confirmation.

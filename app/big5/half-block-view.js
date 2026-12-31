@@ -26,13 +26,19 @@ function createHalfBlockView({layer, statusRoot, rendering, renderer, columns}) 
                 if(!valid())return;
                 pair.replaceChildren(...canvases);
                 if(o.owner!==null) Object.assign(pair.style,{left:`${o.owner%columns*10}px`,top:`${Math.floor(o.owner/columns)*20}px`});
-                Object.assign(target.style,{left:`${o.target.x*10}px`,top:`${o.target.hy*10}px`});target.dataset.status=o.status;
+                const stair = "pixelX" in o.target;
+                const size = stair ? 3 : 10;
+                const left = o.target.x * 10 + (stair ? o.target.pixelX - 1 : 0);
+                const top = o.target.hy * 10 + (stair ? o.target.pixelY % 10 - 1 : 0);
+                Object.assign(target.style,{left:`${Math.max(0, left)}px`,top:`${Math.max(0, top)}px`,width:`${size}px`,height:`${size}px`});
+                target.dataset.status=o.status;
                 for(let q=0;q<4;q++)if(o.approximateMask&(1<<q)) {
                     const mark=document.createElement('div');Object.assign(mark.style,{left:`${(o.owner%columns+q%2)*10}px`,top:`${Math.floor(o.owner/columns)*20+(q>>1)*10}px`});markers.append(mark);
                 }
                 const reasons={PROTECTED_CONTENT:'protected text or unsupported shape',PAIR_EDGE:'no complete pair at edge',NOT_REPRESENTABLE:'cannot preserve artwork in both Blink phases',BLOCK_UNAVAILABLE:'active resources lack half/full blocks'};
                 const count=[0,1,2,3].filter(q=>o.approximateMask&(1<<q)).length;
-                status.textContent=o.status==='refused'?`Half Block skipped: ${reasons[o.reason]}.`:o.approximateMask?`Half Block approximated${Number.isInteger(color)?` ${color} → ${color-8}`:''}: ${count} quarter(s).`:o.status==='noop'?'Half Block: already exact (unchanged).':'Half Block: exact.';
+                const name = stair ? 'Stair Step' : 'Half Block';
+                status.textContent=o.status==='refused'?`${name} skipped: ${reasons[o.reason]}.`:o.approximateMask?`${name} approximated${Number.isInteger(color)?` ${color} → ${color-8}`:''}: ${count} quarter(s).`:o.status==='noop'?`${name}: already exact (unchanged).`:`${name}: exact.`;
                 root.hidden=false;
             } catch {
                 if(valid()){root.hidden=true;status.textContent='Half Block preview unavailable; no artwork changed.';}

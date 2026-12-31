@@ -1,5 +1,6 @@
 const {COLOUR_ARROW_STEPS} = require("./colour-selection");
 const {TOOLBOX_TOOLS} = require("./toolbox-view");
+const numberedTools = TOOLBOX_TOOLS.filter(([id]) => id !== "blocks");
 const floatingSelectionControls = require("../floating-selection-controls");
 
 function formFocused(target) { return !!target?.closest?.("input,select,textarea,button,[contenteditable='true']"); }
@@ -371,7 +372,8 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         // events follow pointerdown exclusively, so one click cannot edit twice.
         if (event.isTrusted) return;
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (fillBusy || fillGesture !== null || sampleGesture !== null || lineTool() || ["fill", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
+        if (fillBusy || fillGesture !== null || sampleGesture !== null || lineTool() || getTool().startsWith("blocks-") ||
+            ["fill", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace", "eyedropper"].includes(getTool())) { event.preventDefault(); return; }
         const cell = cellFromPointer(event, element, snapshot().state);
         if (cell && getTool() === "stamp") { stampAt(event, cell, snapshot()); return; }
         if (cell && !snapshot().preview) {
@@ -521,7 +523,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (event.shiftKey) {
             return Object.hasOwn(COLOUR_ARROW_STEPS, event.key) ? ["colour", ...COLOUR_ARROW_STEPS[event.key]] : null;
         }
-        if (/^[1-7]$/.test(event.key)) return ["tool", TOOLBOX_TOOLS[Number(event.key) - 1][0]];
+        if (/^[1-7]$/.test(event.key)) return ["tool", numberedTools[Number(event.key) - 1][0]];
         if (event.key === "ArrowUp" || event.key === "ArrowDown") return ["cycleTool", event.key === "ArrowUp" ? -1 : 1];
         if (event.key === "[" || event.key === "]") return ["width", event.key === "[" ? -1 : 1];
         if (event.key === "PageUp" || event.key === "PageDown") return ["bank", event.key === "PageUp" ? -1 : 1];
@@ -730,7 +732,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         const {state, preview} = snapshot();
         const bounds = element.getBoundingClientRect();
         const pointerId = -1, code = button === "primary" ? 0 : 2, buttons = code || 1;
-        if (code && !blinkTool() && !shapeHalfTool() && getTool() !== "draw-half-block") {
+        if (code && !blinkTool() && !shapeHalfTool() && !getHalfBlockChoice()) {
             fail("INVALID_ACTION", "The active tool does not use a secondary button");
         }
         const events = points.map(({x, y, pixelX = 5, pixelY = 10}) => {

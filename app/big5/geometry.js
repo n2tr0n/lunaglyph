@@ -40,10 +40,10 @@ function geometricMask(unicode, width = 20, height = 20, geometryVersion = CONVE
     } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code >= 0x2589 && code <= 0x258f) {
         const right = Math.round((0x2590 - code) * width / 8);
         covers = x => x < right;
-    } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code === 0x2595) {
+    } else if (code === 0x2595) {
         const left = Math.round(width * 7 / 8);
         covers = x => x >= left;
-    } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code === 0x2594) {
+    } else if (code === 0x2594) {
         const bottom = Math.round(height / 8);
         covers = (x, y) => y < bottom;
     } else if (geometryVersion === PTT_DRAWING_GEOMETRY && code === 0x25a0) {

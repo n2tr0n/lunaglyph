@@ -70,6 +70,15 @@ the upper or lower half of a cell. Left-click for foreground, right-click
 for background. Start on spaces: this mode skips characters it can’t
 reshape into blocks.
 
+Choose **Blocks** in the toolbox for **Horizontal** or **Vertical** stair
+steps. In **Horizontal**, the pointer height sets the thickness of the band.
+In **Vertical**, the pointer's horizontal position sets the width of the band.
+Use the arrows to choose the edge the paint grows from. In **Horizontal**,
+enable **Half Block Step** to work in one column at a time. This option is
+disabled in **Vertical**.
+The hover preview shows the sharp glyph. If **Smooth ANSI art** is on,
+the canvas also blends its edges with neighbouring blocks after painting.
+
 Use **View → Drawing Grids** or **View → Open Reference Image…** for guides.
 **Ctrl+Tab** toggles the reference. Neither appears in PNG exports.
 **View → Show Preview** toggles the right-hand preview in this window

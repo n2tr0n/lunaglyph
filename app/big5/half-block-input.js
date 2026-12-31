@@ -1,15 +1,24 @@
 "use strict";
 const {createHalfBlockPath} = require("./half-block-path");
+const {createStairStepPath} = require("./stair-step-path");
 function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSize = () => 1, captureOwner, isBlocked, onPreview, onClearPreview, focusArtwork}) {
     let active = null, disposed = false, lastId = 0, hover = null;
     const pending = new Set();
     const modified = e => e.altKey || e.ctrlKey || e.metaKey || e.shiftKey;
     const geometry = () => { const r = element.getBoundingClientRect(); return {left:r.left,top:r.top,width:r.width,height:r.height}; };
-    function point(e) {
+    function point(e, stair) {
         const r = geometry(), s = snapshot().state;
         if (![r.left,r.top,r.width,r.height,e.clientX,e.clientY].every(Number.isFinite) || r.width <= 0 || r.height <= 0) return null;
-        const x = Math.floor((e.clientX - r.left) * s.columns / r.width), hy = Math.floor((e.clientY - r.top) * s.rows * 2 / r.height);
-        return x >= 0 && x < s.columns && hy >= 0 && hy < s.rows * 2 ? {x,hy} : null;
+        if (!stair) {
+            const x = Math.floor((e.clientX - r.left) * s.columns / r.width);
+            const hy = Math.floor((e.clientY - r.top) * s.rows * 2 / r.height);
+            return x >= 0 && x < s.columns && hy >= 0 && hy < s.rows * 2 ? {x, hy} : null;
+        }
+        const px = Math.floor((e.clientX - r.left) * s.columns * 10 / r.width);
+        const py = Math.floor((e.clientY - r.top) * s.rows * 20 / r.height);
+        const x = Math.floor(px / 10), hy = Math.floor(py / 10);
+        if (x < 0 || x >= s.columns || hy < 0 || hy >= s.rows * 2) return null;
+        return {x, hy, pixelX: px % 10, pixelY: py % 20};
     }
     function owned(s) {
         const status = snapshot(), r = geometry();
@@ -36,7 +45,9 @@ function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSi
         if (!hover) { clear(); return; }
         const choice = active?.choice || getChoice(), status = snapshot();
         if (!hover || !choice || !choice.allowed() || isBlocked() || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) { clear(); return; }
-        onPreview({...hover,color:active?.color ?? choice.fg,documentEpoch:status.documentEpoch,profileHash:choice.profileHash});
+        if (!!choice.stair !== ("pixelX" in hover)) { clear(); return; }
+        onPreview({...hover,color:active?.color ?? choice.fg,documentEpoch:status.documentEpoch,profileHash:choice.profileHash,
+            ...(choice.stair && {stair: choice.stair})});
     }
     function pump(s) {
         if (s.pumping || s.interrupted) return;
@@ -45,12 +56,15 @@ function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSi
             if (!owned(s)) { interrupt(); return; }
             if (!s.begun) {
                 s.begun = true;
-                const result = await command({type:"beginHalfBlock",...s.token,color:s.color,origin:s.origin});
+                const result = await command({type:"beginHalfBlock",...s.token,color:s.color,origin:s.origin,
+                    ...(s.choice.stair && {stair: s.choice.stair})});
                 if (!result.ok) { interrupt(); return; }
             }
             while (!s.interrupted && s.path.pendingCount()) {
                 if (!owned(s)) { interrupt(); return; }
-                const result = await command({type:"extendHalfBlock",...s.token,targets:s.path.take(128)});
+                const targets = s.path.take(128);
+                if (!targets.length) break;
+                const result = await command({type:"extendHalfBlock",...s.token,targets});
                 if (!result.ok) { interrupt(); return; }
             }
             if (s.interrupted) return;
@@ -71,10 +85,12 @@ function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSi
         if (!getChoice() && !active) return false;
         e.preventDefault();
         if (active) { if (e.pointerId === active.id && (e.button !== active.button || e.buttons !== active.mask)) interrupt(); return true; }
-        const status = snapshot(), choice = getChoice(), origin = point(e), mask = e.button === 2 ? 2 : 1;
+        const status = snapshot(), choice = getChoice(), origin = point(e, choice?.stair), mask = e.button === 2 ? 2 : 1;
         if (disposed || pending.size || isBlocked() || !choice || !choice.allowed() || !origin || modified(e) || e.isPrimary === false || ![0,2].includes(e.button) || e.buttons !== mask || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length) return true;
         focusArtwork();
-        const path = createHalfBlockPath({...status.state,origin,brushSize:getBrushSize()}); path.take(1);
+        const path = choice.stair ? createStairStepPath(origin, choice.stair, status.state) :
+            createHalfBlockPath({...status.state,origin,brushSize:getBrushSize()});
+        path.take(1);
         const s = {choice,color:e.button === 2 ? choice.bg : choice.fg,origin,path,columns:status.state.columns,rows:status.state.rows,
             id:e.pointerId,pointerType:e.pointerType,button:e.button,mask,geometry:geometry(),owner:captureOwner(),
             token:{strokeId:++lastId,documentEpoch:status.documentEpoch,profileHash:choice.profileHash},released:false,interrupted:false,pumping:false,begun:false,terminal:false};
@@ -86,17 +102,18 @@ function createHalfBlockInput({element, snapshot, command, getChoice, getBrushSi
         const s=active;
         if (s) {
             if (s.released || mouse && s.pointerType !== "mouse" || !mouse && e.pointerId !== s.id) return true;
-            const target=point(e);
+            const target=point(e, s.choice.stair);
             if (!owned(s) || !target || e.buttons !== s.mask || modified(e)) { interrupt();return true; }
             hover=target;s.path.push(target);pump(s);refresh();return true;
         }
-        if (!getChoice()) return false;
-        hover=point(e);refresh();return true;
+        const choice = getChoice();
+        if (!choice) return false;
+        hover=point(e, choice.stair);refresh();return true;
     }
     function pointerUp(e) {
         const s=active;if (!s) return !!getChoice();
         if (s.released || e.pointerId !== s.id || e.button !== s.button) return true;
-        const target=point(e);
+        const target=point(e, s.choice.stair);
         if (!owned(s) || !target || modified(e) || e.buttons !== 0) { interrupt();return true; }
         s.path.push(target);s.path.finish();s.released=true;hover=target;releaseCapture(s);pump(s);return true;
     }

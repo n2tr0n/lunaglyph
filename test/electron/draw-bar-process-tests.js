@@ -44,9 +44,9 @@ app.whenReady().then(async () => {
     assert.deepEqual(await state(),blocked,'palette keyboard input never types artwork');
     await click('#big5-draw-palette button:last-child');
     const before = await state();
-    const pointer = async (type, x, y = 1) => {
-        const point = await js(`(()=>{const r=document.getElementById('canvas_container').getBoundingClientRect();return {x:r.x+${x}*10+5,y:r.y+${y}*20+5}})()`);
-        win.webContents.sendInputEvent({type, ...point, button:'left', clickCount:1, ...(type==='mouseMove'?{modifiers:['leftButtonDown']}:{})});
+    const pointer = async (type, x, y = 1, held = type === 'mouseMove', pixelX = 5) => {
+        const point = await js(`(()=>{const r=document.getElementById('canvas_container').getBoundingClientRect();return {x:r.x+${x}*10+${pixelX},y:r.y+${y}*20+5}})()`);
+        win.webContents.sendInputEvent({type, ...point, button:'left', clickCount:1, ...(held?{modifiers:['leftButtonDown']}:{})});
         await frame(); await idle();
     };
     await command({type:'setTypingColors',fg:12,bg:9}); await idle();
@@ -123,6 +123,45 @@ app.whenReady().then(async () => {
     for(const dark of [false,true]) { await js(`document.body.classList.toggle('dark',${dark})`); await frame(); }
     win.webContents.setZoomFactor(1.5); await frame();
     assert.equal(await js("document.getElementById('big5-panel').scrollWidth<=document.getElementById('big5-panel').clientWidth"),true);
-    console.log('PASS Draw production chooser, sidebar/split palettes, overwrite click/drag, Undo/Redo and compact layout');
+    win.webContents.setZoomFactor(1); await frame();
+    await click('#big5-tool-blocks');
+    assert.deepEqual(await js("[...document.querySelectorAll('#big5-blocks-controls [aria-label=\"Blocks mode\"] button')].map(button => button.textContent)"), ['Horizontal', 'Vertical']);
+    assert.equal(await js("document.querySelector('#big5-blocks-h').getAttribute('aria-pressed')"), 'true');
+    assert.equal(await js("document.querySelector('#big5-blocks-step').disabled"), false);
+    await click('#big5-blocks-edge-top');
+    await command({type:'setTypingColors',fg:4,bg:1}); await idle();
+    await command({type:'place',x:22,y:1,bytes:[65]}); await idle();
+    const beforeBlocks = await state();
+    await pointer('mouseMove', 20, 1, false);
+    const stairPreview = await js("(()=>{const c=document.querySelector('.big5-half-block-pair canvas');return [...c.getContext('2d').getImageData(0,0,20,20).data]})()");
+    for (const [type, x] of [['mouseDown', 20], ['mouseMove', 24], ['mouseUp', 24]]) await pointer(type, x);
+    const stepped = await state();
+    for (const x of [20, 24]) {
+        assert.equal(stepped.cells[80 + x].bytes.length, 2);
+        assert.equal(stepped.cells[80 + x].bg, 4, 'top edge uses reversed colours');
+    }
+    assert.deepEqual(stepped.cells.slice(102, 104), beforeBlocks.cells.slice(102, 104), 'stair drag preserves text and its neighbour');
+    const paintedStair = await js("(()=>{const c=document.querySelector('#ice_color_container canvas');return [...c.getContext('2d').getImageData(200,20,20,20).data]})()");
+    assert.deepEqual(stairPreview, paintedStair, 'the preview uses the same glyph and colours that land');
+    await command({type:'undo'}); assert.deepEqual(await state(), beforeBlocks, 'stair drag is one undo step');
+    await click('#big5-blocks-step');
+    await click('#big5-blocks-v');
+    await click('#big5-blocks-edge-right');
+    assert.deepEqual(await js("(()=>{const step=document.querySelector('#big5-blocks-step');return [step.disabled,step.checked]})()"), [true, false]);
+    await pointer('mouseDown', 20, 1, false, 0); await pointer('mouseUp', 20, 1, false, 0);
+    const vStep = await state();
+    assert.deepEqual(vStep.cells[100].bytes, [0xa2, 0x69], 'Vertical paints the full height even when Horizontal Half Block Step was on');
+    assert.deepEqual(vStep.cells.slice(100, 102).map(cell => cell.fg), [4, 4]);
+    await command({type:'undo'});
+    await click('#big5-tool-draw');
+    await click('#big5-draw-half-block');
+    await pointer('mouseDown', 20); await pointer('mouseUp', 20);
+    assert.deepEqual((await state()).cells[100].bytes, [0xa2, 0x65], 'Draw still paints traditional half blocks');
+    assert.equal((await state()).cells[100].bg, 4);
+    await click('#big5-tool-blocks');
+    assert.equal(await js("document.querySelector('#big5-blocks-v').getAttribute('aria-pressed')"), 'true', 'Blocks remembers the last orientation');
+    await click('#big5-blocks-h');
+    assert.deepEqual(await js("(()=>{const step=document.querySelector('#big5-blocks-step');return [step.disabled,step.checked]})()"), [false, true]);
+    console.log('PASS Draw Half Block and layout; Blocks orientation, preview, text protection, painting, and Undo');
     clearTimeout(watchdog); win.destroy(); app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(watchdog);app.exit(1);});

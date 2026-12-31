@@ -53,7 +53,7 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     }
 
     for (const [arrow, tool] of [["ArrowUp", "ellipse-character"], ["ArrowDown", "select"],
-        ["ArrowDown", "freehand"], ["ArrowDown", "fill"], ["ArrowDown", "eyedropper"], ["ArrowDown", "line-character"],
+        ["ArrowDown", "freehand"], ["ArrowDown", "blocks-h"], ["ArrowDown", "fill"], ["ArrowDown", "eyedropper"], ["ArrowDown", "line-character"],
         ["ArrowDown", "rectangle-character"], ["ArrowDown", "ellipse-character"], ["ArrowDown", "select"]]) {
         await key(arrow);
         assert.equal(await activeTool(), tool, `${modifier}+${arrow} cycles to ${tool}`);
@@ -69,7 +69,9 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     await idle(win);
     assert.equal(await activeTool(), "draw-half-block");
     await key("ArrowDown");
-    assert.equal(await activeTool(), "fill", "Draw variants cycle from the Draw toolbox position");
+    assert.equal(await activeTool(), "blocks-h", "Draw variants cycle from the Draw toolbox position");
+    await key("ArrowDown");
+    assert.equal(await activeTool(), "fill", "Blocks variants cycle from the Blocks toolbox position");
     await key("5");
     await evalInEditor("document.getElementById('big5-line-half-block').click()");
     await idle(win);

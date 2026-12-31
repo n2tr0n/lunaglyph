@@ -499,12 +499,12 @@ body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="ale
 .big5-typing-swatches button:disabled { cursor: default; opacity: .55; }
 
 /* Draw and shape families opt into the compact bar; other tools retain their banks. */
-body[data-backend="big5"]:has(#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"])) { --toolbar-height: var(--big5-select-toolbar-height, 58px); }
-#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) { box-sizing: border-box; height: auto; min-height: 58px; padding: 5px 12px; overflow: visible; }
-#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) > #big5-typing-controls { margin: 0; border: 0; }
-#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) #big5-bank-host > :not([data-chooser]) { display: none !important; }
-#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) #big5-bank-host:has([data-chooser][hidden]) { display: none !important; }
-#big5-panel:is([data-active-tool="freehand"], [data-active-tool="draw-colorize"], [data-active-tool="draw-blink"], [data-active-tool="draw-half-block"], [data-active-tool="draw-replace"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) [data-chooser] { position: fixed; z-index: 30; inset: 24px; overflow: auto; }
+body[data-backend="big5"]:has(#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"])) { --toolbar-height: var(--big5-select-toolbar-height, 58px); }
+#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) { box-sizing: border-box; height: auto; min-height: 58px; padding: 5px 12px; overflow: visible; }
+#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) > #big5-typing-controls { margin: 0; border: 0; }
+#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) #big5-bank-host > :not([data-chooser]) { display: none !important; }
+#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) #big5-bank-host:has([data-chooser][hidden]) { display: none !important; }
+#big5-panel:is([data-active-tool="freehand"], [data-active-tool^="draw-"], [data-active-tool^="blocks-"], [data-active-tool^="line-"], [data-active-tool^="rectangle-"], [data-active-tool^="ellipse-"]) [data-chooser] { position: fixed; z-index: 30; inset: 24px; overflow: auto; }
 
 #big5-half-block-preview, #big5-half-block-preview * { position: absolute; pointer-events: none; }
 #big5-half-block-preview { inset: 0; }
@@ -526,10 +526,14 @@ body[data-backend="big5"]:has(#big5-panel:is([data-active-tool="freehand"], [dat
 body:not(.dark) #big5-draw-brush-number { color: rgba(0,0,0,.6); }
 body:not(.dark) #big5-draw-controls #big5-draw-brush-size button { filter: brightness(0); }
 .big5-draw-segments { display: flex; align-items: center; flex: none; min-height: 32px; border: 1px solid #7777; }
-:is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button { position: relative; box-sizing: border-box; border: 0; border-radius: 0; margin: 0; padding: 5px 8px; height: 32px; background: transparent; color: inherit; font: inherit; }
-:is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-segments > button + button { border-left: 1px solid #7777; }
-:is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button[aria-pressed="true"] { background: #66889944; }
-:is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button:focus-visible { outline: 2px solid cyan; outline-offset: -2px; }
+:is(#big5-draw-controls, #big5-blocks-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button { position: relative; box-sizing: border-box; border: 0; border-radius: 0; margin: 0; padding: 5px 8px; height: 32px; background: transparent; color: inherit; font: inherit; }
+:is(#big5-draw-controls, #big5-blocks-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-segments > button + button { border-left: 1px solid #7777; }
+:is(#big5-draw-controls, #big5-blocks-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button[aria-pressed="true"] { background: #66889944; }
+:is(#big5-draw-controls, #big5-blocks-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) button:focus-visible { outline: 2px solid cyan; outline-offset: -2px; }
+#big5-blocks-controls[hidden], #big5-blocks-controls button[hidden] { display: none; }
+#big5-blocks-controls label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+#big5-blocks-controls button:disabled, #big5-blocks-controls label:has(:disabled) { opacity: .5; }
+#big5-blocks-controls .big5-draw-segments { max-width: 100%; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-pending::after { content: ''; position: absolute; bottom: 1px; left: 35%; right: 35%; border-bottom: 2px solid #c8a535; }
 :is(#big5-draw-controls, #big5-line-controls, #big5-rectangle-controls, #big5-ellipse-controls) .big5-draw-inactive { opacity: .4; }
 .big5-draw-separator { height: 24px; border-left: 1px solid #7777; }

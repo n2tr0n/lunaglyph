@@ -4,6 +4,7 @@ const {test} = require("node:test");
 const {createBlank} = require("../../app/big5/model");
 const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
 const {createProfile} = require("../../app/big5/profile");
+const {PTT_DRAWING_GEOMETRY} = require("../../app/big5/geometry");
 const {profile, profileData, rendering} = require("./helpers");
 let api = {};
 try { api = require("../../app/big5/half-block-edit"); }
@@ -14,6 +15,60 @@ function work(base, color, p) {
     return api.createHalfBlockWork(base, color, p);
 }
 const targets = mask => [0, 1, 2, 3].filter(q => mask & (1 << q)).map(q => ({x: q % 2, hy: q >> 1}));
+test("stair steps follow the pointer and reverse colours for the opposite edge", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    for (const [edge, target, glyph, channel, colors] of [
+        ["bottom", {x: 0, hy: 1, pixelX: 0, pixelY: 15}, "▂", "fg", [4, 4]],
+        ["top", {x: 0, hy: 0, pixelX: 0, pixelY: 4}, "▆", "bg", [4, 4]],
+        ["left", {x: 0, hy: 0, pixelX: 5, pixelY: 0}, "▍", "fg", [4, 7]],
+        ["right", {x: 1, hy: 0, pixelX: 3, pixelY: 0}, "▊", "bg", [0, 4]],
+    ]) {
+        const work = api.createHalfBlockWork(base, 4, p, {edge, step: false});
+        const preview = api.previewHalfBlock(work, target);
+        const result = api.planHalfBlockBatch(work, [target]);
+        assert.deepEqual(preview, result.outcomes[0]);
+        const [left, right] = result.snapshot.state.cells;
+        assert.equal(p.lookup(left.bytes).unicode, glyph);
+        assert.deepEqual([left[channel], right[channel]], colors);
+    }
+});
+test("H Half Block Step can paint just one column of a Big5 pair", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    const work = api.createHalfBlockWork(base, 4, p, {edge: "bottom", step: true});
+    const result = api.planHalfBlockBatch(work, [{x: 1, hy: 1, pixelX: 0, pixelY: 15}]);
+    assert.equal(result.outcomes[0].status, "exact");
+    assert.equal(result.snapshot.state.cells[0].fg, 0);
+    assert.equal(result.snapshot.state.cells[0].bg, 0);
+    assert.equal(result.snapshot.state.cells[1].fg, 4);
+});
+test("V Half Block Step can paint an exact upper-left quarter in either geometry", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    for (const geometryVersion of [base.state.rendering.geometryVersion, PTT_DRAWING_GEOMETRY]) {
+        const state = {...base.state, rendering: {...base.state.rendering, geometryVersion}};
+        const snapshot = createEditorSnapshot(state, {}, p);
+        const work = api.createHalfBlockWork(snapshot, 4, p, {edge: "left", step: true});
+        const result = api.planHalfBlockBatch(work, [{x: 0, hy: 0, pixelX: 9, pixelY: 0}]);
+        assert.equal(result.outcomes[0].status, "exact");
+        const [left, right] = result.snapshot.state.cells;
+        assert.equal(p.lookup(left.bytes).unicode, "▄");
+        assert.deepEqual([left.fg, left.bg, right.fg, right.bg], [0, 4, 0, 0]);
+    }
+});
+test("H Stair Step protects a typed fullwidth overline", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const state = structuredClone(blank(p).state);
+    state.cells[0].bytes = [0xa1, 0xc3];
+    state.cells[1].bytes = null;
+    state.cells[1].owner = 0;
+    const snapshot = createEditorSnapshot(state, {}, p);
+    const work = api.createHalfBlockWork(snapshot, 4, p, {edge: "top", step: false});
+    const result = api.planHalfBlockBatch(work, [{x: 0, hy: 0, pixelX: 0, pixelY: 0}]);
+    assert.equal(result.outcomes[0].reason, "PROTECTED_CONTENT");
+    assert.deepEqual(result.snapshot, snapshot);
+});
 function pixels(snapshot, p, owner = 0, hidden = false) {
     const cells = snapshot.state.cells, entry = p.lookup(cells[owner].bytes);
     const cp = entry.unicode.codePointAt(0);
