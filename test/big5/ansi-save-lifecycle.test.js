@@ -54,6 +54,87 @@ test("first Save and Save As adopt the new ANSI only after writing, and reopened
     assert.deepEqual((await read(second)).cells[0].bytes, [67]);
 });
 
+for (const type of ["save", "close"]) {
+    test(`first Save via ${type} still refuses an existing file`, async t => {
+        const {dir, session, run} = await fixture(t);
+        const target = path.join(dir, "target.ans");
+        await fs.writeFile(target, "A");
+        await run(edit(66));
+        const result = await session.dispatch({type, confirm: async () => "save",
+            chooseDestination: async () => target,
+            confirmOverwrite: async () => assert.fail("Only Save As should offer to overwrite")});
+        assert.equal(result.error?.code, "EEXIST");
+        assert.equal(session.snapshot().savePath, null);
+        assert.equal(session.snapshot().dirty, true);
+        assert.equal(await fs.readFile(target, "utf8"), "A");
+    });
+}
+
+for (const choice of ["overwrite", "saveAs", "cancel"]) {
+    test(`Save As existing file: ${choice}`, async t => {
+        const {dir, session, run} = await fixture(t);
+        const source = path.join(dir, "source.ans");
+        const target = path.join(dir, "target.ans");
+        const fresh = path.join(dir, "fresh.ans");
+        await fs.writeFile(source, "A");
+        await fs.writeFile(target, "C");
+        await run(open(source));
+        await run(edit(66));
+        const result = await run({type: "saveAs", destination: target, confirmOverwrite: async (file, mode) => {
+            assert.equal(file, target);
+            assert.equal(mode, "saveAs");
+            return choice;
+        }, chooseDestination: async previous => {
+            assert.equal(previous, target);
+            return fresh;
+        }});
+        const active = {overwrite: target, saveAs: fresh, cancel: source}[choice];
+        assert.equal(session.snapshot().savePath, active);
+        assert.equal(session.snapshot().dirty, choice === "cancel");
+        assert.equal(await fs.readFile(source, "utf8"), "A");
+        if (choice !== "overwrite") assert.equal(await fs.readFile(target, "utf8"), "C");
+        if (choice !== "cancel") assert.deepEqual((await read(active)).cells[0].bytes, [66]);
+        else assert.equal(result.canceled, true);
+    });
+}
+
+test("Save As asks again if the overwrite target changes while the prompt is open", async t => {
+    const {dir, run, session} = await fixture(t);
+    const target = path.join(dir, "target.ans");
+    await fs.writeFile(target, "A");
+    await run(edit(66));
+    let prompts = 0;
+    const result = await run({type: "saveAs", destination: target, confirmOverwrite: async () => {
+        if (++prompts === 1) {
+            await fs.writeFile(target, "C");
+            return "overwrite";
+        }
+        return "cancel";
+    }});
+    assert.equal(prompts, 2);
+    assert.equal(result.canceled, true);
+    assert.equal(session.snapshot().savePath, null);
+    assert.equal(await fs.readFile(target, "utf8"), "C");
+});
+
+test("Save As keeps the active file and destination intact when replacement fails", async t => {
+    const {dir, run, session} = await fixture(t, {...fs, async rename() {
+        throw Object.assign(new Error("replacement failed"), {code: "EIO"});
+    }});
+    const source = path.join(dir, "source.ans");
+    const target = path.join(dir, "target.ans");
+    await fs.writeFile(source, "A");
+    await fs.writeFile(target, "C");
+    await run(open(source));
+    await run(edit(66));
+    const before = session.snapshot();
+    const result = await session.dispatch({type: "saveAs", destination: target, confirmOverwrite: async () => "overwrite"});
+    assert.equal(result.error?.code, "EIO");
+    assert.deepEqual(session.snapshot(), before);
+    assert.equal(await fs.readFile(target, "utf8"), "C");
+    assert.deepEqual(await fs.readdir(dir), ["source.ans", "target.ans"]);
+});
+
 test("failed ANSI Save on Close preserves bytes, unsaved state and Undo/Redo for retry", async t => {
     let fail = true;
     const {dir, session, run} = await fixture(t, {...fs, async rename(...args) {

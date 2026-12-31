@@ -13,6 +13,7 @@ In development.
 - Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
 - Fixed poor performance with ANSI smoothing enabled.
 - Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
+- Save As can overwrite an existing ANSI file after confirmation.
 
 ## v0.1.0-beta.2
 

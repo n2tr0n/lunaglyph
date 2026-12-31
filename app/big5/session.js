@@ -151,26 +151,32 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         const extension = typeof destination === "string" ? path.extname(destination).toLowerCase() : "";
         if (extension !== ".ans") fail("INVALID_EXTENSION", "Choose an .ans file for Big5 ANSI.");
         let replacing = ordinary && ansiBacking?.path === path.resolve(destination);
+        let savingAs = !ordinary;
         let checkOnly = replacing && !history.isDirty();
         if (!ansiDefaults) fail("ANSI_RESOURCES", "Big5 ANSI save requires LunaGlyph’s packaged default configuration.");
         saving = true; publish();
         try {
             let expectedSha256 = replacing ? ansiBacking.sha256 : undefined;
+            let expectedCanonicalPath = replacing ? ansiBacking.canonicalPath : undefined;
             let saved;
             while (!saved) {
                 try {
                     saved = await io.saveAnsi({state, defaults: ansiDefaults, destination,
-                        expectedSha256, checkOnly, expectedCanonicalPath: replacing ? ansiBacking.canonicalPath : undefined});
+                        expectedSha256, expectedCanonicalPath, checkOnly, recreateMissing: replacing,
+                        promptIfExists: savingAs && !!command.confirmOverwrite});
                 } catch (error) {
-                    if (!replacing || !command.confirmOverwrite || !error.conflictingSha256 || error.cleanupError) throw error;
-                    const choice = await command.confirmOverwrite(destination);
+                    if (!command.confirmOverwrite || !error.conflictingSha256 || error.cleanupError) throw error;
+                    const choice = await command.confirmOverwrite(destination, replacing ? "save" : "saveAs");
                     if (choice === "overwrite") {
                         expectedSha256 = error.conflictingSha256;
+                        expectedCanonicalPath = error.conflictingCanonicalPath;
                     } else if (choice === "saveAs") {
-                        destination = await command.chooseDestination?.();
+                        destination = await command.chooseDestination?.(replacing ? undefined : destination);
                         if (!destination) return {ok: true, changed: false, canceled: true};
                         replacing = false;
+                        savingAs = true;
                         expectedSha256 = undefined;
+                        expectedCanonicalPath = undefined;
                     } else {
                         return {ok: true, changed: false, canceled: true};
                     }

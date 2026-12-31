@@ -175,14 +175,21 @@ async function run() {
         const pending = await snapshot(continued);
         // Cancel the conflict through the real Save route, then approve an overwrite.
         await fs.writeFile(working, wanted);
-        const answerConflict = choice => inEditor(continued, `async ui => {
-            const save = ui.handleCommand({type: "save"});
+        const answerConflict = (choice, type = "save") => inEditor(continued, `async ui => {
+            const save = ui.handleCommand({type: ${JSON.stringify(type)}});
             const check = require("node:assert/strict");
             while (!document.querySelector("#big5-save-conflict[open]")) {
                 const done = await Promise.race([save.then(() => true), new Promise(resolve => requestAnimationFrame(() => resolve(false)))]);
                 check.equal(done, false, "Save finished before the conflict dialog appeared");
             }
-            document.querySelector('#big5-save-conflict button[value=${choice}]').click();
+            const conflict = document.querySelector("#big5-save-conflict");
+            if (${JSON.stringify(type)} === "saveAs") {
+                check.equal(conflict.querySelector("p").textContent, "“next.ans” already exists.");
+                check.deepEqual([...conflict.querySelectorAll("button")].map(button => button.textContent),
+                    ["Overwrite", "Choose New Name…", "Cancel"]);
+                check.equal(document.activeElement.value, "cancel");
+            }
+            conflict.querySelector('#big5-save-conflict button[value=${choice}]').click();
             return save;
         }`);
         assert.equal((await answerConflict("cancel")).canceled, true);
@@ -195,9 +202,21 @@ async function run() {
         assert.deepEqual(await fs.readFile(original.file), wanted);
 
         const next = path.join(scratch, "next.ans");
+        await fs.writeFile(next, wanted);
         dialog.showSaveDialog = async () => ({canceled: false, filePath: next});
-        await deliver(continued, [{type: "saveAs"}]);
+        assert.equal((await answerConflict("cancel", "saveAs")).canceled, true);
+        assert.equal((await snapshot(continued)).savePath, working);
+        assert.deepEqual(await fs.readFile(next), wanted);
+        const fresh = path.join(scratch, "fresh.ans");
+        dialog.showSaveDialog = async (_win, options) => ({
+            canceled: false, filePath: options.defaultPath === next ? fresh : next
+        });
+        assert.equal((await answerConflict("saveAs", "saveAs")).path, fresh);
+        assert.deepEqual(await fs.readFile(next), wanted);
+        dialog.showSaveDialog = async () => ({canceled: false, filePath: next});
+        assert.equal((await answerConflict("overwrite", "saveAs")).ok, true);
         assert.equal((await snapshot(continued)).savePath, next);
+        assert.deepEqual(await fs.readFile(next), await fs.readFile(working));
         const previous = await main.open_file(working);
         assert.notEqual(previous.id, continued.id);
         assertAnsiGrid(pending.state.cells, (await snapshot(previous)).state.cells);

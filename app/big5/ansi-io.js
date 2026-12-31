@@ -10,9 +10,9 @@ const {fail, hash, readBounded} = require("./util");
 const {classifyFile} = require("../file-routing");
 
 const sameFile = (left, right) => left.dev === right.dev && left.ino === right.ino;
-function ansiChanged(conflictingSha256) {
+function ansiChanged(conflictingSha256, conflictingCanonicalPath) {
     throw Object.assign(new Error("The active ANSI file changed or is missing. Use Save As to save to a new file."),
-        {code: "ANSI_DESTINATION_CHANGED", conflictingSha256});
+        {code: "ANSI_DESTINATION_CHANGED", conflictingSha256, conflictingCanonicalPath});
 }
 
 function createAnsiIO({fs = defaultFs} = {}) {
@@ -73,14 +73,15 @@ function createAnsiIO({fs = defaultFs} = {}) {
             if (hasExternalAnsiMetadata(bytes)) {
                 fail("ANSI_EXTERNAL_METADATA", "This file has SAUCE metadata that cannot be saved in place. Use Save As to keep the original.");
             }
-            if (actualSha256 !== expectedSha256) ansiChanged(actualSha256);
+            if (actualSha256 !== expectedSha256) ansiChanged(actualSha256, canonical);
             return {canonical};
         } catch (error) {
             if (["ENOENT", "ENOTDIR", "ELOOP", "RESOURCE_LIMIT", "INVALID_RESOURCE"].includes(error.code)) ansiChanged();
             throw error;
         }
     }
-    async function saveAnsi({state, defaults, destination, expectedSha256, expectedCanonicalPath, checkOnly = false}) {
+    async function saveAnsi({state, defaults, destination, expectedSha256, expectedCanonicalPath,
+        checkOnly = false, promptIfExists = false, recreateMissing = true}) {
         if (typeof destination !== "string" || path.extname(destination).toLowerCase() !== ".ans") {
             fail("INVALID_EXTENSION", "Big5 ANSI destination must use the .ans extension.");
         }
@@ -88,7 +89,7 @@ function createAnsiIO({fs = defaultFs} = {}) {
             const selected = path.resolve(destination);
             return enqueue(async () => {
                 const existing = await checkAnsiDestination(selected, expectedSha256, expectedCanonicalPath,
-                    {allowMissing: expectedCanonicalPath !== undefined, checkOnly});
+                    {allowMissing: recreateMissing && expectedCanonicalPath !== undefined, checkOnly});
                 if (checkOnly && !existing.missing) return {path: selected, unchanged: true};
                 const bytes = encodeAnsi(state, defaults);
                 const sha256 = hash(bytes);
@@ -111,11 +112,19 @@ function createAnsiIO({fs = defaultFs} = {}) {
                 return {path: selected, canonicalPath: existing.canonical, sha256};
             });
         }
+        const selected = path.resolve(destination);
+        const existing = promptIfExists ?
+            await checkAnsiDestination(selected, undefined, undefined, {allowMissing: true}) : null;
         const bytes = encodeAnsi(state, defaults);
         try {
-            return {...await writeNewFile({bytes, destination, includeCanonicalPath: true}, fs), sha256: hash(bytes)};
+            const checkDestination = existing ? async canonical => {
+                if (canonical !== existing.canonical) ansiChanged();
+                await canonicalDestination(selected, existing.canonical);
+            } : undefined;
+            return {...await writeNewFile({bytes, destination, includeCanonicalPath: true, checkDestination}, fs), sha256: hash(bytes)};
         } catch (error) {
             if (error.code === "EEXIST") {
+                if (existing && !error.cleanupError) await checkAnsiDestination(selected, undefined, existing.canonical);
                 throw Object.assign(new Error("Choose a new .ans filename; existing files are never replaced.", {cause: error}),
                     {code: error.code, cleanupError: error.cleanupError});
             }

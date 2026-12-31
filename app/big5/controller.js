@@ -635,12 +635,12 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
              selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
              placementMode: status.preview?.mode ?? null, editMode: status.editMode, display: status.display});
     }});
-    async function chooseDestination() {
+    async function chooseDestination(previousDestination) {
         const status = session.snapshot();
         const file = status.savePath || status.sourcePath;
         const basename = file ? `${path.parse(file).name}-copy` : "Untitled";
         const result = await nativeDialog(() => remote.dialog.showSaveDialog(win, {
-            defaultPath: `${basename}.ans`,
+            defaultPath: previousDestination || `${basename}.ans`,
             filters: [{name: "Big5 ANSI", extensions: ["ans"]}]
         }));
         if (result.canceled || !alive() || session.snapshot().documentEpoch !== status.documentEpoch) return null;
@@ -660,7 +660,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 artwork?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1}));
         return ["save", "cancel", "discard"][response];
     }
-    async function confirmOverwrite(destination) {
+    async function confirmOverwrite(destination, mode) {
         const dialog = document.createElement("dialog");
         dialog.id = "big5-save-conflict";
         dialog.setAttribute("aria-labelledby", "big5-save-conflict-title");
@@ -675,7 +675,10 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                     <button value="cancel" autofocus>Cancel</button>
                 </footer>
             </form>`;
-        dialog.querySelector("p").textContent = `“${path.basename(destination)}” changed since you last opened, or saved it.`;
+        const filename = `“${path.basename(destination)}”`;
+        dialog.querySelector("p").textContent = mode === "saveAs" ?
+            `${filename} already exists.` : `${filename} changed since you last opened, or saved it.`;
+        if (mode === "saveAs") dialog.querySelector('button[value="saveAs"]').textContent = "Choose New Name…";
         dialog.returnValue = "cancel";
         dialog.addEventListener("keydown", event => {
             event.stopPropagation();
@@ -882,7 +885,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             }
             return;
         }
-        const result = await command(!fromApi && (documentChanges.has(cmd.type) || cmd.type === "save") ?
+        const result = await command(!fromApi && (documentChanges.has(cmd.type) || saveActions.has(cmd.type)) ?
             {...cmd, confirmOverwrite} : cmd);
         if (cmd.type === "close" && result.closed) {
             // Keep this window authorized until captured navigation is durable.
