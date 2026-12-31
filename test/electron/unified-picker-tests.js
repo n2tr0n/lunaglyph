@@ -16,6 +16,8 @@ async function interactionChecks({catalog, rendering}) {
     selectCollection("all", root); await turn();
     assert.equal(root.querySelectorAll("[data-favourite-action]").length, 0, "glyphs have no separate star-button column");
     const tile = key => root.querySelector(`[data-grid-entry][data-key="${key}"]`);
+    const marker = element => getComputedStyle(element, "::after");
+    assert.equal(marker(tile("42")).content, "none", "Unfavorited glyphs have no marker");
     assert.equal(tile("41").hasAttribute("title"), false, "ordinary modal glyphs omit redundant native tooltips");
     assert.match(tile("41").getAttribute("aria-label"), /41/, "ordinary glyph keeps accessible exact identity");
     assert.ok([...root.querySelectorAll("[data-glyph]")].some(node => node.title.length > 0), "toolbar glyph titles remain unchanged");
@@ -44,9 +46,15 @@ async function interactionChecks({catalog, rendering}) {
     for (let i = 0; i < 8 && !preview.querySelector("canvas"); i++) await Promise.resolve();
     const favouriteCanvas = preview.querySelector("canvas");
     assert.equal(favouriteCanvas?.dataset.identity, "42");
-    assert.equal(getComputedStyle(favouriteCanvas).filter, "invert(1)");
-    assert.equal(favouriteCanvas.getContext("2d").getImageData(0, 0, 1, 1).data[3], 255, "inversion leaves canvas backing pixels unchanged");
-    assert.deepEqual(pending.at(-1).request.attrs, [{fg: 7, bg: 0}], "inversion never swaps renderer attrs");
+    for (const surface of [tile("42"), preview]) {
+        assert.equal(getComputedStyle(surface).backgroundColor, "rgb(0, 0, 0)", "The favorite keeps the usual dark tile");
+        assert.equal(marker(surface).backgroundColor, "rgb(255, 208, 128)", "The favorite has an amber corner marker");
+        assert.match(marker(surface).clipPath, /^polygon\(/, "The marker has a distinct silhouette");
+        assert.equal(marker(surface).pointerEvents, "none", "The marker never intercepts a right-click");
+    }
+    assert.match(tile("42").getAttribute("aria-label"), /favorite/i);
+    assert.equal(getComputedStyle(favouriteCanvas).filter, "none", "Favoriting does not invert glyph colors");
+    assert.deepEqual(pending.at(-1).request.attrs, [{fg: 7, bg: 0}], "Favoriting does not swap renderer attrs");
     assert.deepEqual(view.snapshot(), before);
     tile("41").dispatchEvent(new KeyboardEvent("keydown", {key: "F10", shiftKey: true, bubbles: true, cancelable: true}));
     assert.deepEqual(operations[1].operation, {type: "favouriteRemove", key: "41"});
@@ -90,7 +98,7 @@ async function interactionChecks({catalog, rendering}) {
     assert.equal(aliasTile(a.key).dataset.favourite, "true");
     assert.equal(aliasTile(b.key).dataset.favourite, "false", "Unicode aliases retain independent exact-byte favourite status");
     aliasTile(a.key).classList.add("chosen");
-    assert.equal(getComputedStyle(aliasTile(a.key)).outlineColor, "rgb(103, 182, 222)", "blue selection is independent of inverted favourite presentation");
+    assert.equal(getComputedStyle(aliasTile(a.key)).outlineColor, "rgb(103, 182, 222)", "Blue selection is independent of the favorite marker");
     toggleFavourite(missing.key, aliasRoot); await turn();
     assert.deepEqual(aliasOperations, [], "unavailable retained identity cannot be re-added or made placeable by picker context menu");
     assert.equal(aliasTile(missing.key).disabled, true);
@@ -137,8 +145,8 @@ async function run({catalog, profile, renderer, rendering}) {
     assert.equal([...menu.options].some(option => option.textContent === "All scripts"), false);
     for (const value of ["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative", "han", "hiragana", "katakana", "bopomofo", "other", "personal:favourites", `personal:bank:${id}`]) {
         selectCollection(value, root);
-        assert.equal(menu.value, value.startsWith("personal:") ? value : "all", `Bank browses ${value}`);
-        assert.equal(root.querySelector("[data-script-filter]").value, value.startsWith("personal:") ? "all" : value, `Type browses ${value}`);
+        assert.equal(menu.value, value.startsWith("personal:") ? "personal:favourites" : "all", `Bank browses ${value}`);
+        assert.equal(root.querySelector("[data-script-filter]").value, value, `Type browses ${value}`);
     }
     assert.deepEqual(nav, []); assert.deepEqual(personalNav, []); assert.deepEqual(chosen, []);
     cancel(); assert.deepEqual(view.snapshot(), origin, "Cancel restores origin after browsing all collection types");
@@ -156,7 +164,7 @@ async function run({catalog, profile, renderer, rendering}) {
     selectCollection("personal:favourites", root); changePage(2);
     selectCollection(`personal:bank:${id}`, root);
     const type = root.querySelector("[data-script-filter]");
-    assert.equal(type.disabled, true, "custom banks use their saved slots rather than a global Type filter");
+    assert.equal(type.disabled, false, "Type can switch between saved personal banks");
     assert.deepEqual([...root.querySelectorAll("[data-grid-entry]")].map(node => node.dataset.key), ["41"]);
     root.querySelector('[data-grid-entry][data-key="41"]').click();
     assert.deepEqual(assigned, ["41"], "assignment can choose exact personal encoded entries without changing artwork navigation");

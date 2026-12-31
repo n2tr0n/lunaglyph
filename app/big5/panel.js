@@ -7,10 +7,10 @@ const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createAttributePicker} = require("./attribute-picker-view");
 const {createToolState} = require("./tool-state");
-const {createToolboxView} = require("./toolbox-view");
+const {createToolboxView, TOOLBOX_TOOLS} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, pendingFill = () => null, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -345,6 +345,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             settled();
         });
     }
+    function canOpenFavoritesManager() {
+        return !!manager && !manager.isOpen() && !disposed && !!status && !status.closed && !status.saving &&
+            !status.blockedReasons.length && !attributePicker.isOpen() && !drawingPopupOpen() && isToolChangeAllowed();
+    }
+    async function openFavoritesManager() {
+        if (!canOpenFavoritesManager()) return;
+        const epoch = status.documentEpoch, tool = getTool();
+        await (pendingFill() || finishFreehand());
+        if (canOpenFavoritesManager() && epoch === status.documentEpoch && tool === getTool() && banks.closeForManagement()) manager.open();
+    }
     if (renderer) {
         const host = make("div", "big5-bank-host");
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
@@ -352,11 +362,13 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             compact: getTool() === "select",
             beforeOpen: () => {
                 if (!toolAllowed()) return false;
-                if (!strokeBusy()) return true;
                 const epoch = status?.documentEpoch, generation = transitionGeneration;
-                return finishFreehand().then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
+                const pendingEdit = pendingFill() || (strokeBusy() ? finishFreehand() : null);
+                if (!pendingEdit) return true;
+                return pendingEdit.then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
             },
-            personalState: personalClient?.snapshot().effective,
+             personalState: personalClient?.snapshot().effective,
+             onOpenFavoritesManager: openFavoritesManager,
             onPersonalOperation: operation => personalClient.submit(operation),
             personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
@@ -375,7 +387,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
                 getTransferStatus: () => personalClient.snapshot(),
-                getLastBankSlot: banks.getLastBankSlot, pushFavourites: banks.pushFavourites,
+                 selectActiveBank: banks.selectActiveBank, closeFavoritesOnBankSelect,
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
@@ -387,12 +399,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                         retry.focus({preventScroll: true});
                     else focusArtwork();
                 }});
-            manage.onclick = async () => {
-                const epoch = status?.documentEpoch;
-                await finishFreehand();
-                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length &&
-                    !manager.isOpen() && banks.closeForManagement()) manager.open();
-            };
+            manage.onclick = openFavoritesManager;
             banks.setManageControl(manage);
             const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
             retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); };
@@ -480,10 +487,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         updateDrawingControls();
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();
-    }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+     selectNamedBank: index => !modalOpen() && banks?.selectNamedBank(index),
     drawingShortcut(type, value, delta) {
         if (!toolAllowed() || status.preview || transitionWork.size) return;
         if (type === "tool") return requestToolboxTool(value);
+        if (type === "cycleTool") {
+            const current = drawingTool() ? "draw" : getTool();
+            const index = TOOLBOX_TOOLS.findIndex(([id]) => id === current || current.startsWith(`${id}-`));
+            const next = (index + value + TOOLBOX_TOOLS.length) % TOOLBOX_TOOLS.length;
+            return requestToolboxTool(TOOLBOX_TOOLS[next][0]);
+        }
         if (type === "width") return stepBrushWidth(value);
         if (type === "bank" && getTool() === "select") return banks?.stepBank(value);
         if (type === "colour") {
@@ -495,6 +509,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     },
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
+    openFavoritesManager,
     openAttributePicker() {
         if (toolAllowed() && status.selectionMode === "unit") attributePicker.open(typingColors());
     },

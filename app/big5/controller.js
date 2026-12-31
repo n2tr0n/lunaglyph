@@ -121,6 +121,10 @@ function receive(cmd) {
         if (cmd.type !== 'close') return;
         settingsShell.idle().then(() => settingsShell.close()).then(closed => { if (closed) receive(cmd); }); return;
     }
+    if (cmd.type === "openFavoritesManager") {
+        if (Object.keys(cmd).length === 1) ui?.openFavoritesManager();
+        return;
+    }
     // Stroke batches are local input/session work, never native menu IPC work.
     if (cmd.type === "fillColor" || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type)) return;
     if (cmd.type === "stampEncoded") {
@@ -429,7 +433,9 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 discard: () => { if (personalAllowed()) ownedClient.discard(); }};
             panel = createPanel({profile: active?.profile || profile, rendering: active?.rendering || rendering,
                  getBrushSize: () => drawBrushSize, setBrushSize, revealSampledGlyph: settingsShell.revealSampledGlyph,
-                personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
+                 closeFavoritesOnBankSelect: settingsShell.closeFavoritesOnBankSelect,
+                 personalClient: panelClient, notifier, strokeBusy: () => !!input?.freehandBusy(),
+                 pendingFill: () => input?.pendingFill(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
@@ -506,15 +512,15 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         document.removeEventListener("visibilitychange", updateBlinkClock);
     }
     function patchArtwork(render) {
-        const {row, left, visible, hidden, paintThumbnail} = render.patch;
-        const band = Math.floor(row / render.bandRows), offset = band * render.bandRows * 20;
-        const x = left * 10, y = row * 20 - offset;
-        const [canvas, blinkCanvas] = updateArtworkBands ? updateArtworkBands.at(offset) || [] :
-            [displayedArtwork.canvases[band], displayedArtwork.hiddenCanvases?.[band]];
-        canvas?.getContext("2d").drawImage(visible, x, y);
-        blinkCanvas?.getContext("2d").drawImage(hidden || visible, x, y);
-        if (paintThumbnail) paintThumbnail(artworkPreviews[0]);
-        else {
+        const {left, strips, paintThumbnail} = render.patch;
+        const x = left * 10;
+        for (const {band, row, visible, hidden} of strips) {
+            const offset = band * render.bandRows * 20, y = row * 20 - offset;
+            const [canvas, blinkCanvas] = updateArtworkBands ? updateArtworkBands.at(offset) || [] :
+                [displayedArtwork.canvases[band], displayedArtwork.hiddenCanvases?.[band]];
+            canvas?.getContext("2d").drawImage(visible, x, y);
+            blinkCanvas?.getContext("2d").drawImage(hidden || visible, x, y);
+            if (paintThumbnail) continue;
             const preview = artworkPreviews[band], ctx = preview.getContext("2d");
             const sx = preview.width / canvas.width, sy = preview.height / canvas.height;
             // Include the pixels just outside the edit that downscaling can
@@ -528,13 +534,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             ctx.drawImage(canvas, 0, 0, preview.width, preview.height);
             ctx.restore();
         }
+        if (paintThumbnail) paintThumbnail(artworkPreviews[0]);
         // Existing bands stay mounted; newly scrolled-in bands use this state.
         displayedArtwork = {...displayedArtwork, state: render.state, hasBlink: render.hasBlink, paintBand: render.paintBand};
         updateBlinkClock(); showPhase(phaseVisible);
     }
     function showArtwork(render) {
         if (render?.patch) {
-            // A row patch cannot add or remove the hidden phase's canvas bands.
+            // A patch cannot add or remove the hidden phase's canvas bands.
             if (render.patch.base === displayedArtwork?.state && render.hasBlink === displayedArtwork.hasBlink) {
                 patchArtwork(render); return;
             }
@@ -917,7 +924,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 return (point, admitted) => command({type: "fillColor", ...point, color: choice.color, profileHash: choice.profileHash, documentEpoch: status.documentEpoch}, () =>
                     alive() && !pendingDocumentChanges && !input.quarantined() && panel === ownedPanel && session.activeResources() === resources && session.snapshot().state === status.state && admitted() && choice.allowed());
             },
-            getBankSlot: index => panel?.getBankSlot(index), pendingSelectionStart: () => selectionStartPending,
+            getBankSlot: index => panel?.getBankSlot(index), selectNamedBank: index => panel?.selectNamedBank(index),
+            pendingSelectionStart: () => selectionStartPending,
             artworkInputBlocked: () => !alive() || !!resizeOwner || settingsShell.isOpen() || !!selectionStartPending || nativeDialogPending > 0 || leavePending > 0 || pendingDocumentChanges > 0 || !!panel?.chooserOpen() || !!panel?.toolChangeBusy()});
         if (new URLSearchParams(location.search).get("diagnoseSelection") === "1") {
             trace = require("./selection-trace").createSelectionTrace({enabled: true, element: elements.canvas_container, outline,
@@ -940,6 +948,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
              refreshToolControls, notify: notifier.push, finishFreehand: options => input.finishFreehand(options),
             isResizeOpen: () => !!resizeOwner,
+            openFavoritesManager: () => panel?.openFavoritesManager(),
             settingsAllowed: () => !resizeOwner && !leavePending && !nativeDialogPending && !selectionStartPending && !panel?.chooserOpen() && !panel?.toolChangeBusy() && !input.interactionBusy(), focusArtwork: () => input.focus(),
              nativeContext: type => {
                  const status = session.snapshot(), floating = floatingActions.includes(type);

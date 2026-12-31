@@ -19,7 +19,7 @@ until the v26 build dependencies resolve to patched versions without them.
 Set the version in `package.json` and `package-lock.json` together. For example:
 
 ```sh
-npm version 0.1.0-beta.1 --no-git-tag-version
+npm version 0.1.0-beta.3 --no-git-tag-version
 ```
 
 In LunaGlyph, update the lower-right version in the
@@ -71,12 +71,12 @@ or `universal` as applicable for the architecture.
 
 The six release downloads we prepare and upload are:
 
-- `LunaGlyph-0.1.0-beta.2-Windows-x64-Setup.exe`
-- `LunaGlyph-0.1.0-beta.2-Windows-x64-Portable.zip`
-- `LunaGlyph-0.1.0-beta.2-macOS-universal.dmg`
-- `LunaGlyph-0.1.0-beta.2-Linux-x64.AppImage`
-- `LunaGlyph-0.1.0-beta.2-Linux-x64.deb`
-- `LunaGlyph-0.1.0-beta.2-Linux-x64.rpm`
+- `LunaGlyph-0.1.0-beta.3-Windows-x64-Setup.exe`
+- `LunaGlyph-0.1.0-beta.3-Windows-x64-Portable.zip`
+- `LunaGlyph-0.1.0-beta.3-macOS-universal.dmg`
+- `LunaGlyph-0.1.0-beta.3-Linux-x64.AppImage`
+- `LunaGlyph-0.1.0-beta.3-Linux-x64.deb`
+- `LunaGlyph-0.1.0-beta.3-Linux-x64.rpm`
 
 The build configuration supplies versioned filenames. Before upload, use
 `x64` in Linux filenames where the build emits `amd64` or `x86_64`.
@@ -109,7 +109,7 @@ executable in the release ZIP.
    platforms; a runner smoke test does not replace interactive testing or
    an install test on an RPM-based distribution.
 4. Once the rehearsal passes, get approval to tag and push the frozen
-   release commit as `v<version>`, for example `v0.1.0-beta.2`. The tag must
+   release commit as `v<version>`, for example `v0.1.0-beta.3`. The tag must
    match `package.json` and the commit must include the workflow. Repeat
    the review using `release-review-<version>` from the **tag run**. Use its
    files for the release, not the rehearsal files. A failed job prevents the
@@ -153,8 +153,8 @@ Replace `docs/site-assets/icon.png` to update both the footer icon and favicon.
 ## Land the release through two pull requests
 
 1. After approval, merge the release development branch into the release
-   integration branch through the first PR. For Beta 2, this is
-   `0.1.0-beta.2-2026-26-12-dev` into `0.1.0-beta.2-main`.
+   integration branch through the first PR. For Beta 3, this is
+   `v0.1.0-beta.3-dev-12-30-2026` into `v0.1.0-beta.3-main`.
 2. Review the updated integration-to-`main` PR and check its results after
    the first merge. Merge it after approval. Select **Create a merge
    commit** for both PRs so the exact release-tagged commit stays in

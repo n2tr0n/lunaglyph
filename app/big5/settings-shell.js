@@ -14,12 +14,14 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
     feedback.setAttribute('role', 'status'); document.body.append(feedback);
     const failure = message => { feedback.textContent = message; if (panel) panel.querySelector('[data-settings-error]').textContent = message; };
     client.start().then(result => {
-        if (!disposed && !result?.ok) failure('Could not read glyph border and tool preferences. Open Settings again to retry.');
+        if (!disposed && !result?.ok) failure('Could not read preferences. Open Settings again to retry.');
     });
-    const controls = () => root ? [...root.querySelectorAll('input,button')].filter(node => !node.disabled && node.getClientRects().length) : [];
+    const controls = () => root ? [...root.querySelectorAll('input,select,button')].filter(node => !node.disabled && node.getClientRects().length) : [];
     const revealSampledGlyph = () => client.snapshot()?.settings.revealSampledGlyph !== false;
+    const closeFavoritesOnBankSelect = () => client.snapshot()?.settings.closeFavoritesOnBankSelect !== false;
     const isDefaultSettings = settings => settings?.visible === DEFAULT_GLYPH_BORDERS.visible &&
-        settings?.color === DEFAULT_GLYPH_BORDERS.color && settings.revealSampledGlyph !== false;
+        settings?.color === DEFAULT_GLYPH_BORDERS.color && !settings.theme &&
+        settings.revealSampledGlyph !== false && settings.closeFavoritesOnBankSelect !== false;
     const focusResetAction = () => {
         const reset = panel?.querySelector('[data-settings-reset]');
         (reset && !reset.disabled ? reset : panel?.querySelector('input:not(:disabled)') || root)?.focus({preventScroll: true});
@@ -28,14 +30,16 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         if (!panel) return;
         const snapshot = client.snapshot();
         if (snapshot) {
+            panel.querySelector('[data-settings-theme]').value = snapshot.settings.theme ?? 'system';
             panel.querySelector('[data-settings-borders]').checked = snapshot.settings.visible;
             panel.querySelector('[data-settings-reveal-sampled-glyph]').checked = revealSampledGlyph();
+            panel.querySelector('[data-settings-close-favorites-on-bank-select]').checked = closeFavoritesOnBankSelect();
             const swatch = panel.querySelector('[data-settings-swatch]');
             swatch.style.backgroundColor = snapshot.settings.color;
             swatch.setAttribute('aria-label', `Current border color ${snapshot.settings.color}`);
         }
         const reset = panel.querySelector('[data-settings-reset]');
-        for (const node of panel.querySelectorAll('input,button')) {
+        for (const node of panel.querySelectorAll('input,select,button')) {
             node.disabled = settingsPending || !!closingTask ||
                 (resetConfirming && !node.closest('[data-settings-confirm]')) ||
                 (node === reset && isDefaultSettings(snapshot?.settings));
@@ -150,7 +154,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         try {
             await client.start();
             if (disposed || !canOpen()) return false;
-            if (!client.snapshot()) { failure('Could not read glyph borders. Open Settings again to retry.'); return false; }
+            if (!client.snapshot()) { failure('Could not read preferences. Open Settings again to retry.'); return false; }
             const result = await onModalState(true);
             if (!result?.ok) { failure(result?.error?.message || 'Could not open settings'); return false; }
             previousFocus = document.activeElement;
@@ -164,7 +168,12 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
                 <div class="big5-settings-color-row"><span>Border color</span><span data-settings-swatch role="img"></span><button type="button" data-settings-color>Choose border color…</button></div></section>
                 <section aria-labelledby="big5-settings-tools"><h2 class="gbp-eyebrow" id="big5-settings-tools">TOOLS</h2>
                 <label class="big5-settings-toggle"><input type="checkbox" data-settings-reveal-sampled-glyph aria-describedby="big5-settings-reveal-help">Eyedropper: Show glyph in bank</label>
-                <p id="big5-settings-reveal-help">Switches to Select/Text and highlights the glyph you click.</p></section>
+                <p id="big5-settings-reveal-help">Switches to Select/Text and highlights the glyph you click.</p>
+                <label class="big5-settings-toggle"><input type="checkbox" data-settings-close-favorites-on-bank-select>Close Favorites Manager after selecting a bank</label></section>
+                <section aria-labelledby="big5-settings-appearance"><h2 class="gbp-eyebrow" id="big5-settings-appearance">APPEARANCE</h2>
+                <label class="big5-settings-toggle">Theme <select data-settings-theme>
+                    <option value="system">Follow OS theme</option><option value="light">Light</option><option value="dark">Dark</option>
+                </select></label></section>
                 <p data-settings-error role="status" aria-live="polite"></p><footer><button type="button" data-settings-reset>Reset to defaults</button><button type="button" data-settings-close>Close</button></footer></div>`;
             root.append(panel); document.body.append(root);
             for (const node of document.body.children) if (node !== root && node !== feedback && node instanceof document.defaultView.HTMLElement) {
@@ -172,6 +181,8 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             }
             panel.querySelector('[data-settings-borders]').addEventListener('change', event => setVisible(event.target.checked));
             panel.querySelector('[data-settings-reveal-sampled-glyph]').addEventListener('change', event => setBoolean('revealSampledGlyph', event.target.checked));
+            panel.querySelector('[data-settings-close-favorites-on-bank-select]').addEventListener('change', event => setBoolean('closeFavoritesOnBankSelect', event.target.checked));
+            panel.querySelector('[data-settings-theme]').addEventListener('change', event => setPreference('theme', event.target.value));
             panel.querySelector('[data-settings-color]').addEventListener('click', chooseColor);
             panel.querySelector('[data-settings-close]').addEventListener('click', close);
             panel.querySelector('[data-settings-reset]').addEventListener('click', confirmReset);
@@ -196,8 +207,9 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
         return openingTask;
     }
     const setVisible = visible => setBoolean('visible', visible);
-    function setBoolean(key, checked) {
-        if (typeof checked !== 'boolean' || disposed || opening || closingTask || settingsPending || resetConfirming || picker) return Promise.resolve(false);
+    const setBoolean = (key, checked) => typeof checked === 'boolean' ? setPreference(key, checked) : Promise.resolve(false);
+    function setPreference(key, value) {
+        if (disposed || opening || closingTask || settingsPending || resetConfirming || picker) return Promise.resolve(false);
         const restoreFocus = panel?.contains(document.activeElement) ? document.activeElement : null;
         settingsPending = true; updatePanel(); failure('');
         if (restoreFocus) root.focus({preventScroll: true});
@@ -205,7 +217,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             await client.start();
             const current = client.snapshot();
             if (!current || disposed || picker) return false;
-            const result = await client.apply({...current.settings, [key]: checked}, current.revision);
+            const result = await client.apply({...current.settings, [key]: value}, current.revision);
             if (!result.ok) failure(result.error?.message || 'Could not save settings');
             return result.ok;
         })().catch(error => { if (!disposed) failure(error.message || 'Could not save settings'); return false; })
@@ -219,7 +231,7 @@ function createSettingsShell({document, client, canOpen, onModalState, focusArtw
             });
         return work;
     }
-    return {open, close, setVisible, publish, revealSampledGlyph, isOpen: () => !!root || opening,
+    return {open, close, setVisible, publish, revealSampledGlyph, closeFavoritesOnBankSelect, isOpen: () => !!root || opening,
         isPending: () => opening || settingsPending || resetConfirming || !!picker?.isPending(),
         setSampleRenderer(fn) { renderSample = fn; picker?.setSampleRenderer(fn); },
         idle: async () => { await openingTask; await work; await picker?.idle(); await client.idle(); await closingTask; },

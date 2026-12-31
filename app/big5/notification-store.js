@@ -1,4 +1,6 @@
 // Window-local, bounded transient state. No document/session data or persistence.
+const NOTIFICATION_DURATION_MS = 30000;
+
 function createNotificationStore({clock = {now: () => performance.now(), setTimeout: (fn, delay) => setTimeout(fn, delay), clearTimeout: id => clearTimeout(id)}} = {}) {
     let entries = [], serial = 0, timer, disposed = false, pausedAt = null;
     const pauses = new Set(), listeners = new Set();
@@ -21,7 +23,7 @@ function createNotificationStore({clock = {now: () => performance.now(), setTime
         if (existing) { existing.message = message; existing.severity = severity; publish(); return existing.id; }
         const id = ++serial;
         entries.push({id, key, severity: severity === 'warning' ? 'warning' : 'error', message,
-            deadline: (pausedAt ?? clock.now()) + 30000});
+            deadline: (pausedAt ?? clock.now()) + NOTIFICATION_DURATION_MS});
         // Overflow policy: retain newest 100 entries, evict oldest (never extend life).
         if (entries.length > 100) entries.shift();
         publish(); return id;
@@ -37,4 +39,4 @@ function createNotificationStore({clock = {now: () => performance.now(), setTime
     }, subscribe(listener) { if (disposed) return () => {}; listeners.add(listener); deliver(listener); return () => listeners.delete(listener); },
     dispose() { disposed = true; entries = []; listeners.clear(); pauses.clear(); if (timer !== undefined) clock.clearTimeout(timer); timer = undefined; }};
 }
-module.exports = {createNotificationStore};
+module.exports = {createNotificationStore, NOTIFICATION_DURATION_MS};

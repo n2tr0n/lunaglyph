@@ -11,6 +11,34 @@ const key = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await input({kind: 'key', params: {type, key, code, windowsVirtualKeyCode, modifiers}});
 };
 const ready = () => require('../../app/big5/controller').ready;
+const themeControl = () => modal().querySelector('[data-settings-theme]');
+exports.themeState = () => ({
+    choice: themeControl()?.value,
+    toolbar: getComputedStyle(document.getElementById('toolbar')).backgroundColor,
+    panel: getComputedStyle(modal().querySelector('.big5-settings-panel')).backgroundColor
+});
+exports.chooseTheme = async theme => {
+    const control = themeControl();
+    control.focus();
+    control.value = theme;
+    control.dispatchEvent(new Event('change', {bubbles: true}));
+    await wait(() => !control.disabled && control.value === theme);
+    assert.equal(document.activeElement, control);
+};
+exports.checkThemeScheme = theme => wait(() => matchMedia(`(prefers-color-scheme: ${theme})`).matches &&
+    document.body.classList.contains('dark') === (theme === 'dark'));
+exports.themeArtwork = async () => {
+    await closePanel();
+    const ui = await ready();
+    const {bytes} = await ui.command({type: 'exportPng'});
+    await openPanel();
+    return require('node:crypto').createHash('sha256').update(Uint8Array.from(bytes)).digest('hex');
+};
+exports.resetTheme = async () => {
+    modal().querySelector('[data-settings-reset]').click();
+    modal().querySelector('[data-settings-reset-confirm]').click();
+    await wait(() => !themeControl().disabled && themeControl().value === 'system');
+};
 async function displayControls() {
     const ui = await ready();
     const item = id => input({kind: 'menuState', id});
@@ -161,6 +189,10 @@ async function resetFlow() {
     const ui = await ready(), artworkBefore = structuredClone(ui.session.snapshot());
     const reveal = panel.querySelector('[data-settings-reveal-sampled-glyph]');
     assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
+    const closeFavorites = panel.querySelector('[data-settings-close-favorites-on-bank-select]');
+    assert.ok(closeFavorites?.checked, 'closing Favorites Manager defaults on');
+    closeFavorites.click(); await wait(() => !closeFavorites.disabled && !closeFavorites.checked);
+    assert.equal(reset.disabled, false, 'the Favorites toggle alone enables Reset');
     await input({kind: 'rejectNextSettingsWrite'});
     reveal.focus(); reveal.click();
     await wait(() => !reveal.disabled && !!panel.querySelector('[data-settings-error]').textContent);
@@ -176,7 +208,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();
@@ -213,12 +245,35 @@ async function resetFlow() {
     await wait(() => !checkbox.disabled);
     assert.equal(checkbox.checked, before.visible);
     assert.equal(reveal.checked, true, 'Reset enables eyedropper reveal again');
+    assert.equal(closeFavorites.checked, true, 'Reset enables closing Favorites Manager again');
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(176, 232, 255)');
     assert.equal(reset.disabled, true);
     assert.equal(panel.querySelector('[data-settings-error]').textContent, '', 'successful retry clears the previous reset error');
     assert.equal(document.activeElement, checkbox, 'successful Reset focuses an enabled fallback when Reset becomes disabled');
     assert.deepEqual((await input({kind: 'settingsAuthority'})).snapshot.settings, before);
     assert.deepEqual(ui.session.snapshot(), artworkBefore, 'reset preserves the open artwork and its history');
+    await closePanel();
+    const chooser = require('./chooser-controls');
+    const activateFavorites = async expectedClosed => {
+        await chooser.openChooserReady();
+        chooser.openManager();
+        const manager = document.querySelector('[data-personal-manager]');
+        await wait(() => !manager.hidden && !manager.querySelector('[data-personal-activate]').disabled);
+        manager.querySelector('[data-personal-activate]').click();
+        assert.equal(manager.hidden, expectedClosed);
+        if (expectedClosed) assert.equal(document.activeElement.id, 'big5-text-input');
+        else manager.querySelector('[data-personal-close]').click();
+        await ui.idle();
+    };
+    await activateFavorites(true);
+    await openPanel();
+    const toggle = () => modal().querySelector('[data-settings-close-favorites-on-bank-select]');
+    toggle().click(); await wait(() => !toggle().disabled && !toggle().checked);
+    await closePanel();
+    await activateFavorites(false);
+    await openPanel();
+    assert.equal(toggle().checked, false, 'reopening Settings retains the disabled choice');
+    toggle().click(); await wait(() => !toggle().disabled && toggle().checked);
     await closePanel();
     return 'PASS: shared Settings Reset confirms, cancels without writing, persists scoped defaults, preserves unrelated preferences and open artwork';
 }
@@ -567,4 +622,4 @@ async function authenticSettings({id, rawPath, file, expected}) {
     console.log(`PASS: Settings ${id} ${expected ? 'continued' : 'initial'} four independent visible/hidden default/custom combinations; full snapshot/history/source/split attrs/save bytes/native PNG pixels+bytes`);
     return want;
 }
-module.exports = {displayControls, startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal};
+Object.assign(exports, {displayControls, startupDefault, panelToggleFocus, resetFlow, openResetConfirmation, resetConfirmationState, confirmStaleReset, evidenceReady, parentAfterCancel, openPanel, closePanel, togglePanel, panelState, visibilitySettled, visibilityPending, setVisibility, panelFlow, authenticSettings, restartEditing, run, dirty, closeCancelled, assertNoModal, queuedOpen, readFeedback, beginSetup, rootGuideState, rootAuthorityReady, settingsAdmissionPending, settingsAdmissionFailed, readAndCancelDialog, admittedCurrent, pendingNativeSettingsDenied, guideState, ready: async () => { const ui = await ready(); await ui.idle(); return {profileHash: ui.session.snapshot().state.profileHash, rendering: ui.session.snapshot().state.rendering}; }, withoutResources, committed, openDraft, conflict, apply, pending, closedModal});

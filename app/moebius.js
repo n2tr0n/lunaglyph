@@ -17,6 +17,13 @@ const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1),
 const drawingProfile = win32 && argv.mcp && electron.app.commandLine.getSwitchValue("user-data-dir");
 if (drawingProfile) electron.app.setPath("userData", drawingProfile);
 const prefs = require("./prefs");
+function applyTheme({settings}) {
+    const theme = settings.theme ?? "system";
+    if (electron.nativeTheme.themeSource !== theme) electron.nativeTheme.themeSource = theme;
+}
+const restoreTheme = () => applyTheme(prefs.readGlyphBorderSettings());
+if (electron.app.isReady()) restoreTheme();
+else electron.app.once("ready", restoreTheme);
 const attachingMcp = Object.hasOwn(argv, "mcp-attach");
 if (argv.mcp || attachingMcp) {
     console.log = console.info = console.debug = (...args) => console.error(...args);
@@ -109,8 +116,15 @@ async function new_document_window(options = {}) {
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
-            if (doc.destroyed || doc.formFocused || input.isComposing || !(darwin ? input.meta : input.control)) return;
+            if (doc.destroyed || input.isComposing) return;
             const key = input.key.toLowerCase();
+            if (key === "f" && input.control && !input.alt && !input.meta && !input.shift) {
+                event.preventDefault();
+                const item = doc.menu.getMenuItemById("open_favorites_manager");
+                if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
+                return;
+            }
+            if (doc.formFocused || !(darwin ? input.meta : input.control)) return;
             if (input.alt) {
                 if (input.shift || (darwin ? input.control : input.meta) || (input.code !== "KeyC" && key !== "c")) return;
                 event.preventDefault();
@@ -291,7 +305,7 @@ registerPersonalBankIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id],
 require("./selection-trace-ipc").registerSelectionTraceIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]});
 require('./big5-settings-ipc').registerBig5SettingsIPC({ipcMain: electron.ipcMain, getDocument: id => docs[id]?.nativeActionPending ? null : docs[id], listDocuments: () => Object.values(docs),
     getWelcome: () => welcome,
-    read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings,
+    read: prefs.readGlyphBorderSettings, remember: prefs.rememberGlyphBorderSettings, settingsCommitted: applyTheme,
     modalChanged(changed) {
         if (changed === welcome) {
             if (!changed.settingsOpen && changed.deferredFiles) {

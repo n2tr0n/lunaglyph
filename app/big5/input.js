@@ -18,7 +18,7 @@ function fillPointFromPointer(event, element, state) {
     if (nativeX < 0 || nativeX >= state.columns * 10 || nativeY < 0 || nativeY >= state.rows * 20) return null;
     return {x: Math.floor(nativeX / 10), y: Math.floor(nativeY / 20), pixelX: nativeX % 10, pixelY: nativeY % 20};
 }
-function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
+function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = () => null, selectNamedBank = () => {}, getTool = () => "select", getBrushSize = () => 1, getRectangleFill = () => "outline", getEllipseFill = () => "outline", getStampChoice = () => null, getDrawingChoice = () => {
     const choice = getStampChoice(); return choice ? {bytes: [...choice.bytes], profileHash: choice.profileHash, attrs: require("./drawing-attributes").uniformDrawingAttrs(choice.fg, choice.bg, choice.bytes.length)} : null;
 }, getColorizeChoice = () => null, getReplaceChoice = () => null, getHalfBlockChoice = () => null, getShapeHalfBlockChoice = () => null, previewHalfBlock = () => {}, clearHalfBlockPreview = () => {}, captureSample = () => null, captureFill = () => null, hoverArtwork = () => {}, captureLineOwner = () => () => true, cancelEyedropper = () => false, openAttributePicker = () => {}, onDrawingShortcut = () => {}, pendingSelectionStart = () => null, artworkInputBlocked = () => false}) {
     element.tabIndex = 0;
@@ -522,6 +522,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             return Object.hasOwn(COLOUR_ARROW_STEPS, event.key) ? ["colour", ...COLOUR_ARROW_STEPS[event.key]] : null;
         }
         if (/^[1-7]$/.test(event.key)) return ["tool", TOOLBOX_TOOLS[Number(event.key) - 1][0]];
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") return ["cycleTool", event.key === "ArrowUp" ? -1 : 1];
         if (event.key === "[" || event.key === "]") return ["width", event.key === "[" ? -1 : 1];
         if (event.key === "PageUp" || event.key === "PageDown") return ["bank", event.key === "PageUp" ? -1 : 1];
         return null;
@@ -572,14 +573,25 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (canceledLine) cancelLine();
         const starting = pendingSelectionStart();
         if (artworkInputBlocked() && !starting) { clear(); return; }
-        if (formFocused(event.target) && !ownsFocus(event.target)) return;
-        if (formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
+        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        const namedBankShortcut = functionKey && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+        if (!namedBankShortcut && formFocused(event.target) && !ownsFocus(event.target)) return;
+        if (!namedBankShortcut && formFocused(document.activeElement) && !ownsFocus(document.activeElement)) return;
         clear();
         if (compositionActive || event.isComposing || event.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(event.key)) return;
         const action = {ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end"}[event.key];
         if (starting) {
             if (ownsFocus(event.target) && focused() && !event.altKey && !event.ctrlKey && !event.metaKey) {
                 previewKey(event, snapshot(), starting, action);
+            }
+            return;
+        }
+        if (namedBankShortcut) {
+            event.preventDefault();
+            suppressedRepeats.add(code);
+            const status = snapshot();
+            if (!event.repeat && !quarantined && !status.closed && !status.saving && !status.blockedReasons.length) {
+                selectNamedBank(Number(functionKey[1]) - 1);
             }
             return;
         }
@@ -596,9 +608,9 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         }
         const artworkEscape = event.key === "Escape" && event.target === document.activeElement &&
             (event.target === document.body || event.target === element);
-        if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.ctrlKey || event.metaKey) return;
+        if ((!artworkEscape && (!ownsFocus(event.target) || !focused())) || event.altKey || event.metaKey) return;
         const status = snapshot();
-        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key);
+        if (event.ctrlKey) return;
         const block = {c: "beginCopyBlock", m: "beginMoveBlock"}[event.key.toLowerCase()];
         if (block && !event.shiftKey && event.repeat && ["rectangle", "preview"].includes(status.selectionMode)) {
             event.preventDefault(); return;
@@ -748,6 +760,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     return {ownsFocus, activateBank, finishFreehand, finishLineForCommand, cancelLine, clearHover, refreshHover, drawGesture,
         suppressKeyRepeats: keys => { for (const key of keys) suppressedRepeats.add(key); },
         interactionBusy,
+        pendingFill: () => fillBusy ? interactions : null,
         ownsHalfBlock: halfBlock.owns,
         ownsLine: token => !!line && line.token.lineId === token.lineId && line.token.documentEpoch === token.documentEpoch && line.token.profileHash === token.profileHash && lineOwned(line),
         freehandBusy: () => halfBlock.busy() || line?.mode === 'half-block' || !!freehand || freehandWork > 0, focus: () => { if (!disposed) sink.focus({preventScroll: true}); }, quarantined: () => compositionActive || quarantined,

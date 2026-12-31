@@ -194,7 +194,7 @@ app.whenReady().then(async () => {
         const win = await main.new_document_window({configPath: packagedConfig, backend: "big5"}); owned.add(win);
         const result = await call(win, stage, {scratch});
         assert.equal(result.marker, stage === "toolbox" ? "PASS: contextual toolbox production interactions" : stage === "palette" ? "PASS: typing palette production interactions" : stage === "panel" ? "PASS: P2b panel controls and feedback" : "PASS: P2b input completion");
-        assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 7 : 11);
+        assert.equal(result.groups, stage === "toolbox" ? 8 : stage === "palette" ? 4 : stage === "panel" ? 7 : 12);
         console.log(result.marker); console.log(`COUNTS: ${result.groups} ${stage} assertion groups passed`);
         win.destroy(); owned.delete(win);
     }

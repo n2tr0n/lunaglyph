@@ -332,31 +332,44 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
                     ? blockPreviewThumbnail(state, artwork.previewScale, colors, glyphMasks, mode, read, changes)
                     : copyThumbnail(baseThumbnail(state, artwork.previewScale, colors, mode.smoothAnsiArt ? new Map() : glyphMasks, mode))};
         }
-        // Shape changes can extend into a neighboring row or band.
-        if (!textBase || mode.smoothAnsiArt) return full();
-        // A single typed token can change only its original row. Compare the
-        // sealed cells, then expand to complete glyphs before rasterizing.
+        if (!textBase) return full();
+        // A single typed token can change only its original row.
         const {state: before, cursor: {y: row}} = textBase, start = row * state.columns;
         let left = 0, right = state.columns;
         while (left < right && before.cells[start + left] === state.cells[start + left]) left++;
         if (left === right) return full();
-        while (before.cells[start + right - 1] === state.cells[start + right - 1]) right--;
-        left = Math.min(before.cells[start + left].owner, state.cells[start + left].owner) - start;
-        for (const {cells} of [before, state]) {
-            const owner = cells[start + right - 1].owner;
-            right = Math.max(right, owner - start + cells[owner].bytes.length);
+        let top = row, bottom = row + 1;
+        if (mode.smoothAnsiArt) {
+            // Joins inspect the original cells in the same row and one row
+            // above and below. Paint complete rows to include horizontal joins.
+            top = Math.max(0, row - 1);
+            bottom = Math.min(state.rows, row + 2);
+            left = 0;
+        } else {
+            while (before.cells[start + right - 1] === state.cells[start + right - 1]) right--;
+            left = Math.min(before.cells[start + left].owner, state.cells[start + left].owner) - start;
+            for (const {cells} of [before, state]) {
+                const owner = cells[start + right - 1].owner;
+                right = Math.max(right, owner - start + cells[owner].bytes.length);
+            }
         }
-        const {visible, hidden} = paintBand(state, row, 1, colors, hasBlink, mode, left, right);
-        const patch = {base: before, row, left, visible, hidden};
+        const strips = [];
+        for (let first = top; first < bottom;) {
+            const band = Math.floor(first / artwork.bandRows);
+            const end = Math.min(bottom, (band + 1) * artwork.bandRows);
+            strips.push({band, row: first, ...paintBand(state, first, end - first, colors, hasBlink, mode, left, right)});
+            first = end;
+        }
+        const patch = {base: before, left, strips};
         if (lazy) {
             const scale = artwork.previewScale;
             const sampleBoundary = pixel => Math.ceil(pixel / scale - 0.5);
             // Pad by one sample: the inverse and forward transforms can round
             // in different directions at an exact cell boundary.
             patch.paintThumbnail = preview => thumbnailRegion(state, scale, colors, new Map(), mode, preview.getContext("2d"),
-                Math.max(0, sampleBoundary(left * 10) - 1), Math.max(0, sampleBoundary(row * 20) - 1),
+                Math.max(0, sampleBoundary(left * 10) - 1), Math.max(0, sampleBoundary(top * 20) - 1),
                 right === state.columns ? preview.width : Math.min(preview.width, sampleBoundary(right * 10) + 1),
-                row + 1 === state.rows ? preview.height : Math.min(preview.height, sampleBoundary((row + 1) * 20) + 1));
+                bottom === state.rows ? preview.height : Math.min(preview.height, sampleBoundary(bottom * 20) + 1));
         }
         return {...artwork, patch, full};
     }

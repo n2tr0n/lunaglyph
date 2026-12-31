@@ -1,7 +1,7 @@
 body {
     margin: 0;
-    background: #000000;
-    color: #e6e8ec;
+    background: light-dark(#f4f5f7, #000);
+    color: var(--app-text);
     font-family: "Courier New", Courier, monospace;
 }
 
@@ -32,7 +32,7 @@ body {
     padding: 0;
     border: 0;
     background: transparent;
-    color: #00ffff;
+    color: light-dark(#245f9d, #00ffff);
     font: inherit;
     cursor: pointer;
 }
@@ -40,7 +40,8 @@ body {
 #shortcut-next { right: 1.25%; text-align: center; }
 .art-pager:disabled { color: #808080; cursor: default; }
 .shortcut-art-frame.has-image .art-pager { color: transparent; }
-.art-pager:focus-visible { outline: 1px solid #ffff00; }
+.art-pager:focus-visible { outline: 1px solid light-dark(#245f9d, #ffff00); }
+.shortcut-art-frame.has-image .art-pager:focus-visible { outline-color: #ffff00; }
 .shortcut-page-status {
     position: absolute;
     top: 0;

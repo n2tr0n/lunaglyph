@@ -1,12 +1,13 @@
 # LunaGlyph 月紋
 
 LunaGlyph is an English-language desktop editor for Taiwanese Big5-UAO ANSI art.
-Draw with one- and two-cell characters, colour each half independently, and
-save editable ANSI (`.ans`) or export a PNG.
+Draw with one- and two-cell textmode characters, colouring each half independently, 
+save as editable ANSI (`.ans`) or export a PNG.
 
-**Open beta 2.** Core features and performance have been tested. Bugs are
-still possible. Further testing and verified PTT compatibility are required
-before 1.0. There is no fixed release date. Version 2 is in planning.
+**Beta 3 is in development.** The latest published release is Beta 2.
+Core features and performance have been tested. Bugs are still possible.
+The current focus is usability and workflow improvements. Full PTT
+compatibility still needs verification before release.
 
 [Artist’s guide](docs/user-guide.md) · [Local drawing API](docs/local-drawing-api.md)
 
@@ -19,6 +20,8 @@ Choose a release and expand **Assets** for your platform:
 - **Windows x64:** installer or portable build
 - **Linux:** AppImage, `.rpm`, and `.deb`
 
+To run from source see instructions below. Binaries are unsigned.
+
 ![LunaGlyph editor displaying its ANSI logo: a crescent moon and its reflection](docs/lunaglyph.png)
 
 ## Features
@@ -28,7 +31,7 @@ Choose a release and expand **Assets** for your platform:
 - Browse characters by type, save favourites, build custom banks and place
   characters with **F1–F12**.
 - Set foreground, background and blink independently on each half of a
-  two-cell character (雙色字).
+  two-cell character.
 - Sample characters and colours, fill connected areas or replace a colour.
 - Move, copy, flip or stamp selections. Undo and redo edits.
 - Open and save Big5 ANSI artwork. Export a still image as PNG.
@@ -70,8 +73,8 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Fonts are included. Choose **File → New** to draw or **File → Open…** to
-edit an `.ans` file. Open **Help → Artist’s Guide** for a walkthrough.
+Choose **File → New** to draw or **File → Open…** to edit an `.ans` file. 
+Open **Help → Artist’s Guide** for a walkthrough.
 
 ## Local drawing API
 
@@ -82,13 +85,12 @@ See [MCP setup](docs/local-drawing-api.md#connect) for installed and source buil
 
 ## For contributors
 
-- [Run the Linux test suite](docs/development/headless-testing.md)
-- [Check ANSI artwork with offline PTT replay](docs/development/ptt-term-replay.md)
-- [Prepare a release](docs/development/releasing.md)
 - [Report a security issue](SECURITY.md)
 
 ---
 
-LunaGlyph © 2026 Paul Lopez. Based on [Moebius](https://github.com/blocktronics/moebius)
-and the work of its original contributors. Moebius © 2022 Andrew Herbert.
+LunaGlyph © 2026 Paul Lopez. 
+
+Based on [Moebius](https://github.com/blocktronics/moebius) and the work of its original contributors. Moebius © 2022 Andrew Herbert.
+
 [License terms](LICENSE.md)
