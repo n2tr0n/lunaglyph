@@ -248,7 +248,8 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-workspace] { display: grid; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; flex: 1 1 auto; }
 [data-personal-manager] [data-personal-navigation] { display: flex; min-width: 0; min-height: 0; flex-direction: column; align-items: stretch; background: var(--personal-nav); border-right: 1px solid #3b4049; padding: 12px; }
 [data-personal-manager] [data-personal-navigation] > :not(ul) { flex: none; }
-[data-personal-manager] [data-personal-navigation] ul { min-width: 0; min-height: 0; list-style: none; margin: 8px 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
+[data-personal-manager] [data-personal-banks-heading] { margin: 10px 0 0; color: var(--personal-muted); font-size: 12px; font-weight: 600; }
+[data-personal-manager] [data-personal-navigation] ul { min-width: 0; min-height: 0; list-style: none; margin: 5px 0 8px; padding: 0; overflow: auto; overscroll-behavior: contain; }
 @media (forced-colors: none) {
     [data-personal-banks]::-webkit-scrollbar { width: 14px; }
     [data-personal-banks]::-webkit-scrollbar-track { background: transparent; }
@@ -281,6 +282,8 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-create] { margin-top: 6px; }
 [data-personal-manager] [data-personal-favourite]:focus-visible { outline: 2px solid #83c6e9; outline-offset: -2px; }
 [data-personal-manager] [data-personal-transfer-actions] { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+[data-personal-manager] [data-personal-clear-all] { color: #e7aaaa; }
+body:not(.dark) [data-personal-manager] [data-personal-clear-all] { color: #8e3333; }
 [data-personal-active-actions] > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 [data-personal-editor] > [data-personal-active-actions] { margin-top: 8px; }
 [data-personal-manager] [data-personal-transfer-form] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 7px; }
@@ -320,11 +323,10 @@ body:not(.dark) .big5-bank-view [data-chooser] .big5-character-grid-controls > b
 [data-personal-manager] [data-personal-move-actions] { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0 9px; padding: 0 9px; border-inline: 1px solid var(--personal-border); }
 [data-personal-manager] [data-personal-slot-actions] { margin-top: 12px; }
 [data-personal-manager] [data-personal-delete] { color: #e7aaaa; }
-[data-personal-delete-confirmation] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; padding: 7px 9px; border-radius: 4px; background: color-mix(in srgb, #a96d6d 12%, var(--personal-bg)); }
-[data-personal-delete-confirmation] > span { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--personal-fg); }
-[data-personal-delete-confirmation] [data-destructive] { color: #e7aaaa; border-color: #a96d6d; }
-[data-personal-manager] [data-personal-delete-confirmation] :focus-visible { outline: 2px solid #83c6e9; outline-offset: 2px; }
-[data-personal-delete-confirmation][hidden] { display: none; }
+[data-personal-confirmation] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 4px; background: color-mix(in srgb, #a96d6d 12%, var(--personal-bg)); }
+[data-personal-delete-confirmation] { margin-bottom: 10px; }
+[data-personal-confirmation] > span { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; color: var(--personal-fg); }
+[data-personal-manager] [data-personal-confirmation] [data-destructive] { color: #e7aaaa; border-color: #a96d6d; }
 [data-personal-manager] > footer { display: flex; align-items: end; gap: 10px; flex: none; border-top: 1px solid #3b4049; margin-top: 10px; padding-top: 9px; color: var(--personal-muted); }
 [data-personal-manager] > footer [data-personal-close] { margin-inline-start: auto; flex: none; color: var(--personal-fg); }
 #big5-panel [data-personal-manager] > footer [data-personal-close] { margin-inline: auto 0; }
@@ -335,7 +337,7 @@ body:not(.dark) [data-personal-manager] [data-personal-navigation] { border-colo
 body:not(.dark) [data-personal-manager] button:hover:not(:disabled) { background: #dce4ec; color: #25282e; }
 body:not(.dark) [data-personal-manager] > footer [data-personal-close]:hover { background: #e3e8ef; }
 body:not(.dark) [data-personal-manager] [data-personal-delete] { color: #8e3333; }
-body:not(.dark) [data-personal-manager] [data-personal-delete-confirmation] [data-destructive] { color: #8e3333; border-color: #8e3333; }
+body:not(.dark) [data-personal-manager] [data-personal-confirmation] [data-destructive] { color: #8e3333; border-color: #8e3333; }
 body:not(.dark) [data-personal-manager] [data-personal-transfer-form] [role="alert"] { color: #8e3333; }
 @media (max-width: 720px) {
     [data-personal-manager] { inset: 10px; padding: 10px 10px 8px; width: calc(100vw - 20px); height: calc(100vh - 20px); max-height: calc(100vh - 20px); }

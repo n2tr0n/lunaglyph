@@ -27,6 +27,21 @@ test("favourites retain exact aliases and addition order without mutating prior 
     assert.ok(Object.isFrozen(state.favourites));
 });
 
+test("clearing Favorites removes all glyphs, resets its page and preserves named banks", () => {
+    const favourites = keys(15);
+    const original = {...blank(), favourites, banks: [{id, name: "Keep", slots: [favourites[0], ...Array(11).fill(null)]}],
+        navigation: {kind: "favourites", bankId: null, page: 1}};
+    const operation = {type: "clearFavourites", sourceFavourites: favourites};
+    const result = apply(original, operation).state;
+    assert.deepEqual(result.favourites, []);
+    assert.deepEqual(result.banks, original.banks);
+    assert.equal(result.navigation.page, 0);
+    assert.equal(result.revision, 1);
+    assert.equal(apply(result, operation).changed, false);
+    assert.throws(() => apply(original, {...operation, sourceFavourites: favourites.slice(0, 12)}),
+        {code: "PERSONAL_BANK_CONFLICT"});
+});
+
 test("custom slots stay twelve and stable through replacement and clear; IDs survive rename/order", () => {
     let state = apply(blank(), {type: "createBank", name: " Lines "}).state;
     assert.equal(state.banks[0].name, "Lines");

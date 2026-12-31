@@ -10,6 +10,7 @@ In development.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 - Improved Favorites Manager layout and scrolling.
 - Drag to reorder favorite banks, glyphs, and F1–F12 slots.
+- Clear all glyphs from Favorites in one step, with confirmation.
 
 ## v0.1.0-beta.2
 

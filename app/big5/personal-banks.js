@@ -60,8 +60,7 @@ function emptyPersonalProfile() { return freeze({revision: 0, favourites: [], ba
 function captureProfile(value) {
     const data = record(value, ["revision", "favourites", "banks", "navigation"]);
     if (!Number.isSafeInteger(data.revision) || data.revision < 0) bad("Invalid personal-bank revision");
-    const favourites = dense(data.favourites, 1024).map(key);
-    if (new Set(favourites).size !== favourites.length) bad("Duplicate favourite identity");
+    const favourites = captureFavouriteKeys(data.favourites);
     const banks = dense(data.banks, 64).map(value => {
         const bank = record(value, ["id", "name", "slots"]), slots = dense(bank.slots, 13);
         if (slots.length !== 12 || name(bank.name) !== bank.name) bad("Bank needs a canonical name and twelve slots");
@@ -84,6 +83,7 @@ function validatePersonalPreferences(value) {
 }
 const schemas = {
     favouriteAdd: ["type", "key"], favouriteRemove: ["type", "key"], createBank: ["type", "name"],
+    clearFavourites: ["type", "sourceFavourites"],
     transferFavourites: ["type", "mode", "name", "sourceSlots"],
     renameBank: ["type", "bankId", "name"], deleteBank: ["type", "bankId"], moveBank: ["type", "bankId", "delta"],
     reorderBank: ["type", "bankId", "targetBankId", "position"],
@@ -91,6 +91,11 @@ const schemas = {
     reorderSlots: ["type", "bankId", "fromSlot", "toSlot", "sourceSlots"],
     assignSlot: ["type", "bankId", "slot", "key"], navigate: ["type", "navigation"]
 };
+function captureFavouriteKeys(value) {
+    const favourites = dense(value, 1024).map(key);
+    if (new Set(favourites).size !== favourites.length) bad("Duplicate favourite identity");
+    return favourites;
+}
 function captureFavouriteSlots(favourites) {
     return freeze(Array.from({length: 12}, (_, index) => favourites[index] ?? null));
 }
@@ -111,6 +116,7 @@ function capturePersonalOperation(value) {
     if (Object.hasOwn(data, "name")) op.name = name(data.name);
     if (Object.hasOwn(data, "key")) op.key = data.type === "assignSlot" && data.key === null ? null : key(data.key);
     if (data.type === "assignSlot") op.slot = slotIndex(data.slot);
+    if (data.type === "clearFavourites") op.sourceFavourites = captureFavouriteKeys(data.sourceFavourites);
     if (data.type === "reorderSlots") {
         op.fromSlot = slotIndex(data.fromSlot);
         op.toSlot = slotIndex(data.toSlot);
@@ -158,6 +164,12 @@ function reducePersonalBanks(value, input, {createBankId, lookupEntry} = {}) {
     switch (op.type) {
         case "favouriteAdd": if (!state.favourites.includes(op.key)) { if (state.favourites.length === 1024) fail(LIMIT, "At most 1,024 favourites per profile"); state.favourites.push(op.key); } break;
         case "favouriteRemove": state.favourites = state.favourites.filter(key => key !== op.key); break;
+        case "clearFavourites":
+            if (!state.favourites.length) break;
+            if (!isDeepStrictEqual(state.favourites, op.sourceFavourites))
+                fail("PERSONAL_BANK_CONFLICT", "Favorites changed. Confirm again to clear the current bank.");
+            state.favourites = [];
+            break;
         case "reorderFavourite": reorder(state.favourites, state.favourites.indexOf(op.key), state.favourites.indexOf(op.targetKey), op.position); break;
         case "createBank":
         case "transferFavourites": {
@@ -198,4 +210,4 @@ function resolvePersonalEntry(value, catalog) {
 }
 module.exports = {emptyPersonalProfile, capturePersonalOperation, validatePersonalPreferences, reducePersonalBanks, resolvePersonalEntry,
     capturePersonalProfile: captureProfile, capturePersonalRecord: record, validatePersonalProfileHash: profileHash,
-    captureFavouriteSlots, captureSlotRow, MAX_NAMED_BANKS};
+    captureFavouriteKeys, captureFavouriteSlots, captureSlotRow, MAX_NAMED_BANKS};

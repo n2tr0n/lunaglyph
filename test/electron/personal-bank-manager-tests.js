@@ -285,11 +285,15 @@ async function favoritesScrollIndependently() {
     const query = selector => root.querySelector(selector);
     const tops = selectors => selectors.map(selector => query(selector).getBoundingClientRect().top);
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-    const fixed = ["h2", "[data-personal-show-favourites]", "[data-personal-name]", "[data-personal-create]", "footer"];
+    const fixed = ["h2", "[data-personal-show-favourites]", "[data-personal-banks-heading]", "[data-personal-name]", "[data-personal-create]", "footer"];
     try {
         manager.open();
         await settle();
         const banks = query("[data-personal-banks]");
+        const heading = query("[data-personal-banks-heading]");
+        assert.equal(heading?.textContent, "Named favorites");
+        assert.equal(heading.previousElementSibling, query("[data-personal-show-favourites]"));
+        assert.equal(heading.nextElementSibling, banks, "The heading is above and outside the scroll area");
         const thumb = getComputedStyle(banks, "::-webkit-scrollbar-thumb");
         assert.equal(thumb.borderInlineStartWidth, "6px", "The scrollbar thumb has a gap beside the favorite buttons");
         assert.equal(thumb.borderInlineStartColor, "rgba(0, 0, 0, 0)");
@@ -474,7 +478,7 @@ async function integrationCorrections(resources, catalog) {
     });
     check("modal keyboard trap follows the visible layout", () => {
         query("[data-personal-transfer-copy]").focus();
-        for (const next of ["[data-personal-transfer-cut]", '[data-personal-favourite="41"]']) {
+        for (const next of ["[data-personal-transfer-cut]", "[data-personal-clear-all]", '[data-personal-favourite="41"]']) {
             const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
             document.activeElement.dispatchEvent(tab);
             assert.equal(tab.defaultPrevented, true);
@@ -745,6 +749,68 @@ async function reorderFavorites({profile, renderer, rendering}) {
     }
 }
 
+function clearAllFavorites() {
+    const bank = {id: "1".repeat(32), name: "Keep", slots: ["41", ...Array(11).fill(null)]};
+    const original = {...emptyPersonalProfile(), favourites: ["41", "42"], banks: [bank]};
+    let state = original, writes = 0;
+    const root = document.body.appendChild(document.createElement("div"));
+    const manager = createPersonalBankManager({root, catalog: {all: []}, getState: () => state,
+        async mutate(operation) {
+            writes++;
+            state = reducePersonalBanks(state, operation).state;
+            manager.update();
+            return {ok: true};
+        }});
+    const query = selector => root.querySelector(selector);
+    const key = name => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
+    try {
+        manager.open();
+        const clear = query("[data-personal-clear-all]");
+        const dialog = query("[role='alertdialog']");
+        const cancel = query("[data-personal-cancel-clear]");
+        const confirm = query("[data-personal-confirm-clear]");
+        assert.ok(clear && !clear.disabled, "Favorites Manager offers Clear all when it has glyphs");
+        clear.click();
+        assert.equal(dialog.closest("[hidden]"), null);
+        const glyphList = query("[data-personal-favourite-list]");
+        assert.equal(dialog.nextElementSibling, glyphList, "The confirmation is inline above the glyph grid");
+        assert.ok(dialog.getBoundingClientRect().bottom <= glyphList.getBoundingClientRect().top,
+            "The confirmation leaves the glyph grid visible below it");
+        const barStyle = element => {
+            const {backgroundColor, padding, borderRadius} = getComputedStyle(element);
+            return {backgroundColor, padding, borderRadius};
+        };
+        const clearStyle = barStyle(dialog);
+        const confirmColor = getComputedStyle(confirm).color;
+        assert.equal(document.activeElement, cancel, "The safe choice has initial focus");
+        key("Tab");
+        assert.equal(document.activeElement, confirm);
+        key("Tab");
+        assert.equal(document.activeElement, cancel, "Tab stays in the confirmation");
+        key("Escape");
+        assert.ok(dialog.closest("[hidden]"));
+        assert.equal(document.activeElement, clear);
+        assert.equal(writes, 0);
+        assert.deepEqual(state.favourites, original.favourites);
+        clear.click();
+        confirm.click();
+        assert.equal(writes, 1, "Confirming clears the collection with one save");
+        assert.deepEqual(state.favourites, []);
+        assert.deepEqual(state.banks, [bank]);
+        assert.equal(query("[data-personal-favourite]"), null);
+        assert.ok(clear.disabled);
+        assert.equal(document.activeElement, query("[data-personal-show-favourites]"));
+        query("[data-personal-select-bank]").click();
+        assert.ok(clear.closest("[hidden]"), "Clear all is only visible in Favorites");
+        query("[data-personal-delete]").click();
+        assert.deepEqual(barStyle(query("[data-personal-delete-confirmation]")), clearStyle);
+        assert.equal(getComputedStyle(query("[data-personal-confirm-delete]")).color, confirmColor);
+    } finally {
+        manager.dispose();
+        root.remove();
+    }
+}
+
 async function selectActiveBank({profile, renderer, rendering}) {
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
     const bankId = "1".repeat(32);
@@ -890,6 +956,7 @@ async function run() {
         {key: "a440", bytes: [0xa4, 0x40], width: 2, unicode: "中", available: true}
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
+    clearAllFavorites();
     await reorderFavorites(resources);
     await selectActiveBank(resources);
     await initialEmptyManagerLayout(catalog);
