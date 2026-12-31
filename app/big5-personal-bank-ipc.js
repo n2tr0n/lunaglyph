@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-const {capturePersonalRecord, capturePersonalOperation, capturePersonalProfile, validatePersonalProfileHash, captureTransferSlots} = require("./big5/personal-banks");
+const {capturePersonalRecord, capturePersonalOperation, capturePersonalProfile, validatePersonalProfileHash, captureSlotRow} = require("./big5/personal-banks");
 const {isConfirmedPersonalNoncommit} = require("./big5/preference-store");
 const registered = new WeakMap();
 const channels = ["subscribe", "mutate", "unsubscribe"];
@@ -10,13 +10,14 @@ function token(value) {
 }
 function captureWireOperation(value) {
     const data = capturePersonalRecord(value);
+    const hasSourceSlots = data.type === "transferFavourites" || data.type === "reorderSlots";
     const primitive = value => {
         if (value !== null && !["string", "number", "boolean"].includes(typeof value)) throw error("PERSONAL_BANK_INVALID", "Operation fields must be plain data");
         return value;
     };
     return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, key === "navigation" ?
         Object.fromEntries(Object.entries(capturePersonalRecord(value, ["kind", "bankId", "page"])).map(([key, value]) => [key, primitive(value)])) :
-        data.type === "transferFavourites" && key === "sourceSlots" ? captureTransferSlots(value) : primitive(value)]));
+        hasSourceSlots && key === "sourceSlots" ? captureSlotRow(value) : primitive(value)]));
 }
 function registerPersonalBankIPC({ipcMain, getDocument, read, mutate, lookupProfile = () => null}) {
     if (!ipcMain || typeof ipcMain.handle !== "function" || [getDocument, read, mutate, lookupProfile].some(fn => typeof fn !== "function")) throw TypeError("Invalid personal-bank IPC dependencies");

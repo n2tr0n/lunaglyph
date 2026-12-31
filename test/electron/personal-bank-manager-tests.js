@@ -616,6 +616,135 @@ async function favouriteTransferManager(catalog) {
     manager.dispose(); root.remove();
 }
 
+async function reorderFavorites({profile, renderer, rendering}) {
+    const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
+    let state = {
+        ...emptyPersonalProfile(), favourites: ["41", "42", "43"],
+        banks: ["41", "42", "43"].map((key, index) => ({
+            id: String(index + 1).repeat(32), name: `Bank ${index + 1}`, slots: [key, ...Array(11).fill(null)]
+        }))
+    };
+    const root = document.body.appendChild(document.createElement("div"));
+    const picker = document.body.appendChild(document.createElement("div"));
+    const view = createCharacterBankView({root: picker, catalog, renderGlyph: renderer.renderGlyph, rendering, personalState: state});
+    const writes = [];
+    const manager = createPersonalBankManager({root, catalog, renderGlyph: renderer.renderGlyph, rendering, getState: () => state,
+        async mutate(operation) {
+            writes.push(operation);
+            state = reducePersonalBanks(state, operation).state;
+            view.updatePersonal(state);
+            manager.update();
+            return {ok: true};
+        }});
+    const query = selector => root.querySelector(selector);
+    const send = (target, type, x, y, button = 0, buttons = type === "pointerup" ? 0 : 1) =>
+        target.dispatchEvent(new PointerEvent(type,
+            {bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button, buttons, clientX: x, clientY: y}));
+    const start = (source, target, axis) => {
+        const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
+        const x = axis === "x" ? to.right - 2 : to.left + to.width / 2;
+        const y = axis === "y" ? to.bottom - 2 : to.top + to.height / 2;
+        send(source, "pointerdown", from.left + from.width / 2, from.top + from.height / 2);
+        send(root, "pointermove", x, y);
+        assert.equal(writes.length, 0, "Dragging previews the order without saving");
+        const gap = query("[data-reorder-drop]");
+        assert.ok(gap, "Dragging shows an insertion gap");
+        const preview = query("[data-reorder-preview]");
+        assert.ok(preview, "A lifted copy follows the pointer while dragging");
+        for (const element of [gap, preview]) {
+            const {width, height} = element.getBoundingClientRect();
+            assert.deepEqual([width, height], [from.width, from.height], "The gap and lifted copy keep the source size");
+        }
+        assert.equal(gap, source.closest("li") || source, "The gap moves with the dragged item");
+        assert.equal(gap.previousElementSibling, target.closest("li") || target, "The gap moves after the hovered item");
+        const shifted = (target.closest("li") || target).getAnimations().length;
+        assert.equal(shifted > 0, !matchMedia("(prefers-reduced-motion: reduce)").matches,
+            "Neighboring items animate unless reduced motion is enabled");
+        return [x, y];
+    };
+    try {
+        manager.open();
+        const bank = digit => query(`[data-personal-select-bank="${digit.repeat(32)}"]`);
+        const glyph = key => query(`[data-personal-favourite="${key}"]`);
+        bank("1").focus();
+        start(bank("1"), bank("3"), "y");
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        assert.equal(manager.isOpen(), true, "Escape cancels the drag instead of closing the manager");
+        assert.equal(query("[data-reorder-drop]"), null);
+        assert.equal(query("[data-reorder-preview]"), null);
+        assert.equal(bank("1").closest("li").previousElementSibling, null, "Cancel restores the original visual order");
+        send(root, "pointerup", ...start(bank("1"), bank("3"), "y"), 2);
+        assert.equal(writes.length, 0, "Releasing a secondary button does not save a reorder");
+        const chordDrop = start(bank("1"), bank("3"), "y");
+        send(root, "pointermove", ...chordDrop, 0, 2);
+        assert.equal(query("[data-reorder-drop]"), null, "Releasing the primary button during a chord cancels the drag");
+        const bankDrop = start(bank("1"), bank("3"), "y");
+        send(root, "pointerup", ...bankDrop);
+        assert.equal(writes.length, 1);
+        assert.deepEqual(state.banks.map(item => item.name), ["Bank 2", "Bank 3", "Bank 1"]);
+        assert.equal(view.selectNamedBank(0), true);
+        assert.deepEqual(view.getBankSlot(0).bytes, [66], "The first shortcut position follows the new order");
+        writes.length = 0;
+        glyph("41").focus();
+        const glyphDrop = start(glyph("41"), glyph("43"), "x");
+        send(root, "pointerup", ...glyphDrop);
+        assert.equal(writes.length, 1);
+        assert.deepEqual(state.favourites, ["42", "43", "41"]);
+        assert.equal(view.selectActiveBank(null), true);
+        assert.deepEqual(view.getBankSlot(0).bytes, [66], "The Favorites picker follows the new glyph order");
+        assert.equal(document.activeElement, glyph("41"));
+        glyph("41").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowUp", altKey: true, bubbles: true, cancelable: true}));
+        assert.deepEqual(state.favourites, ["42", "41", "43"]);
+        manager.close();
+        manager.open();
+        assert.deepEqual([...root.querySelectorAll("[data-personal-favourite]")].map(tile => tile.dataset.personalFavourite), ["42", "41", "43"]);
+
+        root.style.height = "350px";
+        state = {...state, favourites: Array.from({length: 94}, (_, index) => (0x21 + index).toString(16))};
+        manager.update();
+        const tile = glyph("21"), first = tile.getBoundingClientRect();
+        const list = tile.parentElement, rect = list.getBoundingClientRect();
+        send(tile, "pointerdown", first.left + 10, first.top + 10);
+        send(root, "pointermove", rect.left + 10, rect.bottom - 2);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        assert.ok(list.scrollTop > 0, "Holding the drag near the edge scrolls the glyph list");
+        send(root, "pointerup", rect.right + 10, rect.bottom - 2);
+        assert.equal(writes.length, 2, "Dropping outside the list does not save");
+
+        root.style.height = "";
+        bank("1").click();
+        const slotButton = index => query(`[data-personal-slot-select="${index}"]`);
+        const center = element => {
+            const {left, top, width, height} = element.getBoundingClientRect();
+            return [left + width / 2, top + height / 2];
+        };
+        const emptyTarget = center(slotButton(7));
+        send(slotButton(0), "pointerdown", ...center(slotButton(0)));
+        send(root, "pointermove", ...emptyTarget);
+        const slotGap = query("[data-reorder-drop]");
+        assert.ok(slotGap, "Dragging inside a named bank opens a full-size gap");
+        assert.equal([...slotGap.parentElement.children].indexOf(slotGap), 7, "The gap occupies the exact destination slot");
+        assert.deepEqual([...slotGap.parentElement.querySelectorAll("small")].map(label => label.textContent),
+            Array.from({length: 12}, (_, index) => `F${index + 1}`), "Function-key labels stay tied to their positions");
+        assert.equal(writes.length, 2);
+        send(root, "pointerup", ...emptyTarget);
+        assert.equal(writes.length, 3);
+        assert.equal(document.activeElement, slotButton(7));
+        assert.equal(view.selectNamedBank(2), true);
+        assert.equal(view.getBankSlot(0), null);
+        assert.deepEqual(view.getBankSlot(7).bytes, [65], "F8 now selects the moved glyph");
+        send(slotButton(0), "pointerdown", ...center(slotButton(0)));
+        send(root, "pointermove", ...center(slotButton(7)));
+        send(root, "pointerup", ...center(slotButton(7)));
+        assert.equal(writes.length, 3, "Empty slots accept drops but are not draggable");
+    } finally {
+        manager.dispose();
+        view.dispose();
+        root.remove();
+        picker.remove();
+    }
+}
+
 async function selectActiveBank({profile, renderer, rendering}) {
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
     const bankId = "1".repeat(32);
@@ -761,6 +890,7 @@ async function run() {
         {key: "a440", bytes: [0xa4, 0x40], width: 2, unicode: "中", available: true}
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
+    await reorderFavorites(resources);
     await selectActiveBank(resources);
     await initialEmptyManagerLayout(catalog);
     await favoritesScrollIndependently();
@@ -878,4 +1008,40 @@ async function run() {
     console.log("PASS personal manager create/rename/reorder, safe labels, stable slots, stale chooser, unavailable favourite, blur confirmation and previews");
     return true;
 }
-module.exports = {run};
+function startTrustedBankDrag() {
+    const root = document.body.appendChild(document.createElement("div"));
+    let state = {...emptyPersonalProfile(), banks: ["First", "Second", "Third"].map((name, index) => ({
+        id: String(index + 1).repeat(32), name, slots: Array(12).fill(null)
+    }))};
+    let writes = 0;
+    const manager = createPersonalBankManager({root, catalog: {all: []}, getState: () => state,
+        async mutate(operation) {
+            writes++;
+            state = reducePersonalBanks(state, operation).state;
+            manager.update();
+            return {ok: true};
+        }});
+    manager.open();
+    const rows = [...root.querySelectorAll("[data-personal-select-bank]")];
+    const points = [rows[0], rows[2]].map((row, index) => {
+        const {left, top, width, height} = row.getBoundingClientRect();
+        return {x: Math.round(left + width / 2), y: Math.round(top + height * (index ? .75 : .5))};
+    });
+    return {
+        points,
+        marked: () => !!root.querySelector("[data-reorder-drop]"),
+        finish() {
+            const showingGlyphs = root.querySelector("[data-personal-show-favourites]").getAttribute("aria-pressed") === "true";
+            manager.dispose();
+            root.remove();
+            return {banks: state.banks.map(bank => bank.name), writes, showingGlyphs};
+        }
+    };
+}
+
+async function runReducedMotionReorder() {
+    assert.ok(matchMedia("(prefers-reduced-motion: reduce)").matches, "Reduced motion is active in the renderer");
+    await reorderFavorites(await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG));
+}
+
+module.exports = {run, startTrustedBankDrag, runReducedMotionReorder};

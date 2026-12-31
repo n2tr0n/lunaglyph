@@ -34,6 +34,22 @@ test("owned same-profile subscriptions receive only canonical saved revisions", 
     s.service.dispose(); assert.equal(Object.keys(s.handlers).length, 0);
 });
 
+test("named-bank slot moves persist and publish through the normal edit channel", async () => {
+    const s = setup(), bankId = "1".repeat(32);
+    await s.store.mutatePersonalBanks(hash, {expectedRevision: 0, operation: {type: "createBank", name: "Slots"}},
+        {createBankId: () => bankId});
+    await s.store.mutatePersonalBanks(hash, {expectedRevision: 1, operation: {type: "assignSlot", bankId, slot: 0, key: "41"}});
+    const sub = await s.call("subscribe", s.first, {profileHash: hash});
+    const value = {...request(sub, "41", "d".repeat(32), 2),
+        operation: {type: "reorderSlots", bankId, fromSlot: 0, toSlot: 11, sourceSlots: [...sub.state.banks[0].slots]}};
+    const result = await s.call("mutate", s.first, value);
+    assert.equal(result.ok, true, result.error?.message);
+    const slots = [...Array(11).fill(null), "41"];
+    assert.deepEqual(s.store.readPersonalBanks(hash).banks[0].slots, slots);
+    assert.deepEqual(s.messages.at(-1).data.state.banks[0].slots, slots);
+    s.service.dispose();
+});
+
 test("closed cleanup never reads destroyed BrowserWindow webContents and removes both observers", async () => {
     const s = setup(); await s.call("subscribe", s.first, {profileHash: hash});
     Object.defineProperty(s.first.win, "webContents", {get() { throw Error("Object has been destroyed"); }});

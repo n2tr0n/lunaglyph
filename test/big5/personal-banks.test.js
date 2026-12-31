@@ -56,6 +56,44 @@ test("navigation repairs after favourite removal or custom-bank deletion", () =>
     assert.throws(() => apply(state, {type: "navigate", navigation: {kind: "custom", bankId: id, page: 0}}), {code: "PERSONAL_BANK_TARGET_MISSING"});
 });
 
+test("reorder inserts a bank or exact glyph without changing the other entries", () => {
+    const third = "d".repeat(32);
+    const original = {
+        ...blank(), favourites: ["a2cc", "a451", "41", "42"],
+        banks: [id, second, third].map((bankId, index) => ({
+            id: bankId, name: `Bank ${index + 1}`, slots: ["41", ...Array(11).fill(null)]
+        })),
+        navigation: {kind: "custom", bankId: id, page: 0}
+    };
+    const bankMove = {type: "reorderBank", bankId: id, targetBankId: third, position: "after"};
+    const banks = apply(original, bankMove).state;
+    assert.deepEqual(banks.banks, [original.banks[1], original.banks[2], original.banks[0]]);
+    assert.deepEqual(banks.navigation, original.navigation);
+    assert.equal(apply(banks, bankMove).changed, false, "a repeated relative move is a no-op");
+    const glyphMove = {type: "reorderFavourite", key: "42", targetKey: "a451", position: "before"};
+    const glyphs = apply(banks, glyphMove).state;
+    assert.deepEqual(glyphs.favourites, ["a2cc", "42", "a451", "41"]);
+    assert.deepEqual(api.captureFavouriteSlots(glyphs.favourites).slice(0, 4), glyphs.favourites);
+    assert.equal(apply(glyphs, {...glyphMove, targetKey: "42"}).changed, false);
+    assert.throws(() => apply(glyphs, {...glyphMove, targetKey: "43"}), {code: "PERSONAL_BANK_TARGET_MISSING"});
+    assert.throws(() => apply(glyphs, {...bankMove, targetBankId: "e".repeat(32)}), {code: "PERSONAL_BANK_TARGET_MISSING"});
+    assert.throws(() => apply(glyphs, {...glyphMove, position: "middle"}), invalid);
+});
+
+test("moving a glyph inside a named bank shifts the intervening function-key slots", () => {
+    const slots = ["41", null, "42", "43", "41", ...Array(7).fill(null)];
+    const original = {...blank(), banks: [{id, name: "Slots", slots}]};
+    const move = {type: "reorderSlots", bankId: id, fromSlot: 0, toSlot: 3, sourceSlots: slots};
+    const moved = apply(original, move).state;
+    assert.deepEqual(moved.banks[0].slots, [null, "42", "43", "41", "41", ...Array(7).fill(null)]);
+    assert.equal(apply(moved, move).changed, false);
+    const back = apply(moved, {...move, fromSlot: 3, toSlot: 0, sourceSlots: moved.banks[0].slots}).state;
+    assert.deepEqual(back.banks[0].slots, slots, "Moving backward into an empty slot preserves every glyph");
+    assert.throws(() => apply(original, {...move, toSlot: 12}), invalid);
+    const changed = apply(original, {type: "assignSlot", bankId: id, slot: 3, key: "44"}).state;
+    assert.throws(() => apply(changed, move), {code: "PERSONAL_BANK_CONFLICT"});
+});
+
 test("strict capture rejects hidden/accessor/proxy/sparse data without executing traps", () => {
     ready(); let reads = 0;
     const getter = {type: "favouriteAdd"}; Object.defineProperty(getter, "key", {enumerable: true, get() { reads++; return "41"; }});
