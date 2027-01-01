@@ -4,28 +4,23 @@
 
 In development.
 
-- Switch between up to 12 named favorite banks with Ctrl+F1 through Ctrl+F12 from anywhere in the editor.
-- Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
-- Open the character picker for the current bank with the Select toolbar’s Chooser button.
-- Recolour one character with Split Colour Studio using the mouse or keyboard, with a fallback when there is no editable glyph under the cursor.
-- Made the Reverse arrow larger and centered it beside its label in Split Colour Studio.
-- Browse named banks in the character picker.
-- Browse grouped character types in a fixed side list with live previews, or switch to Favorites to browse your banks.
-- Close the character picker after selecting a type to switch to that type’s first bank row.
-- Favorites Manager auto-close is on by default and toggleable in Settings.
-- Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
-- Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.
-- Cycle through toolbox tools with Ctrl+Up/Down (Cmd+Up/Down on Mac).
-- Paint stair steps freehand, along lines, or along curves with the Blocks tool. Use Triangles for joined corners and split-colour diagonal edges.
-- Use Auto in Blocks to choose horizontal or vertical stair steps, including both directions along one curve.
-- Blocks previews respond faster, and Half-width Steps uses a regular step to close gaps on blank cells.
-- Half Block and Blocks can overwrite existing artwork. Turn this off under Settings → Tools.
-- Fixed poor performance with ANSI smoothing enabled.
-- Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
-- Save As can overwrite an existing ANSI file after confirmation.
-- Rewrote **Help → User Guide** as a quick reference to the editor controls.
-- Updated **Help → Keyboard Shortcuts** for Split Colour Studio, Favorites, Blocks and the character chooser.
-- Updated Electron and build tools to address security issues.
+- Switch between up to 12 named banks in Favorites with Ctrl+F1 through Ctrl+F12.
+- Open Favorites Manager from the toolbar or with Ctrl+F to reorder or clear favourites.
+- Favorites Manager closes automatically by default. Turn this off in Settings.
+- Use **Chooser** to browse favourite banks and preview characters by type.
+- Closing **Chooser** after selecting a type loads its first row.
+- Recolour a character in Split Colour Studio with the mouse or keyboard. On a blank, Studio may select another character.
+- Draw stair steps freehand or along lines and curves with Blocks. Auto switches step direction as you draw.
+- Use Triangles for joined corners and split-colour diagonal edges.
+- Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells.
+- Half Block and Blocks can overwrite artwork. Disable this in **Settings → Tools**.
+- Cycle through tools with Ctrl+Up/Down (Cmd+Up/Down on macOS).
+- Choose Light or Dark in Settings, or follow the OS theme by default.
+- Improved performance with ANSI smoothing enabled.
+- Save can recreate missing files. If a file changed on disk, choose Overwrite or Save As.
+- Save As asks before replacing an existing file.
+- Updated **Help → User Guide** and **Help → Keyboard Shortcuts** for quick reference.
+- Updated dependencies to address security issues.
 
 ## v0.1.0-beta.2
 
