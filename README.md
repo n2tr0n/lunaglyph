@@ -4,10 +4,9 @@ LunaGlyph is an English-language desktop editor for Taiwanese Big5-UAO ANSI art.
 Draw with one- and two-cell textmode characters, colouring each half independently, 
 save as editable ANSI (`.ans`) or export a PNG.
 
-**Beta 3 is in development.** The latest published release is Beta 2.
+**Beta 3** focuses on usability and workflow improvements.
 Core features and performance have been tested. Bugs are still possible.
-The current focus is usability and workflow improvements. Full PTT
-compatibility still needs verification before release.
+Full PTT compatibility has yet to be verified.
 
 [User Guide](docs/user-guide.md) · [Local drawing API](docs/local-drawing-api.md)
 
@@ -26,7 +25,7 @@ To run from source see instructions below. Binaries are unsigned.
 
 ## Features
 
-**New in Beta 3 (in development):** Draw stepped lines, curves and triangular
+**New in Beta 3:** Draw stepped lines, curves and triangular
 edges with **Blocks**. Use **Split Colour Studio** in **Select/Text** to
 recolour a character (**Ctrl+D**, or **Cmd+D** on macOS).
 
