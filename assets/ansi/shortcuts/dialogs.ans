@@ -8,19 +8,19 @@
 שר[0m                                                                            [0;1;30mשר
 שר[0m   [0;1;33mTab / Sh+Tab[0m    [0;1mMove focus[0m           [0;1;33mCmd+H[0m           [0;1mHide LunaGlyph[0m      [0;1;30mשר
 שר[0m   [0;1;33mEnter (size)[0m    [0;1mSubmit canvas size[0m   [0;1;33mCmd+Option+H[0m    [0;1mHide other apps[0m     [0;1;30mשר
-שר[0m   [0;1;33mEnter (bank)[0m    [0;1mSubmit Copy/Cut[0m      [0;1;33mCmd+M[0m           [0;1mMinimize window[0m     [0;1;30mשר
+שר[0m   [0;1;33mEnter (name)    [0;1mSubmit Copy/Cut    [0m  [0;1;33mCmd+M           [0;1mMinimize window    [0m [0;1;30mשר
 שר[0m   [0;1;33mEsc (Copy/Cut)[0m  [0;1mDismiss form[0m         [0;1;33mCmd+Q[0m           [0;1mQuit LunaGlyph[0m      [0;1;30mשר
-שר[0m   [0;1;33mEsc (Choose)[0m    [0;1mChoose Char: close[0m                                       [0;1;30mשר
-שר[0m   [0;1;33mEsc (Draw)[0m      [0;1mClose palette[0m       [0;1;44m [0;1;35;44m03  NOTES[0;1;44m                          [0m [0;1;30mשר
-שר[0m   [0;1;33mEsc (Ack.)[0m      [0;1mClose dialog[0m                                             [0;1;30mשר
-שר[0m   [0;1;33mEsc (Banks)[0m     [0;1mManage Banks: close[0m  [0;1;33mP[0m               [0;1mCmd on macOS[0m        [0;1;30mשר
-שר[0m   [0;1;33mEsc (Settings)[0m  [0;1mDismiss child/close[0m  [0;1;33mCtrl[0m            [0;1mLiteral Control[0m     [0;1;30mשר
-שר[0m   [0;1;33mEsc (Canvas)[0m    [0;1mCancel canvas size[0m   [0;1;33mAlt[0m             [0;1mOption on macOS[0m     [0;1;30mשר
-שר[0m   [0;1;33mUp/Down (pick)  [0;1mChange foreground  [0m                                      [0;1;30mשר
+שר[0m   [0;1;33mEsc (Chooser)   [0;1mClose chooser      [0m                                      [0;1;30mשר
+שר[0m   [0;1;33mEsc (Draw)      [0;1mClose palette      [0m [0;1;35;44m 03  SPLIT COLOUR STUDIO            [0m [0;1;30mשר
+שר[0m   [0;1;33mEsc (Ack.)      [0;1mClose dialog       [0m  [0;1;33mP+D             [0;1mOpen in Select/Text[0m [0;1;30mשר
+שר[0m   [0;1;33mEsc (Favorites) [0;1mCancel or close    [0m  [0;1;33mArrows / Space  [0;1mMove / select      [0m [0;1;30mשר
+שר[0m   [0;1;33mEsc (Settings)  [0;1mDismiss child/close[0m  [0;1;33mF1-F2           [0;1mPreview (one cell) [0m [0;1;30mשר
+שר[0m   [0;1;33mEsc (Canvas)    [0;1mCancel canvas size [0m  [0;1;33mF1-F12          [0;1mPreview (two cells)[0m [0;1;30mשר
+שר[0m   [0;1;33mUp/Down (pick)  [0;1mChange foreground  [0m  [0;1;33mEnter / Esc     [0;1mApply / cancel     [0m [0;1;30mשר
 שר[0m   [0;1;33mLt/Rt (pick)    [0;1mChange background  [0m                                      [0;1;30mשר
-שר[0m   [0;1;33mEsc/Enter       [0;1mClose; keep colours[0m                                      [0;1;30mשר
-שר[0m   [0;1;33m                [0;1m(Colour picker)    [0m                                      [0;1;30mשר
-שר[0m                                                                            [0;1;30mשר
+שר[0m   [0;1;33mEsc/Enter       [0;1mClose; keep colours[0m [0;1;35;44m 04  CHOOSER TYPE LIST              [0m [0;1;30mשר
+שר[0m   [0;1;33m                [0;1m(Colour picker)    [0m  [0;1;33mUp/Down         [0;1mPreview type       [0m [0;1;30mשר
+שר[0m                                        [0;1;33mEnter / Space   [0;1mChoose type        [0m [0;1;30mשר
 שר[0m  [0;1;30m¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w¢w[0m  [0;1;30mשר
 שר[0m  P = Ctrl (Win/Linux), Cmd (Mac)    Sh = Shift    Alt = Option on Mac      [0;1;30mשר
 שר[0m                                                                            [0;1;30mשר

@@ -24,6 +24,7 @@ In development.
 - Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
 - Save As can overwrite an existing ANSI file after confirmation.
 - Rewrote **Help → User Guide** as a quick reference to the editor controls.
+- Updated **Help → Keyboard Shortcuts** for Split Colour Studio, Favorites, Blocks and the character chooser.
 
 ## v0.1.0-beta.2
 

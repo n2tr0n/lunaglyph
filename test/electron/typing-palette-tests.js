@@ -17,7 +17,7 @@ async function run() {
         const button = visualSwatches[position], index = visualOrder[position];
         assert.equal(button.value, String(index));
         assert.match(button.getAttribute("aria-label"), new RegExp(`Color ${index}, #${palette[index]}`));
-        if (index > 7) assert.match(button.title, /dark BG \+ Blink.*exact source for Replace/);
+        if (index > 7) assert.match(button.title, /dark BG \+ Blink.*Split color adds no Blink.*split Colorize preserves Blink.*exact source for Replace/);
         assert.equal(getComputedStyle(button).backgroundColor, `rgb(${parseInt(palette[index].slice(0, 2), 16)}, ${parseInt(palette[index].slice(2, 4), 16)}, ${parseInt(palette[index].slice(4, 6), 16)})`);
         const rect = button.getBoundingClientRect();
         assert.equal(rect.left, visualSwatches[position < 8 ? 0 : 8].getBoundingClientRect().left, "visual positions retain two columns");

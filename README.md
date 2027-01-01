@@ -18,13 +18,17 @@ Choose a release and expand **Assets** for your platform:
 
 - **macOS 13 or later:** DMG (Apple silicon and Intel)
 - **Windows x64:** installer or portable build
-- **Linux:** AppImage, `.rpm`, and `.deb`
+- **Linux x64:** AppImage, `.rpm`, and `.deb`
 
 To run from source see instructions below. Binaries are unsigned.
 
 ![LunaGlyph editor displaying its ANSI logo: a crescent moon and its reflection](docs/lunaglyph.png)
 
 ## Features
+
+**New in Beta 3 (in development):** Draw stepped lines, curves and triangular
+edges with **Blocks**. Use **Split Colour Studio** in **Select/Text** to
+recolour a character (**Ctrl+D**, or **Cmd+D** on macOS).
 
 - Draw freehand, lines, rectangles and ellipses. Paint half blocks for finer
   detail or trace a reference image.

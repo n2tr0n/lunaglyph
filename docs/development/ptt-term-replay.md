@@ -21,6 +21,7 @@ CORPUS="$REPO/.local-corpus"
 ELECTRON="$REPO/node_modules/.bin/electron"
 PIN=c782dff8a88449a6402e63a21b28c2db2b0e00d2
 UPSTREAM="$CORPUS/ptt-term-$PIN"
+mkdir -p /tmp/opencode
 OUT=$(mktemp -d /tmp/opencode/ptt-term-replay.XXXXXX)
 ```
 

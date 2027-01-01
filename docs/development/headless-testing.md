@@ -4,6 +4,7 @@ After [installing dependencies](../../README.md#run-from-source), run from
 the repository root. **Run Electron suites one at a time.**
 
 ```sh
+mkdir -p /tmp/opencode
 npm run test:big5
 scripts/headless-run.sh npm run test:big5-runtime
 npm run test:local-drawing-api

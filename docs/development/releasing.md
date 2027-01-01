@@ -11,7 +11,7 @@ or release tools.
 On Electron upgrades, update the [archive hashes](../../electron-builder.yml)
 from the official release’s `SHASUMS256.txt`. Keep installer verification
 enabled. The pinned electron-builder supplies default NSIS and AppImage tool
-checksums. Retain the scoped `tar`, `node-gyp` and `semver` security overrides
+checksums. Retain the scoped `tar`, `node-gyp`, `semver` and both `minimatch` security overrides
 until the v26 build dependencies resolve to patched versions without them.
 
 ## Update the version and artwork
@@ -78,9 +78,9 @@ The six release downloads we prepare and upload are:
 - `LunaGlyph-0.1.0-beta.3-Linux-x64.deb`
 - `LunaGlyph-0.1.0-beta.3-Linux-x64.rpm`
 
-The build configuration supplies versioned filenames. Before upload, use
-`x64` in Linux filenames where the build emits `amd64` or `x86_64`.
-Name the manually prepared portable ZIP using the same convention.
+The release workflow names the Linux artifacts and creates the Windows
+portable ZIP. For local builds, use `x64` in Linux filenames where the
+build emits `amd64` or `x86_64`. Name the portable ZIP as shown above.
 Verify the SHA-256 digest before and after any filename-only change.
 
 Leave the GitHub display label blank for each uploaded file. The text
@@ -130,8 +130,9 @@ executable in the release ZIP.
 ## Maintain the download page
 
 Keep the previous release links live during build and review. After publishing,
-update the heading and all six URLs in [`docs/index.html`](../index.html) on
-the release development branch. Use the new release's exact tag and filenames.
+update the heading, six download URLs and User Guide label and link in
+[`docs/index.html`](../index.html) on the release development branch.
+Use the new release's exact tag and filenames.
 Keep short labels such as
 **AppImage**, and keep **All releases** linked to the release list. If the
 macOS DMG is deliberately pending, keep its versioned **Universal DMG** link

@@ -27,14 +27,15 @@ Big5 ANSI file (`.ans`). To change the number of columns or rows, choose
 Select a tool on the left:
 
 - **Draw:** Click the character preview in the top bar to choose a
-  character. Click the canvas to place it once or drag to paint a stroke.
+  character. Click once or drag to paint. Use **‹** and **›** in the top
+  bar to adjust the brush width (1–9).
 - **Line:** Drag from the start point to the end point.
 - **Rectangle:** Drag from one corner to the opposite corner.
 - **Ellipse:** Drag outwards from the centre.
 - **Blocks:** Draw stepped edges with **Freehand**, **Line** or **Curve**.
-  **Auto** chooses horizontal or vertical steps. For a curve, drag between
-  the endpoints, then drag the handle to adjust the bend. Press **Enter**
-  to finish or **Esc** to cancel.
+  **Auto** chooses horizontal or vertical steps. Use **Triangles** for
+  diagonal edges. For a curve, drag between the endpoints, then drag the
+  handle to adjust the bend. Press **Enter** to finish or **Esc** to cancel.
 - **Fill:** Click to recolour a connected area of matching colour. Fill
   works on spaces and rectangular blocks. Other characters stop the fill.
 - **Eyedropper:** Click a character to pick up its shape and colours.
@@ -62,8 +63,9 @@ Click a character in that row or press its **F1–F12** key to place it at
 the cursor. Clicking the key label opens the chooser again.
 
 Right-click a character in the chooser to add it to or remove it from
-your favourites. Click **Favorites** in the top bar to open Favorites
-Manager and organise your saved characters into banks.
+your favourites. Click **Favorites** in the top bar or press **Ctrl+F** to
+organise characters into named banks. Use **Ctrl+F1** through **Ctrl+F12**
+to switch banks.
 
 ### Set colours
 
@@ -74,22 +76,24 @@ background for ordinary text sets the darker colour and turns on blink.
 
 With **Draw** or a shape tool, use the top bar to change existing artwork:
 
-- **Colorize:** Paint over characters to change their foreground,
-  background or both. The characters stay in place.
+- **Colorize:** Change the foreground, background or both. **Draw** can
+  recolour one half of a character. Shapes recolour whole characters.
 - **Replace:** Where you paint, replace the colour selected as the
   background with the colour selected as the foreground.
 - **Blink:** Drag with the left button to add blink or the right to remove it.
 
 ### Split colours
 
-In **Draw**, turn on **Split color** to give each half of a two-cell
-character its own colours. The left palette controls the left half.
-Use **Right** in the top bar for the right half.
+With **Draw**, **Line**, **Rectangle** or **Ellipse**, turn on **Split color**
+to set each half of a two-cell character separately. Use the left palette
+for the left half and **Right** in the top bar for the right half.
+Drawing this way adds no blink. **Colorize** changes both halves and
+preserves existing blink.
 
-To recolour an existing character, place the cursor on it with **Select/Text**
-and open **Split Colour Studio** in the top bar. Check the location shown,
-choose a layout and set the colours. Press **Enter** to apply or **Esc**
-to cancel.
+In **Select/Text**, click a character and open **Split Colour Studio** in
+the top bar (**Ctrl+D**, or **Cmd+D** on macOS). Check the row and column
+shown: Studio may select another character if the cursor is on a blank.
+Choose a layout and colours. Press **Enter** to apply or **Esc** to cancel.
 
 ## Editing
 
