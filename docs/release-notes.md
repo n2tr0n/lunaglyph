@@ -23,6 +23,7 @@ In development.
 - Fixed poor performance with ANSI smoothing enabled.
 - Save can recreate missing ANSI files and offers Overwrite or Save As when the file changed on disk.
 - Save As can overwrite an existing ANSI file after confirmation.
+- Rewrote **Help → User Guide** as a quick reference to the editor controls.
 
 ## v0.1.0-beta.2
 

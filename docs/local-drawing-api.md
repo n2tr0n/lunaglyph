@@ -171,7 +171,7 @@ drawing cannot use `new`, `open` or `revert`. It can still use `close`.
 | `placePreview`, `stampPreview`, `centerPreview`, `cancelPreview` | No fields. |
 | `zoomIn`, `zoomOut`, `actualSize`, `setDrawingGrid` | The grid takes `presetId` (`4x2`, `6x3`, `8x4`, `12x6`, `16x8`, or `null` to hide). Zoom actions take no fields. |
 | `referenceOpen`, `referenceVisible`, `referenceOpacity`, `increaseReferenceOpacity`, `decreaseReferenceOpacity` | `path` (PNG or JPEG), `shown` (boolean), `opacity` (integer 0–100), or no fields for the incremental actions. |
-| `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. Artist’s Guide and Source Code return a local path and a URL, respectively. |
+| `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. `artistGuide` returns the local path to the User Guide. `sourceCode` returns a URL. |
 
 ### `controls`
 

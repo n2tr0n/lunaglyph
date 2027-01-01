@@ -94,7 +94,8 @@ async function run({win, scratch}) {
     try {
         await aboutWindow(supported, menu.application_menu, menu.modal_menu);
         const guide = supported.getMenuItemById('artist_guide');
-        assert.ok(guide, 'Help must offer the offline artist’s guide');
+        assert.ok(guide, 'Help must offer the offline user guide');
+        assert.equal(guide.label, 'User Guide');
         const originalOpenPath = shell.openPath;
         const opened = [];
         shell.openPath = async file => { opened.push(file); return ''; };
@@ -102,7 +103,7 @@ async function run({win, scratch}) {
             await guide.click(guide);
             const guideRoot = app.isPackaged ? process.resourcesPath : app.getAppPath();
             assert.deepEqual(opened, [path.join(guideRoot, 'docs', 'user-guide.md')]);
-            assert.match(fs.readFileSync(opened[0], 'utf8'), /LunaGlyph artist’s guide/);
+            assert.match(fs.readFileSync(opened[0], 'utf8'), /^# LunaGlyph User Guide\r?\n/);
         } finally {
             shell.openPath = originalOpenPath;
         }

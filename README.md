@@ -9,7 +9,7 @@ Core features and performance have been tested. Bugs are still possible.
 The current focus is usability and workflow improvements. Full PTT
 compatibility still needs verification before release.
 
-[Artist’s guide](docs/user-guide.md) · [Local drawing API](docs/local-drawing-api.md)
+[User Guide](docs/user-guide.md) · [Local drawing API](docs/local-drawing-api.md)
 
 ## Download LunaGlyph
 
@@ -74,7 +74,7 @@ npm.cmd start
 ```
 
 Choose **File → New** to draw or **File → Open…** to edit an `.ans` file. 
-Open **Help → Artist’s Guide** for a walkthrough.
+Open **Help → User Guide** for a quick reference to the editor controls.
 
 ## Local drawing API
 
