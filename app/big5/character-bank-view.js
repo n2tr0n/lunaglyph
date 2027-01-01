@@ -35,6 +35,23 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const bankPageTotal = el("span", undefined, pager); bankPageTotal.dataset.bankPageTotal = ""; bankPageTotal.setAttribute("aria-hidden", "true");
     const next = el("button", "›", pager); next.type = "button"; next.dataset.bankNext = ""; next.dataset.focusKey = "bank-next"; next.setAttribute("aria-label", "Next bank");
     const bankLabel = el("span", undefined, pager); bankLabel.dataset.bankPageLabel = "";
+    const browseChooser = el("button", undefined, bankControls);
+    browseChooser.type = "button";
+    browseChooser.dataset.browseChooser = "";
+    browseChooser.setAttribute("aria-haspopup", "dialog");
+    browseChooser.title = "Open Character Chooser";
+    const gridIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    gridIcon.setAttribute("viewBox", "0 0 12 12");
+    gridIcon.setAttribute("width", "13");
+    gridIcon.setAttribute("height", "13");
+    gridIcon.setAttribute("aria-hidden", "true");
+    const gridLines = document.createElementNS(gridIcon.namespaceURI, "path");
+    gridLines.setAttribute("d", "M1.5 1.5h9v9h-9z M4.5 1.5v9 M7.5 1.5v9 M1.5 4.5h9 M1.5 7.5h9");
+    gridLines.setAttribute("fill", "none");
+    gridLines.setAttribute("stroke", "currentColor");
+    gridIcon.appendChild(gridLines);
+    browseChooser.appendChild(gridIcon);
+    el("span", "Chooser", browseChooser);
     const favorites = el("button", undefined, bankControls); favorites.type = "button"; favorites.dataset.browseFavorites = "";
     favorites.setAttribute("aria-haspopup", "dialog");
     favorites.setAttribute("aria-keyshortcuts", "Control+F");
@@ -147,11 +164,19 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const selected = gridNode.querySelector("[data-grid-entry].chosen:not([disabled])");
         (selected || gridNode.querySelector("[data-grid-entry]:not([disabled])") || chooser).focus();
     }
-    function open(key) {
+    function open(key, {currentBank = false} = {}) {
         if (chooserOpen || disposed || isBlocked()) return;
         chooserOrigin = {navigation: navigation(), selectedKey, gridPages: {...gridPages}, personalSource, favouritePage};
         scriptFilter = personalSource ? "all" : group;
-        if (key) {
+        if (currentBank) {
+            const row = activeRowEntries().filter(Boolean);
+            const available = row.filter(entry => entry.available && !renderFailures.has(entry.key));
+            selectedKey = available.find(entry => entry.key === selectedKey)?.key ?? available[0]?.key ?? null;
+            if (!personalSource) {
+                const location = row.length ? locateEntry(fixedEntries(group), row[0].key) : null;
+                gridPages[group] = location?.gridPage ?? 0;
+            }
+        } else if (key) {
             selectedKey = key;
             if (personalSource === FAVOURITES) {
                 const index = personal.favourites.indexOf(key);
@@ -171,13 +196,13 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         chooser.hidden = false; onChooserState?.(true); render();
         focusChooser();
     }
-    function requestOpen(key) {
+    function requestOpen(key, options) {
         const allowed = beforeOpen?.();
         if (allowed === false) return;
         const request = ++openRequest;
         if (allowed?.then) {
-            allowed.then(ok => { if (ok && request === openRequest) open(key); });
-        } else open(key);
+            allowed.then(ok => { if (ok && request === openRequest) open(key, options); });
+        } else open(key, options);
     }
     function close(restore, {chosen = false, type = null} = {}) {
         if (!chooserOpen) return;
@@ -495,6 +520,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     }
     previous.onclick = () => activateBankArrow(-1);
     next.onclick = () => activateBankArrow(1);
+    browseChooser.onclick = () => requestOpen(null, {currentBank: true});
     favorites.onclick = onOpenFavoritesManager;
     bankInput.onchange = () => changePage(bankInput, totalBanks, setBankPosition);
     bankInput.oninput = updateBankInputWidth;

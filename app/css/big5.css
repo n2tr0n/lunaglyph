@@ -624,10 +624,10 @@ body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] :is([data-ba
 #big5-bank-host.big5-bank-view[data-compact="true"] [data-bank-page-total] {
     width: calc(var(--big5-bank-page-width) + .5em);
 }
-#big5-panel .big5-bank-controls [data-browse-favorites] {
+#big5-panel .big5-bank-controls :is([data-browse-chooser], [data-browse-favorites]) {
     display: none;
 }
-#big5-panel #big5-bank-host[data-compact="true"] [data-browse-favorites]:not([hidden]) {
+#big5-panel #big5-bank-host[data-compact="true"] :is([data-browse-chooser], [data-browse-favorites]):not([hidden]) {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -641,15 +641,15 @@ body:not(.dark) #big5-bank-host.big5-bank-view[data-compact="true"] :is([data-ba
     color: #21495e;
     font: 600 11px system-ui;
 }
-body.dark #big5-panel #big5-bank-host[data-compact="true"] [data-browse-favorites]:not([hidden]) {
+body.dark #big5-panel #big5-bank-host[data-compact="true"] :is([data-browse-chooser], [data-browse-favorites]):not([hidden]) {
     background: #345064;
     border-color: #66869b;
     color: #e2f6ff;
 }
 #big5-panel #big5-bank-host [data-browse-favorites] span:first-child { font-size: 15px; }
-#big5-panel #big5-bank-host [data-browse-favorites]:hover:not(:disabled) { filter: brightness(1.13); }
-#big5-panel #big5-bank-host [data-browse-favorites]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-#big5-panel #big5-bank-host [data-browse-favorites]:disabled { opacity: .5; cursor: default; }
+#big5-panel #big5-bank-host :is([data-browse-chooser], [data-browse-favorites]):hover:not(:disabled) { filter: brightness(1.13); }
+#big5-panel #big5-bank-host :is([data-browse-chooser], [data-browse-favorites]):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#big5-panel #big5-bank-host :is([data-browse-chooser], [data-browse-favorites]):disabled { opacity: .5; cursor: default; }
 #big5-bank-host.big5-bank-view[data-compact="true"] [data-chooser] {
     position: fixed;
     z-index: 30;
