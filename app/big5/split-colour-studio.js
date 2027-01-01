@@ -45,8 +45,23 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
         return add("div", block, null, "split-colour-preview");
     }
     const original = sample("Original");
-    const reverse = add("button", hero, "↔ Reverse");
+    const reverse = add("button", hero, null, "split-colour-reverse");
     reverse.title = "Reverse foreground and background";
+    const reverseIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    reverseIcon.setAttribute("viewBox", "0 0 14 14");
+    reverseIcon.setAttribute("width", "14");
+    reverseIcon.setAttribute("height", "14");
+    reverseIcon.setAttribute("aria-hidden", "true");
+    const arrow = document.createElementNS(reverseIcon.namespaceURI, "path");
+    arrow.setAttribute("d", "M1.5 7h11 M4.5 4l-3 3 3 3 M9.5 4l3 3-3 3");
+    arrow.setAttribute("fill", "none");
+    arrow.setAttribute("stroke", "currentColor");
+    arrow.setAttribute("stroke-width", "1.5");
+    arrow.setAttribute("stroke-linecap", "round");
+    arrow.setAttribute("stroke-linejoin", "round");
+    reverseIcon.append(arrow);
+    reverse.append(reverseIcon);
+    add("span", reverse, "Reverse");
     const preview = sample("Preview");
     const layoutTitle = add("strong", center, "Split colours");
     const grid = add("div", center, null, "split-colour-grid");

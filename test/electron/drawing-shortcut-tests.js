@@ -243,7 +243,20 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
     assert.ok(swatchGap > 8, "The foreground and background swatches have a clear gutter");
     await key("ArrowRight", []);
     await key("ArrowUp", []);
-    assert.equal(await evalInEditor("document.activeElement.textContent"), "↔ Reverse");
+    const reverseButton = await evalInEditor(`(() => {
+        const button = document.activeElement;
+        const icon = button.querySelector('svg')?.getBoundingClientRect();
+        const label = button.querySelector('span')?.getBoundingClientRect();
+        return {
+            text: button.textContent,
+            iconWidth: icon?.width ?? 0,
+            centerOffset: icon && label ? icon.top + icon.height / 2 - (label.top + label.height / 2) : null
+        };
+    })()`);
+    assert.ok(reverseButton.iconWidth >= 12, "Reverse has a clearly sized arrow");
+    assert.ok(reverseButton.centerOffset !== null && Math.abs(reverseButton.centerOffset) < 1,
+        "Reverse arrow is centered beside its label");
+    assert.equal(reverseButton.text, "Reverse");
     await key(" ", []);
     assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').getAttribute('aria-pressed')"), "true");
     await key("Escape", []);

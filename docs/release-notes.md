@@ -8,6 +8,7 @@ In development.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Open the character picker for the current bank with the Select toolbar’s Chooser button.
 - Recolour one character with Split Colour Studio using the mouse or keyboard, with a fallback when there is no editable glyph under the cursor.
+- Made the Reverse arrow larger and centered it beside its label in Split Colour Studio.
 - Browse named banks in the character picker.
 - Browse grouped character types in a fixed side list with live previews, or switch to Favorites to browse your banks.
 - Close the character picker after selecting a type to switch to that type’s first bank row.
