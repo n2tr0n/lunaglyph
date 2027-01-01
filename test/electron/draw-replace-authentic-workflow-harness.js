@@ -25,7 +25,7 @@ app.whenReady().then(async()=>{
         await d.command({type:'open',kind:'ansi',path:raw});const imported=await d.state();
         assert.equal(imported.profileHash,config.profileHash);assert.equal(imported.rendering.cellWidth,10);assert.equal(imported.rendering.cellHeight,20);
         assert.equal(imported.rendering.faceIndex,0);assert.equal(imported.rendering.fontHash,'fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2');
-        assert.equal(imported.rendering.runtimeFingerprint,'linux-electron-45.8.2-chrome-156.0.8078.159-software');
+        assert.equal(imported.rendering.runtimeFingerprint,'linux-electron-45.8.3-chrome-156.0.8078.159-software');
         assert.deepEqual(Buffer.from(imported.source.bytesBase64,'base64'),bytes);
         const owner=imported.cells.findIndex((c,i)=>{const cp=c.bytes?.length===2&&mapping.pairs[Buffer.from(c.bytes).toString('hex')]?.codePointAt(0);return cp&&!(cp>=0x2581&&cp<=0x258f)&&i%80<77;});assert.ok(owner>=0,'authentic protected non-rectangular character exists');
         const x=owner%80+1,y=Math.floor(owner/80),index=owner+1;

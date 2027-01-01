@@ -50,7 +50,7 @@
   "license": "Apache-2.0",
   "packageManager": "npm@10.9.9",
   "devDependencies": {
-    "electron": "45.8.2",
+    "electron": "45.8.3",
     "electron-builder": "26.18.1",
     "upng-js": "2.1.0"
   },
@@ -69,7 +69,7 @@
       },
       "minimatch@^10": "11.0.27",
       "semver@~7.7.3": "7.8.6",
-      "tar": "8.2.0"
+      "tar": "8.2.4"
     }
   }
 }

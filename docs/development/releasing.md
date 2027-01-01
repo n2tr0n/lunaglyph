@@ -2,7 +2,7 @@
 
 ## Check dependencies
 
-Use [Node.js 22.23.3](../../.node-version) and [npm 10.9.9](../../package.json).
+Use [Node.js 22.24.0](../../.node-version) and [npm 10.9.9](../../package.json).
 Run `npm ci` from the repository root, then
 `npm audit --package-lock-only --audit-level=high`. Review all advisories.
 Block release on unresolved high or critical findings affecting the app

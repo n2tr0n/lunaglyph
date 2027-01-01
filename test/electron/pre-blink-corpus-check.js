@@ -6,7 +6,7 @@ const {assessCorpus} = require("../../scripts/big5-corpus");
 const {verifySnapshot} = require("../../scripts/big5-compare");
 const {importAnsi} = require("../../app/big5/import");
 const {parseJson,readBounded,hash} = require("../../app/big5/util");
-const electron45Approval = require("./fixtures/approved-electron-45.8.2.json");
+const electron45Approval = require("./fixtures/approved-electron-45.8.3.json");
 
 // The approved runtime update replaces only the reviewed pixel hashes.
 // The original manifest still defines inputs, geometry and exclusions.

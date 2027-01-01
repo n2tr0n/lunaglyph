@@ -60,7 +60,7 @@ and `圖` get progressively denser, creating three shades of the same colour.
 
 ## Run from source
 
-Use [Node.js 22.23.3](.node-version) and [npm 10.9.9](package.json).
+Use [Node.js 22.24.0](.node-version) and [npm 10.9.9](package.json).
 From the project folder, run:
 
 **Linux and macOS**

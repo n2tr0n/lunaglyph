@@ -1,6 +1,6 @@
 {
   "previousAcceptanceSha256": "97da6c9e9dc5ba54d6113726621f24bbb8075e75fd5e0d9625cfb64675757659",
-  "runtimeFingerprint": "linux-electron-45.8.2-chrome-156.0.8078.159-software",
+  "runtimeFingerprint": "linux-electron-45.8.3-chrome-156.0.8078.159-software",
   "review": "User reviewed the before and after renders and approved the new pictures for future tests.",
   "rgbaSha256ById": {
     "B5-0001": "c6a64fd3c67dabea3061c0974028e68563feebdeb499d0a745ffd243592d9207",

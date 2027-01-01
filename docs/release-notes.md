@@ -25,6 +25,7 @@ In development.
 - Save As can overwrite an existing ANSI file after confirmation.
 - Rewrote **Help → User Guide** as a quick reference to the editor controls.
 - Updated **Help → Keyboard Shortcuts** for Split Colour Studio, Favorites, Blocks and the character chooser.
+- Updated Electron and build tools to address security issues.
 
 ## v0.1.0-beta.2
 
