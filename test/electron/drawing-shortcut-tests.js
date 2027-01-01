@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {wait} = require("./setup-tests");
 
-async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
+async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpenCurrent}) {
     const modifier = process.platform === "darwin" ? "meta" : "control";
     const debuggerSession = win.webContents.debugger;
     debuggerSession.attach("1.3");
@@ -11,7 +11,7 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
         : {key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17};
     const modifierBits = {alt: 1, control: 2, meta: 4, shift: 8};
     const namedKeys = {
-        "[": ["BracketLeft", 219], "]": ["BracketRight", 221],
+        "[": ["BracketLeft", 219], "]": ["BracketRight", 221], F3: ["F3", 114], Enter: ["Enter", 13],
         PageUp: ["PageUp", 33], PageDown: ["PageDown", 34], Escape: ["Escape", 27],
         ArrowLeft: ["ArrowLeft", 37], ArrowUp: ["ArrowUp", 38], ArrowRight: ["ArrowRight", 39], ArrowDown: ["ArrowDown", 40],
     };
@@ -41,6 +41,10 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     win.focus();
     win.webContents.focus();
     await focusArtwork();
+    await key("d");
+    assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), false);
+    assert.match(await evalInEditor("document.getElementById('big5-notification-list').textContent"), /No character to recolour/);
+    assert.equal(await evalInEditor("document.activeElement.id"), "big5-text-input");
 
     for (const modifiers of [[modifier, "alt"], [modifier, "shift"], [modifier === "meta" ? "control" : "meta"]]) {
         await key("2", modifiers);
@@ -131,6 +135,8 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     assert.equal((await snapshot(win)).typingColors.fg, 6, "Sidebar colours can still change with a settled selection");
     await key("c", []);
     assert.equal((await snapshot(win)).selectionMode, "preview", "Selection C still starts floating copy");
+    await key("d");
+    assert.match(await evalInEditor("document.getElementById('big5-notification-list').textContent"), /Place or cancel the floating block first/);
     await key("2");
     await key("PageUp");
     await key("ArrowDown");
@@ -214,9 +220,50 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification}) {
     await key("[", []);
     await key("]", []);
     assert.deepEqual((await snapshot(win)).state.cells.slice(0, 3).map(cell => cell.bytes), [[50], [91], [93]]);
+    const controller = JSON.stringify(require.resolve("../../app/big5/controller"));
+    const placed = await evalInEditor(`require(${controller}).ready.then(async ui => {
+        const {documentEpoch, state} = ui.session.snapshot();
+        return ui.command({type: "typeEncoded", bytes: [0xa2, 0x62], documentEpoch, profileHash: state.profileHash}).then(({ok}) => ({ok}));
+    })`);
+    assert.equal(placed.ok, true);
+    await idle(win);
+    const placedState = (await snapshot(win)).state;
+    assert.equal(await evalInEditor(`document.querySelector('[data-browse-favorites]').nextElementSibling?.id`), "big5-open-split-colour-studio");
+    await evalInEditor("document.getElementById('big5-open-split-colour-studio').click()");
+    assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), true);
+    assert.equal(await tryOpenCurrent(), false, "Studio owns the native file-action guard");
+    await evalInEditor(`require(${controller}).ready.then(ui => ui.openFavoritesManager())`);
+    assert.equal(await evalInEditor("document.getElementById('big5-personal-manager').hidden"), true, "Favorites cannot open behind Studio");
+    await key("F3", []);
+    await key("Escape", []);
+    assert.deepEqual((await snapshot(win)).state, placedState, "Studio previews and Cancel leave the placed glyph alone");
+    await evalInEditor(`require(${controller}).ready.then(ui => ui.command({type: "select", x: 10, y: 0}).then(({ok}) => ok))`);
+    await key("d");
+    assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), true);
+    assert.match(await evalInEditor("document.querySelector('#big5-split-colour-studio header').textContent"), /Last selected · Row 1 · Col 4–5/);
+    await wait(win, "document.querySelector('#big5-split-colour-studio .split-colour-sample canvas')?.width === 20");
+    await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 15\"]').click()");
+    assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').disabled"), true);
+    await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 4\"]').click()");
+    await key("F3", []);
+    await key("Enter", []);
+    assert.deepEqual((await snapshot(win)).state.cells.slice(3, 5).map(({fg, bg}) => [fg, bg]), [[0, 4], [0, 7]]);
+    assert.equal(await evalInEditor("document.activeElement.id"), "big5-text-input");
+    await key("z");
+    assert.deepEqual((await snapshot(win)).state, placedState);
+    await key("z");
     debuggerSession.detach();
     await nativeHistoryKey("Z", 32);
     await nativeHistoryKey(process.platform === "darwin" ? "Z" : "Y", 93, process.platform === "darwin" ? [modifier, "shift"] : [modifier]);
+    await evalInEditor(`require(${controller}).ready.then(async ui => {
+        await ui.command({type: "select", x: 2, y: 0});
+        document.getElementById("big5-open-split-colour-studio").click();
+    })`);
+    assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), true);
+    await evalInEditor(`require(${controller}).ready.then(ui =>
+        ui.session.dispatch({type: "new", confirm: () => "discard"}).then(({ok}) => ok))`);
+    await idle(win);
+    assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), false, "Document activation closes the old character preview");
     console.log("PASS: trusted drawing shortcuts, focus, gesture admission, typing, and Undo/Redo");
 }
 

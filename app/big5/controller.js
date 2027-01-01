@@ -438,6 +438,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                  pendingFill: () => input?.pendingFill(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
+                splitColourTarget: () => !resizeOwner && session.splitColourTarget(),
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
                 onPickerCloseWhileHeld: keys => input?.suppressKeyRepeats(keys),
                 activateBank: choice => {
@@ -450,7 +451,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
                 onInputStateChanged: () => input?.refreshHover(),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement),
-                    pickerOpen: !!ownedPanel?.attributePickerOpen()})});
+                     pickerOpen: !!ownedPanel?.colourDialogOpen()})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
                 isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
@@ -756,7 +757,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             pending = Promise.all([pending, task]).then(() => undefined);
             return task;
         }
-        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) || cmd.type === "fillColor")) {
+        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) ||
+            cmd.type === "fillColor" || cmd.type === "applySplitColours")) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
         }
         return artworkCommand(cmd, fillOwned, expectedPreview);
@@ -865,7 +867,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const epoch = session.snapshot().documentEpoch;
         if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
         await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
-        if (panel?.attributePickerOpen() && (saveActions.has(cmd.type) || ["open", "revert", "exportPng"].includes(cmd.type))) return;
+        if (panel?.colourDialogOpen() && (saveActions.has(cmd.type) || ["open", "revert", "exportPng"].includes(cmd.type))) return;
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (floatingActions.includes(cmd.type) && epoch !== session.snapshot().documentEpoch) return;
         if (cmd.type === "showResizeCanvas") {
@@ -1003,7 +1005,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                  const status = session.snapshot(), floating = floatingActions.includes(type);
                   if (saveActions.has(type)) return {documentEpoch: status.documentEpoch,
                      authorized: !status.closed && !status.saving && !status.blockedReasons.length &&
-                         !nativeDialogPending && !panel?.attributePickerOpen()};
+                          !nativeDialogPending && !panel?.colourDialogOpen()};
                  return {documentEpoch: status.documentEpoch, previewId: floating ? status.preview?.id : undefined,
                     authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() && (!floating || !!status.preview) &&
                     (!selectionStarts.has(type) || selectionStartAllowed()) && (type !== "showResizeCanvas" || resizeAllowed())};

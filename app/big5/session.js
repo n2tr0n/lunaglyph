@@ -14,6 +14,7 @@ const {classifyFile} = require("../file-routing");
 const {createAnsiIO} = require("./ansi-io");
 const {fail, freeze} = require("./util");
 const {captureColourSelection} = require("./colour-selection");
+const {captureDrawingAttrs} = require("./drawing-attributes");
 const {selectionCommands, captureSelectionCommand, createSelectionCoordinator} = require("./session-selection");
 const {strokeCommands, captureStrokeCommand} = require("./freehand-command");
 const {createFreehandCoordinator} = require("./session-freehand");
@@ -27,7 +28,7 @@ const {planBlockRuns, planRecolor} = require("./local-drawing-edit");
 function createSession({profile, rendering, renderer, io = createAnsiIO(), clipboard, notify = () => {}, defaultBundle, ansiDefaults, lineInputAllowed = () => true, halfBlockInputAllowed = () => true, allowBlockOverwrite = () => false, canPatchText = () => false}) {
     if (defaultBundle) ({profile, rendering, renderer} = defaultBundle);
     const resources = Object.freeze({profile, rendering, renderer});
-    let revision = 0;
+    let revision = 0, lastPlaced = null, lastSelected = null;
     let history = createEditHistory(createEditorSnapshot(createBlank({
         columns: ANSI_DEFAULT_COLUMNS, rows: ANSI_DEFAULT_ROWS, profile, rendering
     }), {}, profile), profile);
@@ -45,7 +46,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
     const saveCommands = ["save", "saveAs"];
     const allowed = new Set(["new", "open", "revert", ...saveCommands, "close", "exportPng", "undo", "redo", "resizeCanvas", "place", "replace", "colors", "select", "navigate",
         "moveCursor", "commitText", "typeEncoded", "stampEncoded", "deleteText", "backspaceText", "enterText", "setTypingColors", "setEditMode", "setArtworkDisplay", "dismissInputFeedback", "reportInputFeedback",
-        "blockRuns", "recolor", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
+        "blockRuns", "recolor", "applySplitColours", ...selectionCommands, ...strokeCommands, ...lineCommands, ...halfBlockCommands]);
     const effectiveSnapshot = () => halfBlockCoordinator.hasStroke() ? halfBlockCoordinator.effectiveSnapshot() : freehandCoordinator.effectiveSnapshot();
     const liveChanged = () => !!(halfBlockCoordinator.snapshot()?.changed || freehandCoordinator.snapshot()?.changed);
     let liveDirty = null;
@@ -68,7 +69,24 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         line: lineCoordinator.snapshot(),
         blockedReasons, saving, closed, dirty: dirtyStatus(), canUndo: !selectionCoordinator.preview() && (liveChanged() || history.canUndo()), canRedo: !selectionCoordinator.preview() && !liveChanged() && history.canRedo(),
         preview: selectionCoordinator.preview(), selectionMode: selectionCoordinator.preview() ? "preview" : history.snapshot().rectangle ? "rectangle" : "unit"});
-    const publish = (textPatch) => { revision++; notify(snapshot(), textPatch); };
+    const publish = (textPatch) => {
+        const {state, selection, rectangle} = history.snapshot();
+        if (lastPlaced) {
+            const {x, y, bytes, selection: anchor} = lastPlaced;
+            const index = y * state.columns + x;
+            const cell = x < state.columns && y < state.rows ? state.cells[index] : null;
+            if (rectangle || selection.x !== anchor.x || selection.y !== anchor.y || selection.half !== anchor.half ||
+                cell?.owner !== index || cell.bytes.length !== bytes.length || bytes.some((byte, i) => byte !== cell.bytes[i])) lastPlaced = null;
+        }
+        if (!rectangle && !selectionCoordinator.preview()) {
+            const {x, y} = lastPlaced || selection;
+            const unit = unitAt(state, x, y);
+            // Check renderability only when opening Studio; unrelated edits need no glyph lookup.
+            if (unit.bytes[0] !== 32) lastSelected = {x: unit.x, y: unit.y, bytes: unit.bytes};
+        }
+        revision++;
+        notify(snapshot(), textPatch);
+    };
     const selectionCoordinator = createSelectionCoordinator({getHistory: () => history, getProfile: () => profile,
         getRendering: () => rendering, getRenderer: () => renderer, getEpoch: () => documentEpoch,
         getTypingColors: () => typingColors, clipboard, publish, feedback});
@@ -93,6 +111,29 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             if (halfBlockCoordinator.hasStroke()) fail("SESSION_BUSY", "Half Block owns artwork");
         }});
     const activeResources = () => resources;
+    function editableGlyph(bytes) {
+        return bytes && bytes[0] !== 32 && renderer.glyphStatus?.(bytes)?.available !== false;
+    }
+    function splitColourTarget() {
+        const {state, selection, rectangle} = history.snapshot();
+        if (closed || saving || destructivePending || selectionCoordinator.preview() ||
+            freehandCoordinator.hasStroke() || halfBlockCoordinator.hasStroke() || lineCoordinator.hasLine() || pendingFill) return null;
+        if (!rectangle) {
+            const {x, y} = lastPlaced || selection;
+            const unit = unitAt(state, x, y);
+            if (editableGlyph(unit.bytes)) return Object.freeze({...unit, revision, fromPlacement: !!lastPlaced});
+        }
+        if (lastSelected && lastSelected.x < state.columns && lastSelected.y < state.rows) {
+            const {x, y, bytes} = lastSelected;
+            const unit = unitAt(state, x, y);
+            if (unit.x === x && unit.bytes.length === bytes.length && bytes.every((byte, i) => byte === unit.bytes[i]) && editableGlyph(unit.bytes))
+                return Object.freeze({...unit, revision, fallback: "last selected"});
+        }
+        const index = state.cells.findIndex(cell => editableGlyph(cell.bytes));
+        if (index < 0) return null;
+        const unit = unitAt(state, index % state.columns, Math.floor(index / state.columns));
+        return Object.freeze({...unit, revision, fallback: "first character"});
+    }
     function requireUsable() {
         if (closed) fail("SESSION_CLOSED", "Session is closed");
     }
@@ -137,7 +178,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         // A recovered source is provenance, not an in-place save target.
         ansiBacking = sourcePath && !hasRecoveredBig5(candidate.state.source) ?
             {path: sourcePath, canonicalPath, sha256: candidate.state.source.sha256} : null;
-        documentEpoch++; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
+        documentEpoch++; lastPlaced = lastSelected = null; editMode = "overwrite"; inputFeedback = freeze([]); selectionCoordinator.reset(); freehandCoordinator.reset(); lineCoordinator.reset(); halfBlockCoordinator.reset();
         publish();
         return {ok: true, changed: true, render: candidate.render, blockedReasons};
     }
@@ -261,7 +302,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         if (selectionCommands.includes(command.type)) {
             requireUsable(); return selectionCoordinator.execute(command);
         }
-        if (command.type === "select") { select(command.x, command.y); publish(); return {ok: true, changed: false}; }
+        if (command.type === "select") { select(command.x, command.y); lastPlaced = null; publish(); return {ok: true, changed: false}; }
         if (command.type === "navigate") {
             const {dx = 0, dy = 0} = command;
             if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) + Math.abs(dy) !== 1) fail("INVALID_COMMAND", "Navigation requires one-cell direction");
@@ -270,7 +311,9 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         }
         requireUsable();
         if (command.type === "moveCursor") {
-            history.move(moveCursor(history.snapshot(), command.action, profile)); publish(); return {ok: true, changed: false};
+            history.move(moveCursor(history.snapshot(), command.action, profile));
+            if (command.action.type === "point") lastPlaced = null;
+            publish(); return {ok: true, changed: false};
         }
         if (command.type === "setTypingColors") {
             typingColors = captureColourSelection({fg: command.fg, bg: command.bg}); publish(); return {ok: true, changed: false};
@@ -308,8 +351,18 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
             publish();
             return {ok: true, changed: next !== before, render: painted};
         }
-        let result, originalText, textBase, summary;
-        if (command.type === "blockRuns" || command.type === "recolor") {
+        let result, originalText, textBase, summary, placed;
+        if (command.type === "applySplitColours") {
+            const target = splitColourTarget();
+            if (!target || command.revision !== target.revision) fail("STALE_INPUT", "The character changed. Reopen Split Colour Studio.");
+            if (command.attrs.length !== target.width) fail("INVALID_COMMAND", "Colours must match character width");
+            const before = history.snapshot();
+            const operation = applyOperation(before.state, {type: "colors", x: target.x, y: target.y,
+                ...(target.width === 2 ? {target: "split", attrs: command.attrs} : {target: "whole", ...command.attrs[0]})}, profile);
+            if (!operation.transaction) return {ok: true, changed: false};
+            const after = {...before, state: operation.state};
+            result = {snapshot: after, transaction: {before, after}, diagnostics: []};
+        } else if (command.type === "blockRuns" || command.type === "recolor") {
             const before = history.snapshot();
             if (command.type === "recolor" && !command.preview && command.revision !== revision) {
                 fail("STALE_RECOLOR", "The editor changed after preview; preview the recolour again");
@@ -349,7 +402,13 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
                     {type: "paste", tokens: prepared.tokens, originalText, mode: editMode, ...typingColors};
             } else planned = {type: {deleteText: "delete", backspaceText: "backspace", enterText: "enter"}[command.type], ...typingColors};
             result = planTextEdit(history.snapshot(), planned, profile);
-            if (planned.type === "type" && result.transaction && canPatchText(result.transaction.before.state)) textBase = result.transaction.before;
+            if (planned.type === "type") {
+                if (!result.diagnostics.length) {
+                    const {x, y} = history.snapshot().cursor;
+                    placed = planned.bytes[0] === 32 ? null : {x, y, bytes: planned.bytes};
+                }
+                if (result.transaction && canPatchText(result.transaction.before.state)) textBase = result.transaction.before;
+            }
         } else {
             let operationCommand = command;
             if (command.type === "stampEncoded") {
@@ -367,6 +426,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         validateEditorSnapshot(result.snapshot, profile);
         const painted = result.transaction ? await renderer.render(result.snapshot.state, textBase) : undefined;
         history.commit(result);
+        if (placed !== undefined) lastPlaced = placed && {...placed, selection: history.snapshot().selection};
         // Install a dependent patch before the next queued edit can prepare one.
         feedback(result.diagnostics, originalText); publish(painted?.patch ? painted : undefined);
         return {ok: true, changed: !!result.transaction, ...(painted !== undefined ? {render: painted} : {}),
@@ -404,6 +464,14 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
                 const fields = Object.getOwnPropertyDescriptors(command);
                 if (Reflect.ownKeys(fields).length !== 3 || ["type", "fg", "bg"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value"))) fail("INVALID_COMMAND", "Invalid typing colour fields");
                 command = freeze({type:type.value, ...captureColourSelection({fg:fields.fg.value, bg:fields.bg.value})});
+            }
+            if (type.value === "applySplitColours") {
+                const fields = Object.getOwnPropertyDescriptors(command);
+                if (Reflect.ownKeys(fields).length !== 3 || ["revision", "attrs"].some(key => !fields[key]?.enumerable || !Object.hasOwn(fields[key], "value")) ||
+                    !Number.isSafeInteger(fields.revision.value)) fail("INVALID_COMMAND", "Invalid Split Colour Studio command");
+                const attrs = fields.attrs.value;
+                const width = !isProxy(attrs) && Array.isArray(attrs) ? attrs.length : 0;
+                command = {type: type.value, revision: fields.revision.value, attrs: captureDrawingAttrs(attrs, width)};
             }
             if (type.value === "setArtworkDisplay") {
                 const fields = Object.getOwnPropertyDescriptors(command);
@@ -581,7 +649,7 @@ function createSession({profile, rendering, renderer, io = createAnsiIO(), clipb
         edits = pending.catch(() => undefined); return pending.catch(resultError);
     }
     function previewHalfBlock(request) { return halfBlockCoordinator.preview(captureHalfBlockPreview(request)); }
-    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock,
+    return Object.freeze({dispatch, deselectForToolSwitch, prepareOpen, sampleArtwork, fillArtwork, previewHalfBlock, splitColourTarget,
         previewBlocksPath: halfBlockCoordinator.previewPath, snapshot, activeResources,
         beginArtworkGroup: () => history.beginGroup(), revision: () => revision,
         async activate(candidate) {

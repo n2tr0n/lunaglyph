@@ -8,7 +8,8 @@ const FAVOURITES = "personal:favourites";
 const namedSource = id => `personal:bank:${id}`;
 
 function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypingColors, onActivate, onSelect, onNavigation, onChooserState, focusArtwork,
-    personalState, onPersonalOperation, onPersonalNavigation, onOpenFavoritesManager, personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
+    personalState, onPersonalOperation, onPersonalNavigation, onOpenFavoritesManager, openSplitColourStudio, canOpenSplitColourStudio = () => false,
+    personalFeedbackHandled = () => false, beforeOpen, compact = false}) {
     if (!root || !Array.isArray(catalog?.all) || !catalog.chooserGroups) throw new TypeError("Invalid character bank view inputs");
     const banks = Object.fromEntries(groupIds.map(id => [id, builtInBank(catalog, id) || []]));
     const fixedEntries = id => banks[id];
@@ -58,6 +59,18 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     favorites.title = "Open Favorites Manager (Ctrl+F)";
     const star = el("span", "☆", favorites); star.setAttribute("aria-hidden", "true");
     el("span", "Favorites", favorites);
+    const splitColour = el("button", undefined, bankControls);
+    splitColour.id = "big5-open-split-colour-studio";
+    splitColour.type = "button";
+    splitColour.hidden = !openSplitColourStudio;
+    splitColour.dataset.openSplitColour = "";
+    splitColour.setAttribute("aria-haspopup", "dialog");
+    const mac = process.platform === "darwin";
+    splitColour.setAttribute("aria-keyshortcuts", mac ? "Meta+D" : "Control+D");
+    splitColour.title = `Edit this character’s colours (${mac ? "⌘D" : "Ctrl+D"})`;
+    el("span", undefined, splitColour).className = "split-colour-icon";
+    el("span", "Split Colour Studio…", splitColour);
+    splitColour.onclick = openSplitColourStudio;
     const strip = el("div"); strip.className = "big5-bank-strip";
     const slots = el("div", undefined, strip); slots.className = "big5-bank-slots"; slots.setAttribute("role", "list");
     strip.appendChild(bankControls);
@@ -111,6 +124,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     function setCompact(value) {
         root.dataset.compact = String(!!value);
         updateBankInputWidth();
+        updateSplitColourButton();
     }
     const namedBankIndex = () => personal?.banks.findIndex(bank => namedSource(bank.id) === personalSource) ?? -1;
     const personalKeys = () => personalSource === FAVOURITES ? personal.favourites : personal.banks[namedBankIndex()]?.slots ?? [];
@@ -452,6 +466,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         const blocked = isBlocked();
         const row = activeRowEntries();
         bankControls.querySelectorAll("button, input").forEach(control => { control.disabled = blocked || chooserOpen; });
+        updateSplitColourButton();
         favorites.hidden = !personal;
         slots.querySelectorAll("[data-glyph]").forEach(control => {
             control.disabled = blocked || chooserOpen || status.selectionMode === "rectangle" || status.selectionMode === "preview" ||
@@ -463,6 +478,9 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
         if (typePreview) gridPrevious.disabled = gridNext.disabled = gridInput.disabled = true;
         typeList.setDisabled(blocked);
         if (manageControl) manageControl.hidden = !!assignment;
+    }
+    function updateSplitColourButton() {
+        splitColour.disabled = isBlocked() || chooserOpen || !canOpenSplitColourStudio();
     }
     function render() {
         repairPersonalSource();

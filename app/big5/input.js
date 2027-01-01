@@ -32,7 +32,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
     let arm = null, pending = null, compositionActive = false, quarantined = false, disposed = false;
     const suppressedRepeats = new Set();
     const gestureModifiers = new Set();
-    let bankHold = null;
+    let bankHold = null, bankPlacements = 0;
     let drag = null, interactions = Promise.resolve(), interactionWork = 0, shiftContext = null;
     let mousePosition = null;
     let freehand = null, freehandId = 0, freehandPending = Promise.resolve(), freehandWork = 0;
@@ -318,7 +318,8 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (disposed || artworkInputBlocked() || compositionActive || quarantined || status.selectionMode !== "unit" || status.closed || status.blockedReasons.length || !choice) return Promise.resolve(false);
         const payload = {type: "typeEncoded", bytes: [...choice.bytes], profileHash: choice.profileHash, documentEpoch: status.documentEpoch,
             ...(overwrite ? {mode: "overwrite"} : {})};
-        return run(() => command(payload));
+        bankPlacements++;
+        return run(() => command(payload)).finally(() => { bankPlacements--; });
     };
     const reject = event => { if (event.cancelable) event.preventDefault(); clear(); };
     const stampAt = (event, cell, status) => {
@@ -492,7 +493,8 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         await command({type: "selectRectangle", anchor, focus: next});
         shiftContext = {state: snapshot().state, focus: next, cursor: moved.cursor};
     };
-    const interactionBusy = () => halfBlock.busy() || !!(drag || freehand || freehandWork || line || lineWork || interactionWork ||
+    const interactionBusy = (ignoreBankPlacements = false) => halfBlock.busy() || !!(drag || freehand || freehandWork || line || lineWork ||
+        interactionWork > (ignoreBankPlacements ? bankPlacements : 0) ||
         sampleGesture !== null || fillGesture !== null || fillBusy || compositionActive || quarantined || pending);
     const primaryModifier = process.platform === "darwin" ? "Meta" : "Control";
     function stopBankHold() {
@@ -500,9 +502,9 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         clearTimeout(bankHold.timeout);
         bankHold = null;
     }
-    function drawingShortcutAllowed(status) {
-        return !gestureModifiers.size && !interactionBusy() && !artworkInputBlocked() &&
-            !status.preview && !status.closed && !status.saving && !status.blockedReasons.length;
+    function drawingShortcutAllowed(status, {ignoreBankPlacements = false, allowPreview = false} = {}) {
+        return !gestureModifiers.size && !interactionBusy(ignoreBankPlacements) && !artworkInputBlocked() &&
+            (allowPreview || !status.preview) && !status.closed && !status.saving && !status.blockedReasons.length;
     }
     function startBankHold(code, delta, documentEpoch) {
         const hold = {code, timeout: setTimeout(step, 300)};
@@ -524,6 +526,7 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
             return Object.hasOwn(COLOUR_ARROW_STEPS, event.key) ? ["colour", ...COLOUR_ARROW_STEPS[event.key]] : null;
         }
         if (/^[1-7]$/.test(event.key)) return ["tool", numberedTools[Number(event.key) - 1][0]];
+        if (event.key.toLowerCase() === "d" && getTool() === "select") return ["splitColourStudio"];
         if (event.key === "ArrowUp" || event.key === "ArrowDown") return ["cycleTool", event.key === "ArrowUp" ? -1 : 1];
         if (event.key === "[" || event.key === "]") return ["width", event.key === "[" ? -1 : 1];
         if (event.key === "PageUp" || event.key === "PageDown") return ["bank", event.key === "PageUp" ? -1 : 1];
@@ -553,14 +556,17 @@ function bindInput({element, snapshot, command: dispatchCommand, getBankSlot = (
         if (ownsFocus(event.target) && focused()) {
             // A modifier can interrupt a stroke before its chord's final key arrives.
             // Keep that press ineligible until the modifier is physically released.
-            if ((event.key === primaryModifier || event.key === "Shift") && interactionBusy()) gestureModifiers.add(code);
+            if ((event.key === primaryModifier || event.key === "Shift") && interactionBusy(getTool() === "select")) gestureModifiers.add(code);
             const action = drawingShortcut(event);
             if (action && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
                 const status = snapshot();
-                if (!event.repeat && drawingShortcutAllowed(status)) {
+                const studio = action[0] === "splitColourStudio";
+                const waitForPlacement = studio && bankPlacements > 0;
+                if (!event.repeat && drawingShortcutAllowed(status, {ignoreBankPlacements: waitForPlacement, allowPreview: studio})) {
                     clear();
-                    onDrawingShortcut(...action);
+                    if (waitForPlacement) run(() => { if (focused()) onDrawingShortcut(...action); });
+                    else onDrawingShortcut(...action);
                     if (action[0] === "bank" && getTool() === "select") startBankHold(code, action[1], status.documentEpoch);
                 }
                 return;
