@@ -8,6 +8,7 @@ In development.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Browse named banks in the character picker.
 - Browse grouped character types in a fixed side list with live previews, or switch to Favorites to browse your banks.
+- Close the character picker after selecting a type to switch to that type’s first bank row.
 - Favorites Manager auto-close is on by default and toggleable in Settings.
 - Choose Light, Dark, or Follow OS theme in Settings. Follow OS theme is the default.
 - Refreshed the Favorites layout and scrolling, added corner stars in the picker, and made favorites easier to reorder and clear.

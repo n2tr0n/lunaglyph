@@ -37,8 +37,8 @@ function createChooserTypeList({parent, el, onPreview, onSelect}) {
     function choose(index) {
         if (disabled) return;
         const changed = index !== selected;
-        if (changed) onSelect(options[index].item.id);
-        else resetPreview();
+        if (!changed) resetPreview();
+        if (changed || !banks) onSelect(options[index].item.id);
     }
 
     list.onkeydown = event => {

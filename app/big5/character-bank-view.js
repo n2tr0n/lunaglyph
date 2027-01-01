@@ -20,7 +20,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     const renderFailures = new Map();
     const pendingFavourites = new Set();
     let previewGeneration = 0, previewKey = null, personalRevision = 0;
-    let typePreview = null, previousGridScroll = 0, previousGridFocus = null;
+    let confirmedType = null, typePreview = null, previousGridScroll = 0, previousGridFocus = null;
     let openRequest = 0;
     let status = {}, renderedColors;
     const el = (tag, text, parent) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; (parent || root).appendChild(node); return node; };
@@ -138,6 +138,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             if (!personalSource) personalSource = FAVOURITES;
         }
         else return;
+        confirmedType = null;
         scriptFilter = "all";
         gridPages[scriptFilter] = 0;
         render();
@@ -178,20 +179,28 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             allowed.then(ok => { if (ok && request === openRequest) open(key); });
         } else open(key);
     }
-    function close(restore, chosen = false) {
+    function close(restore, {chosen = false, type = null} = {}) {
         if (!chooserOpen) return;
         const ownedAssignment = assignment; assignment = null;
+        confirmedType = null;
         previewGeneration++; pendingFavourites.clear();
         if (restore && chooserOrigin) { group = chooserOrigin.navigation.group; pages = {...chooserOrigin.navigation.pages}; selectedKey = chooserOrigin.selectedKey; gridPages = {...chooserOrigin.gridPages}; personalSource = chooserOrigin.personalSource; favouritePage = chooserOrigin.favouritePage; scriptFilter = "all"; }
+        if (type !== null) {
+            personalSource = null;
+            group = scriptFilter = type;
+            setActivePage(0);
+            setGridPosition(0);
+        }
         repairPersonalSource();
         chooserOpen = false; document.removeEventListener("focusin", onFocusIn, true); document.removeEventListener("keydown", onKeyDown, true); chooser.hidden = true; onChooserState?.(false); render();
+        if (type !== null) publishNavigation();
         if (restore && !ownedAssignment) focusArtwork?.();
         chooserOrigin = null;
         if (ownedAssignment && !chosen) ownedAssignment.onCancel?.();
     }
     function choose(entry) {
         if (!chooserOpen || typePreview || !entry || !entry.available || isBlocked() || renderFailures.has(entry.key)) return;
-        if (assignment) { const callback = assignment.onChoose; close(true, true); callback?.(entry.key); return; }
+        if (assignment) { const callback = assignment.onChoose; close(true, {chosen: true}); callback?.(entry.key); return; }
         if (personalSource) {
             const slot = bankPage(personalKeys(), activePage()).entries.indexOf(entry.key);
             if (slot < 0) return;
@@ -465,6 +474,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             personalSource = value;
         } else {
             if (!(value === "all" || Object.hasOwn(catalog.chooserGroups, value) || (value === "private-slots" && catalog.privateSlots?.length))) return;
+            confirmedType = value;
             if (value === scriptFilter) { previewType(null); return; }
             typePreview = null;
             previousGridFocus = null;
@@ -500,7 +510,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
             else control.click();
         };
     }
-    cancel.onclick = () => close(true);
+    cancel.onclick = () => close(true, {type: assignment || personalSource ? null : confirmedType});
     function stepGrid(delta) {
         if (isBlocked() || !chooserOpen) return;
         setGridPosition(stepPage(gridPosition(), delta, gridPageCount()));

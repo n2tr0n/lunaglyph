@@ -261,7 +261,7 @@ async function run({configPath}) {
     assert.ok([...scriptSelect.options].some(option => option.value === "hakka"));
     scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.ok([...host.querySelectorAll("[data-grid-entry]")].every(entry => catalog.scripts.han.some(item => item.key === entry.dataset.key)));
-    click("[data-chooser-cancel]");
+    host.querySelector("[data-chooser]").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
     assert.deepEqual(view.snapshot(), navBeforeFilter, "script filter is ephemeral and cancel restores saved navigation");
     assert.equal(scriptSelect.value, "all", "Cancel restores the All characters collection, not a stale script filter");
     openChooser(); scriptSelect.value = "han"; scriptSelect.dispatchEvent(new Event("change", {bubbles: true}));
@@ -277,7 +277,7 @@ async function run({configPath}) {
     openChooser();
     const categorySelect = host.querySelector("[data-script-filter]"); categorySelect.value = "ascii"; categorySelect.dispatchEvent(new Event("change", {bubbles: true}));
     assert.equal(view.snapshot().group, "han", "browsing does not change the committed strip");
-    click("[data-chooser-cancel]");
+    host.querySelector("[data-chooser]").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
     assert.deepEqual(view.snapshot(), beforeCategoryCancel, "cancel restores the previous active category and pages");
 
     const staleLabel = host.querySelector("[data-slot-label]");
