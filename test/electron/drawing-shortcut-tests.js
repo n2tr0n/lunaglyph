@@ -11,7 +11,7 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
         : {key: "Control", code: "ControlLeft", windowsVirtualKeyCode: 17};
     const modifierBits = {alt: 1, control: 2, meta: 4, shift: 8};
     const namedKeys = {
-        "[": ["BracketLeft", 219], "]": ["BracketRight", 221], F3: ["F3", 114], Enter: ["Enter", 13],
+        "[": ["BracketLeft", 219], "]": ["BracketRight", 221], F3: ["F3", 114], Enter: ["Enter", 13], " ": ["Space", 32],
         PageUp: ["PageUp", 33], PageDown: ["PageDown", 34], Escape: ["Escape", 27],
         ArrowLeft: ["ArrowLeft", 37], ArrowUp: ["ArrowUp", 38], ArrowRight: ["ArrowRight", 39], ArrowDown: ["ArrowDown", 40],
     };
@@ -234,7 +234,18 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
     assert.equal(await tryOpenCurrent(), false, "Studio owns the native file-action guard");
     await evalInEditor(`require(${controller}).ready.then(ui => ui.openFavoritesManager())`);
     assert.equal(await evalInEditor("document.getElementById('big5-personal-manager').hidden"), true, "Favorites cannot open behind Studio");
-    await key("F3", []);
+    const swatchGap = await evalInEditor(`(() => {
+        const rail = document.querySelector('#big5-split-colour-studio .split-colour-rail');
+        const fg = rail.querySelector('.fg').getBoundingClientRect();
+        const bg = rail.querySelector('.bg button').getBoundingClientRect();
+        return bg.left - fg.right;
+    })()`);
+    assert.ok(swatchGap > 8, "The foreground and background swatches have a clear gutter");
+    await key("ArrowRight", []);
+    await key("ArrowUp", []);
+    assert.equal(await evalInEditor("document.activeElement.textContent"), "↔ Reverse");
+    await key(" ", []);
+    assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').getAttribute('aria-pressed')"), "true");
     await key("Escape", []);
     assert.deepEqual((await snapshot(win)).state, placedState, "Studio previews and Cancel leave the placed glyph alone");
     await evalInEditor(`require(${controller}).ready.then(ui => ui.command({type: "select", x: 10, y: 0}).then(({ok}) => ok))`);
@@ -242,10 +253,22 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
     assert.equal(await evalInEditor("document.getElementById('big5-split-colour-studio').open"), true);
     assert.match(await evalInEditor("document.querySelector('#big5-split-colour-studio header').textContent"), /Last selected · Row 1 · Col 4–5/);
     await wait(win, "document.querySelector('#big5-split-colour-studio .split-colour-sample canvas')?.width === 20");
-    await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 15\"]').click()");
+    const brightSwatch = await evalInEditor(`(() => {
+        const rect = document.querySelector('#big5-split-colour-studio button[aria-label="Left foreground 15"]').getBoundingClientRect();
+        return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    })()`);
+    await dispatch("dispatchMouseEvent", {type: "mousePressed", button: "right", buttons: 2, clickCount: 1, ...brightSwatch});
+    await dispatch("dispatchMouseEvent", {type: "mouseReleased", button: "right", buttons: 0, clickCount: 1, ...brightSwatch});
     assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').disabled"), true);
-    await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 4\"]').click()");
+    await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 3\"]').focus()");
+    await key("ArrowDown", []);
+    assert.equal(await evalInEditor("document.activeElement.getAttribute('aria-label')"), "Left foreground 4");
+    await key(" ", []);
+    assert.equal(await evalInEditor("document.activeElement.getAttribute('aria-pressed')"), "true");
     await key("F3", []);
+    await evalInEditor("document.querySelector('#big5-split-colour-studio footer button').focus()");
+    await key("ArrowRight", []);
+    assert.equal(await evalInEditor("document.activeElement.textContent"), "Apply");
     await key("Enter", []);
     assert.deepEqual((await snapshot(win)).state.cells.slice(3, 5).map(({fg, bg}) => [fg, bg]), [[0, 4], [0, 7]]);
     assert.equal(await evalInEditor("document.activeElement.id"), "big5-text-input");

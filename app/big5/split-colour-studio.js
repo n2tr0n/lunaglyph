@@ -17,6 +17,7 @@ const splitLayouts = [
 ];
 const singleLayouts = [[[0], [], "Original layout"], [[0], [0], "Reverse foreground/background"]];
 const reverseSplit = [2, 3, 0, 1, 5, 4, 7, 6, 10, 11, 8, 9];
+const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 
 function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork, onOpenChange, onCloseWhileHeld}) {
     function add(tag, parent, text, className) {
@@ -44,7 +45,7 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
         return add("div", block, null, "split-colour-preview");
     }
     const original = sample("Original");
-    const reverse = add("button", hero, "↕ Reverse");
+    const reverse = add("button", hero, "↔ Reverse");
     reverse.title = "Reverse foreground and background";
     const preview = sample("Preview");
     const layoutTitle = add("strong", center, "Split colours");
@@ -93,11 +94,11 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
         });
     }
     function choose(index) {
-        if (busy || !layouts[index] || !layout(index)) return;
+        if (busy || !layouts[index] || !layout(index)) return false;
         selected = index;
         error = "";
         update();
-        dialog.focus({preventScroll: true});
+        return true;
     }
     const tiles = splitLayouts.map((_, index) => {
         const button = add("button", index < 8 ? grid : uniform);
@@ -124,6 +125,12 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
                     if (!layout(selected)) selected = 0;
                     error = "";
                     update();
+                };
+                button.oncontextmenu = event => {
+                    event.preventDefault();
+                    if (button.disabled) return;
+                    button.focus({preventScroll: true});
+                    button.click();
                 };
                 return {button, side, channel, index};
             });
@@ -179,14 +186,48 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
     confirm.onclick = commit;
     dialog.addEventListener("cancel", event => { event.preventDefault(); if (!busy) close(); });
     dialog.addEventListener("keyup", event => heldKeys.delete(event.code || event.key));
+    function moveFocus(dx, dy) {
+        const focused = document.activeElement;
+        const buttons = [...dialog.querySelectorAll("button:enabled")].filter(button => button.getClientRects().length);
+        if (!buttons.includes(focused)) {
+            (buttons.includes(tiles[selected].button) ? tiles[selected].button : buttons[0])?.focus();
+            return;
+        }
+        const origin = focused.getBoundingClientRect();
+        let nearest, distance = Infinity;
+        for (const button of buttons) {
+            const rect = button.getBoundingClientRect();
+            const x = rect.left + rect.width / 2 - (origin.left + origin.width / 2);
+            const y = rect.top + rect.height / 2 - (origin.top + origin.height / 2);
+            const forward = x * dx + y * dy;
+            if (forward <= 1) continue;
+            const score = forward + 2 * Math.abs(x * dy - y * dx);
+            if (score < distance) {
+                nearest = button;
+                distance = score;
+            }
+        }
+        nearest?.focus();
+    }
     dialog.addEventListener("keydown", event => {
         event.stopPropagation();
         if (event.isComposing) return;
         const key = /^F([1-9]|1[0-2])$/.exec(event.key);
-        if (key && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const unmodified = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+        if (unmodified && Object.hasOwn(directions, event.key)) {
             event.preventDefault();
             heldKeys.add(event.code || event.key);
-            if (!event.repeat) choose(Number(key[1]) - 1);
+            if (!busy) moveFocus(...directions[event.key]);
+        } else if (unmodified && event.key === " ") {
+            event.preventDefault();
+            if (event.repeat || busy || !event.target.matches("button:enabled")) return;
+            heldKeys.add(event.code || event.key);
+            event.target.click();
+        } else if (key && unmodified) {
+            event.preventDefault();
+            heldKeys.add(event.code || event.key);
+            const index = Number(key[1]) - 1;
+            if (!event.repeat && choose(index)) tiles[index].button.focus();
         } else if (event.key === "Escape" || event.key === "Enter") {
             event.preventDefault();
             if (event.repeat || busy) return;
@@ -213,11 +254,11 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
             const source = next.fromPlacement ? "Last placed" :
                 next.fallback === "last selected" ? "Last selected" : next.fallback === "first character" ? "First editable character" : "";
             location.textContent = `${source ? `${source} · ` : ""}Row ${next.y + 1} · Col ${columns}`;
-            hint.textContent = `${split ? "F1–F12" : "F1–F2"} Preview · Enter Apply · Esc Cancel`;
+            hint.textContent = `Arrows Move · Space Select · ${split ? "F1–F12" : "F1–F2"} Preview · Enter Apply · Esc Cancel`;
             paint(original, pairs);
             update();
             dialog.showModal();
-            dialog.focus();
+            tiles[selected].button.focus();
             onOpenChange(true);
         },
         dispose() { close(false); dialog.remove(); }

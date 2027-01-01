@@ -69,7 +69,7 @@ function createCharacterBankView({root, catalog, renderGlyph, rendering, getTypi
     splitColour.setAttribute("aria-keyshortcuts", mac ? "Meta+D" : "Control+D");
     splitColour.title = `Edit this character’s colours (${mac ? "⌘D" : "Ctrl+D"})`;
     el("span", undefined, splitColour).className = "split-colour-icon";
-    el("span", "Split Colour Studio…", splitColour);
+    el("span", "Split Colour Studio", splitColour);
     splitColour.onclick = openSplitColourStudio;
     const strip = el("div"); strip.className = "big5-bank-strip";
     const slots = el("div", undefined, strip); slots.className = "big5-bank-slots"; slots.setAttribute("role", "list");

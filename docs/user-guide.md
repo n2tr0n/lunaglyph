@@ -124,13 +124,15 @@ sidebar colours throughout. One-cell characters always use those colours.
 Split colour uses the eight normal backgrounds and adds no blink.
 **Colorize** in split mode preserves existing blink.
 
-To recolour one glyph in **Select/Text**, open **Split Colour Studio…**
+To recolour one glyph in **Select/Text**, open **Split Colour Studio**
 beside **Favorites**, or press **Ctrl+D** (**Cmd+D** on macOS). It opens
 on the glyph you just placed; move the cursor to edit a different glyph.
 If the current target cannot be edited, Studio uses the last selected
 glyph or the first editable glyph in the piece and shows its location.
-Click a preview or press **F1–F12** to choose a layout. **Enter** applies
-the colours and **Esc** cancels.
+Click a preview or press **F1–F12** to choose a layout. Left- or right-click
+a swatch to select it. Use the **arrow keys** to move between controls
+and **Space** to activate the focused control. **Enter** applies the
+colours and **Esc** cancels.
 
 ## Edit text and selections
 

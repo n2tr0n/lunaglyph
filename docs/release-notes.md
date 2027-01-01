@@ -7,7 +7,7 @@ In development.
 - Switch between up to 12 named favorite banks with Ctrl+F1 through Ctrl+F12 from anywhere in the editor.
 - Open Favorites Manager directly with the Select toolbar button or Ctrl+F.
 - Open the character picker for the current bank with the Select toolbar’s Chooser button.
-- Recolour one character with Split Colour Studio, with a fallback when there is no editable glyph under the cursor.
+- Recolour one character with Split Colour Studio using the mouse or keyboard, with a fallback when there is no editable glyph under the cursor.
 - Browse named banks in the character picker.
 - Browse grouped character types in a fixed side list with live previews, or switch to Favorites to browse your banks.
 - Close the character picker after selecting a type to switch to that type’s first bank row.
