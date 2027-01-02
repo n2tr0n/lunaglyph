@@ -95,13 +95,12 @@ executable in the release ZIP.
    The workflow builds on Ubuntu x64, Windows x64, and an Intel Mac. An
    Apple silicon runner launches the same DMG built on Intel. The workflow
    cannot create or edit a GitHub release.
-3. Download `rehearsal-review-<version>` before it expires (seven days).
-   Check `SHA256SUMS`, confirm all six files are present, and review the
-   source commit in the run summary. Verify the version on the title screen
-   and in **Help → About**. Do the applicable
-   [packaged MCP checks](local-drawing-platform-testing.md) on the intended
-   platforms; a runner smoke test does not replace interactive testing or
-   an install test on an RPM-based distribution.
+3. In the Actions summary, confirm the source commit matches the candidate
+   and the review reports **All six packages verified**. GitHub checks the
+   six versioned files against the SHA-256 hashes recorded by the build
+   jobs. The summary lists each filename, size, and hash. No local download
+   is needed for the rehearsal. GitHub retains `rehearsal-review-<version>`
+   for seven days.
 4. Once the rehearsal passes, get approval to tag and push the frozen
    release commit as `v<version>`, for example `v0.1.0-beta.3`. The tag must
    match `package.json` and the commit must include the workflow and an exact
@@ -110,6 +109,14 @@ executable in the release ZIP.
    validates and attaches the six packages on GitHub. It uses that version's
    notes, includes the unsigned-builds warning, and marks alpha and beta
    builds as prereleases.
+
+### Manual acceptance
+
+Track native desktop acceptance separately from the GitHub rehearsal.
+Before requesting tag approval, check the version on the title screen and
+in **Help → About**, do the applicable
+[packaged MCP checks](local-drawing-platform-testing.md), and test installation
+on an RPM-based distribution.
 
 ## Review and publish the draft
 

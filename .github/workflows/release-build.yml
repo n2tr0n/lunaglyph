@@ -328,9 +328,14 @@ jobs:
           pattern: packages-*
           path: review
           merge-multiple: true
-      - name: Check the six filenames and write checksums
+      - name: Verify the six packages against the build checksums
         shell: bash
         working-directory: review
+        env:
+          BUILD_SHA256SUMS: |
+            ${{ needs.linux.outputs.checksums }}
+            ${{ needs.windows.outputs.checksums }}
+            ${{ needs.macos.outputs.checksums }}
         run: |
           prefix="LunaGlyph-$VERSION"
           files=(
@@ -344,8 +349,17 @@ jobs:
           diff -u <(printf '%s\n' "${files[@]}" | LC_ALL=C sort) \
             <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
           for file in "${files[@]}"; do test -f "$file" && test -s "$file" || exit 1; done
-          sha256sum -- "${files[@]}" | tee SHA256SUMS
-          printf 'Source: `%s` (%s)\n' "$SOURCE_COMMIT" "$GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          diff -u --label 'Build checksums' --label 'Rehearsal checksums' \
+            <(printf '%s' "$BUILD_SHA256SUMS") SHA256SUMS
+          {
+            printf '**All six packages verified.**\n\n'
+            printf 'Source: `%s` (%s)\n\n' "$SOURCE_COMMIT" "$GITHUB_REF"
+            printf '| Package | Bytes | SHA-256 |\n| --- | ---: | --- |\n'
+            while read -r digest file; do
+              printf '| %s | %s | `%s` |\n' "$file" "$(stat -c '%s' -- "$file")" "$digest"
+            done < SHA256SUMS
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: rehearsal-review-${{ env.VERSION }}
