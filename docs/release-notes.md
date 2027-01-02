@@ -1,6 +1,6 @@
 # LunaGlyph release notes
 
-## v0.1.0-beta.3
+## v0.1.0-beta.3-dev
 
 - Switch between up to 12 named banks in Favorites with Ctrl+F1 through Ctrl+F12. Reorder or clear favourites in Favorites Manager.
 - Browse favourite banks and preview characters by type in **Chooser**. Corner stars mark favourites in the character grid.
