@@ -162,11 +162,11 @@ permissions and GitHub's asset digest reporting.
 ## Maintain the download page
 
 Keep the previous release links live during build and review. After publishing,
-update the heading, six download URLs and User Guide label and link in
+update the heading, six download URLs and User Guide link in
 [`docs/index.html`](../index.html) on the release development branch.
 Use the new release's exact tag and filenames.
 Keep short labels such as
-**AppImage**, and keep **All releases** linked to the release list. For
+**AppImage** and **User Guide**, and keep **All releases** linked to the release list. For
 older releases without a macOS DMG, keep the versioned **Universal DMG**
 placeholder.
 
