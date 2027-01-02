@@ -511,7 +511,16 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const info = make("span", "big5-info");
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     document.getElementById("toolbar").appendChild(root);
-    const compactObserver = new ResizeObserver(updateCompactHeight);
+    let compactFrame = null;
+    const compactObserver = new ResizeObserver(() => {
+        // Changing the toolbar height also resizes the observed viewport.
+        // Do that outside the current ResizeObserver delivery cycle.
+        if (compactFrame !== null) return;
+        compactFrame = requestAnimationFrame(() => {
+            compactFrame = null;
+            updateCompactHeight();
+        });
+    });
     compactObserver.observe(root);
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
@@ -657,6 +666,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
            updateHover(null); disposed = true; hoverGeneration++;
              transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();
+          if (compactFrame !== null) cancelAnimationFrame(compactFrame);
            document.body.style.removeProperty("--big5-select-toolbar-height");
             document.body.style.removeProperty("--big5-fill-toolbar-height");
             document.body.style.removeProperty("--big5-eyedropper-toolbar-height");

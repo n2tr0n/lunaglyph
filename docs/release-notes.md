@@ -12,11 +12,12 @@
 - Recolour a character in Split Colour Studio with the mouse or keyboard. On a blank, Studio may select another character.
 - Draw stair steps freehand or along lines and curves with Blocks. Auto switches step direction as you draw.
 - Use Triangles for joined corners and split-colour diagonal edges.
-- Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells.
+- Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells while preserving artwork rendered with the historical converter profile.
 - Half Block and Blocks can overwrite artwork. Disable this in **Settings → Tools**.
 - Cycle through tools with Ctrl+Up/Down (Cmd+Up/Down on macOS).
-- LunaGlyph uses Dark mode, like the original Moebius.
+- Establish dark-mode only preference; removed light mode interface feature
 - Improved performance with ANSI smoothing enabled.
+- The preview outline stays aligned with the artwork when the viewport resizes.
 - Save can recreate missing files. If a file changed on disk, choose Overwrite or Save As.
 - Save As asks before replacing an existing file.
 - Updated **Help → User Guide** and **Help → Keyboard Shortcuts** for quick reference.

@@ -57,7 +57,7 @@ app.whenReady().then(async()=>{
     const hoverWindow=hoverOnly?keeper:await create();await invoke(hoverWindow,"hover");if(hoverOnly){await finish("hover-only");return;}hoverWindow.destroy();owned.delete(hoverWindow);keeper.focus();
     await invoke(keeper,"interactions");
     const manifest=JSON.parse(fs.readFileSync(".local-corpus/intake-manifest.json")),hash=file=>crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-    for(const id of ["B5-0021","B5-0012"]){const r=manifest.files.find(r=>r.sample_id===id),rawPath=path.resolve(".local-corpus/intake",r.relative_path),file=path.join(app.getPath("userData"),`${id}.mb5`);assert.equal(hash(rawPath),r.sha256_before);
+    for(const id of ["B5-0021","B5-0012"]){const r=manifest.files.find(r=>r.sample_id===id),rawPath=path.resolve(".local-corpus/intake",r.relative_path),file=path.join(app.getPath("userData"),`${id}.ans`);assert.equal(hash(rawPath),r.sha256_before);
         const first=await create(),expected=await invoke(first,"authentic",{rawPath,file,id});await close(first);const second=await create(),saved=await invoke(second,"authentic",{rawPath,file,id,expected,continued:true});await close(second);const last=await create();await invoke(last,"reopen",{file,expected:saved});await close(last);assert.equal(hash(rawPath),r.sha256_before);console.log(`PASS: Fill ${id} genuine two Close/reopen cycles/continued editing and raw SHA256 ${r.sha256_before}`);
     }
     await finish("full");

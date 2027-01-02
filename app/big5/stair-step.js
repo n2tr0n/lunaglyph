@@ -27,12 +27,15 @@ function stairRepertoire(profile, geometryVersion) {
     if (!repertoires.has(profile)) repertoires.set(profile, new Map());
     const versions = repertoires.get(profile);
     if (!versions.has(geometryVersion)) {
-        const entries = profile.entries().filter(e => e.width === 2 && acceptsStairGlyph(e.unicode));
+        const entries = profile.entries()
+            .filter(entry => entry.width === 2 && acceptsStairGlyph(entry.unicode))
+            .map(entry => ({glyph: entry.unicode, bytes: [...entry.bytes],
+                mask: geometricMask(entry.unicode, 20, 20, geometryVersion)}))
+            .filter(entry => entry.mask);
         // Both overlines have the same mask. Prefer the block glyph so a
         // later stroke can edit it without treating typed punctuation as art.
-        const blockOverline = entries.some(e => e.unicode === "▔");
-        versions.set(geometryVersion, entries.filter(e => !blockOverline || e.unicode !== "￣")
-            .map(e => ({glyph: e.unicode, bytes: [...e.bytes], mask: geometricMask(e.unicode, 20, 20, geometryVersion)})));
+        const blockOverline = entries.some(entry => entry.glyph === "▔");
+        versions.set(geometryVersion, entries.filter(entry => !blockOverline || entry.glyph !== "￣"));
     }
     return versions.get(geometryVersion);
 }
