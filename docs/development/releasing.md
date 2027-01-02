@@ -69,7 +69,7 @@ including any prerelease suffix and without the tag's leading `v`.
 Use `Windows`, `macOS`, or `Linux` for the platform, and `x64`, `arm64`,
 or `universal` as applicable for the architecture.
 
-The six release downloads we prepare and upload are:
+The workflow attaches these six release packages:
 
 - `LunaGlyph-0.1.0-beta.3-Windows-x64-Setup.exe`
 - `LunaGlyph-0.1.0-beta.3-Windows-x64-Portable.zip`
@@ -78,15 +78,9 @@ The six release downloads we prepare and upload are:
 - `LunaGlyph-0.1.0-beta.3-Linux-x64.deb`
 - `LunaGlyph-0.1.0-beta.3-Linux-x64.rpm`
 
-The release workflow names the Linux artifacts and creates the Windows
-portable ZIP. For local builds, use `x64` in Linux filenames where the
-build emits `amd64` or `x86_64`. Name the portable ZIP as shown above.
-Verify the SHA-256 digest before and after any filename-only change.
-
-Leave the GitHub display label blank for each uploaded file. The text
-users see in **Assets** must match the full versioned filename, including
-the extension. GitHub adds **Source code (zip)** and **Source code (tar.gz)**
-automatically; leave those two entries as they are.
+The workflow names the Linux packages and creates the Windows portable ZIP.
+It leaves each display label blank so **Assets** shows the full filename.
+GitHub adds **Source code (zip)** and **Source code (tar.gz)** separately.
 
 The local default Linux build produces only the AppImage. The release
 workflow selects all three Linux targets and wraps the Windows portable
@@ -100,7 +94,7 @@ executable in the release ZIP.
    **Actions → Build release packages**, open that run and check every job.
    The workflow builds on Ubuntu x64, Windows x64, and an Intel Mac. An
    Apple silicon runner launches the same DMG built on Intel. The workflow
-   does not publish a release or change the website.
+   cannot create or edit a GitHub release.
 3. Download `rehearsal-review-<version>` before it expires (seven days).
    Check `SHA256SUMS`, confirm all six files are present, and review the
    source commit in the run summary. Verify the version on the title screen
@@ -110,22 +104,53 @@ executable in the release ZIP.
    an install test on an RPM-based distribution.
 4. Once the rehearsal passes, get approval to tag and push the frozen
    release commit as `v<version>`, for example `v0.1.0-beta.3`. The tag must
-   match `package.json` and the commit must include the workflow. Repeat
-   the review using `release-review-<version>` from the **tag run**. Use its
-   files for the release, not the rehearsal files. A failed job prevents the
-   review bundle from being produced.
+   match `package.json` and the commit must include the workflow and an exact
+   `## v<version>` heading in the release notes. Keep the tag on this commit.
+   Once all tag-run builds and smoke tests pass, **Prepare draft release**
+   validates and attaches the six packages on GitHub. It uses that version's
+   notes, includes the unsigned-builds warning, and marks alpha and beta
+   builds as prereleases.
 
-## Publish the reviewed build
+## Review and publish the draft
 
-1. After approval, attach only the six package files from the verified tag
-   run to a GitHub release for that tag. Keep `SHA256SUMS` for review.
-   Copy the release notes, list any known limits (including unsigned or
-   unnotarized builds), and mark alpha and beta builds as pre-releases.
-2. Open the release's **Assets** list and confirm every uploaded file shows
-   its full versioned filename. Clear any display label that hides it, then
-   test the public downloads and compare their hashes to the tag run.
+1. In the **tag run**, check that **Prepare draft release** passed and that
+   its summary says **All six assets verified**. The summary lists the
+   commit, each filename, its size in bytes, and its SHA-256 digest. The job
+   compares the downloads to the checksums from the build jobs, then checks
+   GitHub's copies against the same values. The
+   `release-checksums-<version>` Actions artifact contains `SHA256SUMS` for
+   seven days. It is not a release asset.
+2. Follow **Open draft release** from the summary. Confirm the tag,
+   description, prerelease setting, and six versioned filenames in **Assets**.
+   After approval, select **Publish release** on GitHub. There is no package
+   download or re-upload step.
 3. Keep published files and names unchanged. Give each update a new version
    and tag.
+
+### Retry failed preparation
+
+If preparation failed, open the original tag run and select
+**Re-run failed jobs**. Retry while the original platform artifacts are
+still available (seven days). GitHub can show a partial draft after an
+interrupted upload. The retry keeps matching assets and adds missing ones
+to that run's draft. Wait for successful verification before editing or
+publishing it. GitHub checks draft status and uploads assets in separate
+requests. To have GitHub enforce the no-changes guarantee even if someone
+publishes during an upload, enable **Immutable releases** in the repository
+settings before using this workflow.
+
+If GitHub left an empty failed-upload entry, remove only that entry from
+the unpublished draft and retry. For other conflicts, check the job log and
+inspect the draft before changing anything. The workflow stops on a foreign
+draft, a conflicting asset, or a published release. If the build artifacts
+expired, a preparation-only retry cannot recover them. Get approval for
+a full rerun and review any partial draft first; rebuilt packages may have
+different digests.
+
+Run `node --test test/release/prepare-release.test.js` to exercise draft
+preparation with a mock GitHub API. Run `actionlint .github/workflows/release-build.yml`
+to check the workflow. A live tag run is needed to verify repository token
+permissions and GitHub's asset digest reporting.
 
 ## Maintain the download page
 
@@ -134,9 +159,9 @@ update the heading, six download URLs and User Guide label and link in
 [`docs/index.html`](../index.html) on the release development branch.
 Use the new release's exact tag and filenames.
 Keep short labels such as
-**AppImage**, and keep **All releases** linked to the release list. If the
-macOS DMG is deliberately pending, keep its versioned **Universal DMG** link
-in place; it will return 404 until the file is uploaded.
+**AppImage**, and keep **All releases** linked to the release list. For
+older releases without a macOS DMG, keep the versioned **Universal DMG**
+placeholder.
 
 The site’s title artwork comes from the same ANSI master as the app. If the art
 itself changes, regenerate the version-free PNG:

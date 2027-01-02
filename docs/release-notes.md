@@ -2,6 +2,8 @@
 
 ## v0.1.0-beta.3
 
+**Unsigned builds:** Binaries are unsigned. The macOS app is not notarized.
+
 - Switch between up to 12 named banks in Favorites with Ctrl+F1 through Ctrl+F12.
 - Open Favorites Manager from the toolbar or with Ctrl+F to reorder or clear favourites.
 - Favorites Manager closes automatically by default. Turn this off in Settings.
