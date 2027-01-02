@@ -11,11 +11,10 @@ function halfBlockRepertoire(profile) {
         .map(e => freeze({bytes: [...e.bytes], mask: Object.freeze([...geometricMask(e.unicode)])}))));
     return repertoires.get(profile);
 }
-function locateHalfBlockPair(state, target, profile) {
+function locateHalfBlockPair(state, target, profile, accepts = ch => /^[▁-▏]$/.test(ch)) {
     const {columns, cells} = state, index = Math.floor(target.hy / 2) * columns + target.x, cell = cells[index], owner = cells[cell.owner];
     if (owner.bytes.length === 2) {
-        const cp = profile.lookup(owner.bytes).unicode.codePointAt(0);
-        return cp >= 0x2581 && cp <= 0x258f ? {owner: cell.owner} : {owner: null, reason: "PROTECTED_CONTENT"};
+        return accepts(profile.lookup(owner.bytes).unicode) ? {owner: cell.owner} : {owner: null, reason: "PROTECTED_CONTENT"};
     }
     if (cell.bytes[0] !== 32) return {owner: null, reason: "PROTECTED_CONTENT"};
     const start = index - target.x % 2;
@@ -23,26 +22,60 @@ function locateHalfBlockPair(state, target, profile) {
     if (![start, start + 1].every(i => cells[i].owner === i && cells[i].bytes.length === 1 && cells[i].bytes[0] === 32)) return {owner: null, reason: "PROTECTED_CONTENT"};
     return {owner: start};
 }
-function halfBlockPairPixels(cells, profile) {
-    const mask = cells[0].bytes.length === 2 ? geometricMask(profile.lookup(cells[0].bytes).unicode) : null;
+function locatePaintPair(state, target, profile, accepts, overwrite) {
+    const pair = locateHalfBlockPair(state, target, profile, accepts);
+    if (!overwrite || !pair.reason || state.columns < 2) return pair;
+    const {cells, columns} = state;
+    const row = Math.floor(target.hy / 2) * columns, index = row + target.x;
+    const unit = cells[index].owner;
+    if (cells[unit].bytes.length === 2) return {owner: unit, replaces: true};
+    const preferred = index - target.x % 2;
+    const alternate = preferred === index ? index - 1 : index;
+    const choices = [preferred, alternate].filter(i => i >= row && i + 1 < row + columns);
+    const owner = choices.find(i => [i, i + 1].every(x => cells[x].bytes?.length === 1)) ?? choices[0];
+    const endOwner = cells[owner + 1].owner;
+    return {owner, replaces: true, start: Math.min(owner, cells[owner].owner),
+        end: Math.max(owner + 2, endOwner + cells[endOwner].bytes.length)};
+}
+function pairExtent(pair) {
+    return {start: pair.start ?? pair.owner, end: pair.end ?? pair.owner + 2};
+}
+function blankColumn({fg, bg, blink}, owner) {
+    return {owner, bytes: [32], fg, bg, blink};
+}
+function pairSource(state, pair) {
+    const cells = state.cells.slice(pair.owner, pair.owner + 2);
+    return pair.replaces ? cells.map((cell, offset) => blankColumn(cell, pair.owner + offset)) : cells;
+}
+function pairUpdate(state, pair, cells) {
+    const {start, end} = pairExtent(pair);
+    if (start === pair.owner && end === pair.owner + 2) return undefined;
+    return {start, cells: Array.from({length: end - start}, (_, offset) => {
+        const index = start + offset;
+        return cells[index - pair.owner] ?? blankColumn(state.cells[index], index);
+    })};
+}
+function halfBlockPairPixels(cells, profile, geometryVersion, glyphMask) {
+    const bytes = cells[0].bytes;
+    const mask = bytes.length === 2 ? glyphMask?.(bytes) ?? geometricMask(profile.lookup(bytes).unicode, 20, 20, geometryVersion) : null;
     const visible = new Uint8Array(400), hidden = new Uint8Array(400);
     for (let i = 0; i < 400; i++) {
         const c = cells[i % 20 < 10 ? 0 : 1];
-        visible[i] = mask?.[i] ? c.fg : c.bg;
+        visible[i] = mask?.[i] >= 128 ? c.fg : c.bg;
         hidden[i] = c.blink ? c.bg : visible[i];
     }
     return {visible, hidden};
 }
-function solveHalfBlockPair({sourceCells: original, owner, intents, color, profile}) {
-    const source = halfBlockPairPixels(original, profile);
+function solveHalfBlockPair({sourceCells: original, owner, intents, color, profile, paint, candidates, geometryVersion, glyphMask}) {
+    const source = halfBlockPairPixels(original, profile, geometryVersion, glyphMask);
     let best = null;
-    for (const candidate of halfBlockRepertoire(profile)) {
+    for (const candidate of candidates ?? halfBlockRepertoire(profile)) {
         const attrs = original.map(c => ({fg: null, bg: null, blink: c.blink}));
         let valid = true, approximateMask = 0;
         const uniform = [null, null, null, null];
         for (let i = 0; i < 400 && valid; i++) {
             const q = quarter(i), half = i % 20 < 10 ? 0 : 1, ink = !!candidate.mask[i], channel = ink ? "fg" : "bg";
-            const painted = !!(intents & (1 << q));
+            const painted = paint ? !!paint[i] : !!(intents & (1 << q));
             const wanted = painted ? color >= 8 && !ink ? color - 8 : color : source.visible[i];
             if (painted) {
                 if (uniform[q] !== null && uniform[q] !== wanted) { valid = false; break; }
@@ -66,4 +99,4 @@ function solveHalfBlockPair({sourceCells: original, owner, intents, color, profi
     }
     return best ? freeze({cells: best.cells, approximateMask: best.approximateMask}) : null;
 }
-module.exports = {halfBlockRepertoire, locateHalfBlockPair, halfBlockPairPixels, solveHalfBlockPair};
+module.exports = {halfBlockRepertoire, locateHalfBlockPair, locatePaintPair, pairExtent, pairSource, pairUpdate, halfBlockPairPixels, solveHalfBlockPair};

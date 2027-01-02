@@ -4,7 +4,9 @@ const LEGACY_STRUCTURAL_IDS = Object.freeze(["blocks", "lines", "triangles"]);
 const SHARED_GROUP_IDS = Object.freeze(["symbols", "punctuation", "ascii", "all"]);
 const V2_GROUP_IDS = Object.freeze(["drawing", ...SHARED_GROUP_IDS]);
 const SPECIAL_BANK_IDS = Object.freeze(["private-slots"]);
-const V3_GROUP_IDS = Object.freeze([...CHOOSER_GROUPS.map(({id}) => id), "all", "uming-hk", "private-slots"]);
+const V4_GROUP_IDS = Object.freeze(["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative",
+    "han", "hiragana", "katakana", "bopomofo", "other", "all", "private-slots"]);
+const V3_GROUP_IDS = Object.freeze([...V4_GROUP_IDS, "uming-hk"]);
 const BANK_GROUP_IDS = Object.freeze([...CHOOSER_GROUPS.map(({id}) => id), "all", "private-slots"]);
 const LEGACY_GROUP_IDS = Object.freeze([...LEGACY_STRUCTURAL_IDS, ...SHARED_GROUP_IDS]);
 
@@ -31,9 +33,9 @@ function captureNavigation(value, ids, pageCounts) {
 function validateBankNavigation(value, {pageCounts} = {}) {
     return captureNavigation(value, BANK_GROUP_IDS, pageCounts);
 }
-function migrateV3Navigation(value) {
-    const {group, pages} = captureNavigation(value, V3_GROUP_IDS);
-    const retained = Object.fromEntries(BANK_GROUP_IDS.map(id => [id, pages[id]]));
+function migrateCategorizedNavigation(value, version) {
+    const {group, pages} = captureNavigation(value, version === 3 ? V3_GROUP_IDS : V4_GROUP_IDS);
+    const retained = Object.fromEntries(BANK_GROUP_IDS.map(id => [id, id === "other" ? 0 : (pages[id] ?? 0)]));
     return freeze({group: group === "uming-hk" ? "all" : group, pages: retained});
 }
 function migrateBankNavigation(value, version) {
@@ -43,17 +45,17 @@ function migrateBankNavigation(value, version) {
         pages: Object.fromEntries(BANK_GROUP_IDS.map(id => [id, id === "ascii" || id === "drawing" ? pages[id] ?? 0 : 0]))});
 }
 function validateBankPreferences(value) {
-    if (value === undefined) return freeze({version: 4, profiles: {}});
+    if (value === undefined) return freeze({version: 5, profiles: {}});
     const record = dataRecord(value, ["version", "profiles"]);
-    if (![1, 2, 3, 4].includes(record.version) || !record.profiles || typeof record.profiles !== "object" || Array.isArray(record.profiles) || ![Object.prototype, null].includes(Object.getPrototypeOf(record.profiles))) fail("INVALID_BANK_NAVIGATION", "Malformed saved character-bank preferences");
+    if (![1, 2, 3, 4, 5].includes(record.version) || !record.profiles || typeof record.profiles !== "object" || Array.isArray(record.profiles) || ![Object.prototype, null].includes(Object.getPrototypeOf(record.profiles))) fail("INVALID_BANK_NAVIGATION", "Malformed saved character-bank preferences");
     const keys = Reflect.ownKeys(record.profiles);
     if (keys.length > 32) fail("INVALID_BANK_NAVIGATION", "Too many saved character-bank profiles");
     const profiles = dataRecord(record.profiles, keys);
     for (const key of keys) {
         validateProfileHash(key);
-        profiles[key] = record.version === 4 ? validateBankNavigation(profiles[key]) :
-            record.version === 3 ? migrateV3Navigation(profiles[key]) : migrateBankNavigation(profiles[key], record.version);
+        profiles[key] = record.version === 5 ? validateBankNavigation(profiles[key]) :
+            record.version >= 3 ? migrateCategorizedNavigation(profiles[key], record.version) : migrateBankNavigation(profiles[key], record.version);
     }
-    return freeze({version: 4, profiles});
+    return freeze({version: 5, profiles});
 }
 module.exports = {BANK_GROUP_IDS, SPECIAL_BANK_IDS, dataRecord, validateProfileHash, validateBankNavigation, validateBankPreferences};

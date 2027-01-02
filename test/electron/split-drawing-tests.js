@@ -85,7 +85,7 @@ async function interactions() {
     assert.equal(activeTool(), "freehand");
     assert.equal(selectedGlyph(), "41");
     assert.equal(bank.querySelector("[data-bank-page-input]").value, pageBefore);
-    await revealWithBankOverrides(ui);
+    await revealWithNamedBank(ui);
     assert.deepEqual(controls(), [true, '12', '1', '3', '6']); await checkPreview([162, 98], pairs);
     await colours();
     await tool("freehand"); const freeBefore = context(ui.session.snapshot());
@@ -142,7 +142,7 @@ async function interactions() {
     console.log("PASS: Same-window ANSI Open retains artwork/Typing palette and resets split/right/history");
 }
 
-async function revealWithBankOverrides(ui) {
+async function revealWithNamedBank(ui) {
     const {createCharacterBankView} = require("../../app/big5/character-bank-view");
     const {createCharacterCatalog, builtInBank, locateEntry} = require("../../app/big5/character-banks");
     const {createBankNavigationPersistence} = require("../../app/big5/bank-navigation");
@@ -150,19 +150,20 @@ async function revealWithBankOverrides(ui) {
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
     const root = document.createElement("div");
     document.body.append(root);
+    const {emptyPersonalProfile} = require("../../app/big5/personal-banks");
+    const id = "a".repeat(32);
+    const savedBank = slots => ({...emptyPersonalProfile(), banks: [{id, name: "Sample bank", slots}]});
     let persistence;
     const view = createCharacterBankView({root, catalog, rendering, renderGlyph: renderer.renderGlyph,
-        onNavigation: state => persistence?.changed(state)});
+        personalState: savedBank(["42", "43", ...Array(10).fill(null)]), onNavigation: state => persistence?.changed(state)});
     try {
         const {pages} = view.snapshot();
-        const {bankPage, slot} = locateEntry(builtInBank(catalog, "ascii"), "41");
+        const {bankPage} = locateEntry(builtInBank(catalog, "ascii"), "41");
         view.restoreNavigation({group: "ascii", pages: {...pages, ascii: bankPage}});
-        const overrides = Array(12).fill(null), otherSlot = slot === 0 ? 1 : 0;
-        overrides[slot] = "42"; overrides[otherSlot] = "43";
-        assert.equal(view.pushFavourites(overrides), true);
+        assert.equal(view.selectActiveBank(id), true);
         assert.equal(view.revealGlyph("41"), true);
-        assert.equal(root.querySelector(`[data-bank-slot="${otherSlot}"] [data-key]`)?.dataset.key, "43",
-            "revealing a covered slot preserves the other temporary assignments");
+        assert.equal(view.selectActiveBank(id), true);
+        assert.equal(view.getBankSlot(1)?.bytes[0], 67, "Revealing a built-in entry preserves saved bank slots");
 
         let release;
         const saved = new Promise(resolve => { release = resolve; });
@@ -174,8 +175,8 @@ async function revealWithBankOverrides(ui) {
         await persistence.idle();
         assert.equal(view.snapshot().group, "ascii", "a late bank restore cannot hide the sampled glyph");
         assert.equal(root.querySelector("[data-glyph].chosen")?.dataset.key, "41");
-        overrides[slot] = overrides[otherSlot] = "41";
-        assert.equal(view.pushFavourites(overrides), true);
+        view.updatePersonal(savedBank(["41", "41", ...Array(10).fill(null)]));
+        assert.equal(view.selectActiveBank(id), true);
         assert.equal(view.revealGlyph("41"), true);
         assert.equal(root.querySelectorAll("[data-glyph].chosen").length, 1, "duplicate bytes highlight only the selected slot");
     } finally {

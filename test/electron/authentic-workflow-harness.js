@@ -2,11 +2,12 @@ const {app, BrowserWindow, dialog} = require("electron");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const {tmpdir} = require("node:os");
 const crypto = require("node:crypto");
 const UPNG = require("upng-js");
 require("../../app/big5/runtime").configureSoftwareRuntime(app);
 app.setAppPath(path.resolve(__dirname, "../.."));
-const scratch = fs.mkdtempSync("/tmp/opencode/lunaglyph-authentic-ansi-");
+const scratch = fs.mkdtempSync(path.join(tmpdir(), "lunaglyph-authentic-ansi-"));
 app.setPath("userData", scratch);
 let completed = false;
 app.on("will-quit", () => {
@@ -25,6 +26,26 @@ async function close(win, {discard = false} = {}) {
     try { win.close(); await ended; }
     finally { dialog.showMessageBox = original; }
 }
+function testDrawingShortcuts(main, win) {
+    return require("./drawing-shortcut-tests").run(win, {
+        idle, evalInEditor: source => win.webContents.executeJavaScript(source),
+        async tryOpenCurrent() {
+            const openDialog = dialog.showOpenDialogSync;
+            let shown = false;
+            dialog.showOpenDialogSync = () => { shown = true; };
+            try { await main.open(win, true); }
+            finally { dialog.showOpenDialogSync = openDialog; }
+            return shown;
+        },
+        showNotification: () => win.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            ui.notify({message: "Focus target for drawing shortcut verification", severity: "warning"});
+        })`),
+        snapshot: () => win.webContents.executeJavaScript(`${controller}.ready.then(ui => {
+            const {state, typingColors, selectionMode, canUndo, line} = ui.session.snapshot();
+            return {state, typingColors, selectionMode, canUndo, lineActive: !!line};
+        })`)
+    });
+}
 app.whenReady().then(async () => {
     const defaultConfig = path.resolve("app/big5/data/private-slots-default-config.json");
     const authenticSource = path.resolve(".local-corpus/intake/ANS/503.ans");
@@ -34,6 +55,13 @@ app.whenReady().then(async () => {
     // blank document alive so logical close/reopen and Help can all complete.
     process.env.MOEB5_LOCAL_CONFIG = defaultConfig;
     const keeper = await main.new_document_window(); await idle(keeper);
+    if (process.argv.includes("--shortcuts-only")) {
+        await testDrawingShortcuts(main, keeper);
+        clearTimeout(timeout);
+        completed = true;
+        app.exit(0);
+        return;
+    }
     if (!process.argv.includes("--resize-only")) {
         const large = require("./large-canvas-tests");
         console.log("STAGE: dense ANSI seed open");
@@ -83,16 +111,7 @@ app.whenReady().then(async () => {
         app.exit(0);
         return;
     }
-    await require("./drawing-shortcut-tests").run(keeper, {
-        idle, evalInEditor: source => keeper.webContents.executeJavaScript(source),
-        showNotification: () => keeper.webContents.executeJavaScript(`${controller}.ready.then(ui => {
-            ui.notify({message: "Focus target for drawing shortcut verification", severity: "warning"});
-        })`),
-        snapshot: win => win.webContents.executeJavaScript(`${controller}.ready.then(ui => {
-            const {state, typingColors, selectionMode, canUndo, line} = ui.session.snapshot();
-            return {state, typingColors, selectionMode, canUndo, lineActive: !!line};
-        })`)
-    });
+    await testDrawingShortcuts(main, keeper);
     const win = await main.open_file(authenticSource); await idle(win);
     const previousOpen = dialog.showOpenDialogSync;
     async function currentOpen(file) {
@@ -223,7 +242,7 @@ app.whenReady().then(async () => {
     const pageText = "document.getElementById('shortcut-page').textContent";
     const currentImage = "document.querySelector('#shortcut-art img:not([hidden])')";
     const expectPage = (page, name) => waitForHelp(
-        `${pageText}.startsWith('${page} / 5') && ${currentImage}?.src.endsWith('/${name}.png')`);
+        `${pageText}.startsWith('${page} / 6') && ${currentImage}?.src.endsWith('/${name}.png')`);
     assert.ok(await readHelp("document.querySelector('#shortcut-art')"),
         "Help contains the illustrated reference");
     await waitForHelp("!document.getElementById('shortcut-art-view').hidden");
@@ -235,7 +254,7 @@ app.whenReady().then(async () => {
         canvas.width = 800; canvas.height = 560;
         const context = canvas.getContext('2d');
         context.drawImage(artwork, 0, 0);
-        return [76, 133].map(x => [360, 374].map(y => {
+        return [76, 133].map(x => [380, 394].map(y => {
             const stroke = context.getImageData(x, y, 1, 5).data;
             return [0, 4, 8, 12, 16].some(offset => stroke[offset] > 100 && stroke[offset + 1] > 100);
         }));
@@ -252,18 +271,18 @@ app.whenReady().then(async () => {
     };
     helpKey("Right");
     await expectPage(2, "editing");
-    for (const [page, name] of [[3, "floating"], [4, "workspace"], [5, "dialogs"]]) {
+    for (const [page, name] of [[3, "floating"], [4, "workspace"], [5, "dialogs"], [6, "studio"]]) {
         await readHelp("document.getElementById('shortcut-next').click()");
         await expectPage(page, name);
     }
     assert.equal(await readHelp("document.getElementById('shortcut-next').disabled"), true);
     helpKey("Left");
-    await expectPage(4, "workspace");
+    await expectPage(5, "dialogs");
     await readHelp(`${currentImage}.src = 'missing-shortcut-page.png'`);
     await waitForHelp("!document.getElementById('shortcut-art-error').hidden");
     assert.equal(await readHelp(`${currentImage} === null`), true);
     helpKey("Left");
-    await expectPage(3, "floating");
+    await expectPage(4, "workspace");
     assert.equal(await readHelp("document.getElementById('shortcut-art-error').hidden"), true);
     if (!keeper.isFocused()) {
         const focused = new Promise(resolve => keeper.once("focus", resolve));

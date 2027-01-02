@@ -89,6 +89,9 @@ app.whenReady().then(async () => {
         assert.deepEqual(readiness, []);
         assert.deepEqual(welcome.getContentSize(), [720, 600]);
         assert.equal(await welcome.webContents.executeJavaScript('document.title'), 'LunaGlyph');
+        assert.equal(require('electron').nativeTheme.themeSource, 'dark');
+        assert.equal(await welcome.webContents.executeJavaScript(`matchMedia('(prefers-color-scheme: dark)').matches`), true);
+        assert.equal(await welcome.webContents.executeJavaScript(`getComputedStyle(document.body).backgroundColor`), 'rgb(0, 0, 0)');
         if (expectation.welcomeSettings) {
             stage = 'opening Settings from Welcome';
             const script = source => welcome.webContents.executeJavaScript(source);
@@ -99,6 +102,11 @@ app.whenReady().then(async () => {
                 while (!await script(source)) await new Promise(resolve => setTimeout(resolve, 20));
             };
             await wait(`!!document.querySelector('${modal} input')`);
+            assert.equal(await script(`document.querySelector('[data-settings-theme]') === null`), true);
+            if (expectation.legacyLightTheme) {
+                assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
+                    'Current border color #123456');
+            }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome]);
             assert.equal(await script(`document.querySelector('main').inert`), true);
             const menu = require('../../app/menu');
@@ -129,6 +137,7 @@ app.whenReady().then(async () => {
                 assert.equal(await script(`document.documentElement.dataset.big5GlyphGuides`), 'false');
                 assert.equal(await script(`document.querySelector('[data-settings-swatch]').getAttribute('aria-label')`),
                     'Current border color #b0e8ff');
+                assert.equal(require('electron').nativeTheme.themeSource, 'dark');
             }
             assert.deepEqual(BrowserWindow.getAllWindows(), [welcome], 'Native launch requests must wait while Settings is open');
             const closing = new Promise(resolve => ipcMain.once('test_welcome_settings_closing', resolve));

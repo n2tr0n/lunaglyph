@@ -14,7 +14,7 @@ async function render(root) {
     // both strokes inside each 20-pixel cell without changing editor settings.
     const shortcutRendering = {...rendering, baselinePx: 18};
     const assets = [
-        ...["drawing", "editing", "floating", "workspace", "dialogs"].map(name => [`shortcuts/${name}`, 80, 28]),
+        ...["drawing", "editing", "floating", "workspace", "dialogs", "studio"].map(name => [`shortcuts/${name}`, 80, 28]),
         ["help/acknowledgements", 64, 30],
         ["help/about", 36, 1]
     ];

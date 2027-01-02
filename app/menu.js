@@ -21,11 +21,11 @@ const supported_app = {label: productName, submenu: [
 ]};
 const window_menu_items = {label: "Window", submenu: [{role: "minimize"}, {role: "zoom"}, {type: "separator"}, {role: "front"}]};
 const supported_help = {label: "Help", submenu: [
-    {label: "Artist’s Guide", id: "artist_guide", async click() {
+    {label: "User Guide", id: "artist_guide", async click() {
         const root = electron.app.isPackaged ? process.resourcesPath : electron.app.getAppPath();
         const guide = path.join(root, "docs", "user-guide.md");
         const error = await electron.shell.openPath(guide);
-        if (error) electron.dialog.showErrorBox("Cannot open Artist’s Guide", `${error}\n\n${guide}`);
+        if (error) electron.dialog.showErrorBox("Cannot open User Guide", `${error}\n\n${guide}`);
     }},
     {label: "Acknowledgements", id: "acknowledgements", click() {event.emit("show_acknowledgements");}},
     {label: "Keyboard Shortcuts", id: "keyboard_shortcuts", click() {event.emit("show_keyboard_shortcuts");}},
@@ -82,7 +82,8 @@ class MenuEvent extends events.EventEmitter {
             paste_block: editable && !doc.formFocused && doc.selectionMode !== "preview",
             select_all: editable && !doc.formFocused && doc.selectionMode !== "preview",
              new_document: !locked, open: !locked && fileAvailable, open_in_current_window: !doc.saving && !locked && fileAvailable, toggle_insert_mode: editable && !doc.formFocused,
-             settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
+              settings: !doc.settingsSaving && !doc.resizeOpen && !doc.nativeActionPending,
+              open_favorites_manager: editable && !doc.nativeActionPending && !doc.closeRequested && !doc.mcpBusy,
              set_canvas_size: editable && fileAvailable && !doc.formFocused && !doc.nativeActionPending && !doc.closeRequested && doc.selectionMode !== "preview",
               drawing_grids: viewAvailable,
                show_preview: viewAvailable,
@@ -190,6 +191,9 @@ class MenuEvent extends events.EventEmitter {
                     }})),
             ]},
             {label: "&View", submenu: [
+                {label: "Favorites Manager…", id: "open_favorites_manager", accelerator: "Ctrl+F", enabled: false,
+                    click: enabledCommand("openFavoritesManager", "open_favorites_manager")},
+                {type: "separator"},
                 {label: "Zoom In", id: "zoom_in", accelerator: "CmdorCtrl+=", click: command("zoomIn")},
                 {label: "Zoom Out", id: "zoom_out", accelerator: "CmdorCtrl+-", click: command("zoomOut")},
                 {label: "Actual Size", id: "actual_size", accelerator: "CmdorCtrl+0", click: command("actualSize")},

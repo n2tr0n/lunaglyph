@@ -138,6 +138,10 @@ step. Execution stops at the first failure or refusal, returning its
 zero-based `failedAt` index and `results` through that action. Earlier
 edits remain.
 
+Before text edits, `stampEncoded`, `blockRuns`, `replace` or `colors`, use
+`editor` action `deselect` to remove an active rectangle. Otherwise these
+actions can return `RECTANGLE_ACTIVE`. **`clearSelection` erases the selected artwork.**
+
 | `type` | Fields and effect |
 | --- | --- |
 | `text` | `x`, `y`, `text` (up to 16,384 UTF-16 code units). Moves the cursor and enters Unicode with current colours and insert/overwrite mode. Control characters are rejected. Use `enterText` to start the next row. |
@@ -145,9 +149,9 @@ edits remain.
 | `stampEncoded` | `x`, `y`, `bytes`, plus `fg` and `bg` or `attrs` (one `{fg,bg,blink?}` per cell). Stamp into empty cells. |
 | `blockRuns` | Deselect first. `runs`: 1–4,096 horizontal `{x,y,count,block,attrs}` records. `count` is in two-cell glyphs. Each target must be a standalone ASCII space (any colour). Supply one `{fg,bg,blink?}` for both halves or an array with one per half. `preview: true` validates without editing; `allowApproximate: true` permits approximate blocks. Returns run, glyph and cell counts. An invalid run cancels this entire action. |
 | `replace` | `x`, `y`, `bytes`. Replace a glyph with another of the same width. For colour replacement, use a gesture with Replace active. |
-| `colors` | `x`, `y`, `target` (`whole`, `left`, `right`, `split`). Supply `fg` and/or `bg`, or for `split`, two `attrs` records with the desired colours. |
+| `colors` | `x`, `y`, `target`. Use `whole` for any character. `left`, `right` and `split` require a two-cell character. Supply `fg` and/or `bg`, or for `split`, two `attrs` records with the desired colours. |
 | `deleteText`, `backspaceText`, `enterText` | No additional fields. Apply the corresponding text-edit command. |
-| `clearSelection`, `placePreview`, `stampPreview` | No additional fields. Clear a selection or place/stamp the floating block. |
+| `clearSelection`, `placePreview`, `stampPreview` | No additional fields. Erase selected artwork or place/stamp the floating block. |
 
 ### `editor`
 
@@ -166,12 +170,13 @@ drawing cannot use `new`, `open` or `revert`. It can still use `close`.
 | `moveCursor` | `type` inside the `to` record is `left`, `right`, `up`, `down`, `home`, `end`, or `point`; `point` also takes `x`, `y`. |
 | `selectRectangle` | `anchor` and `focus` points (`{x,y}`). |
 | `copySelection`, `beginPaste` | Optional `cursorFallback: true` matches desktop shortcuts: without a rectangle, copy the cursor character or directly paste a character copied this way. Copy, cut and paste use the local clipboard. |
-| `selectAll`, `deselect`, `cutSelection`, `clearSelection`, `beginCopyBlock`, `beginMoveBlock` | No fields. |
+| `selectAll`, `deselect`, `cutSelection`, `clearSelection`, `beginCopyBlock`, `beginMoveBlock` | No fields. `deselect` removes the selection and keeps the artwork. `clearSelection` erases the selected artwork. |
 | `positionPreview`, `transformPreview`, `setPreviewPlacementMode` | Position: `x`, `y`. Transform: `direction` (`x` or `y`). Placement: `mode` (`over`, `underneath`, `transparent`). |
 | `placePreview`, `stampPreview`, `centerPreview`, `cancelPreview` | No fields. |
 | `zoomIn`, `zoomOut`, `actualSize`, `setDrawingGrid` | The grid takes `presetId` (`4x2`, `6x3`, `8x4`, `12x6`, `16x8`, or `null` to hide). Zoom actions take no fields. |
+| `setArtworkDisplay` | Supply `option`: `pttStyle` enables both smoothing settings, `smoothAnsiArt` toggles ANSI art smoothing, and `smoothText` toggles text smoothing. This changes the display without editing the artwork. |
 | `referenceOpen`, `referenceVisible`, `referenceOpacity`, `increaseReferenceOpacity`, `decreaseReferenceOpacity` | `path` (PNG or JPEG), `shown` (boolean), `opacity` (integer 0–100), or no fields for the incremental actions. |
-| `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. Artist’s Guide and Source Code return a local path and a URL, respectively. |
+| `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. `artistGuide` returns the local path to the User Guide. `sourceCode` returns a URL. |
 
 ### `controls`
 
@@ -185,7 +190,8 @@ Refresh IDs after changing tools or opening popups.
 
 For menus, pass the returned `action` and required fields to `editor`.
 Skip `unmapped` and `desktopOnly` items, including sharing, Show Preview,
-window management and developer tools.
+window management, developer tools and the Favorites Manager menu item.
+To open Favorites Manager, use `controls` to click the toolbar’s Favorites button.
 
 ## Example
 
@@ -203,7 +209,9 @@ window management and developer tools.
 
 Keep each JSON-RPC line within 2,000,000 UTF-16 code units. Oversized
 requests fail before execution. Schema errors return `INVALID_ARGUMENTS`
-without `failedAt`.
+without `failedAt`. Keep at most 32 tool calls pending per connection.
+Reusing a pending request ID or exceeding this limit returns JSON-RPC
+error `-32000`.
 
 Check `structuredContent` for `ok`, `error.code`, `error.message` and
 per-action diagnostics where available. Read `canvas` before retrying a

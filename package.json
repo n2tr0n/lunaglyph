@@ -1,7 +1,7 @@
 {
   "name": "lunaglyph",
   "productName": "LunaGlyph",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "description": "A Big5-family ANSI art editor for Taiwanese text art",
   "repository": {
     "type": "git",
@@ -30,7 +30,8 @@
     "test:local-drawing-api-win": "node --test test/electron/local-drawing-windows.test.js",
     "test:big5-electron": "npm run test:big5-runtime && npm run test:big5-render && npm run test:big5-ui && npm run test:big5-editing && npm run test:big5-selection && npm run test:big5-stamp && npm run test:big5-stamp-input && npm run test:big5-freehand && npm run test:big5-freehand-input",
     "test:big5-tools": "npm run test:big5 && npm run test:big5-electron",
-    "test:big5-workflows": "npm run test:big5-local && npm run test:big5-authentic-workflow",
+    "test:big5-private-import": "node --test test/big5/private/local-import.test.js",
+    "test:big5-workflows": "npm run test:big5-private-import && npm run test:big5-local && npm run test:big5-authentic-workflow",
     "test:big5-all": "timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5 && timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-electron && timeout --kill-after=5s 240s bash scripts/headless-run.sh npm run test:big5-workflows",
     "compare:big5": "electron test/electron/renderer-harness.js --compare",
     "assess:big5-corpus": "electron test/electron/corpus-harness.js --mode assess",
@@ -50,7 +51,7 @@
   "license": "Apache-2.0",
   "packageManager": "npm@10.9.9",
   "devDependencies": {
-    "electron": "45.8.2",
+    "electron": "45.8.3",
     "electron-builder": "26.18.1",
     "upng-js": "2.1.0"
   },
@@ -69,7 +70,7 @@
       },
       "minimatch@^10": "11.0.27",
       "semver@~7.7.3": "7.8.6",
-      "tar": "8.2.0"
+      "tar": "8.2.4"
     }
   }
 }

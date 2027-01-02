@@ -12,13 +12,16 @@ function invalidRecord() {
   return error;
 }
 
-function captureGlyphBorders(value) {
+function captureGlyphBorders(value, {allowLegacyTheme = false} = {}) {
   try {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalidRecord();
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw invalidRecord();
     const keys = ['version', 'visible', 'color'];
-    if (Object.hasOwn(value, 'revealSampledGlyph')) keys.push('revealSampledGlyph');
+    const toggles = ['revealSampledGlyph', 'closeFavoritesOnBankSelect', 'allowBlockOverwrite'].filter(key => Object.hasOwn(value, key));
+    keys.push(...toggles);
+    // Old preference files may contain this field; writes must omit it.
+    if (allowLegacyTheme && Object.hasOwn(value, 'theme')) keys.push('theme');
     if (Reflect.ownKeys(value).length !== keys.length) {
       throw invalidRecord();
     }
@@ -31,10 +34,11 @@ function captureGlyphBorders(value) {
     const {version, visible, color} = value;
     if (version !== 1 || typeof visible !== 'boolean' || typeof color !== 'string' ||
         !/^#[0-9a-f]{6}$/.test(color) ||
-        (keys.length === 4 && typeof value.revealSampledGlyph !== 'boolean')) throw invalidRecord();
+        toggles.some(key => typeof value[key] !== 'boolean')) throw invalidRecord();
     // Missing means enabled, including in preferences saved before this option.
-    return keys.length === 4 && value.revealSampledGlyph === false ?
-      {version, visible, color, revealSampledGlyph: false} : {version, visible, color};
+    const settings = {version, visible, color};
+    for (const key of toggles) if (!value[key]) settings[key] = false;
+    return settings;
   } catch (error) {
     if (error && error.code === 'GLYPH_BORDER_INVALID') throw error;
     throw invalidRecord();
@@ -43,7 +47,7 @@ function captureGlyphBorders(value) {
 
 function readGlyphBorders(value) {
   try {
-    return captureGlyphBorders(value);
+    return captureGlyphBorders(value, {allowLegacyTheme: true});
   } catch (_) {
     return {...DEFAULT_GLYPH_BORDERS};
   }

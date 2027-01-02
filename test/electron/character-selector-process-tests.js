@@ -36,13 +36,15 @@ app.whenReady().then(async () => {
         await settle();
     };
     const change = async (selector, value) => {
+        if (selector === "[data-bank-group]") return click(`[data-collection-choice="${value}"]`);
+        if (selector === "[data-script-filter]") return click(`[data-type-option="${value}"]`);
         assert.equal(await js(`(() => {
             const node = document.querySelector(${JSON.stringify(selector)});
             if (!node || node.disabled || node.closest("[hidden]")) return false;
             node.value = ${JSON.stringify(value)};
             if (node.value !== ${JSON.stringify(value)}) return false;
             node.dispatchEvent(new Event("change", {bubbles:true})); return true;
-        })()`), true, `Available dropdown value ${selector}=${value}`);
+        })()`), true, `Available field value ${selector}=${value}`);
         await settle();
     };
     const snapshot = () => js(`${controller}.then(ui => {
@@ -68,7 +70,7 @@ app.whenReady().then(async () => {
             const oldScrollTop=grid.scrollTop; grid.scrollTop=grid.scrollHeight;
             const r=grid.getBoundingClientRect(), rowCount=style.gridTemplateRows.split(" ").length;
             const chooserBackground=getComputedStyle(chooser).backgroundColor;
-            const sample={x:Math.floor(r.left+18),y:Math.floor(r.top+(rowCount-1)*37+18-grid.scrollTop)};
+            const sample={x:Math.floor(r.left+18),y:Math.floor(r.top+rowCount*37+18-grid.scrollTop)};
             return {count:grid.querySelectorAll("[data-grid-entry]").length, gridBackground:style.backgroundColor,
                 chooserRgb:(chooserBackground.match(/[0-9]+/g)||[]).slice(0,3).map(Number),
                 separatorPaint:entry.boxShadow,
@@ -77,10 +79,8 @@ app.whenReady().then(async () => {
         })()`);
         assert.equal(paint.count, 84, `${label}: Full-width Latin & digits retains its 84 interactive entries`);
         assert.equal(paint.gridBackground, "rgba(0, 0, 0, 0)", `${label}: unused grid area does not paint an opaque separator background`);
-        const expectedColumns = paint.viewportWidth <= 490 ? 6 : paint.viewportWidth <= 650 ? 8 : 12;
-        assert.equal(paint.columns, expectedColumns, `${label}: responsive grid column count remains unchanged`);
-        assert.equal(paint.rows, expectedColumns === 6 ? 16 : expectedColumns === 8 ? 12 : 8,
-            `${label}: fixed responsive grid row count remains unchanged`);
+        assert.ok(paint.columns > 0 && paint.columns <= 12, `${label}: glyph columns fit the space beside the rail`);
+        assert.equal(paint.rows, Math.ceil(paint.count / paint.columns), `${label}: the grid wraps all 84 entries`);
         assert.match(paint.separatorPaint, /rgb\(70, 75, 84\) 1px 0px 0px 0px/,
             `${label}: occupied cells retain thin vertical separators`);
         assert.match(paint.separatorPaint, /rgb\(70, 75, 84\) 0px 1px 0px 0px/,
@@ -135,7 +135,7 @@ app.whenReady().then(async () => {
             const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
             return {x:r.left,y:r.top,width:r.width,height:r.height};
         })()`);
-        assert.ok(Object.values(bounds).every(Number.isInteger), "Native canvas edges align to whole CSS pixels at 100%");
+        assert.ok(Object.values(bounds).every(Number.isInteger), `Native canvas edges align to whole CSS pixels at 100%: ${JSON.stringify(bounds)}`);
         const image = await win.webContents.capturePage(bounds);
         assert.deepEqual(image.getSize(), {width: bounds.width, height: bounds.height}, "Headless capture uses the expected 1× display");
         return image.toBitmap();
@@ -195,34 +195,32 @@ app.whenReady().then(async () => {
     assert.deepEqual(await snapshot(), unchanged, "Right-click does not type, change brush colours or touch artwork/history");
     await hover(glyph);
     await wait("document.querySelector('[data-entry-preview]')?.dataset.favourite === 'true' && !!document.querySelector('[data-entry-preview] canvas')", "Favourite preview follows hovered glyph");
-    assert.deepEqual(await canvasPixels(`${glyph} canvas`), pixelsBefore, "Favourite inversion never mutates stored glyph pixels");
-    assert.deepEqual(await canvasPixels("[data-entry-preview] canvas"), previewBefore, "Preview inversion is presentation-only");
-    const displayAfter = await displayedPixels(`${glyph} canvas`);
-    assert.equal(displayAfter.length, displayBefore.length);
-    for (let i = 0; i < displayBefore.length; i++) {
-        if (i % 4 === 3) assert.equal(displayAfter[i], displayBefore[i], "Inversion preserves displayed opacity");
-        else assert.ok(Math.abs(displayAfter[i] - (255 - displayBefore[i])) <= 1, "Captured favourite pixels invert channels without resampling");
-    }
+    assert.deepEqual(await canvasPixels(`${glyph} canvas`), pixelsBefore, "Favoriting never mutates stored glyph pixels");
+    assert.deepEqual(await canvasPixels("[data-entry-preview] canvas"), previewBefore);
+    assert.deepEqual(await displayedPixels(`${glyph} canvas`), displayBefore, "The corner marker leaves the glyph's displayed pixels intact");
     assert.equal(await js(`(() => {
         const node=document.querySelector(${JSON.stringify(glyph)});
-        return [node,...node.querySelectorAll("*")].some(n=>getComputedStyle(n).filter.includes("invert"));
-    })()`), true, "Favourite status is visibly inverted, not only a data flag");
+        const marker=getComputedStyle(node,"::after");
+        return marker.backgroundColor;
+    })()`), "rgb(255, 208, 128)", "Favorites are shown with the amber corner marker");
     await contextKey(glyph);
     await wait(`document.querySelector('${glyph}')?.dataset.favourite === "false"`, "Keyboard equivalent removes favourite");
     assert.equal(await favourite("41"), false);
     assert.deepEqual(await snapshot(), unchanged);
 
-    for (const [width, height, zoom, columns, rows] of [[1280, 1100, 1, 12, 8], [800, 1400, 1.25, 8, 12], [800, 1600, 1.7, 6, 16]]) {
+    for (const [width, height, zoom] of [[1280, 1100, 1], [800, 1400, 1.25], [800, 1600, 1.7]]) {
         win.setContentSize(width, height); win.webContents.setZoomFactor(zoom); await settle();
         await change("[data-bank-group]", "all"); await change("[data-script-filter]", "all");
-        const expectedHeight = rows * 36 + (rows - 1) + 2;
         const full = await js(`(() => {
             const grid=document.querySelector(".big5-character-grid"),r=grid.getBoundingClientRect();
+            const rail=document.querySelector("[data-type-list]").getBoundingClientRect();
             return {width:innerWidth,height:r.height,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,count:document.querySelectorAll("[data-grid-entry]").length,
+                gridRight:r.right,railLeft:rail.left,railRight:rail.right,closeRight:document.querySelector("[data-chooser-cancel]").getBoundingClientRect().right,
                 text:document.querySelector("[data-grid-counts]").textContent,total:document.querySelector("[data-grid-page-label]").textContent};
         })()`);
-        assert.equal(full.columns, columns, `responsive grid uses ${columns} columns at effective ${full.width}px (${width}px window/${zoom} zoom)`);
-        assert.ok(Math.abs(full.height - expectedHeight) < 1, `full 96-entry result reserves ${rows} rows at effective ${full.width}px (${width}px window/${zoom} zoom): ${full.height}`);
+        assert.ok(full.columns > 0 && full.columns <= 12);
+        assert.ok(full.gridRight <= full.railLeft, `rail and grid do not overlap at effective ${full.width}px`);
+        assert.ok(full.closeRight >= full.railRight, `Close aligns with the rail at effective ${full.width}px`);
         assert.equal(full.count, 96);
         assert.match(full.text, /^\d+ characters, \d+ pages?$/);
         assert.match(full.total, /^\/\d+$/);
@@ -232,7 +230,7 @@ app.whenReady().then(async () => {
             const grid=document.querySelector(".big5-character-grid");
             return {height:grid.getBoundingClientRect().height,count:document.querySelectorAll("[data-grid-entry]").length,text:document.querySelector("[data-grid-counts]").textContent};
         })()`);
-        assert.ok(Math.abs(short.height - expectedHeight) < 1, `short result retains ${rows} reserved rows at effective ${full.width}px`);
+        assert.equal(short.height, full.height, `short result retains the grid height at effective ${full.width}px`);
         assert.equal(short.count, 95);
         assert.equal(short.text, "95 characters, 1 page");
 
@@ -242,7 +240,7 @@ app.whenReady().then(async () => {
             return {height:grid.getBoundingClientRect().height,count:document.querySelectorAll("[data-grid-entry]").length,
                 text:document.querySelector("[data-grid-counts]").textContent,total:document.querySelector("[data-grid-page-label]").textContent};
         })()`);
-        assert.ok(Math.abs(empty.height - expectedHeight) < 1, `empty result retains ${rows} reserved rows at effective ${full.width}px`);
+        assert.equal(empty.height, full.height, `empty result retains the grid height at effective ${full.width}px`);
         assert.equal(empty.count, 0);
         assert.equal(empty.text, "0 characters, 0 pages");
         assert.equal(empty.total, "/0");
@@ -328,7 +326,7 @@ app.whenReady().then(async () => {
                     const grid=document.querySelector(".big5-character-grid");
                     const canvases=[...chooser.querySelectorAll("[data-grid-entry] canvas, [data-entry-preview] canvas")];
                     const bounds=canvases.map(c=>({width:c.width,height:c.height,rect:c.getBoundingClientRect().toJSON()}));
-                    const selectors=["[data-bank-group]","[data-script-filter]","#big5-personal-manage","[data-chooser-cancel]"];
+                      const selectors=["[data-collection-choice='all']","[data-type-list]","#big5-personal-manage","[data-chooser-cancel]"];
                     const rgb=s=>s.match(/[\\d.]+/g).map(Number);
                     const luminance=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
                     const controls=selectors.map(s=>{
@@ -360,7 +358,7 @@ app.whenReady().then(async () => {
                     assert.ok(geometry.grid.scrollHeight > geometry.grid.height, "viewport-capped multirow grid retains internal scrolling");
                     assert.ok(await js(`(() => {
                         const grid=document.querySelector(".big5-character-grid"); grid.scrollTop=grid.scrollHeight;
-                        return grid.scrollTop>0 && grid.scrollTop+grid.clientHeight>=grid.scrollHeight;
+                        return grid.scrollTop>0 && grid.scrollHeight-grid.clientHeight-grid.scrollTop<=1;
                     })()`), "capped grid can scroll through its full row set");
                 }
                 await click("[data-chooser-cancel]");

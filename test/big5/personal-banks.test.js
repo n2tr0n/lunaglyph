@@ -27,6 +27,21 @@ test("favourites retain exact aliases and addition order without mutating prior 
     assert.ok(Object.isFrozen(state.favourites));
 });
 
+test("clearing Favorites removes all glyphs, resets its page and preserves named banks", () => {
+    const favourites = keys(15);
+    const original = {...blank(), favourites, banks: [{id, name: "Keep", slots: [favourites[0], ...Array(11).fill(null)]}],
+        navigation: {kind: "favourites", bankId: null, page: 1}};
+    const operation = {type: "clearFavourites", sourceFavourites: favourites};
+    const result = apply(original, operation).state;
+    assert.deepEqual(result.favourites, []);
+    assert.deepEqual(result.banks, original.banks);
+    assert.equal(result.navigation.page, 0);
+    assert.equal(result.revision, 1);
+    assert.equal(apply(result, operation).changed, false);
+    assert.throws(() => apply(original, {...operation, sourceFavourites: favourites.slice(0, 12)}),
+        {code: "PERSONAL_BANK_CONFLICT"});
+});
+
 test("custom slots stay twelve and stable through replacement and clear; IDs survive rename/order", () => {
     let state = apply(blank(), {type: "createBank", name: " Lines "}).state;
     assert.equal(state.banks[0].name, "Lines");
@@ -54,6 +69,44 @@ test("navigation repairs after favourite removal or custom-bank deletion", () =>
     state = apply(state, {type: "deleteBank", bankId: id}).state;
     assert.deepEqual(state.navigation, {kind: "favourites", bankId: null, page: 0});
     assert.throws(() => apply(state, {type: "navigate", navigation: {kind: "custom", bankId: id, page: 0}}), {code: "PERSONAL_BANK_TARGET_MISSING"});
+});
+
+test("reorder inserts a bank or exact glyph without changing the other entries", () => {
+    const third = "d".repeat(32);
+    const original = {
+        ...blank(), favourites: ["a2cc", "a451", "41", "42"],
+        banks: [id, second, third].map((bankId, index) => ({
+            id: bankId, name: `Bank ${index + 1}`, slots: ["41", ...Array(11).fill(null)]
+        })),
+        navigation: {kind: "custom", bankId: id, page: 0}
+    };
+    const bankMove = {type: "reorderBank", bankId: id, targetBankId: third, position: "after"};
+    const banks = apply(original, bankMove).state;
+    assert.deepEqual(banks.banks, [original.banks[1], original.banks[2], original.banks[0]]);
+    assert.deepEqual(banks.navigation, original.navigation);
+    assert.equal(apply(banks, bankMove).changed, false, "a repeated relative move is a no-op");
+    const glyphMove = {type: "reorderFavourite", key: "42", targetKey: "a451", position: "before"};
+    const glyphs = apply(banks, glyphMove).state;
+    assert.deepEqual(glyphs.favourites, ["a2cc", "42", "a451", "41"]);
+    assert.deepEqual(api.captureFavouriteSlots(glyphs.favourites).slice(0, 4), glyphs.favourites);
+    assert.equal(apply(glyphs, {...glyphMove, targetKey: "42"}).changed, false);
+    assert.throws(() => apply(glyphs, {...glyphMove, targetKey: "43"}), {code: "PERSONAL_BANK_TARGET_MISSING"});
+    assert.throws(() => apply(glyphs, {...bankMove, targetBankId: "e".repeat(32)}), {code: "PERSONAL_BANK_TARGET_MISSING"});
+    assert.throws(() => apply(glyphs, {...glyphMove, position: "middle"}), invalid);
+});
+
+test("moving a glyph inside a named bank shifts the intervening function-key slots", () => {
+    const slots = ["41", null, "42", "43", "41", ...Array(7).fill(null)];
+    const original = {...blank(), banks: [{id, name: "Slots", slots}]};
+    const move = {type: "reorderSlots", bankId: id, fromSlot: 0, toSlot: 3, sourceSlots: slots};
+    const moved = apply(original, move).state;
+    assert.deepEqual(moved.banks[0].slots, [null, "42", "43", "41", "41", ...Array(7).fill(null)]);
+    assert.equal(apply(moved, move).changed, false);
+    const back = apply(moved, {...move, fromSlot: 3, toSlot: 0, sourceSlots: moved.banks[0].slots}).state;
+    assert.deepEqual(back.banks[0].slots, slots, "Moving backward into an empty slot preserves every glyph");
+    assert.throws(() => apply(original, {...move, toSlot: 12}), invalid);
+    const changed = apply(original, {type: "assignSlot", bankId: id, slot: 3, key: "44"}).state;
+    assert.throws(() => apply(changed, move), {code: "PERSONAL_BANK_CONFLICT"});
 });
 
 test("strict capture rejects hidden/accessor/proxy/sparse data without executing traps", () => {
@@ -107,6 +160,21 @@ test("retained unknown and missing-glyph identities remain disabled, distinct an
     assert.deepEqual(api.resolvePersonalEntry("41", catalog).bytes, [65]);
     assert.throws(() => apply(blank(), {type: "favouriteAdd", key: "8140"}, {lookupEntry: () => null}), invalid);
     assert.deepEqual(apply(state, {type: "favouriteRemove", key: "8140"}).state.favourites, ["a440", "41"]);
+});
+
+test("the twelfth named favorite is allowed but New, Copy and Cut cannot create a thirteenth", () => {
+    const banks = Array.from({length: 11}, (_, n) => ({id: n.toString(16).padStart(32, "0"), name: `B${n}`, slots: Array(12).fill(null)}));
+    const favourites = ["41"];
+    const sourceSlots = ["41", ...Array(11).fill(null)];
+    const state = apply({...blank(), favourites, banks}, {type: "createBank", name: "Twelfth"}).state;
+    assert.equal(state.banks.length, 12);
+    assert.throws(() => apply(state, {type: "createBank", name: "New"}, {createBankId: () => second}), limit);
+    for (const mode of ["copy", "cut"]) {
+        assert.throws(() => apply(state, {type: "transferFavourites", mode, name: "New", sourceSlots}, {createBankId: () => second}), limit);
+    }
+    assert.deepEqual(state.favourites, ["41"]);
+    const legacy = {...state, banks: [...state.banks, {id: second, name: "Legacy", slots: Array(12).fill(null)}]};
+    assert.equal(apply(legacy, {type: "renameBank", bankId: second, name: "Renamed"}).state.banks[12].name, "Renamed");
 });
 
 test("transfer keeps unavailable bytes, aliases and empty positions without filling from the tail", () => {

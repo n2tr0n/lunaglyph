@@ -48,8 +48,9 @@ function createWorkspaceView({elements, onNavigate = () => {}}) {
     listen(preview, "mouseup", end); listen(preview, "mouseout", end);
     function setArtwork(next) {
         frame.classList.add("hidden");
-        if (next.paintBand && !render?.paintBand) viewportObserver?.observe(viewport);
-        if (!next.paintBand && render?.paintBand) viewportObserver?.unobserve(viewport);
+        // Eager artwork also needs a new preview outline when the toolbar
+        // or late native layout changes the viewport without a window event.
+        if (!render) viewportObserver?.observe(viewport);
         for (const key of ["ice_color_collection", "blink_off_collection", "blink_on_collection", "preview_collection"]) {
             const target = key === "preview_collection" ? preview : elements[key.replace("_collection", "_container")];
             if (!target) continue;

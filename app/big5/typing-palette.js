@@ -12,7 +12,8 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
     const fgPreview = makePreview("fg"), bgPreview = makePreview("bg");
     const hint = document.createElement("p"); hint.className = "big5-typing-palette-hint";
     hint.id = "big5-typing-palette-hint";
-    hint.textContent = "Left click selects foreground; right click or Ctrl+left click selects background. BG 8–15 means dark BG plus Blink for characters and BG Colorize; Replace finds the exact colour. No iCE backgrounds.";
+    const brightHint = "Bright backgrounds: dark BG + Blink for ordinary characters and BG Colorize. Two-cell Split color adds no Blink; split Colorize preserves Blink. Use the exact source for Replace.";
+    hint.textContent = `Left click selects foreground; right click or Ctrl+left click selects background. ${brightHint}`;
     const grid = document.createElement("div"); grid.className = "big5-typing-swatches";
     const buttons = [];
     const paint = () => {
@@ -41,7 +42,7 @@ function createTypingPalette({root, palette, isAllowed = () => true, onChange = 
         button.dataset.typingColor = String(index); button.value = String(index);
         button.style.gridColumn = position < 8 ? "1" : "2";
         button.style.gridRow = String(position % 8 + 1);
-        button.title = `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background${index > 7 ? " (dark BG + Blink for characters/BG Colorize; exact source for Replace)" : ""}.`;
+        button.title = `Color ${index}, #${palette[index]}. Left click: foreground; right click or Ctrl+left: background.${index > 7 ? ` ${brightHint}` : ""}`;
         button.setAttribute("aria-label", button.title); button.setAttribute("aria-describedby", hint.id);
         button.style.backgroundColor = `#${palette[index]}`;
         const down = event => {

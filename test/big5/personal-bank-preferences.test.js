@@ -44,6 +44,22 @@ test("same-revision competitors conflict without overwriting the first durable e
     assert.deepEqual(results[1].reason.state.favourites, ["41"]); assert.deepEqual(store.readPersonalBanks(hash).favourites, ["41"]);
 });
 
+test("named bank and glyph reorder survive reopening preferences", async t => {
+    const second = "c".repeat(32);
+    const profile = {...emptyPersonalProfile(), favourites: ["41", "42", "43"],
+        banks: [{id, name: "First", slots: Array(12).fill(null)}, {id: second, name: "Second", slots: Array(12).fill(null)}]};
+    const {store, file} = await setup(t, {big5_personal_character_banks: {version: 1, profiles: {[hash]: profile}}});
+    await store.mutatePersonalBanks(hash, {expectedRevision: 0,
+        operation: {type: "reorderBank", bankId: second, targetBankId: id, position: "before"}});
+    await store.mutatePersonalBanks(hash, {expectedRevision: 1,
+        operation: {type: "reorderFavourite", key: "41", targetKey: "43", position: "after"}});
+    const reopened = createBig5PreferenceStore({file, preferences: JSON5.parse(await fs.readFile(file, "utf8"))});
+    const saved = reopened.readPersonalBanks(hash);
+    assert.deepEqual(saved.banks.map(bank => bank.id), [second, id]);
+    assert.deepEqual(saved.favourites, ["42", "43", "41"]);
+    assert.equal(saved.revision, 2);
+});
+
 test("captured input and one allocated create ID survive refreshed snapshots and legacy changes", async () => {
     const s = gated(), request = {expectedRevision: 0, operation: {type: "createBank", name: "Original"}};
     const pending = s.store.mutatePersonalBanks(hash, request, s.options); request.operation.name = "mutated";

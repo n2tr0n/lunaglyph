@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {geometricMask} = require("../../app/big5/geometry");
+const {geometricMask, PTT_DRAWING_GEOMETRY} = require("../../app/big5/geometry");
 
 test("converter-profile blocks pin inclusive integer edge coverage rather than Unicode fractions", () => {
     const cases = [
@@ -19,6 +19,11 @@ test("converter-profile blocks pin inclusive integer edge coverage rather than U
         const points = Array.from(mask.entries()).filter(([, b]) => b).map(([i]) => [i % 20, Math.floor(i / 20)]);
         assert.deepEqual([Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])), Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))], [minX, minY, maxX, maxY], unicode);
         assert.ok(Array.from(mask).every(b => b === 0 || b === 255));
+    }
+    for (const [glyph, pixels] of [["▔", 60], ["▕", 40]]) {
+        assert.equal(geometricMask(glyph), null, "Converter geometry keeps the font raster");
+        assert.equal(geometricMask(glyph, 20, 20, PTT_DRAWING_GEOMETRY).filter(Boolean).length, pixels,
+            "PTT geometry retains its pixel-aligned edge");
     }
 });
 

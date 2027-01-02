@@ -1,5 +1,26 @@
 # LunaGlyph release notes
 
+## v0.1.0-beta.3
+
+- Switch between up to 12 named banks in Favorites with Ctrl+F1 through Ctrl+F12. Reorder or clear favourites in Favorites Manager.
+- Browse favourite banks and preview characters by type in **Chooser**. Corner stars mark favourites in the character grid.
+- Recolour characters in Split Colour Studio with the mouse or keyboard. Reverse colours with Ctrl+R (Cmd+R on macOS).
+- Draw stair steps freehand or along lines and curves with Blocks. Auto switches step direction as you draw.
+- Use Triangles for joined corners and split-colour diagonal edges.
+
+**Unsigned builds:** Binaries are unsigned. The macOS app is not notarized.
+
+- Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells. Artwork that uses the historical converter profile renders as before.
+- Half Block and Blocks can overwrite artwork. Disable this in **Settings → Tools**.
+- Cycle through tools with Ctrl+Up/Down (Cmd+Up/Down on macOS).
+- LunaGlyph now uses dark mode throughout.
+- Improved performance with ANSI smoothing enabled.
+- The preview outline stays aligned with the artwork when the viewport resizes.
+- Save can recreate missing files and asks before overwriting a file changed on disk. Save As asks before replacing an existing file.
+- Updated **Help → User Guide** and expanded the illustrated **Help → Keyboard Shortcuts** to six pages.
+- Drawing clients can change PTT-style and smoothing settings in the shared window.
+- Updated dependencies to address security issues.
+
 ## v0.1.0-beta.2
 
 - Improved reference image handling.

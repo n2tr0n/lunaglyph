@@ -193,22 +193,16 @@ async function stableFavoritesManagerLayout(catalog) {
         for (const key of ["left", "top", "width", "height"])
             assert.ok(Math.abs(actual[key] - expected[key]) < 0.5, `${context} changes dialog ${key}: ${expected[key]} -> ${actual[key]}`);
     };
-    const wasDark = document.body.classList.contains("dark");
     try {
         manager.open();
         const baseline = bounds();
-        assert.ok(baseline.height >= 440 && baseline.height <= 460,
-            `wide manager remains compact near 450px: ${JSON.stringify(baseline)}`);
+        assert.equal(baseline.height, Math.min(560, innerHeight - 48),
+            `wide manager opens at 560px when the viewport allows: ${JSON.stringify(baseline)}`);
         assert.ok(baseline.left >= 0 && baseline.top >= 0 && baseline.left + baseline.width <= innerWidth &&
             baseline.top + baseline.height <= innerHeight, `manager stays inside viewport: ${JSON.stringify(baseline)}`);
         const empty = root.querySelector("[data-personal-slot-value='1']");
-        for (const dark of [true, false]) {
-            document.body.classList.toggle("dark", dark);
-            const background = getComputedStyle(root).backgroundColor;
-            assert.equal(getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor, background,
-                `${dark ? "dark" : "light"} empty slot background matches the manager: manager=${background}, slot=${getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor}, empty=${empty.outerHTML}`);
-        }
-        document.body.classList.add("dark");
+        assert.equal(getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor, getComputedStyle(root).backgroundColor,
+            "Empty slot background matches the manager");
         click(`[data-personal-select-bank="${"f".repeat(32)}"]`);
         assert.equal(root.querySelector("[data-personal-editor]").hidden, false, "named favorite editor is visible before Delete");
         click("[data-personal-delete]");
@@ -254,8 +248,96 @@ async function stableFavoritesManagerLayout(catalog) {
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(state.banks.length, 0, "confirmation deletes the named favorite after canceled transfers");
     } finally {
-        document.body.classList.toggle("dark", wasDark);
         manager.dispose(); root.remove();
+    }
+}
+
+async function favoritesScrollIndependently() {
+    const entries = Array.from({length: 94}, (_, index) => {
+        const byte = 0x21 + index;
+        return {key: byte.toString(16), bytes: [byte], width: 1, available: true};
+    });
+    let state = {
+        ...emptyPersonalProfile(),
+        favourites: entries.map(entry => entry.key),
+        banks: Array.from({length: 12}, (_, index) => ({
+            id: index.toString(16).padStart(32, "0"),
+            name: `Favorite ${index + 1}`,
+            slots: Array(12).fill(null)
+        }))
+    };
+    const root = document.createElement("div");
+    root.style.height = "390px";
+    document.body.append(root);
+    const manager = createPersonalBankManager({root, catalog: {all: entries}, getState: () => state,
+        renderGlyph: ({bytes}) => {
+            if (bytes[0] % 8 === 0) throw Error("Preview failed");
+            return document.createElement("canvas");
+        }, mutate: async () => ({ok: true}),
+        selectActiveBank: () => true});
+    const query = selector => root.querySelector(selector);
+    const tops = selectors => selectors.map(selector => query(selector).getBoundingClientRect().top);
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const fixed = ["h2", "[data-personal-show-favourites]", "[data-personal-banks-heading]", "[data-personal-name]", "[data-personal-create]", "footer"];
+    try {
+        manager.open();
+        await settle();
+        const banks = query("[data-personal-banks]");
+        const heading = query("[data-personal-banks-heading]");
+        assert.equal(heading?.textContent, "Named favorites");
+        assert.equal(heading.previousElementSibling, query("[data-personal-show-favourites]"));
+        assert.equal(heading.nextElementSibling, banks, "The heading is above and outside the scroll area");
+        const thumb = getComputedStyle(banks, "::-webkit-scrollbar-thumb");
+        assert.equal(thumb.borderInlineStartWidth, "6px", "The scrollbar thumb has a gap beside the favorite buttons");
+        assert.equal(thumb.borderInlineStartColor, "rgba(0, 0, 0, 0)");
+        assert.equal(thumb.backgroundClip, "padding-box");
+        assert.equal(thumb.backgroundColor, "rgb(150, 157, 168)");
+        assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-track").backgroundColor, "rgba(0, 0, 0, 0)");
+        const glyph = query("[data-personal-favourite]");
+        const glyphs = glyph.parentElement;
+        const common = [...fixed, "[data-personal-transfer-copy]", "[data-personal-transfer-cut]", "[data-personal-activate]"];
+        const before = tops(common);
+        const glyphTop = glyph.getBoundingClientRect().top;
+        banks.lastElementChild.firstElementChild.focus();
+        assert.ok(banks.scrollTop > 0, "Keyboard focus reveals the 12th named favorite inside the sidebar");
+        assert.equal(glyph.getBoundingClientRect().top, glyphTop, "The glyph grid does not move when named favorites scroll");
+        assert.deepEqual(tops(common), before, "Controls remain fixed when named favorites scroll");
+
+        glyphs.lastElementChild.focus();
+        assert.ok(glyphs.scrollTop > 0, "Keyboard focus reveals the last glyph inside its list");
+        const scrollPositions = [banks.scrollTop, glyphs.scrollTop];
+        assert.ok(glyph.getBoundingClientRect().top < glyphTop, "Glyph rows scroll inside the list");
+        assert.deepEqual(tops(common), before, "Controls remain fixed when glyphs scroll");
+        query("[data-personal-close]").focus();
+        manager.update();
+        await settle();
+        assert.deepEqual([banks.scrollTop, glyphs.scrollTop], scrollPositions, "A live update keeps both list positions");
+
+        state = {...state, banks: state.banks.slice(0, 11)};
+        manager.update();
+        const closeTop = query("[data-personal-close]").getBoundingClientRect().top;
+        query("[data-personal-transfer-copy]").click();
+        const form = query("[data-personal-transfer-form]");
+        assert.equal(form.hidden, false, "Copy opens the transfer form");
+        assert.ok(form.getBoundingClientRect().bottom <= glyphs.getBoundingClientRect().top, "The transfer form is above the scrolling glyphs");
+        const formTop = form.getBoundingClientRect().top;
+        glyphs.scrollTop = 0;
+        glyphs.scrollTop = glyphs.scrollHeight;
+        assert.ok(glyphs.scrollTop > 0, "The glyph list can still scroll while the transfer form is open");
+        assert.equal(form.getBoundingClientRect().top, formTop, "Scrolling the glyphs keeps the transfer form fixed");
+        assert.equal(query("[data-personal-close]").getBoundingClientRect().top, closeTop);
+        assert.ok(query("[data-personal-close]").getBoundingClientRect().bottom <= root.getBoundingClientRect().bottom,
+            "Close stays visible in a short dialog");
+        query("[data-personal-transfer-cancel]").click();
+        query("[data-personal-select-bank]").click();
+        root.style.height = "300px";
+        const activate = query("[data-personal-activate]");
+        activate.focus();
+        assert.ok(activate.getBoundingClientRect().bottom <= query("footer").getBoundingClientRect().top,
+            "Keyboard focus reveals bank editor actions above the footer in a very short dialog");
+    } finally {
+        manager.dispose();
+        root.remove();
     }
 }
 
@@ -300,9 +382,9 @@ async function integrationCorrections(resources, catalog) {
         assert.ok(query("[data-personal-collection-actions]").contains(query("[data-personal-rename]")));
         assert.ok(query("[data-personal-slot-actions]").contains(query("[data-personal-choose]")));
     });
-    check("compact content-sized modal", () => {
+    check("bounded modal with a two-column workspace", () => {
         const rect = root.getBoundingClientRect();
-        assert.ok(rect.width <= 740 && rect.height < innerHeight - 48, JSON.stringify(rect.toJSON()));
+        assert.ok(rect.width <= 740 && rect.height <= innerHeight - 48, JSON.stringify(rect.toJSON()));
         assert.equal(getComputedStyle(query("[data-personal-slots]")).gridTemplateColumns.split(" ").length, 6);
         const heading = query("[data-personal-editor-header]").getBoundingClientRect();
         const name = query("[data-personal-editor-header] h3").getBoundingClientRect();
@@ -368,7 +450,9 @@ async function integrationCorrections(resources, catalog) {
         const tile = query('[data-personal-favourite="41"]');
         assert.equal(tile.textContent, "");
         assert.equal(tile.querySelector("[data-personal-favourite-remove]"), null);
-        assert.equal(getComputedStyle(tile.querySelector("canvas")).filter, "invert(1)");
+        assert.equal(getComputedStyle(tile.querySelector("canvas")).filter, "none", "Manager glyphs keep their original colors");
+        assert.equal(getComputedStyle(tile).backgroundColor, "rgb(0, 0, 0)");
+        assert.equal(getComputedStyle(tile, "::after").content, "none", "Manager glyphs do not need a favorite marker");
         assert.ok(tile.getBoundingClientRect().width <= 40);
     });
     check("unavailable and failed favourites explicitly removable", () => {
@@ -379,19 +463,19 @@ async function integrationCorrections(resources, catalog) {
             assert.ok(tile.querySelector(`[data-personal-favourite-remove="${key}"]`));
         }
     });
-    const lastTile = query('[data-personal-favourite="a440"]');
-    lastTile.focus();
-    const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
-    lastTile.dispatchEvent(tab);
-    check("tile participates in modal keyboard trap", () => {
-        assert.equal(tab.defaultPrevented, true);
-        assert.equal(document.activeElement, query("[data-personal-transfer-copy]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-transfer-cut]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-close]"));
-        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
-        assert.equal(document.activeElement, query("[data-personal-show-favourites]"));
+    check("modal keyboard trap follows the visible layout", () => {
+        query("[data-personal-transfer-copy]").focus();
+        for (const next of ["[data-personal-transfer-cut]", "[data-personal-clear-all]", '[data-personal-favourite="41"]']) {
+            const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
+            document.activeElement.dispatchEvent(tab);
+            assert.equal(tab.defaultPrevented, true);
+            assert.equal(document.activeElement, query(next));
+        }
+        query('[data-personal-favourite="a440"]').focus();
+        for (const next of ["[data-personal-close]", "[data-personal-show-favourites]"]) {
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}));
+            assert.equal(document.activeElement, query(next));
+        }
     });
     const firstTile = query('[data-personal-favourite="41"]'); firstTile.focus();
     firstTile.dispatchEvent(new KeyboardEvent("keydown", {key: "ContextMenu", bubbles: true, cancelable: true}));
@@ -495,6 +579,25 @@ async function favouriteTransferManager(catalog) {
     assert.equal(submitted.length, 2, "name uniqueness remains case-sensitive");
     assert.equal(submitted[1].name, "existing");
 
+    const previousBanks = state.banks;
+    click("[data-personal-transfer-cut]");
+    name.value = "Pending cut";
+    state = {...state, banks: Array.from({length: 12}, (_, index) =>
+        ({id: index.toString(16).padStart(32, "0"), name: `Bank ${index + 1}`, slots: Array(12).fill(null)}))};
+    manager.update();
+    assert.equal(root.querySelector("[data-personal-transfer-submit]").disabled, false);
+    assert.equal(root.querySelector("[data-personal-limit]").hidden, true, "A peer filling the bank does not show a warning by itself");
+    name.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+    assert.equal(submitted.length, 2, "Enter cannot submit a Cut after another window fills the last slot");
+    assert.equal(root.querySelector("[data-personal-limit]").hidden, false, "The blocked submit shows the limit");
+    assert.equal(form.hidden, false);
+    click("[data-personal-transfer-cancel]");
+    assert.equal(document.activeElement, root.querySelector("[data-personal-transfer-cut]"), "Cancel restores focus to Cut");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    assert.equal(manager.isOpen(), false, "Escape still closes the manager after canceling at the limit");
+    state = {...state, banks: previousBanks};
+    manager.open();
+
     transferStatus = {phase: "unsaved", pendingOperation: {type: "transferFavourites"}, uncertainTransfer: true};
     click('[data-personal-select-bank]');
     manager.update();
@@ -504,16 +607,227 @@ async function favouriteTransferManager(catalog) {
     manager.dispose(); root.remove();
 }
 
-async function pushOverrides({profile, renderer, rendering}) {
+async function reorderFavorites({profile, renderer, rendering}) {
+    const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
+    let state = {
+        ...emptyPersonalProfile(), favourites: ["41", "42", "43"],
+        banks: ["41", "42", "43"].map((key, index) => ({
+            id: String(index + 1).repeat(32), name: `Bank ${index + 1}`, slots: [key, ...Array(11).fill(null)]
+        }))
+    };
+    const root = document.body.appendChild(document.createElement("div"));
+    const picker = document.body.appendChild(document.createElement("div"));
+    const view = createCharacterBankView({root: picker, catalog, renderGlyph: renderer.renderGlyph, rendering, personalState: state});
+    const writes = [];
+    const manager = createPersonalBankManager({root, catalog, renderGlyph: renderer.renderGlyph, rendering, getState: () => state,
+        async mutate(operation) {
+            writes.push(operation);
+            state = reducePersonalBanks(state, operation).state;
+            view.updatePersonal(state);
+            manager.update();
+            return {ok: true};
+        }});
+    const query = selector => root.querySelector(selector);
+    const send = (target, type, x, y, button = 0, buttons = type === "pointerup" ? 0 : 1) =>
+        target.dispatchEvent(new PointerEvent(type,
+            {bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button, buttons, clientX: x, clientY: y}));
+    const start = (source, target, axis) => {
+        const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
+        const x = axis === "x" ? to.right - 2 : to.left + to.width / 2;
+        const y = axis === "y" ? to.bottom - 2 : to.top + to.height / 2;
+        send(source, "pointerdown", from.left + from.width / 2, from.top + from.height / 2);
+        send(root, "pointermove", x, y);
+        assert.equal(writes.length, 0, "Dragging previews the order without saving");
+        const gap = query("[data-reorder-drop]");
+        assert.ok(gap, "Dragging shows an insertion gap");
+        const preview = query("[data-reorder-preview]");
+        assert.ok(preview, "A lifted copy follows the pointer while dragging");
+        for (const element of [gap, preview]) {
+            const {width, height} = element.getBoundingClientRect();
+            assert.deepEqual([width, height], [from.width, from.height], "The gap and lifted copy keep the source size");
+        }
+        assert.equal(gap, source.closest("li") || source, "The gap moves with the dragged item");
+        assert.equal(gap.previousElementSibling, target.closest("li") || target, "The gap moves after the hovered item");
+        const shifted = (target.closest("li") || target).getAnimations().length;
+        assert.equal(shifted > 0, !matchMedia("(prefers-reduced-motion: reduce)").matches,
+            "Neighboring items animate unless reduced motion is enabled");
+        return [x, y];
+    };
+    try {
+        manager.open();
+        const bank = digit => query(`[data-personal-select-bank="${digit.repeat(32)}"]`);
+        const glyph = key => query(`[data-personal-favourite="${key}"]`);
+        bank("1").focus();
+        start(bank("1"), bank("3"), "y");
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        assert.equal(manager.isOpen(), true, "Escape cancels the drag instead of closing the manager");
+        assert.equal(query("[data-reorder-drop]"), null);
+        assert.equal(query("[data-reorder-preview]"), null);
+        assert.equal(bank("1").closest("li").previousElementSibling, null, "Cancel restores the original visual order");
+        send(root, "pointerup", ...start(bank("1"), bank("3"), "y"), 2);
+        assert.equal(writes.length, 0, "Releasing a secondary button does not save a reorder");
+        const chordDrop = start(bank("1"), bank("3"), "y");
+        send(root, "pointermove", ...chordDrop, 0, 2);
+        assert.equal(query("[data-reorder-drop]"), null, "Releasing the primary button during a chord cancels the drag");
+        const bankDrop = start(bank("1"), bank("3"), "y");
+        send(root, "pointerup", ...bankDrop);
+        assert.equal(writes.length, 1);
+        assert.deepEqual(state.banks.map(item => item.name), ["Bank 2", "Bank 3", "Bank 1"]);
+        assert.equal(view.selectNamedBank(0), true);
+        assert.deepEqual(view.getBankSlot(0).bytes, [66], "The first shortcut position follows the new order");
+        writes.length = 0;
+        glyph("41").focus();
+        const glyphDrop = start(glyph("41"), glyph("43"), "x");
+        send(root, "pointerup", ...glyphDrop);
+        assert.equal(writes.length, 1);
+        assert.deepEqual(state.favourites, ["42", "43", "41"]);
+        assert.equal(view.selectActiveBank(null), true);
+        assert.deepEqual(view.getBankSlot(0).bytes, [66], "The Favorites picker follows the new glyph order");
+        assert.equal(document.activeElement, glyph("41"));
+        glyph("41").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowUp", altKey: true, bubbles: true, cancelable: true}));
+        assert.deepEqual(state.favourites, ["42", "41", "43"]);
+        manager.close();
+        manager.open();
+        assert.deepEqual([...root.querySelectorAll("[data-personal-favourite]")].map(tile => tile.dataset.personalFavourite), ["42", "41", "43"]);
+
+        root.style.height = "350px";
+        state = {...state, favourites: Array.from({length: 94}, (_, index) => (0x21 + index).toString(16))};
+        manager.update();
+        const tile = glyph("21"), first = tile.getBoundingClientRect();
+        const list = tile.parentElement, rect = list.getBoundingClientRect();
+        send(tile, "pointerdown", first.left + 10, first.top + 10);
+        send(root, "pointermove", rect.left + 10, rect.bottom - 2);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        assert.ok(list.scrollTop > 0, "Holding the drag near the edge scrolls the glyph list");
+        send(root, "pointerup", rect.right + 10, rect.bottom - 2);
+        assert.equal(writes.length, 2, "Dropping outside the list does not save");
+
+        root.style.height = "";
+        bank("1").click();
+        const slotButton = index => query(`[data-personal-slot-select="${index}"]`);
+        const center = element => {
+            const {left, top, width, height} = element.getBoundingClientRect();
+            return [left + width / 2, top + height / 2];
+        };
+        const emptyTarget = center(slotButton(7));
+        send(slotButton(0), "pointerdown", ...center(slotButton(0)));
+        send(root, "pointermove", ...emptyTarget);
+        const slotGap = query("[data-reorder-drop]");
+        assert.ok(slotGap, "Dragging inside a named bank opens a full-size gap");
+        assert.equal([...slotGap.parentElement.children].indexOf(slotGap), 7, "The gap occupies the exact destination slot");
+        assert.deepEqual([...slotGap.parentElement.querySelectorAll("small")].map(label => label.textContent),
+            Array.from({length: 12}, (_, index) => `F${index + 1}`), "Function-key labels stay tied to their positions");
+        assert.equal(writes.length, 2);
+        send(root, "pointerup", ...emptyTarget);
+        assert.equal(writes.length, 3);
+        assert.equal(document.activeElement, slotButton(7));
+        assert.equal(view.selectNamedBank(2), true);
+        assert.equal(view.getBankSlot(0), null);
+        assert.deepEqual(view.getBankSlot(7).bytes, [65], "F8 now selects the moved glyph");
+        send(slotButton(0), "pointerdown", ...center(slotButton(0)));
+        send(root, "pointermove", ...center(slotButton(7)));
+        send(root, "pointerup", ...center(slotButton(7)));
+        assert.equal(writes.length, 3, "Empty slots accept drops but are not draggable");
+    } finally {
+        manager.dispose();
+        view.dispose();
+        root.remove();
+        picker.remove();
+    }
+}
+
+function clearAllFavorites() {
+    const bank = {id: "1".repeat(32), name: "Keep", slots: ["41", ...Array(11).fill(null)]};
+    const original = {...emptyPersonalProfile(), favourites: ["41", "42"], banks: [bank]};
+    let state = original, writes = 0;
+    const root = document.body.appendChild(document.createElement("div"));
+    const manager = createPersonalBankManager({root, catalog: {all: []}, getState: () => state,
+        async mutate(operation) {
+            writes++;
+            state = reducePersonalBanks(state, operation).state;
+            manager.update();
+            return {ok: true};
+        }});
+    const query = selector => root.querySelector(selector);
+    const key = name => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
+    try {
+        manager.open();
+        const clear = query("[data-personal-clear-all]");
+        const dialog = query("[role='alertdialog']");
+        const cancel = query("[data-personal-cancel-clear]");
+        const confirm = query("[data-personal-confirm-clear]");
+        assert.ok(clear && !clear.disabled, "Favorites Manager offers Clear all when it has glyphs");
+        clear.click();
+        assert.equal(dialog.closest("[hidden]"), null);
+        const glyphList = query("[data-personal-favourite-list]");
+        assert.equal(dialog.nextElementSibling, glyphList, "The confirmation is inline above the glyph grid");
+        assert.ok(dialog.getBoundingClientRect().bottom <= glyphList.getBoundingClientRect().top,
+            "The confirmation leaves the glyph grid visible below it");
+        const barStyle = element => {
+            const {backgroundColor, padding, borderRadius} = getComputedStyle(element);
+            return {backgroundColor, padding, borderRadius};
+        };
+        const clearStyle = barStyle(dialog);
+        const confirmColor = getComputedStyle(confirm).color;
+        assert.equal(document.activeElement, cancel, "The safe choice has initial focus");
+        key("Tab");
+        assert.equal(document.activeElement, confirm);
+        key("Tab");
+        assert.equal(document.activeElement, cancel, "Tab stays in the confirmation");
+        key("Escape");
+        assert.ok(dialog.closest("[hidden]"));
+        assert.equal(document.activeElement, clear);
+        assert.equal(writes, 0);
+        assert.deepEqual(state.favourites, original.favourites);
+        clear.click();
+        confirm.click();
+        assert.equal(writes, 1, "Confirming clears the collection with one save");
+        assert.deepEqual(state.favourites, []);
+        assert.deepEqual(state.banks, [bank]);
+        assert.equal(query("[data-personal-favourite]"), null);
+        assert.ok(clear.disabled);
+        assert.equal(document.activeElement, query("[data-personal-show-favourites]"));
+        query("[data-personal-select-bank]").click();
+        assert.ok(clear.closest("[hidden]"), "Clear all is only visible in Favorites");
+        query("[data-personal-delete]").click();
+        assert.deepEqual(barStyle(query("[data-personal-delete-confirmation]")), clearStyle);
+        assert.equal(getComputedStyle(query("[data-personal-confirm-delete]")).color, confirmColor);
+    } finally {
+        manager.dispose();
+        root.remove();
+    }
+}
+
+async function selectActiveBank({profile, renderer, rendering}) {
     const catalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
     const bankId = "1".repeat(32);
     const bank = {id: bankId, name: "Test row", slots: ["41", "42", ...Array(10).fill(null)]};
     let state = {...emptyPersonalProfile(), favourites: ["43"], banks: [bank]};
     const bankRoot = document.body.appendChild(document.createElement("div"));
+    bankRoot.tabIndex = -1;
     const managerRoot = document.body.appendChild(document.createElement("div"));
     const view = createCharacterBankView({root: bankRoot, catalog, renderGlyph: renderer.renderGlyph, rendering, personalState: state});
-    const manager = createPersonalBankManager({root: managerRoot, catalog, renderGlyph: renderer.renderGlyph, rendering,
-        getState: () => state, mutate: () => assert.fail("Push must not save"), getLastBankSlot: view.getLastBankSlot, pushFavourites: view.pushFavourites});
+    const managerOptions = {root: managerRoot, catalog, renderGlyph: renderer.renderGlyph, rendering,
+        getState: () => state, focusArtwork: () => bankRoot.focus(), selectActiveBank: view.selectActiveBank,
+        async mutate(operation) {
+            assert.equal(operation.type, "createBank", "Selecting a bank must not edit its contents");
+            try { return reducePersonalBanks(state, operation); }
+            catch (error) { return {ok: false, error}; }
+        }};
+    const defaultManager = createPersonalBankManager(managerOptions);
+    defaultManager.open();
+    managerRoot.querySelector(`[data-personal-select-bank="${bankId}"]`).click();
+    managerRoot.querySelector("[data-personal-activate]").click();
+    try {
+        assert.equal(defaultManager.isOpen(), false, "Selecting a bank closes the manager by default");
+        assert.equal(document.activeElement, bankRoot, "Closing restores artwork focus");
+        assert.deepEqual(view.getBankSlot(0)?.bytes, [65], "The selected bank is active when the manager closes");
+    } finally { defaultManager.dispose(); }
+    const manager = createPersonalBankManager({...managerOptions, closeFavoritesOnBankSelect: () => false});
+    const {setTimeout, clearTimeout} = window;
+    const scheduled = new Map();
+    let nextTimer = 0;
+    let latestTimer;
     const updateBank = slots => {
         state = {...state, banks: [{...bank, slots}]};
         view.updatePersonal(state);
@@ -521,77 +835,91 @@ async function pushOverrides({profile, renderer, rendering}) {
     };
     const row = () => [...bankRoot.querySelectorAll("[data-bank-slot]")].map(slot => slot.querySelector("[data-glyph]")?.dataset.key ?? null);
     try {
-        view.restorePersonalNavigation({kind: "custom", bankId, page: 0});
-        const selected = managerRoot.querySelector("[data-personal-push-selected]");
         manager.open();
-        assert.equal(selected.disabled, true, "No single-character push before selecting a slot");
+        const activate = managerRoot.querySelector("[data-personal-activate]");
+        assert.equal(activate.textContent, "Select as Active Bank");
+        assert.equal(managerRoot.querySelector("[data-personal-push-selected]"), null);
+        activate.click();
+        assert.deepEqual(row(), ["43", ...Array(11).fill(null)]);
+        assert.equal(manager.isOpen(), true, "Turning the setting off keeps the manager open");
+        const feedback = managerRoot.querySelector("[data-personal-feedback]");
+        assert.equal(feedback.textContent, "Active bank: Favorites.");
         manager.close();
-        bankRoot.querySelector('[data-bank-slot="1"] [data-glyph]').click();
+        view.selectActiveBank(bankId);
         manager.open();
-        const tile = managerRoot.querySelector('[data-personal-favourite="43"]');
-        tile.focus();
-        tile.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
-        assert.equal(tile.getAttribute("aria-pressed"), "true", "Keyboard selects a Favorite");
-        selected.click();
-        selected.focus();
-        updateBank(["44", "42", ...Array(10).fill(null)]);
-        assert.equal(document.activeElement, selected, "A live update preserves push button focus");
-        assert.deepEqual(row().slice(0, 2), ["44", "43"], "Saved updates remain visible in slots outside the override");
-        updateBank(Array(12).fill(null));
-        manager.close();
-        view.requestChooser();
-        const restore = bankRoot.querySelector("[data-bank-restore-row]");
-        assert.equal(restore?.hidden, false, "An empty original row remains restorable in the picker");
-        restore.click();
-        assert.deepEqual(row(), Array(12).fill(null));
-
-        updateBank(["41", "42", ...Array(10).fill(null)]);
-        state = {...state, favourites: []};
-        manager.open();
-        const whole = managerRoot.querySelector("[data-personal-push-whole]");
-        assert.equal(whole.disabled, false, "An empty Favorites bank can replace the active row");
-        whole.click();
-        assert.deepEqual(row(), Array(12).fill(null));
-
-        const assertPushRow = () => {
-            const left = whole.getBoundingClientRect(), right = selected.getBoundingClientRect();
-            assert.ok(left.width > 0 && right.width > 0, "Both Push buttons are visible");
-            assert.equal(left.top, right.top, "Both Push buttons are on the same row");
-            assert.ok(left.right <= right.left && right.right <= managerRoot.getBoundingClientRect().right);
-        };
-        for (const width of ["700px", "340px"]) {
-            managerRoot.style.width = width;
-            assertPushRow();
-        }
-        updateBank(["41", null, "42", ...Array(9).fill(null)]);
+        assert.doesNotMatch(feedback.textContent, /Active bank: Favorites/, "Reopening does not announce a stale selection");
         managerRoot.querySelector(`[data-personal-select-bank="${bankId}"]`).click();
-        assertPushRow();
-        managerRoot.style.width = "700px";
-        assertPushRow();
-        whole.click();
-        assert.deepEqual(row().slice(0, 4), ["41", null, "42", null], "Whole named favorite preserves exact slots");
-        managerRoot.querySelector('[data-personal-slot-select="1"]').click();
-        assert.equal(selected.disabled, true, "An empty source slot cannot be pushed as a character");
-        managerRoot.querySelector('[data-personal-slot-select="2"]').click();
-        selected.click();
-        assert.deepEqual(row().slice(0, 4), ["41", "42", "42", null], "Single push uses the manager's selected source slot and the editor's last target slot");
-        assert.deepEqual(state.banks[0].slots.slice(0, 4), ["41", null, "42", null]);
-
-        view.requestChooser();
+        activate.click();
+        assert.deepEqual(row(), bank.slots, "A named favorite loads its exact saved slots");
+        activate.focus();
+        updateBank(["44", "42", ...Array(10).fill(null)]);
+        assert.equal(document.activeElement, activate, "A live update preserves the activation button's focus");
+        assert.deepEqual(row().slice(0, 2), ["44", "42"], "The active row reflects saved edits to that bank");
+        updateBank(Array(12).fill(null));
+        assert.deepEqual(row(), Array(12).fill(null), "Clearing the saved slots clears the active row");
         const close = managerRoot.querySelector("[data-personal-close]");
         const pickerClose = bankRoot.querySelector("[data-chooser-cancel]");
-        for (const dark of [false, true]) {
-            document.body.classList.toggle("dark", dark);
-            for (const property of ["backgroundColor", "borderColor", "borderWidth", "fontSize", "padding"]) {
-                assert.equal(getComputedStyle(close)[property], getComputedStyle(pickerClose)[property], `Close buttons share ${property}`);
-            }
+        for (const property of ["backgroundColor", "borderColor", "borderWidth", "fontSize", "padding"]) {
+            assert.equal(getComputedStyle(close)[property], getComputedStyle(pickerClose)[property], `Close buttons share ${property}`);
         }
-        document.body.classList.remove("dark");
         const dialog = managerRoot.getBoundingClientRect(), button = close.getBoundingClientRect();
         assert.ok(dialog.right - button.right <= 18, "Close aligns with the right edge");
         assert.ok(dialog.bottom - button.bottom <= 12, "Close has a compact bottom inset");
+        const name = managerRoot.querySelector("[data-personal-name]");
+        name.value = bank.name;
+        managerRoot.querySelector("[data-personal-create]").click();
+        await Promise.resolve();
+        assert.match(feedback.textContent, /already exists/);
+        const banks = Array.from({length: 12}, (_, index) => ({...bank, id: index.toString(16).padStart(32, "0"), name: `Bank ${index + 1}`}));
+        state = {...state, banks};
+        manager.update();
+        const limit = managerRoot.querySelector("footer [data-personal-limit]");
+        assert.equal(limit.hidden, true, "Being at the limit does not show a warning");
+        window.setTimeout = (callback, delay, ...args) => {
+            if (delay !== 30000) return setTimeout(callback, delay, ...args);
+            latestTimer = --nextTimer;
+            scheduled.set(latestTimer, callback);
+            return latestTimer;
+        };
+        window.clearTimeout = id => { if (id < 0) scheduled.delete(id); else clearTimeout(id); };
+        managerRoot.querySelector("[data-personal-create]").click();
+        assert.equal(scheduled.size, 1, "Trying New schedules the standard 30-second warning");
+        assert.ok(limit?.getClientRects().length, "The 12-bank limit is visible in the footer");
+        assert.ok(limit.getBoundingClientRect().bottom <= managerRoot.getBoundingClientRect().bottom,
+            "The limit is visible without scrolling through the named banks");
+        assert.match(feedback.textContent, /already exists/, "The limit and another error can be shown together");
+        assert.equal(getComputedStyle(limit).color, "rgb(255, 208, 128)");
+        assert.equal(getComputedStyle(limit).color, getComputedStyle(feedback).color, "The limit shares the error color");
+        managerRoot.querySelector("[data-personal-show-favourites]").click();
+        for (const action of ["create", "transfer-copy", "transfer-cut"]) {
+            const control = managerRoot.querySelector(`[data-personal-${action}]`);
+            assert.equal(control.disabled, false, "The control can report a blocked attempt");
+            const previousTimer = latestTimer;
+            control.click();
+            assert.notEqual(latestTimer, previousTimer, "Another attempt restarts the warning");
+            assert.equal(scheduled.has(previousTimer), false);
+            assert.equal(limit.hidden, false);
+            assert.equal(managerRoot.querySelector("[data-personal-transfer-form]").hidden, true);
+        }
+        assert.equal(activate.disabled, false, "Activating a bank remains available at the creation limit");
+        const expire = scheduled.get(latestTimer);
+        scheduled.delete(latestTimer);
+        expire();
+        assert.equal(limit.hidden, true, "The warning expires even while the bank is full");
+        managerRoot.querySelector("[data-personal-create]").click();
+        manager.close();
+        manager.open();
+        assert.equal(limit.hidden, true, "Reopening at the limit starts with no warning");
+        assert.equal(scheduled.size, 0, "Closing cancels the warning timer");
+        managerRoot.querySelector("[data-personal-create]").click();
+        state = {...state, banks: banks.slice(0, 11)};
+        manager.update();
+        assert.equal(limit.getClientRects().length, 0, "The limit message clears below 12");
+        assert.equal(scheduled.size, 0, "Removing a bank cancels the warning timer");
     } finally {
         manager.dispose();
+        window.setTimeout = setTimeout;
+        window.clearTimeout = clearTimeout;
         view.dispose();
         managerRoot.remove();
         bankRoot.remove();
@@ -607,8 +935,11 @@ async function run() {
         {key: "a440", bytes: [0xa4, 0x40], width: 2, unicode: "中", available: true}
     ]};
     const resources = await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG);
-    await pushOverrides(resources);
+    clearAllFavorites();
+    await reorderFavorites(resources);
+    await selectActiveBank(resources);
     await initialEmptyManagerLayout(catalog);
+    await favoritesScrollIndependently();
     await stableFavoritesManagerLayout(catalog);
     await renamePublications(catalog);
     await integrationCorrections(resources, catalog);
@@ -723,4 +1054,40 @@ async function run() {
     console.log("PASS personal manager create/rename/reorder, safe labels, stable slots, stale chooser, unavailable favourite, blur confirmation and previews");
     return true;
 }
-module.exports = {run};
+function startTrustedBankDrag() {
+    const root = document.body.appendChild(document.createElement("div"));
+    let state = {...emptyPersonalProfile(), banks: ["First", "Second", "Third"].map((name, index) => ({
+        id: String(index + 1).repeat(32), name, slots: Array(12).fill(null)
+    }))};
+    let writes = 0;
+    const manager = createPersonalBankManager({root, catalog: {all: []}, getState: () => state,
+        async mutate(operation) {
+            writes++;
+            state = reducePersonalBanks(state, operation).state;
+            manager.update();
+            return {ok: true};
+        }});
+    manager.open();
+    const rows = [...root.querySelectorAll("[data-personal-select-bank]")];
+    const points = [rows[0], rows[2]].map((row, index) => {
+        const {left, top, width, height} = row.getBoundingClientRect();
+        return {x: Math.round(left + width / 2), y: Math.round(top + height * (index ? .75 : .5))};
+    });
+    return {
+        points,
+        marked: () => !!root.querySelector("[data-reorder-drop]"),
+        finish() {
+            const showingGlyphs = root.querySelector("[data-personal-show-favourites]").getAttribute("aria-pressed") === "true";
+            manager.dispose();
+            root.remove();
+            return {banks: state.banks.map(bank => bank.name), writes, showingGlyphs};
+        }
+    };
+}
+
+async function runReducedMotionReorder() {
+    assert.ok(matchMedia("(prefers-reduced-motion: reduce)").matches, "Reduced motion is active in the renderer");
+    await reorderFavorites(await loadResourceBundle(process.env.MOEB5_LOCAL_CONFIG));
+}
+
+module.exports = {run, startTrustedBankDrag, runReducedMotionReorder};

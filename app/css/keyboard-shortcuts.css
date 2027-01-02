@@ -1,7 +1,7 @@
 body {
     margin: 0;
-    background: #000000;
-    color: #e6e8ec;
+    background: #000;
+    color: var(--app-text);
     font-family: "Courier New", Courier, monospace;
 }
 
@@ -41,6 +41,7 @@ body {
 .art-pager:disabled { color: #808080; cursor: default; }
 .shortcut-art-frame.has-image .art-pager { color: transparent; }
 .art-pager:focus-visible { outline: 1px solid #ffff00; }
+.shortcut-art-frame.has-image .art-pager:focus-visible { outline-color: #ffff00; }
 .shortcut-page-status {
     position: absolute;
     top: 0;

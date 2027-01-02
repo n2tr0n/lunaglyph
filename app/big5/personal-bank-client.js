@@ -6,7 +6,7 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
     validatePersonalProfileHash(profileHash);
     let canonical = emptyPersonalProfile(), effective = canonical, localNavigation = canonical.navigation;
     let phase = "loading", feedback = "", pending = null, subscriptionId = null, disposed = false, initial, work = Promise.resolve();
-    let navigated = false, early = [];
+    let navigated = false, navigationQueued = false, early = [];
     const failure = (code, message) => ({ok: false, error: {code, message}});
     const isTransfer = attempt => attempt?.operation.type === "transferFavourites";
     const uncertainTransfer = () => isTransfer(pending) && pending.unknown;
@@ -98,6 +98,13 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
                 if (bank) localNavigation = {...localNavigation, bankId: bank.id};
             }
             pending = null; effective = canonical; phase = "ready"; feedback = ""; notify();
+            if (!disposed && navigationQueued) {
+                navigationQueued = false;
+                const saved = canonical.navigation;
+                if (saved.kind !== localNavigation.kind || saved.bankId !== localNavigation.bankId || saved.page !== localNavigation.page) {
+                    submit({type: "navigate", navigation: localNavigation});
+                }
+            }
             return {ok: true, state: effective};
         }).catch(error => {
             const known = transfer ? transferNoncommit : error?.known;
@@ -133,7 +140,10 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
         } catch (error) { return Promise.resolve(failure(error.code || "PERSONAL_BANK_INVALID", error.message)); }
         if (disposed) return Promise.resolve(failure("UNAUTHORIZED", "Personal-bank panel retired"));
         navigated = true; localNavigation = navigation; notify();
-        if (pending || phase !== "ready") return Promise.resolve({ok: true, state: effective});
+        if (pending || phase !== "ready") {
+            if (phase === "saving") navigationQueued = true;
+            return Promise.resolve({ok: true, state: effective});
+        }
         return submit({type: "navigate", navigation});
     }
     return Object.freeze({start, snapshot, submit, setLocalNavigation,
@@ -143,9 +153,13 @@ function createPersonalBankClient({profileHash, transport, lookupEntry, publish 
         },
         discard() {
             if (phase !== "unsaved" || uncertainTransfer()) return;
-            pending = null; effective = canonical; phase = "ready"; feedback = ""; notify();
+            navigationQueued = false; pending = null; effective = canonical; phase = "ready"; feedback = ""; notify();
         },
-        idle: async () => { await initial; await work; },
+        async idle() {
+            await initial;
+            let attempt;
+            do { attempt = work; await attempt; } while (attempt !== work);
+        },
         dispose() {
             if (disposed) return;
             disposed = true; early = []; removeListener();

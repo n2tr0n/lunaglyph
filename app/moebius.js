@@ -17,6 +17,7 @@ const argv = require("minimist")(process.argv.slice(process.defaultApp ? 2 : 1),
 const drawingProfile = win32 && argv.mcp && electron.app.commandLine.getSwitchValue("user-data-dir");
 if (drawingProfile) electron.app.setPath("userData", drawingProfile);
 const prefs = require("./prefs");
+electron.nativeTheme.themeSource = "dark";
 const attachingMcp = Object.hasOwn(argv, "mcp-attach");
 if (argv.mcp || attachingMcp) {
     console.log = console.info = console.debug = (...args) => console.error(...args);
@@ -109,8 +110,15 @@ async function new_document_window(options = {}) {
         // platform menu accelerator and renderer key/paste events (Electron 28).
         // Ordinary forms retain Chromium's normal copy/cut/paste/select behavior.
         win.webContents.on("before-input-event", (event, input) => {
-            if (doc.destroyed || doc.formFocused || input.isComposing || !(darwin ? input.meta : input.control)) return;
+            if (doc.destroyed || input.isComposing) return;
             const key = input.key.toLowerCase();
+            if (key === "f" && input.control && !input.alt && !input.meta && !input.shift) {
+                event.preventDefault();
+                const item = doc.menu.getMenuItemById("open_favorites_manager");
+                if (input.type === "keyDown" && !input.isAutoRepeat && item?.enabled) item.click();
+                return;
+            }
+            if (doc.formFocused || !(darwin ? input.meta : input.control)) return;
             if (input.alt) {
                 if (input.shift || (darwin ? input.control : input.meta) || (input.code !== "KeyC" && key !== "c")) return;
                 event.preventDefault();

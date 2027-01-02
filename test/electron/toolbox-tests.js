@@ -55,7 +55,7 @@ async function toolbox() {
     const drawIcon = iconFor("draw"), fillIcon = iconFor("fill");
     assert.equal(getComputedStyle(drawIcon).width, "24px");
     assert.equal(getComputedStyle(drawIcon).height, "24px");
-    const initialDark = document.body.classList.contains("dark");
+    assert.equal(matchMedia("(prefers-color-scheme: dark)").matches, true);
     const contrast = (foreground, background) => {
         const channel = value => {
             value /= 255;
@@ -81,49 +81,42 @@ async function toolbox() {
         await ipcRenderer.invoke("p2b-test-native", {events: [{type: "mouseMove", x, y}]});
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     };
-    const checkUnselectedContrast = async (dark, hover) => {
-        document.body.classList.toggle("dark", dark);
+    const checkUnselectedContrast = async hover => {
         const button = $("big5-tool-fill"), icon = iconFor("fill");
         button.setAttribute("aria-pressed", "false");
         const r = button.getBoundingClientRect();
         if (hover) {
             await nativeMove(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
         } else await nativeMove(innerWidth - 2, innerHeight - 2);
-        assert.equal(button.matches(":hover"), hover, `${dark ? "dark" : "light"} ${hover ? "hover" : "normal"} pointer state is explicit`);
+        assert.equal(button.matches(":hover"), hover, "Unselected pointer state is explicit");
         const bg = getComputedStyle(button).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
         assert.equal(getComputedStyle(button).backgroundColor, hover ? "rgb(58, 64, 74)" : "rgb(41, 44, 51)", "Unselected backdrop matches its explicit normal/hover colour");
         const opacity = Number(getComputedStyle(icon).opacity);
         assert.equal(opacity, .85, "Unselected icon keeps the approved soft-white opacity");
-        assert.equal(getComputedStyle(icon).filter, "none", "Neither theme transforms the source colour");
+        assert.equal(getComputedStyle(icon).filter, "none", "Unselected icon keeps its source colour");
         const foreground = mixed(fillSource, bg, opacity);
-        assert.ok(contrast(foreground, bg) >= 4.5, `${dark ? "dark" : "light"} theme ${hover ? "hover" : "normal"} icon contrast is at least 4.5:1`);
+        assert.ok(contrast(foreground, bg) >= 4.5, `${hover ? "Hover" : "Normal"} icon contrast is at least 4.5:1`);
     };
-    try {
-        for (const dark of [false, true]) for (const hover of [false, true]) await checkUnselectedContrast(dark, hover);
-        const draw = $("big5-tool-draw"), drawBounds = draw.getBoundingClientRect();
-        await nativeMove(Math.round(drawBounds.left + drawBounds.width / 2), Math.round(drawBounds.top + drawBounds.height / 2));
-        assert.equal(draw.matches(":hover"), true, "Selected Draw receives the trusted hover");
-        assert.equal(getComputedStyle(draw).backgroundColor, "rgb(52, 80, 100)", "Hover preserves selected Draw background");
-        assert.equal(getComputedStyle(drawIcon).opacity, "1", "Hover preserves selected Draw icon opacity");
-        $("big5-tool-fill").disabled = true;
-        const fillBounds = $("big5-tool-fill").getBoundingClientRect();
-        await nativeMove(Math.round(fillBounds.left + fillBounds.width / 2), Math.round(fillBounds.top + fillBounds.height / 2));
-        assert.equal($("big5-tool-fill").matches(":hover"), true, "Disabled Fill receives the trusted hover");
-        assert.equal(getComputedStyle($("big5-tool-fill")).backgroundColor, "rgb(41, 44, 51)", "Disabled hover does not override the unselected dark backdrop");
-        assert.equal(getComputedStyle(fillIcon).opacity, "0.55", "Disabled icon remains subdued");
-        $("big5-tool-fill").disabled = false;
-        document.body.classList.add("dark");
-        assert.equal(getComputedStyle(drawIcon).filter, "none", "Dark theme preserves the white icon");
-        document.body.classList.remove("dark");
-        assert.equal(getComputedStyle(fillIcon).filter, "none", "Light theme keeps the soft-white unselected icon");
-        assert.equal(getComputedStyle(drawIcon).filter, "none", "Light selected button keeps its white icon");
-        $("big5-tool-draw").disabled = true;
-        assert.equal(getComputedStyle(drawIcon).opacity, "0.55", "Disabled icon remains discernibly subdued");
-        assert.equal(getComputedStyle(drawIcon).filter, "none", "Light disabled selected icon stays white");
-        $("big5-tool-draw").disabled = false;
-        $("big5-tool-select").focus();
-        assert.notEqual(getComputedStyle($("big5-tool-select")).outlineStyle, "none", "Keyboard focus remains visible");
-    } finally { document.body.classList.toggle("dark", initialDark); }
+    for (const hover of [false, true]) await checkUnselectedContrast(hover);
+    const draw = $("big5-tool-draw"), drawButtonBounds = draw.getBoundingClientRect();
+    await nativeMove(Math.round(drawButtonBounds.left + drawButtonBounds.width / 2), Math.round(drawButtonBounds.top + drawButtonBounds.height / 2));
+    assert.equal(draw.matches(":hover"), true, "Selected Draw receives the trusted hover");
+    assert.equal(getComputedStyle(draw).backgroundColor, "rgb(52, 80, 100)", "Hover preserves selected Draw background");
+    assert.equal(getComputedStyle(drawIcon).opacity, "1", "Hover preserves selected Draw icon opacity");
+    assert.equal(getComputedStyle(drawIcon).filter, "none", "Selected icon keeps its source colour");
+    const fill = $("big5-tool-fill"), fillBounds = fill.getBoundingClientRect();
+    fill.disabled = true;
+    await nativeMove(Math.round(fillBounds.left + fillBounds.width / 2), Math.round(fillBounds.top + fillBounds.height / 2));
+    assert.equal(fill.matches(":hover"), true, "Disabled Fill receives the trusted hover");
+    assert.equal(getComputedStyle(fill).backgroundColor, "rgb(41, 44, 51)", "Disabled hover keeps the unselected backdrop");
+    assert.equal(getComputedStyle(fillIcon).opacity, "0.55", "Disabled icon remains subdued");
+    fill.disabled = false;
+    draw.disabled = true;
+    assert.equal(getComputedStyle(drawIcon).opacity, "0.55", "Disabled selected icon remains subdued");
+    assert.equal(getComputedStyle(drawIcon).filter, "none", "Disabled selected icon keeps its source colour");
+    draw.disabled = false;
+    $("big5-tool-select").focus();
+    assert.notEqual(getComputedStyle($("big5-tool-select")).outlineStyle, "none", "Keyboard focus remains visible");
     for (const family of ["line", "rectangle", "ellipse"]) {
         const familyBefore = ui.session.snapshot();
         await selectTool(`${family}-character`);
@@ -193,10 +186,7 @@ async function shapeStyles(ui) {
         else assert.equal(getComputedStyle(b).backgroundColor, "rgb(41, 44, 51)", "Unselected shape background remains charcoal");
     };
     await selectTool("rectangle-colorize"); style("rectangle", "outline");
-    const wasDark = document.body.classList.contains("dark");
-    document.body.classList.remove("dark");
-    assert.equal(getComputedStyle(iconFor("rectangle")).filter, "none", "Light selected outline icon stays white");
-    document.body.classList.toggle("dark", wasDark);
+    assert.equal(getComputedStyle(iconFor("rectangle")).filter, "none", "Selected outline icon stays white");
     assert.match(iconFor("rectangle").src, /\/img\/rectangle_outline\.png$/);
     await right("rectangle"); assert.equal(activeTool(), "rectangle-colorize"); style("rectangle", "filled");
     assert.match(iconFor("rectangle").src, /\/img\/rectangle_filled\.png$/);

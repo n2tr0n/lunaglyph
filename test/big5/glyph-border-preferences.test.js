@@ -5,6 +5,22 @@ const defaults = {version: 1, visible: false, color: "#b0e8ff"};
 const settings = {version: 1, visible: false, color: "#123456"};
 const request = () => ({expectedRevision: 0, settings: {...settings}});
 function ready(store) { assert.equal(typeof store.readGlyphBorderSettings, "function", "glyph settings snapshot contract missing"); assert.equal(typeof store.rememberGlyphBorderSettings, "function"); }
+
+test("legacy theme choices are ignored without losing display or tool preferences", async () => {
+    const saved = fixture(), {store} = saved;
+    const original = {version: 1, visible: true, color: "#123456", revealSampledGlyph: false};
+    for (const theme of ["light", "dark", "system"]) {
+        saved.preferences.big5_glyph_borders = {...original, theme};
+        assert.deepEqual(store.readGlyphBorderSettings(), {revision: 0, settings: original});
+    }
+    assert.equal(saved.disk, "original");
+    await assert.rejects(store.rememberGlyphBorderSettings({expectedRevision: 0, settings: {...original, theme: "light"}}),
+        {code: "GLYPH_BORDER_INVALID"});
+    const updated = {...original, visible: false};
+    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 0, settings: updated}),
+        {revision: 1, settings: updated});
+    assert.deepEqual(JSON5.parse(saved.disk).big5_glyph_borders, updated);
+});
 test("glyph writes merge queued bank/config/personal and synchronous legacy writes, reconstruct without persisted revision", async t => {
     const dir = await fs.mkdtemp("/tmp/opencode/glyph-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
     const file = path.join(dir, "prefs.json"), preferences = {sentinel: true};
@@ -58,6 +74,22 @@ test("eyedropper reveal can be disabled durably without changing existing border
     const reopened = createBig5PreferenceStore({file, preferences});
     assert.deepEqual(reopened.readGlyphBorderSettings().settings, disabled);
     assert.deepEqual(await reopened.rememberGlyphBorderSettings({expectedRevision: 0, settings: saved}), {revision: 1, settings: saved});
+});
+test("keeping Favorites Manager open persists alongside the eyedropper preference", async t => {
+    const dir = await fs.mkdtemp("/tmp/opencode/favorites-prefs-");
+    t.after(() => fs.rm(dir, {recursive: true, force: true}));
+    const file = path.join(dir, "prefs.json");
+    const saved = {...settings, revealSampledGlyph: false};
+    const store = createBig5PreferenceStore({file, preferences: {big5_glyph_borders: saved}});
+    assert.deepEqual(store.readGlyphBorderSettings().settings, saved);
+    const disabled = {...saved, closeFavoritesOnBankSelect: false};
+    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 0, settings: disabled}), {revision: 1, settings: disabled});
+    const reopened = createBig5PreferenceStore({file, preferences: JSON5.parse(await fs.readFile(file, "utf8"))});
+    assert.deepEqual(reopened.readGlyphBorderSettings().settings, disabled);
+    await assert.rejects(reopened.rememberGlyphBorderSettings({expectedRevision: 0, settings: {...disabled, closeFavoritesOnBankSelect: "false"}}),
+        {code: "GLYPH_BORDER_INVALID"});
+    assert.deepEqual(await reopened.rememberGlyphBorderSettings({expectedRevision: 0, settings: {...disabled, closeFavoritesOnBankSelect: true}}),
+        {revision: 1, settings: saved});
 });
 test("same revision competitors conflict, including stale no-op; input and error snapshots are defensive", async () => {
     const s = fixture({boundary: "write"}), value = request();

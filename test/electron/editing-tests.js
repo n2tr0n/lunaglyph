@@ -430,6 +430,36 @@ async function input({scratch}) {
         assert.deepEqual(pixels(layers()), patched, `Incremental pixels must match a full redraw (${rows} rows)`);
     }
     pass("native repeat stays in order and repaints mounted artwork, blink and preview in place");
+
+    await ok({type: "setArtworkDisplay", option: "pttStyle"});
+    await ok({type: "setTypingColors", fg: 7, bg: 0});
+    const bytesFor = glyph => ui.session.activeResources().profile.entries().find(entry => entry.unicode === glyph).bytes;
+    for (const [rows, row] of [[102, 100], [320, 16]]) {
+        await ok({type: "resizeCanvas", columns: 80, rows});
+        await ok({type: "setEditMode", mode: "overwrite"});
+        await ok({type: "place", x: 70, y: row - 1, bytes: bytesFor("▏")});
+        await ok({type: "place", x: 74, y: row, bytes: bytesFor("▉"),
+            attrs: [{fg: 7, bg: 0, blink: true}, {fg: 7, bg: 0, blink: true}]});
+        const viewport = $("viewport");
+        viewport.scrollTop = row * 20 - 100;
+        viewport.dispatchEvent(new Event("scroll"));
+        await ok({type: "moveCursor", action: {type: "point", x: 70, y: row}});
+        const mounted = layers();
+        assert.ok(mounted[0].length >= 2, "Both sides of the band boundary must be mounted");
+        const upper = mounted[0][0];
+        const joinPixel = () => upper.getContext("2d").getImageData(708, upper.height - 1, 1, 1).data[0];
+        assert.equal(joinPixel(), 0, "Before typing, the narrow block has no join");
+
+        await ok({type: "commitText", text: "▉", documentEpoch: snap().documentEpoch});
+        assert.ok(layers().every((layer, i) => layer.length === mounted[i].length &&
+            layer.every((canvas, j) => canvas === mounted[i][j])), `Smoothed typing must keep canvases mounted (${rows} rows)`);
+        assert.equal(joinPixel(), 192, "Typing updates the join in the preceding band");
+        const patched = pixels(layers());
+        await ok({type: "undo"});
+        await ok({type: "redo"});
+        assert.deepEqual(pixels(layers()), patched, `Smoothed artwork, blink and preview must match a full redraw (${rows} rows)`);
+    }
+    pass("smoothed typing updates both sides of a band boundary in place");
     return {groups, marker: "PASS: P2b input completion"};
 }
 // Fail if native editing loses a split half, encoded alias, full history context,

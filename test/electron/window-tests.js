@@ -54,11 +54,20 @@ async function checkPreviewToggle(win, menu, other) {
     await barrier(win, "void 0");
     assert.equal(item.checked, true);
     assert.deepEqual(await layout(win), before);
-    assert.ok(await win.webContents.executeJavaScript(`
-        document.getElementById('viewport').scrollTop === 20 &&
+    // The native resize and the preview's ResizeObserver can finish on
+    // different frames. Wait for the outline to reflect the current viewport.
+    const outlineMatchesViewport = `(() => {
+        const viewport = document.getElementById('viewport');
+        const frame = document.getElementById('view_frame').getBoundingClientRect();
+        const canvas = document.getElementById('canvas_container').getBoundingClientRect();
+        const artwork = document.querySelector('#preview canvas').getBoundingClientRect();
+        const scale = canvas.width / artwork.width;
+        const expectedHeight = Math.min(Math.ceil(viewport.getBoundingClientRect().height / scale), canvas.height / scale);
+        return Math.abs(frame.height - expectedHeight) < 0.5;
+    })()`;
+    await wait(win, `document.getElementById('viewport').scrollTop === 20 &&
         document.getElementById('view_frame').getBoundingClientRect().top >
-            document.querySelector('#preview canvas').getBoundingClientRect().top
-    `), "Reopening the preview updates its navigation frame to the scrolled viewport");
+            document.querySelector('#preview canvas').getBoundingClientRect().top && ${outlineMatchesViewport}`);
     const navigation = await win.webContents.executeJavaScript(`(() => {
         const preview = document.getElementById('preview');
         const viewport = document.getElementById('viewport');
@@ -70,10 +79,26 @@ async function checkPreviewToggle(win, menu, other) {
             }
             return viewport.scrollTop;
         }
-        return {center: clickAt(frame.top + frame.height / 2), top: clickAt(top + 1)};
+        const geometry = {frameTop: frame.top, frameHeight: frame.height, previewTop: top,
+            previewScroll: preview.scrollTop, viewportHeight: viewport.getBoundingClientRect().height,
+            artworkTop: preview.querySelector('canvas').offsetTop};
+        return {geometry, center: clickAt(frame.top + frame.height / 2), top: clickAt(top + 1)};
     })()`);
-    assert.ok(Math.abs(navigation.center - scrollTop) <= 4, "Clicking the outline center preserves the vertical position within preview rounding");
+    assert.ok(Math.abs(navigation.center - scrollTop) <= 4,
+        `Clicking the outline center should preserve scroll ${scrollTop}: ${JSON.stringify(navigation)}`);
     assert.equal(navigation.top, 0, "Clicking the top of the preview navigates to the top of the canvas");
+    const savedHeight = await win.webContents.executeJavaScript(`(() => {
+        const viewport = document.getElementById('viewport');
+        const previous = viewport.style.height;
+        viewport.style.height = (viewport.getBoundingClientRect().height - 40) + 'px';
+        return previous;
+    })()`);
+    try {
+        await wait(win, outlineMatchesViewport);
+    } finally {
+        await win.webContents.executeJavaScript(
+            `document.getElementById('viewport').style.height = ${JSON.stringify(savedHeight)}`);
+    }
 }
 async function run({win, scratch}) {
     const controller = `require(${JSON.stringify(path.resolve(__dirname, "../../app/big5/controller"))})`;

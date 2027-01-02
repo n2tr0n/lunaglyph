@@ -6,11 +6,16 @@ const {characterAttrs, cleanupAttrs, previewColours, stepColour} = require("./co
 const {createPersonalBankManager} = require("./personal-bank-manager");
 const {createTypingPalette} = require("./typing-palette");
 const {createAttributePicker} = require("./attribute-picker-view");
+const {createSplitColourStudio} = require("./split-colour-studio");
 const {createToolState} = require("./tool-state");
-const {createToolboxView} = require("./toolbox-view");
+const {createToolboxView, TOOLBOX_TOOLS} = require("./toolbox-view");
 const {createDrawBarView} = require("./draw-bar-view");
+const {createBlocksBarView} = require("./blocks-bar-view");
+const {isHorizontal, stairAvailable} = require("./stair-step");
+const {isTriangleGlyph} = require("./blocks-triangles");
+const {halfBlockAvailability} = require("./half-block-edit");
 const {feedbackExplanation} = require('./notification-catalog');
-function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, strokeBusy = () => false, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
+function createPanel({profile, rendering, renderer, command, personalClient, notifier, getBrushSize = () => 1, setBrushSize = () => {}, revealSampledGlyph = () => true, closeFavoritesOnBankSelect, strokeBusy = () => false, pendingFill = () => null, finishFreehand = () => Promise.resolve(), isToolChangeAllowed = () => true, deselectForToolSwitch, activateBank = () => {}, splitColourTarget = () => null, onNavigation = () => {}, focusArtwork = () => {}, onPickerCloseWhileHeld = () => {}, onChooserState = () => {}, onHoverInvalidated = () => {}, onInputStateChanged = () => {}}) {
     const fallback = notifier ? null : require('./notification-view').createNotificationView({document, focusArtwork});
     notifier = notifier || {push: fallback.store.push, attachPersistentFeedback: fallback.attachPersistentFeedback, feedbackCursor: {lastId: 0}};
     const root = document.createElement("div"); root.id = "big5-panel";
@@ -83,8 +88,25 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const typing = make("div", "big5-typing-controls");
     const paletteRoot = make("div", "big5-typing-palette", null, document.getElementById("sidebar"));
     const toolboxRoot = make("div", "big5-toolbox", null, document.getElementById("sidebar"));
+    let blocksPath = "freehand";
+    const blocksEdges = {h: "bottom", v: "left", "horizontal-triangles": "bottom"};
+    const blocksSteps = {h: false, "horizontal-triangles": false};
+    const blocksStepMode = () => blocksMode === "auto" ? "h" : blocksMode;
+    const horizontalBlocksAvailable = stairAvailable(profile, rendering.geometryVersion, "bottom");
+    const verticalBlocksAvailable = stairAvailable(profile, rendering.geometryVersion, "left");
+    const blocksAvailable = {
+        h: horizontalBlocksAvailable,
+        v: verticalBlocksAvailable,
+        auto: horizontalBlocksAvailable && verticalBlocksAvailable,
+        "horizontal-triangles": horizontalBlocksAvailable && profile.entries().some(entry => entry.width === 2 && isTriangleGlyph(entry.unicode))
+    };
+    let blocksMode = !blocksAvailable.h && blocksAvailable.v ? "v" : "h";
+    const toolboxOrder = TOOLBOX_TOOLS.filter(([id]) => id !== "blocks" || blocksAvailable[blocksMode]);
+    const blocksTool = () => getTool().startsWith("blocks-");
+    const usesHalfBlockStroke = tool => tool === "draw-half-block" || tool.startsWith("blocks-");
     function requestToolboxTool(id) {
         if (id === "draw") return requestTool(status?.selectionMode === "rectangle" && drawingTool() ? getTool() : "freehand");
+        if (id === "blocks") return requestTool(`blocks-${blocksMode}`);
         if (["line", "rectangle", "ellipse"].includes(id)) return requestTool(getTool().startsWith(`${id}-`) ? getTool() : `${id}-character`);
         return requestTool(id);
     }
@@ -96,6 +118,21 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         onFeedback: message => showError(message, {severity: 'warning'})});
     const typingColors = () => typingPalette.getColors();
     const drawControls = make("div", "big5-draw-controls", null, typing);
+    const blocksControls = make("div", "big5-blocks-controls", null, typing);
+    const blocksView = createBlocksBarView({root: blocksControls,
+        onMode: mode => requestTool(`blocks-${mode}`),
+        onEdge: edge => {
+            const mode = blocksMode;
+            const orientation = mode === "auto" ? (isHorizontal(edge) ? "h" : "v") : mode;
+            changeDrawing(() => { blocksEdges[orientation] = edge; }, () => getTool() === `blocks-${mode}`);
+        },
+        onStep: step => {
+            const mode = blocksMode;
+            const orientation = blocksStepMode();
+            changeDrawing(() => { blocksSteps[orientation] = step; }, () => Object.hasOwn(blocksSteps, orientation) && getTool() === `blocks-${mode}`);
+        },
+        onPath: path => changeDrawing(() => { blocksPath = path; }, blocksTool)
+    });
     const lineControls = make("div", "big5-line-controls", null, typing);
     const rectangleControls = make("div", "big5-rectangle-controls", null, typing);
     const ellipseControls = make("div", "big5-ellipse-controls", null, typing);
@@ -107,13 +144,19 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         hoverFields.hidden = getTool() !== "fill";
         eyedropperReadout.hidden = getTool() !== "eyedropper";
         drawControls.hidden = !drawingTool();
+        blocksControls.hidden = !blocksTool();
         lineControls.hidden = !lineTool();
         rectangleControls.hidden = !rectangleTool();
         ellipseControls.hidden = !ellipseTool();
         if (status) {
             const disabled = !toolAllowed() || blockToolSwitchForPreview(), drawDisabled = status.selectionMode === "preview";
-            toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled, busy: transitionWork.size > 0, shapeStyles});
+            toolbox.update({tool: getTool() === 'draw-half-block' ? 'freehand' : getTool(), disabled, drawDisabled,
+                blocksDisabled: !Object.values(blocksAvailable).some(Boolean), busy: transitionWork.size > 0, shapeStyles});
         }
+        const activeEdges = blocksMode === "auto" ? [blocksEdges.h, blocksEdges.v] : [blocksEdges[blocksMode]];
+        blocksView.update({mode: blocksMode, activeEdges, step: !!blocksSteps[blocksStepMode()], path: blocksPath,
+            available: blocksAvailable,
+            allowed: blocksTool() && toolAllowed() && !transitionWork.size && status?.selectionMode === "unit"});
         updateDrawingControls();
         if (stampChoice && brushColors !== brushKey(stampChoice)) paintBrush(stampChoice);
         updateCompactHeight();
@@ -125,7 +168,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             document.body.style.setProperty("--big5-fill-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         } else if (!disposed && root.isConnected && getTool() === "eyedropper") {
             document.body.style.setProperty("--big5-eyedropper-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
-        } else if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || lineTool() || rectangleTool() || ellipseTool())) {
+        } else if (!disposed && root.isConnected && (getTool() === "select" || drawingTool() || blocksTool() || lineTool() || rectangleTool() || ellipseTool())) {
             document.body.style.setProperty("--big5-select-toolbar-height", `${Math.max(58, Math.ceil(root.getBoundingClientRect().height))}px`);
         }
     }
@@ -143,11 +186,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     function requestTool(next, shapeStyle) {
         try { createToolState().selectTool(next); } catch (error) { showError(error.message); updateToolControls(); return Promise.resolve(false); }
+        if (next.startsWith("blocks-") && !blocksAvailable[next.slice("blocks-".length)]) return Promise.resolve(false);
         drawingGeneration++;
         // Even a no-op invalidates a competing in-flight intent.
         const generation = ++transitionGeneration, epoch = status?.documentEpoch;
         const allowed = () => toolAllowed() && !blockToolSwitchForPreview() &&
-            (status.selectionMode !== "preview" || !["stamp", "freehand", "draw-colorize", "draw-blink", "draw-half-block", "draw-replace"].includes(next));
+            (status.selectionMode !== "preview" || (!["stamp", "freehand", "draw-colorize", "draw-blink", "draw-replace"].includes(next) && !usesHalfBlockStroke(next)));
         const current = () => generation === transitionGeneration && epoch === status?.documentEpoch && allowed();
         if (!allowed()) { updateToolControls(); return Promise.resolve(false); }
         if (getTool() === next && (!shapeStyle || shapeStyles[shapeStyle.family] === shapeStyle.style)) { updateToolControls(); return Promise.resolve(true); }
@@ -166,7 +210,9 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             }
             if (next === "eyedropper") previousTool = getTool();
             if (shapeStyle) shapeStyles[shapeStyle.family] = shapeStyle.style;
-            toolState.selectTool(next); updateToolControls(); focusArtwork(); return true;
+            toolState.selectTool(next);
+            if (blocksTool()) blocksMode = next.slice("blocks-".length);
+            updateToolControls(); focusArtwork(); return true;
         }).catch(error => {
             if (!disposed && generation === transitionGeneration && epoch === status?.documentEpoch) showError(error.message);
             return false;
@@ -183,7 +229,8 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     }
     let drawingSplit = false, drawingRight = {fg: 7, bg: 0}, drawingGeneration = 0, drawingIntent = 0;
     let stampChoice = null, disposed = false, brushColors = null, manager;
-    const modalOpen = () => attributePicker.isOpen() || !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
+    const colourDialogOpen = () => attributePicker.isOpen() || splitStudio.isOpen();
+    const modalOpen = () => colourDialogOpen() || !!manager?.isOpen() || !!banks?.snapshot().chooserOpen;
     function updatePaletteState() { typingPalette.update({disabled: !status || !!status.closed || !!status.blockedReasons.length || modalOpen() || drawingPopupOpen()}); }
     const attributePicker = createAttributePicker({root: document.body, palette: rendering.palette, focusArtwork, onCloseWhileHeld: onPickerCloseWhileHeld,
         onChange: colors => {
@@ -194,6 +241,33 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             if (!disposed) { updatePaletteState(); updateToolControls(); }
             onChooserState(modalOpen() || drawingPopupOpen());
         }});
+    const splitStudio = createSplitColourStudio({root: document.body, renderer, rendering, focusArtwork,
+        onCloseWhileHeld: onPickerCloseWhileHeld,
+        apply: (target, attrs) => command({type: "applySplitColours", revision: target.revision, attrs}),
+        onOpenChange: () => {
+            if (disposed) return;
+            updatePaletteState();
+            updateToolControls();
+            onChooserState(modalOpen() || drawingPopupOpen());
+        }});
+    function canOpenSplitColourStudio() {
+        return getTool() === "select" && toolAllowed() && !transitionWork.size;
+    }
+    function openSplitColourStudio() {
+        if (!canOpenSplitColourStudio()) return;
+        if (status.preview) {
+            showError("Place or cancel the floating block first.", {severity: "warning"});
+            focusArtwork();
+            return;
+        }
+        const target = splitColourTarget();
+        if (target) splitStudio.open(target);
+        else {
+            const shortcut = process.platform === "darwin" ? "⌘D" : "Ctrl+D";
+            showError(`No character to recolour. Place a character, then press ${shortcut}.`, {severity: "warning"});
+            focusArtwork();
+        }
+    }
     const drawView = createDrawBarView({root: drawControls, palette: rendering.palette, renderGlyph: request => renderer.renderGlyph(request), rendering,
         isAllowed: () => baseToolAllowed() && drawingTool() && status.selectionMode === "unit",
         onGlyph: () => banks?.requestChooser(stampChoice && Buffer.from(stampChoice.bytes).toString("hex")),
@@ -345,18 +419,31 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             settled();
         });
     }
+    function canOpenFavoritesManager() {
+        return !!manager && !manager.isOpen() && !disposed && !!status && !status.closed && !status.saving &&
+            !status.blockedReasons.length && !colourDialogOpen() && !drawingPopupOpen() && isToolChangeAllowed();
+    }
+    async function openFavoritesManager() {
+        if (!canOpenFavoritesManager()) return;
+        const epoch = status.documentEpoch, tool = getTool();
+        await (pendingFill() || finishFreehand());
+        if (canOpenFavoritesManager() && epoch === status.documentEpoch && tool === getTool() && banks.closeForManagement()) manager.open();
+    }
     if (renderer) {
         const host = make("div", "big5-bank-host");
         bankCatalog = createCharacterCatalog({profile, glyphStatus: renderer.glyphStatus, rendering});
         banks = createCharacterBankView({root: host, catalog: bankCatalog,
             compact: getTool() === "select",
+            openSplitColourStudio, canOpenSplitColourStudio,
             beforeOpen: () => {
                 if (!toolAllowed()) return false;
-                if (!strokeBusy()) return true;
                 const epoch = status?.documentEpoch, generation = transitionGeneration;
-                return finishFreehand().then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
+                const pendingEdit = pendingFill() || (strokeBusy() ? finishFreehand() : null);
+                if (!pendingEdit) return true;
+                return pendingEdit.then(result => result !== false && result?.ok !== false && generation === transitionGeneration && epoch === status?.documentEpoch && toolAllowed());
             },
-            personalState: personalClient?.snapshot().effective,
+             personalState: personalClient?.snapshot().effective,
+             onOpenFavoritesManager: openFavoritesManager,
             onPersonalOperation: operation => personalClient.submit(operation),
             personalFeedbackHandled: () => personalClient?.snapshot().phase === "unsaved",
             onPersonalNavigation: navigation => personalClient.setLocalNavigation(navigation),
@@ -375,7 +462,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
             manager = createPersonalBankManager({root: managerRoot, catalog: bankCatalog, renderGlyph: renderer.renderGlyph, rendering,
                 getTypingColors: () => previewColours(characterAttrs(status?.typingColors || {fg: 7, bg: 0})), getState: () => personalClient.snapshot().effective,
                 getTransferStatus: () => personalClient.snapshot(),
-                getLastBankSlot: banks.getLastBankSlot, pushFavourites: banks.pushFavourites,
+                 selectActiveBank: banks.selectActiveBank, closeFavoritesOnBankSelect,
                 mutate: operation => personalClient.submit(operation),
                 chooseCharacter: args => banks.openAssignmentChooser({...args,
                     onChoose: key => { args.onChoose(key); if (!disposed && manager.isOpen()) managerRoot.focus(); },
@@ -387,12 +474,7 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
                         retry.focus({preventScroll: true});
                     else focusArtwork();
                 }});
-            manage.onclick = async () => {
-                const epoch = status?.documentEpoch;
-                await finishFreehand();
-                if (!disposed && epoch === status?.documentEpoch && !status.closed && !status.blockedReasons.length &&
-                    !manager.isOpen() && banks.closeForManagement()) manager.open();
-            };
+            manage.onclick = openFavoritesManager;
             banks.setManageControl(manage);
             const recoveryAllowed = () => !disposed && !!status && !status.closed && !status.blockedReasons.length && !modalOpen();
             retry.onclick = () => { if (recoveryAllowed()) personalClient.retry(); };
@@ -429,13 +511,22 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     const info = make("span", "big5-info");
     const showError = (message, options = {}) => { if (!disposed && message) notifier.push({message, ...options}); };
     document.getElementById("toolbar").appendChild(root);
-    const compactObserver = new ResizeObserver(updateCompactHeight);
+    let compactFrame = null;
+    const compactObserver = new ResizeObserver(() => {
+        // Changing the toolbar height also resizes the observed viewport.
+        // Do that outside the current ResizeObserver delivery cycle.
+        if (compactFrame !== null) return;
+        compactFrame = requestAnimationFrame(() => {
+            compactFrame = null;
+            updateCompactHeight();
+        });
+    });
     compactObserver.observe(root);
     return {update(next) {
         const activated = status && status.documentEpoch !== next.documentEpoch;
         status = next;
         if (activated || next.closed || next.blockedReasons.length) {
-            paletteGeneration++; pendingPalette = 0; attributePicker.close();
+             paletteGeneration++; pendingPalette = 0; attributePicker.close(); splitStudio.close();
         }
         if (!pendingPalette) syncTypingColors();
         if (activated) {
@@ -480,12 +571,20 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         updateDrawingControls();
         if (!toolAllowed()) transitionGeneration++;
         updateToolControls();
-    }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
-    drawingShortcut(type, value, delta) {
-        if (!toolAllowed() || status.preview || transitionWork.size) return;
+     }, getBankSlot: index => !modalOpen() ? banks?.getBankSlot(index) || null : null,
+     selectNamedBank: index => !modalOpen() && banks?.selectNamedBank(index),
+     drawingShortcut(type, value, delta) {
+         if (type === "splitColourStudio") return openSplitColourStudio();
+         if (!toolAllowed() || status.preview || transitionWork.size) return;
         if (type === "tool") return requestToolboxTool(value);
+        if (type === "cycleTool") {
+            const current = drawingTool() ? "draw" : getTool();
+            const index = toolboxOrder.findIndex(([id]) => id === current || current.startsWith(`${id}-`));
+            const next = (index + value + toolboxOrder.length) % toolboxOrder.length;
+            return requestToolboxTool(toolboxOrder[next][0]);
+        }
         if (type === "width") return stepBrushWidth(value);
-        if (type === "bank" && getTool() === "select") return banks?.stepBank(value);
+         if (type === "bank" && getTool() === "select") return banks?.stepBank(value);
         if (type === "colour") {
             const colors = typingColors();
             colors[value] = stepColour(colors[value], delta);
@@ -495,10 +594,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
     },
     updatePersonal: value => { if (!disposed) root.personalUpdate?.(value); },
     getTool,
+    openFavoritesManager,
     openAttributePicker() {
         if (toolAllowed() && status.selectionMode === "unit") attributePicker.open(typingColors());
     },
-    attributePickerOpen: attributePicker.isOpen,
+     attributePickerOpen: attributePicker.isOpen,
+     colourDialogOpen,
     updateHover,
     refreshToolControls: () => { if (!disposed) updateToolControls(); },
     toolChangeBusy: () => transitionWork.size > 0,
@@ -529,9 +630,17 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
         };
     },
     captureHalfBlockChoice: () => {
-        if (disposed || getTool() !== 'draw-half-block' || !toolAllowed() || status?.selectionMode !== 'unit' || !require('./half-block-edit').halfBlockAvailability(profile).available) return null;
+        const tool = getTool(), mode = blocksTool() ? blocksMode : null;
+        if (disposed || !usesHalfBlockStroke(tool) || !toolAllowed() || status?.selectionMode !== 'unit') return null;
+        if (mode ? !blocksAvailable[mode] : !halfBlockAvailability(profile).available) return null;
         const generation = transitionGeneration, colors = typingColors(), epoch = status.documentEpoch, drawing = drawingGeneration;
-        return {...colors, profileHash: profile.fingerprint, allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch && getTool() === 'draw-half-block' && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
+        return {...colors, profileHash: profile.fingerprint,
+            ...(mode && {path: blocksPath, stair: {
+                edge: blocksEdges[blocksStepMode()], step: !!blocksSteps[blocksStepMode()], triangles: mode === "horizontal-triangles"
+            }}),
+            ...(mode === "auto" && {verticalStair: {edge: blocksEdges.v, step: false}}),
+            allowed: () => !disposed && generation === transitionGeneration && drawing === drawingGeneration && epoch === status?.documentEpoch &&
+                getTool() === tool && toolAllowed() && typingColors().fg === colors.fg && typingColors().bg === colors.bg};
     },
     captureShapeHalfBlockChoice: () => {
         const tool = getTool();
@@ -557,11 +666,12 @@ function createPanel({profile, rendering, renderer, command, personalClient, not
            updateHover(null); disposed = true; hoverGeneration++;
              transitionGeneration++; drawingGeneration++; drawView.dispose(); lineView.dispose(); rectangleView.dispose(); ellipseView.dispose(); window.removeEventListener("blur", invalidateTools); toolbox.dispose();
           compactObserver.disconnect();
+          if (compactFrame !== null) cancelAnimationFrame(compactFrame);
            document.body.style.removeProperty("--big5-select-toolbar-height");
             document.body.style.removeProperty("--big5-fill-toolbar-height");
             document.body.style.removeProperty("--big5-eyedropper-toolbar-height");
          root.personalCleanup?.(); manager?.dispose();
-          attributePicker.dispose(); typingPalette.dispose(); paletteRoot.remove();
+           splitStudio.dispose(); attributePicker.dispose(); typingPalette.dispose(); paletteRoot.remove();
          fallback?.dispose();
         banks?.dispose();
         for (const control of root.querySelectorAll("button, select, input")) { control.onclick = null; control.onchange = null; }

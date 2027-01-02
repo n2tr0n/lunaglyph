@@ -1,9 +1,17 @@
 :root {
-    --mid-color: rgb(208, 208, 208);
+    color-scheme: dark;
+    --app-surface: #25282e;
+    --app-text: #eee;
+    --app-muted: #bdc1c6;
+    --app-border: #505762;
+    --app-divider: #3b4049;
+    --app-control: #30343c;
+    --app-hover: #303134;
+    --app-accent: #8ab4f8;
+    --app-error: #ffaaaa;
+    --app-warning: #ffd080;
     --dark-mid-color: rgb(41, 44, 51);
-    --border-color: rgb(165, 165, 165);
     --dark-border-color: rgb(30, 31, 35);
-    --view-color: rgb(128, 128, 128);
     --dark-view-color: rgb(34, 37, 43);
     --scaling-type: pixelated;
     --scrollbar-width: 8px;
@@ -18,10 +26,7 @@ body {
     margin: 0px;
     user-select: none;
     font-family: var(--system-font);
-    color: black;
-}
-body.dark {
-    color: white;
+    color: var(--app-text);
 }
 canvas {
     image-rendering: var(--scaling-type);
@@ -39,6 +44,6 @@ canvas {
 
 ::-webkit-scrollbar-thumb {
     border-radius: 2px;
-    background: rgba(0, 0, 0, 0.4);
+    background: #fff5;
     opacity: 0.5;
 }

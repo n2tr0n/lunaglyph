@@ -1,10 +1,12 @@
 "use strict";
 const {isDeepStrictEqual} = require("node:util");
 const {fail, freeze} = require("./util");
-const {halfBlockAvailability, createHalfBlockWork, planHalfBlockBatch, previewHalfBlock} = require("./half-block-edit");
+const {halfBlockAvailability, createHalfBlockWork, planHalfBlockBatch, planBlocksPath, previewHalfBlock} = require("./half-block-edit");
+const {stairAvailable} = require("./stair-step");
+const targetKey = target => `${target.x},${target.hy}`;
 
-function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpoch, getResources, guard, inputAllowed, publish, feedback}) {
-    let active = null, ended = null, lastId = 0;
+function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpoch, getResources, getDisplay, allowBlockOverwrite, guard, inputAllowed, publish, feedback}) {
+    let active = null, ended = null, lastId = 0, preparedPath = null;
     const same = (a, b) => a && b && a.strokeId === b.strokeId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
     function token(command) {
         if (command.documentEpoch !== getEpoch() || command.profileHash !== getProfile()?.fingerprint) fail("STALE_INPUT", "Half Block belongs to different document resources");
@@ -12,6 +14,33 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
     function inside(point) {
         const {columns, rows} = getHistory().snapshot().state;
         if (point.x >= columns || point.hy >= rows * 2) fail("INVALID_COMMAND", "Half Block target outside artwork");
+    }
+    const pathKey = (origin, {endpoint, bend, verticalEdge}, stair, color) => ({origin, endpoint, bend, verticalEdge, stair, color});
+    async function previewPath(request, baseRender, allowed) {
+        guard();
+        if (active || !allowed()) return null;
+        const base = getHistory().snapshot(), renderer = getRenderer(), profile = getProfile();
+        const resources = getResources(), display = getDisplay(), overwrite = allowBlockOverwrite();
+        const key = pathKey(request.origin, request, request.stair, request.color);
+        const current = () => !active && allowed() && base === getHistory().snapshot() && resources === getResources() &&
+            display === getDisplay() && overwrite === allowBlockOverwrite();
+        const work = createHalfBlockWork(base, key.color, profile, key.stair, renderer, overwrite);
+        const result = await planBlocksPath(work, key.origin, key.endpoint, key.bend, current, key.verticalEdge);
+        if (!result || !current()) return null;
+        const changes = new Map(), skipped = new Set();
+        for (const o of result.outcomes) {
+            const tile = o.owner ?? `${o.target.x},${Math.floor(o.target.hy / 2)}`;
+            if (o.status === "refused") skipped.add(tile);
+            else skipped.delete(tile);
+            if (o.changed) {
+                const {start, cells} = o.update ?? {start: o.owner, cells: o.cells};
+                cells.forEach((cell, offset) => changes.set(start + offset, cell));
+            }
+        }
+        const render = result.changed ? await renderer.renderStairPreview(base.state, changes, baseRender) : null;
+        if (!current()) return null;
+        preparedPath = {base, resources, display, overwrite, key, result, render};
+        return {render, skipped: skipped.size};
     }
     function stopAdmission({retireReleased = false} = {}) {
         if (active && (active.phase !== "closing" || retireReleased)) { active.phase = "interrupted"; active.generation++; }
@@ -28,11 +57,18 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
             if (active || command.strokeId <= lastId) fail("INVALID_STROKE", "Half Block is active or identity reused");
             if (!inputAllowed(command)) fail("INPUT_ROUTE_DISABLED", "Half Block input no longer owns artwork");
             inside(command.origin);
-            if (!halfBlockAvailability(getProfile()).available) fail("HALF_BLOCK_UNAVAILABLE", "Active profile lacks half/full blocks");
+            if (command.path) {
+                inside(command.path.endpoint);
+                if (command.path.bend) inside(command.path.bend);
+            }
+            const available = command.stair ? stairAvailable(getProfile(), getHistory().snapshot().state.rendering.geometryVersion, command.stair.edge) :
+                halfBlockAvailability(getProfile()).available;
+            if (!available) fail("HALF_BLOCK_UNAVAILABLE", "Active profile lacks compatible blocks");
             lastId = command.strokeId;
             active = {command, phase: "open", generation: 0, history: getHistory(), profile: getProfile(), renderer: getRenderer(), resources: getResources(),
                 base: getHistory().snapshot(), work: null, working: getHistory().snapshot(), render: null, changed: false, status: null,
-                visited: new Set([`${command.origin.x},${command.origin.hy}`]), outcomes: new Map()};
+                overwrite: allowBlockOverwrite(),
+                visited: new Set([targetKey(command.origin)]), outcomes: new Map(), stairSkipped: 0};
         } else {
             if (!same(active?.command, command)) fail("INVALID_STROKE", "Half Block no longer owns input");
             if (command.type === "endHalfBlock") {
@@ -41,9 +77,13 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
             } else {
                 if (active.phase !== "open") fail("INVALID_STROKE", "Half Block no longer accepts movement");
                 if (!inputAllowed(active.command)) { stopAdmission({retireReleased: true}); fail("INPUT_ROUTE_DISABLED", "Half Block input changed"); }
-                command.targets.forEach(inside);
+                for (const point of command.targets) {
+                    inside(point);
+                    if (!!active.command.stair !== ("pixelX" in point)) fail("INVALID_COMMAND", "Half Block target does not match its mode");
+                }
+                if (active.command.stair) return command;
                 const targets = command.targets.filter(p => {
-                    const key = `${p.x},${p.hy}`; if (active.visited.has(key)) return false; active.visited.add(key); return true;
+                    const key = targetKey(p); if (active.visited.has(key)) return false; active.visited.add(key); return true;
                 });
                 if (!targets.length) return null;
                 return freeze({...command, targets});
@@ -62,12 +102,14 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
         if (!active) return {ok: true, changed: false};
         const stroke = active, {changed} = stroke;
         if (changed) stroke.history.commit({snapshot: stroke.working, transaction: {before: stroke.base, after: stroke.working}, diagnostics: []});
-        const values = [...stroke.outcomes.values()].map(o => stroke.work ? previewHalfBlock(stroke.work, o.target) : o), diagnostics = [];
+        const values = stroke.command.stair ? [...stroke.outcomes.values()] :
+            [...stroke.outcomes.values()].map(o => stroke.work ? previewHalfBlock(stroke.work, o.target) : o);
+        const diagnostics = [];
         const approximated = new Map();
         for (const o of values) if (o.approximateMask) approximated.set(o.owner, o.approximateMask);
         const count = [...approximated.values()].reduce((n, mask) => n + [0,1,2,3].filter(q => mask & (1 << q)).length, 0);
         if (count) diagnostics.push({code: "HALF_BLOCK_APPROXIMATED", count});
-        const skipped = values.filter(o => o.status === "refused").length;
+        const skipped = stroke.stairSkipped + values.filter(o => o.status === "refused").length;
         if (skipped) diagnostics.push({code: "HALF_BLOCK_SKIPPED", count: skipped});
         if (diagnostics.length) feedback(diagnostics);
         ended = stroke.command; active = null; publish(); return {ok: true, changed};
@@ -83,16 +125,32 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
                 if (staleSource) fail("STALE_INPUT", "Artwork changed after Half Block admission");
                 return {ok: true, changed: false};
             }
-            const work = stroke.work || createHalfBlockWork(stroke.base, stroke.command.color, stroke.profile);
-            const result = planHalfBlockBatch(work, command.type === "beginHalfBlock" ? [command.origin] : command.targets);
-            const render = result.changed ? await stroke.renderer.render(result.snapshot.state) : stroke.render;
+            const preview = command.path && preparedPath?.base === stroke.base && preparedPath.resources === stroke.resources &&
+                preparedPath.display === getDisplay() && preparedPath.overwrite === stroke.overwrite &&
+                isDeepStrictEqual(preparedPath.key, pathKey(command.origin, command.path, command.stair, command.color))
+                ? preparedPath : null;
+            preparedPath = null;
+            let result = preview?.result;
+            if (!result) {
+                const work = stroke.work || createHalfBlockWork(stroke.base, stroke.command.color, stroke.profile, stroke.command.stair, stroke.renderer, stroke.overwrite);
+                result = command.path ? await planBlocksPath(work, command.origin, command.path.endpoint, command.path.bend,
+                    () => valid(stroke, generation), command.path.verticalEdge) :
+                    planHalfBlockBatch(work, command.type === "beginHalfBlock" ? [command.origin] : command.targets);
+            }
+            if (!result) { finish(); return {ok: true, changed: false}; }
+            const render = preview?.render ? {...preview.render, state: result.snapshot.state} :
+                result.changed ? await stroke.renderer.render(result.snapshot.state) : stroke.render;
             if (!valid(stroke, generation)) { finish(); return {ok: true, changed: false}; }
             // Compare the accepted state with the pre-stroke state, not just
             // with the previous batch. An unchanged state keeps its answer.
             if (stroke.working.state !== result.snapshot.state)
                 stroke.changed = !isDeepStrictEqual(stroke.base.state, result.snapshot.state);
             stroke.work = result.work; stroke.working = result.snapshot; stroke.render = render;
-            for (const o of result.outcomes) stroke.outcomes.set(`${o.target.x},${o.target.hy}`, o);
+            for (const o of result.outcomes) {
+                if (!stroke.command.stair) stroke.outcomes.set(targetKey(o.target), o);
+                else if (o.status === "refused") stroke.stairSkipped++;
+                else stroke.outcomes.set(o.owner, o);
+            }
             stroke.status = null;
             publish(); return {ok: true, changed: result.changed};
         } catch (error) {
@@ -102,10 +160,11 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
     }
     function preview(request) {
         token(request); guard(); inside(request);
-        const work = active?.work || createHalfBlockWork(getHistory().snapshot(), request.color, getProfile());
-        return previewHalfBlock(work, {x: request.x, hy: request.hy});
+        const {x, hy, pixelX, pixelY, stair, tangent} = request;
+        const work = active?.work || createHalfBlockWork(getHistory().snapshot(), request.color, getProfile(), stair, getRenderer(), active?.overwrite ?? allowBlockOverwrite());
+        return previewHalfBlock(work, stair ? {x, hy, pixelX, pixelY, ...(tangent && {tangent})} : {x, hy});
     }
-    return {admit, execute, stopAdmission, finish, preview,
+    return {admit, execute, stopAdmission, finish, preview, previewPath,
         hasStroke: () => !!active,
         effectiveSnapshot: () => active?.working || getHistory().snapshot(),
         snapshot() {
@@ -113,6 +172,6 @@ function createHalfBlockCoordinator({getHistory, getProfile, getRenderer, getEpo
             return active.status ??= freeze({strokeId: active.command.strokeId, changed: active.changed,
                 render: active.render, feedback: [...active.outcomes.values()]});
         },
-        reset() { active = null; ended = null; lastId = 0; }};
+        reset() { active = null; ended = null; lastId = 0; preparedPath = null; }};
 }
 module.exports = {createHalfBlockCoordinator};

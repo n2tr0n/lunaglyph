@@ -44,11 +44,15 @@ test("Editable Big5 shortcut pages retain their dimensions and show the current 
     const {rendering} = require("./helpers");
     const {profile} = await loadLocalConfig(path.join(root, "app/big5/data/private-slots-default-config.json"));
     for (const [page, number, labels] of [
-        ["drawing", 1, ["DRAWING & CHARACTER BANKS", "F1-F12", "P+[ / P+]"]],
-        ["editing", 2, ["Copy selection/cell", "Paste cell / block", "Clear selection", "Extend to row edge"]],
+        ["drawing", 1, ["DRAWING & CHARACTER BANKS", "P+Up/Down       Prev/next tool", "F1-F12", "P+[ / P+]"]],
+        ["editing", 2, ["Copy selection/cell", "Paste cell / block", "Clear selection", "Extend to row edge",
+            "P+D          Split Colour Studio", "(Select/Text, page 6)"]],
         ["floating", 3, ["FLOATING BLOCKS", "Stamp; keep floating", "Switch to Underneath", "Return to Over"]],
-        ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab"]],
-        ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H"]],
+        ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab", "Enter           Finish curve"]],
+        ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H", "Esc (Favorites)"]],
+        ["studio", 6, ["SPLIT COLOUR STUDIO", "F1-F2", "F1-F12", "P+R             Reverse colours", "Enter / Esc",
+            "Preview type", "Ctrl+F          Favorites Manager", "Ctrl+F1-F12     Switch named bank", "Alt+Up/Down     Move favorite",
+            "Toggle favorite", "Remove favorite"]],
     ]) {
         const file = path.join(root, "assets", "ansi", "shortcuts", `${page}.ans`);
         const state = importAnsi(fs.readFileSync(file), profile, rendering());
@@ -56,10 +60,20 @@ test("Editable Big5 shortcut pages retain their dimensions and show the current 
         assert.deepEqual(state.source.diagnostics, []);
         const text = state.cells.map(({bytes}) =>
             bytes?.length === 1 ? String.fromCharCode(bytes[0]) : " ").join("");
-        assert.ok(text.includes(`PAGE ${number} / 5`), `${page} has its page number`);
+        assert.ok(text.includes(`PAGE ${number} / 6`), `${page} has its page number`);
+        const row = index => text.slice(index * 80, (index + 1) * 80);
+        for (const title of [2, 4]) assert.equal(row(title + 1).trim(), "", `${page} has a blank row after its title`);
+        for (const [start, end] of [[2, 40], [40, 78]]) {
+            for (let index = 6; index < 23; index++) {
+                const section = row(index).slice(start, end).trim();
+                if (!/^\d{2}  [A-Z]/.test(section)) continue;
+                assert.equal(row(index + 1).slice(start, end).trim(), "", `${page}: blank row after ${section}`);
+                assert.notEqual(row(index + 2).slice(start, end).trim(), "", `${page}: content follows ${section}`);
+            }
+        }
         const diamonds = state.cells.slice(26 * 80, 27 * 80)
             .filter(cell => cell.bytes?.[0] === 0xa1 && cell.bytes[1] === 0xbb);
-        assert.deepEqual(diamonds.map(cell => cell.fg), [1, 2, 3, 4, 5].map(index => index === number ? 11 : 8));
+        assert.deepEqual(diamonds.map(cell => cell.fg), [1, 2, 3, 4, 5, 6].map(index => index === number ? 11 : 8));
         for (const label of labels) assert.ok(text.includes(label), `${page} includes ${label}`);
     }
 });

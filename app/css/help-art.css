@@ -1,6 +1,6 @@
 body {
-    background: #000000;
-    color: #e6e8ec;
+    background: #000;
+    color: var(--app-text);
 }
 
 .help-art-card {

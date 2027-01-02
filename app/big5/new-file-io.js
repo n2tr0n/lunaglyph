@@ -2,11 +2,12 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-async function writeNewFile({bytes, destination, includeCanonicalPath = false}, filesystem = fs) {
+async function writeNewFile({bytes, destination, includeCanonicalPath = false, checkDestination}, filesystem = fs) {
     const snapshot = Buffer.from(bytes);
     const selected = path.resolve(destination);
     const directory = await filesystem.realpath(path.dirname(selected));
     const canonical = path.join(directory, path.basename(selected));
+    if (checkDestination) await checkDestination(canonical);
     const temporary = path.join(directory, `.${path.basename(selected)}.${crypto.randomBytes(16).toString("hex")}.tmp`);
     let handle;
     let owned = false;
@@ -29,7 +30,10 @@ async function writeNewFile({bytes, destination, includeCanonicalPath = false}, 
         }
         throw primary;
     }
-    try { await filesystem.link(temporary, canonical); }
+    try {
+        if (checkDestination) await checkDestination(canonical);
+        await filesystem.link(temporary, canonical);
+    }
     catch (error) {
         if (owned) {
             try { await filesystem.unlink(temporary); } catch (cleanupError) { error.cleanupError = cleanupError; }

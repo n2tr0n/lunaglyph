@@ -4,6 +4,7 @@ app.setAppPath(path.resolve(__dirname,'../..'));fs.mkdirSync('/tmp/opencode/half
 const dir=fs.mkdtempSync('/tmp/opencode/half-block-shapes/input-');app.setPath('userData',path.join(dir,'user'));
 const watchdog=setTimeout(()=>{console.error('Half Block shapes timeout');app.exit(1);},115000);
 app.whenReady().then(async()=>{
+    require('../../app/prefs').set('big5_glyph_borders', {version:1, visible:false, color:'#b0e8ff', allowBlockOverwrite:false});
     const win=await require('../../app/moebius').new_document_window({backend:'big5',configPath:path.resolve(process.env.MOEB5_LOCAL_CONFIG)});
     const d=await require('./half-block-driver').createDriver(win),{js,idle,state,status,command,click,stroke,colors}=d;
     await idle();win.show();win.focus();await colors(14,4);
