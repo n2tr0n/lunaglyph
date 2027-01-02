@@ -350,8 +350,9 @@ jobs:
             <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
           for file in "${files[@]}"; do test -f "$file" && test -s "$file" || exit 1; done
           sha256sum -- "${files[@]}" > SHA256SUMS
+          # Windows job outputs can contain CRLF line endings.
           diff -u --label 'Build checksums' --label 'Rehearsal checksums' \
-            <(printf '%s' "$BUILD_SHA256SUMS") SHA256SUMS
+            <(printf '%s' "$BUILD_SHA256SUMS" | sed 's/\r$//') SHA256SUMS
           {
             printf '**All six packages verified.**\n\n'
             printf 'Source: `%s` (%s)\n\n' "$SOURCE_COMMIT" "$GITHUB_REF"
