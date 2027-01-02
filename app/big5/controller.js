@@ -438,6 +438,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                  pendingFill: () => input?.pendingFill(),
                 isToolChangeAllowed: () => alive() && !settingsShell.isOpen() && panel === ownedPanel && !setupChoosing && !nativeDialogPending && !selectionStartPending && !leavePending && !pendingDocumentChanges && !input?.quarantined(),
                 renderer: active?.renderer || renderer, command, deselectForToolSwitch: session.deselectForToolSwitch,
+                splitColourTarget: () => !resizeOwner && session.splitColourTarget(),
                 finishFreehand: options => input?.finishFreehand(options) || Promise.resolve(), focusArtwork: () => input?.focus(),
                 onPickerCloseWhileHeld: keys => input?.suppressKeyRepeats(keys),
                 activateBank: choice => {
@@ -450,7 +451,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                 onNavigation: value => bankNavigation?.changed(value), onHoverInvalidated: () => input?.clearHover(),
                 onInputStateChanged: () => input?.refreshHover(),
                 onChooserState: open => send("big5_form_focus", {focused: open || ordinaryFormFocused(document.activeElement),
-                    pickerOpen: !!ownedPanel?.attributePickerOpen()})});
+                     pickerOpen: !!ownedPanel?.colourDialogOpen()})});
             ownedPanel = panel;
             personalLifecycle = createPersonalBankLifecycle({client: ownedClient, finishStroke: () => input?.finishFreehand() || Promise.resolve(),
                 isCurrent: () => alive() && panel === ownedPanel && personalClient === ownedClient,
@@ -582,6 +583,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         updateBlinkClock(); showPhase(phaseVisible);
     }
     const previewView = createPreview({layer: $("editing_layer"), outline, showArtwork, viewport: elements.viewport});
+    const blocksPathView = require("./blocks-path-view").createBlocksPathView({
+        layer: $("editing_layer"), toolbar: $("toolbar"), showArtwork: previewView.showStairPath,
+        previewPath: (...args) => session.previewBlocksPath(...args),
+        getContext: () => {
+            const {state} = session.snapshot();
+            return {state, baseRender: displayedArtwork?.state === state ? displayedArtwork : previewView.committedArtwork()};
+        }
+    });
     let halfBlockView = null, halfBlockViewResources = null, halfBlockViewColumns = null, halfPreviewGeneration = 0;
     let halfBlockShapeView = null, halfBlockShapeColumns = null, halfBlockShapeVisible = false;
     function clearHalfBlockPreview() { halfPreviewGeneration++; halfBlockView?.clear(); }
@@ -597,12 +606,14 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             const choice = shape ? panel.captureShapeHalfBlockChoice() : null;
             const before = {state: status.state, cursor: status.cursor, selection: status.selection, rectangle: status.rectangle};
             const outcome = shape ? require('./half-block-shape-edit').planHalfBlockShape(before, {family: 'Line', origin: {x: request.x, hy: request.hy},
-                endpoint: {x: request.x, hy: request.hy}, color: request.color}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
+                 endpoint: {x: request.x, hy: request.hy}, color: request.color,
+                 overwrite: settingsShell.allowBlockOverwrite()}, resources.profile).outcomes[0] : session.previewHalfBlock(request);
             halfBlockView.show({outcome, color: request.color, isCurrent: () => alive() && generation === halfPreviewGeneration && resources === session.activeResources() && status.state === session.snapshot().state &&
-                (shape ? !!choice?.allowed() && !session.snapshot().line : panel?.getTool() === 'draw-half-block') && !panel?.chooserOpen()});
+                (shape ? !!choice?.allowed() && !session.snapshot().line : !!panel?.captureHalfBlockChoice()?.allowed()) && !panel?.chooserOpen()});
         } catch { clearHalfBlockPreview(); }
     }
     const session = createSession({defaultBundle, ansiDefaults, clipboard: createClipboardAdapter(desktopClipboard),
+        allowBlockOverwrite: settingsShell.allowBlockOverwrite,
         canPatchText: before => displayedArtwork?.state === before,
         halfBlockInputAllowed: token => alive() && !!input?.ownsHalfBlock(token),
         lineInputAllowed: token => alive() && !pendingDocumentChanges && !panel?.chooserOpen() && !!input?.ownsLine(token), notify(status, textPatch) {
@@ -635,12 +646,12 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
              selectionMode: status.selectionMode, hasRectangle: !!status.rectangle, previewValid: !!status.preview?.valid,
              placementMode: status.preview?.mode ?? null, editMode: status.editMode, display: status.display});
     }});
-    async function chooseDestination() {
+    async function chooseDestination(previousDestination) {
         const status = session.snapshot();
         const file = status.savePath || status.sourcePath;
         const basename = file ? `${path.parse(file).name}-copy` : "Untitled";
         const result = await nativeDialog(() => remote.dialog.showSaveDialog(win, {
-            defaultPath: `${basename}.ans`,
+            defaultPath: previousDestination || `${basename}.ans`,
             filters: [{name: "Big5 ANSI", extensions: ["ans"]}]
         }));
         if (result.canceled || !alive() || session.snapshot().documentEpoch !== status.documentEpoch) return null;
@@ -659,6 +670,43 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
     async function confirm() {
         const {response} = await nativeDialog(() => remote.dialog.showMessageBox(win, {message: "Save changes to your Big5 artwork?", buttons: ["Save", "Cancel", "Discard"], defaultId: 0, cancelId: 1}));
         return ["save", "cancel", "discard"][response];
+    }
+    async function confirmOverwrite(destination, mode) {
+        const dialog = document.createElement("dialog");
+        dialog.id = "big5-save-conflict";
+        dialog.setAttribute("aria-labelledby", "big5-save-conflict-title");
+        dialog.setAttribute("aria-describedby", "big5-save-conflict-message");
+        dialog.innerHTML = `
+            <header id="big5-save-conflict-title">LunaGlyph</header>
+            <form method="dialog">
+                <p id="big5-save-conflict-message"></p>
+                <footer>
+                    <button value="overwrite">Overwrite</button>
+                    <button value="saveAs">Save As…</button>
+                    <button value="cancel" autofocus>Cancel</button>
+                </footer>
+            </form>`;
+        const filename = `“${path.basename(destination)}”`;
+        dialog.querySelector("p").textContent = mode === "saveAs" ?
+            `${filename} already exists.` : `${filename} changed since you last opened, or saved it.`;
+        if (mode === "saveAs") dialog.querySelector('button[value="saveAs"]').textContent = "Choose New Name…";
+        dialog.returnValue = "cancel";
+        dialog.addEventListener("keydown", event => {
+            event.stopPropagation();
+            if (event.key === "Escape" || event.key === "Enter") {
+                input?.suppressKeyRepeats([event.code || event.key]);
+                if (event.repeat) event.preventDefault();
+            }
+        });
+        document.body.append(dialog);
+        try {
+            return await nativeDialog(async () => {
+                const closed = new Promise(resolve => dialog.addEventListener("close", resolve, {once: true}));
+                dialog.showModal();
+                await closed;
+                return dialog.returnValue;
+            });
+        } finally { dialog.remove(); }
     }
     function command(cmd, fillOwned, expectedPreview) {
         // Routing is itself part of capture: never read a caller's type getter
@@ -709,7 +757,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             pending = Promise.all([pending, task]).then(() => undefined);
             return task;
         }
-        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) || cmd.type === "fillColor")) {
+        if (leavePending && (documentActions.has(cmd.type) || strokeCommands.includes(cmd.type) || lineCommands.includes(cmd.type) || halfBlockCommands.includes(cmd.type) ||
+            cmd.type === "fillColor" || cmd.type === "applySplitColours")) {
             return Promise.resolve({ok: false, changed: false, error: {code: "INPUT_ROUTE_DISABLED", message: "Document departure is pending"}});
         }
         return artworkCommand(cmd, fillOwned, expectedPreview);
@@ -818,7 +867,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         const epoch = session.snapshot().documentEpoch;
         if (selectionStarts.has(cmd.type) && !selectionStartAllowed()) return;
         await input?.finishFreehand({retireReleased:documentChanges.has(cmd.type)});
-        if (panel?.attributePickerOpen() && (saveActions.has(cmd.type) || ["open", "revert", "exportPng"].includes(cmd.type))) return;
+        if (panel?.colourDialogOpen() && (saveActions.has(cmd.type) || ["open", "revert", "exportPng"].includes(cmd.type))) return;
         if (selectionStarts.has(cmd.type) && (epoch !== session.snapshot().documentEpoch || !selectionStartAllowed())) return;
         if (floatingActions.includes(cmd.type) && epoch !== session.snapshot().documentEpoch) return;
         if (cmd.type === "showResizeCanvas") {
@@ -848,7 +897,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
             }
             return;
         }
-        const result = await command(cmd);
+        const result = await command(!fromApi && (documentChanges.has(cmd.type) || saveActions.has(cmd.type)) ?
+            {...cmd, confirmOverwrite} : cmd);
         if (cmd.type === "close" && result.closed) {
             // Keep this window authorized until captured navigation is durable.
             // Closing the document first prevents new artist navigation meanwhile.
@@ -894,7 +944,8 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         elements.canvas_container.addEventListener("wheel", referenceWheel, {passive: false});
         input = bindInput({element: elements.canvas_container, snapshot: session.snapshot, command,
             getBrushSize: () => drawBrushSize,
-            getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+             getHalfBlockChoice: () => panel?.captureHalfBlockChoice(), getShapeHalfBlockChoice: () => panel?.captureShapeHalfBlockChoice(), previewHalfBlock, clearHalfBlockPreview,
+             previewBlocksPath: blocksPathView.show, clearBlocksPath: blocksPathView.clear,
             hoverArtwork: (cell, status) => {
                 if (!cell) { panel?.updateHover(null); return; }
                 const unit = require("./model").unitAt(status.state, cell.x, cell.y), attrs = status.state.cells[cell.y * status.state.columns + cell.x];
@@ -942,7 +993,7 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
         window.addEventListener("unload", () => {
               resizeDialog.dispose();
              elements.canvas_container.removeEventListener("wheel", referenceWheel);
-             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
+             disposeWorkspaceZoom(); disposeBlink(); halfBlockView?.dispose(); halfBlockShapeView?.dispose(); trace?.dispose(); bankNavigation?.dispose(); personalLifecycle?.retire(); panel?.dispose(); input.dispose(); blocksPathView.dispose(); previewView.dispose(); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", blur); window.removeEventListener("blur", invalidateLeave);
         }, {once: true});
         const localDrawing = createDrawingApi();
         return {session, command, controls, view, handleCommand, handleReferenceAction, setDrawingGrid, togglePreview, localDrawing,
@@ -954,12 +1005,12 @@ async function createUI({defaultBundle, elements, view, controls, outline}) {
                  const status = session.snapshot(), floating = floatingActions.includes(type);
                   if (saveActions.has(type)) return {documentEpoch: status.documentEpoch,
                      authorized: !status.closed && !status.saving && !status.blockedReasons.length &&
-                         !nativeDialogPending && !panel?.attributePickerOpen()};
+                          !nativeDialogPending && !panel?.colourDialogOpen()};
                  return {documentEpoch: status.documentEpoch, previewId: floating ? status.preview?.id : undefined,
                     authorized: !ordinaryFormFocused(document.activeElement) && !input.quarantined() && (!floating || !!status.preview) &&
                     (!selectionStarts.has(type) || selectionStartAllowed()) && (type !== "showResizeCanvas" || resizeAllowed())};
             },
-             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
+             idle: async () => { await delivery; await input.idle(); await panel?.idle(); await pending; await halfBlockView?.idle(); await halfBlockShapeView?.idle(); await blocksPathView.idle(); await retiredBankWrites; await bankNavigation?.idle(); await personalClient?.idle(); }};
     }};
 
     function createDrawingApi() {

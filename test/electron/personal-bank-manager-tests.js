@@ -193,7 +193,6 @@ async function stableFavoritesManagerLayout(catalog) {
         for (const key of ["left", "top", "width", "height"])
             assert.ok(Math.abs(actual[key] - expected[key]) < 0.5, `${context} changes dialog ${key}: ${expected[key]} -> ${actual[key]}`);
     };
-    const wasDark = document.body.classList.contains("dark");
     try {
         manager.open();
         const baseline = bounds();
@@ -202,13 +201,8 @@ async function stableFavoritesManagerLayout(catalog) {
         assert.ok(baseline.left >= 0 && baseline.top >= 0 && baseline.left + baseline.width <= innerWidth &&
             baseline.top + baseline.height <= innerHeight, `manager stays inside viewport: ${JSON.stringify(baseline)}`);
         const empty = root.querySelector("[data-personal-slot-value='1']");
-        for (const dark of [true, false]) {
-            document.body.classList.toggle("dark", dark);
-            const background = getComputedStyle(root).backgroundColor;
-            assert.equal(getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor, background,
-                `${dark ? "dark" : "light"} empty slot background matches the manager: manager=${background}, slot=${getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor}, empty=${empty.outerHTML}`);
-        }
-        document.body.classList.add("dark");
+        assert.equal(getComputedStyle(empty.closest("[data-personal-slot-select]")).backgroundColor, getComputedStyle(root).backgroundColor,
+            "Empty slot background matches the manager");
         click(`[data-personal-select-bank="${"f".repeat(32)}"]`);
         assert.equal(root.querySelector("[data-personal-editor]").hidden, false, "named favorite editor is visible before Delete");
         click("[data-personal-delete]");
@@ -254,7 +248,6 @@ async function stableFavoritesManagerLayout(catalog) {
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(state.banks.length, 0, "confirmation deletes the named favorite after canceled transfers");
     } finally {
-        document.body.classList.toggle("dark", wasDark);
         manager.dispose(); root.remove();
     }
 }
@@ -298,16 +291,8 @@ async function favoritesScrollIndependently() {
         assert.equal(thumb.borderInlineStartWidth, "6px", "The scrollbar thumb has a gap beside the favorite buttons");
         assert.equal(thumb.borderInlineStartColor, "rgba(0, 0, 0, 0)");
         assert.equal(thumb.backgroundClip, "padding-box");
-        const wasDark = document.body.classList.contains("dark");
-        try {
-            for (const [dark, color] of [[true, "rgb(150, 157, 168)"], [false, "rgb(96, 105, 118)"]]) {
-                document.body.classList.toggle("dark", dark);
-                assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-thumb").backgroundColor, color);
-                assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-track").backgroundColor, "rgba(0, 0, 0, 0)");
-            }
-        } finally {
-            document.body.classList.toggle("dark", wasDark);
-        }
+        assert.equal(thumb.backgroundColor, "rgb(150, 157, 168)");
+        assert.equal(getComputedStyle(banks, "::-webkit-scrollbar-track").backgroundColor, "rgba(0, 0, 0, 0)");
         const glyph = query("[data-personal-favourite]");
         const glyphs = glyph.parentElement;
         const common = [...fixed, "[data-personal-transfer-copy]", "[data-personal-transfer-cut]", "[data-personal-activate]"];
@@ -874,13 +859,9 @@ async function selectActiveBank({profile, renderer, rendering}) {
         assert.deepEqual(row(), Array(12).fill(null), "Clearing the saved slots clears the active row");
         const close = managerRoot.querySelector("[data-personal-close]");
         const pickerClose = bankRoot.querySelector("[data-chooser-cancel]");
-        for (const dark of [false, true]) {
-            document.body.classList.toggle("dark", dark);
-            for (const property of ["backgroundColor", "borderColor", "borderWidth", "fontSize", "padding"]) {
-                assert.equal(getComputedStyle(close)[property], getComputedStyle(pickerClose)[property], `Close buttons share ${property}`);
-            }
+        for (const property of ["backgroundColor", "borderColor", "borderWidth", "fontSize", "padding"]) {
+            assert.equal(getComputedStyle(close)[property], getComputedStyle(pickerClose)[property], `Close buttons share ${property}`);
         }
-        document.body.classList.remove("dark");
         const dialog = managerRoot.getBoundingClientRect(), button = close.getBoundingClientRect();
         assert.ok(dialog.right - button.right <= 18, "Close aligns with the right edge");
         assert.ok(dialog.bottom - button.bottom <= 12, "Close has a compact bottom inset");
@@ -907,12 +888,8 @@ async function selectActiveBank({profile, renderer, rendering}) {
         assert.ok(limit.getBoundingClientRect().bottom <= managerRoot.getBoundingClientRect().bottom,
             "The limit is visible without scrolling through the named banks");
         assert.match(feedback.textContent, /already exists/, "The limit and another error can be shown together");
-        for (const [dark, color] of [[false, "rgb(128, 85, 0)"], [true, "rgb(255, 208, 128)"]]) {
-            document.body.classList.toggle("dark", dark);
-            assert.equal(getComputedStyle(limit).color, color);
-            assert.equal(getComputedStyle(limit).color, getComputedStyle(feedback).color, "The limit shares the error color");
-        }
-        document.body.classList.remove("dark");
+        assert.equal(getComputedStyle(limit).color, "rgb(255, 208, 128)");
+        assert.equal(getComputedStyle(limit).color, getComputedStyle(feedback).color, "The limit shares the error color");
         managerRoot.querySelector("[data-personal-show-favourites]").click();
         for (const action of ["create", "transfer-copy", "transfer-cut"]) {
             const control = managerRoot.querySelector(`[data-personal-${action}]`);

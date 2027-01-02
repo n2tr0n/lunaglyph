@@ -11,34 +11,6 @@ const key = async (key, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await input({kind: 'key', params: {type, key, code, windowsVirtualKeyCode, modifiers}});
 };
 const ready = () => require('../../app/big5/controller').ready;
-const themeControl = () => modal().querySelector('[data-settings-theme]');
-exports.themeState = () => ({
-    choice: themeControl()?.value,
-    toolbar: getComputedStyle(document.getElementById('toolbar')).backgroundColor,
-    panel: getComputedStyle(modal().querySelector('.big5-settings-panel')).backgroundColor
-});
-exports.chooseTheme = async theme => {
-    const control = themeControl();
-    control.focus();
-    control.value = theme;
-    control.dispatchEvent(new Event('change', {bubbles: true}));
-    await wait(() => !control.disabled && control.value === theme);
-    assert.equal(document.activeElement, control);
-};
-exports.checkThemeScheme = theme => wait(() => matchMedia(`(prefers-color-scheme: ${theme})`).matches &&
-    document.body.classList.contains('dark') === (theme === 'dark'));
-exports.themeArtwork = async () => {
-    await closePanel();
-    const ui = await ready();
-    const {bytes} = await ui.command({type: 'exportPng'});
-    await openPanel();
-    return require('node:crypto').createHash('sha256').update(Uint8Array.from(bytes)).digest('hex');
-};
-exports.resetTheme = async () => {
-    modal().querySelector('[data-settings-reset]').click();
-    modal().querySelector('[data-settings-reset-confirm]').click();
-    await wait(() => !themeControl().disabled && themeControl().value === 'system');
-};
 async function displayControls() {
     const ui = await ready();
     const item = id => input({kind: 'menuState', id});
@@ -191,6 +163,10 @@ async function resetFlow() {
     assert.ok(reveal?.checked, 'eyedropper reveal defaults on');
     const closeFavorites = panel.querySelector('[data-settings-close-favorites-on-bank-select]');
     assert.ok(closeFavorites?.checked, 'closing Favorites Manager defaults on');
+    const overwrite = panel.querySelector('[data-settings-block-overwrite]');
+    assert.ok(overwrite?.checked, 'block overwrite defaults on');
+    overwrite.click(); await wait(() => !overwrite.disabled && !overwrite.checked);
+    assert.equal(reset.disabled, false, 'the overwrite toggle alone enables Reset');
     closeFavorites.click(); await wait(() => !closeFavorites.disabled && !closeFavorites.checked);
     assert.equal(reset.disabled, false, 'the Favorites toggle alone enables Reset');
     await input({kind: 'rejectNextSettingsWrite'});
@@ -208,7 +184,7 @@ async function resetFlow() {
     await apply(); await wait(() => panelVisible());
     assert.equal(getComputedStyle(panel.querySelector('[data-settings-swatch]')).backgroundColor, 'rgb(52, 86, 120)');
     const customAuthority = await input({kind: 'settingsAuthority'});
-    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false});
+    assert.deepEqual(customAuthority.snapshot.settings, {version: 1, visible: true, color: '#345678', revealSampledGlyph: false, closeFavoritesOnBankSelect: false, allowBlockOverwrite: false});
     assert.deepEqual(customAuthority.preferences.big5_glyph_borders, customAuthority.snapshot.settings, 'custom values are on disk');
     const before = require('../../app/big5/glyph-border-settings').DEFAULT_GLYPH_BORDERS;
     const panelRect = panel.getBoundingClientRect();

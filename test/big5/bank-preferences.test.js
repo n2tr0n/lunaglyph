@@ -7,6 +7,9 @@ const {createBig5PreferenceStore} = require("../../app/big5/preference-store");
 const pages = require("./bank-page-fixture");
 const nav = (group = "drawing", all = 0) => ({group, pages: pages({all})});
 const hash = "a".repeat(64), other = "b".repeat(64);
+const v4Ids = ["drawing", "arrows", "punctuation", "ascii", "fullwidth", "math", "decorative",
+    "han", "hiragana", "katakana", "bopomofo", "other", "all", "private-slots"];
+const v4Pages = overrides => ({...Object.fromEntries(v4Ids.map(id => [id, 0])), ...overrides});
 async function setup(t, preferences = {}) {
     const dir = await fs.mkdtemp("/tmp/opencode/bank-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));
     const file = path.join(dir, "preferences.json"); await fs.writeFile(file, JSON5.stringify(preferences));
@@ -25,7 +28,7 @@ test("legacy structural pages restore to Drawing glyphs page 1 without rewriting
         await store.rememberBankNavigation(hash, migrated);
         const disk = JSON5.parse(await fs.readFile(file, "utf8"));
         assert.equal(disk.sentinel, 3);
-        assert.deepEqual(disk.big5_character_banks, {version: 4, profiles: {[hash]: migrated}});
+        assert.deepEqual(disk.big5_character_banks, {version: 5, profiles: {[hash]: migrated}});
         assert.deepEqual(createBig5PreferenceStore({file, preferences: disk}).readBankNavigation(hash), migrated);
     }
 });
@@ -38,8 +41,20 @@ test("v2 Symbols resets to Decorative while unchanged Drawing and ASCII pages su
     assert.equal(await fs.readFile(file,"utf8"), before);
 });
 
-test("v3 migrates to the exact v4 schema, preserving non-HK choices and dropping HK page state", async t => {
-    const oldPages = {...pages({drawing: 3, ascii: 6, all: 9}), "uming-hk": 5};
+test("v4 keeps the Han bank and initializes pages for new picker types", async t => {
+    const legacy = {group: "han", pages: v4Pages({han: 30, other: 25})};
+    const {file, store} = await setup(t, {big5_character_banks: {version: 4, profiles: {[hash]: legacy}}});
+    const before = await fs.readFile(file, "utf8");
+    const restored = store.readBankNavigation(hash);
+    assert.equal(restored.group, "han");
+    assert.equal(restored.pages.han, 30);
+    assert.equal(restored.pages.other, 0, "the catch-all no longer contains the same rows");
+    assert.equal(restored.pages.cantonese, 0);
+    assert.equal(await fs.readFile(file, "utf8"), before);
+});
+
+test("v3 preserves non-HK choices and drops HK page state", async t => {
+    const oldPages = {...v4Pages({drawing: 3, ascii: 6, all: 9}), "uming-hk": 5};
     const {file, store} = await setup(t, {big5_character_banks: {version: 3, profiles: {
         [hash]: {group: "ascii", pages: oldPages},
         [other]: {group: "uming-hk", pages: {...oldPages, ascii: 2}}
@@ -47,7 +62,7 @@ test("v3 migrates to the exact v4 schema, preserving non-HK choices and dropping
     assert.deepEqual(store.readBankNavigation(hash), {group: "ascii", pages: pages({drawing: 3, ascii: 6, all: 9})});
     assert.deepEqual(store.readBankNavigation(other), {group: "all", pages: pages({drawing: 3, ascii: 2, all: 9})});
     const {validateBankPreferences, BANK_GROUP_IDS} = require("../../app/big5/bank-preferences");
-    assert.deepEqual(validateBankPreferences(undefined), {version: 4, profiles: {}});
+    assert.deepEqual(validateBankPreferences(undefined), {version: 5, profiles: {}});
     assert.ok(!BANK_GROUP_IDS.includes("uming-hk"));
     const migrated = validateBankPreferences({version: 3, profiles: {[hash]: {group: "uming-hk", pages: oldPages}}});
     assert.deepEqual(Object.keys(migrated.profiles[hash].pages), BANK_GROUP_IDS);
@@ -92,7 +107,7 @@ test("navigation survives reconstruction with per-profile pages and unrelated se
 
 test("malformed persisted state and overflow are visible errors without preference loss or eviction", async t => {
     const profiles = Object.fromEntries(Array.from({length: 32}, (_, i) => [i.toString(16).padStart(64, "0"), nav()]));
-    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 4, profiles}});
+    const {file, store, preferences} = await setup(t, {sentinel: 17, big5_character_banks: {version: 5, profiles}});
     assert.equal(typeof store.rememberBankNavigation, "function");
     const before = await fs.readFile(file, "utf8");
     await assert.rejects(store.rememberBankNavigation(hash, nav()), {code: "BANK_PROFILE_LIMIT"});

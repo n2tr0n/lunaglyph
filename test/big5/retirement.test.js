@@ -110,7 +110,7 @@ test('preserved_application_and_attribution_sources_exist', () => {
         'test/big5/config-selection.test.js', 'test/big5/corpus-cli.test.js',
         'test/big5/corpus-profile.test.js', 'test/big5/corpus.test.js', 'test/big5/file-routing.test.js',
         'test/big5/font-resource.test.js', 'test/big5/geometry.test.js', 'test/big5/helpers.js',
-        'test/big5/history.test.js', 'test/big5/import.test.js', 'test/big5/local-import.test.js',
+        'test/big5/history.test.js', 'test/big5/import.test.js', 'test/big5/private/local-import.test.js',
         'test/big5/local-profile.test.js', 'test/big5/model.test.js', 'test/big5/operations.test.js',
         'test/big5/profile-config.test.js', 'test/big5/profile.test.js', 'test/big5/session.test.js',
         'test/big5/workflow.test.js', 'test/electron/authentic-workflow-harness.js',

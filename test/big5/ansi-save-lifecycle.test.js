@@ -54,6 +54,87 @@ test("first Save and Save As adopt the new ANSI only after writing, and reopened
     assert.deepEqual((await read(second)).cells[0].bytes, [67]);
 });
 
+for (const type of ["save", "close"]) {
+    test(`first Save via ${type} still refuses an existing file`, async t => {
+        const {dir, session, run} = await fixture(t);
+        const target = path.join(dir, "target.ans");
+        await fs.writeFile(target, "A");
+        await run(edit(66));
+        const result = await session.dispatch({type, confirm: async () => "save",
+            chooseDestination: async () => target,
+            confirmOverwrite: async () => assert.fail("Only Save As should offer to overwrite")});
+        assert.equal(result.error?.code, "EEXIST");
+        assert.equal(session.snapshot().savePath, null);
+        assert.equal(session.snapshot().dirty, true);
+        assert.equal(await fs.readFile(target, "utf8"), "A");
+    });
+}
+
+for (const choice of ["overwrite", "saveAs", "cancel"]) {
+    test(`Save As existing file: ${choice}`, async t => {
+        const {dir, session, run} = await fixture(t);
+        const source = path.join(dir, "source.ans");
+        const target = path.join(dir, "target.ans");
+        const fresh = path.join(dir, "fresh.ans");
+        await fs.writeFile(source, "A");
+        await fs.writeFile(target, "C");
+        await run(open(source));
+        await run(edit(66));
+        const result = await run({type: "saveAs", destination: target, confirmOverwrite: async (file, mode) => {
+            assert.equal(file, target);
+            assert.equal(mode, "saveAs");
+            return choice;
+        }, chooseDestination: async previous => {
+            assert.equal(previous, target);
+            return fresh;
+        }});
+        const active = {overwrite: target, saveAs: fresh, cancel: source}[choice];
+        assert.equal(session.snapshot().savePath, active);
+        assert.equal(session.snapshot().dirty, choice === "cancel");
+        assert.equal(await fs.readFile(source, "utf8"), "A");
+        if (choice !== "overwrite") assert.equal(await fs.readFile(target, "utf8"), "C");
+        if (choice !== "cancel") assert.deepEqual((await read(active)).cells[0].bytes, [66]);
+        else assert.equal(result.canceled, true);
+    });
+}
+
+test("Save As asks again if the overwrite target changes while the prompt is open", async t => {
+    const {dir, run, session} = await fixture(t);
+    const target = path.join(dir, "target.ans");
+    await fs.writeFile(target, "A");
+    await run(edit(66));
+    let prompts = 0;
+    const result = await run({type: "saveAs", destination: target, confirmOverwrite: async () => {
+        if (++prompts === 1) {
+            await fs.writeFile(target, "C");
+            return "overwrite";
+        }
+        return "cancel";
+    }});
+    assert.equal(prompts, 2);
+    assert.equal(result.canceled, true);
+    assert.equal(session.snapshot().savePath, null);
+    assert.equal(await fs.readFile(target, "utf8"), "C");
+});
+
+test("Save As keeps the active file and destination intact when replacement fails", async t => {
+    const {dir, run, session} = await fixture(t, {...fs, async rename() {
+        throw Object.assign(new Error("replacement failed"), {code: "EIO"});
+    }});
+    const source = path.join(dir, "source.ans");
+    const target = path.join(dir, "target.ans");
+    await fs.writeFile(source, "A");
+    await fs.writeFile(target, "C");
+    await run(open(source));
+    await run(edit(66));
+    const before = session.snapshot();
+    const result = await session.dispatch({type: "saveAs", destination: target, confirmOverwrite: async () => "overwrite"});
+    assert.equal(result.error?.code, "EIO");
+    assert.deepEqual(session.snapshot(), before);
+    assert.equal(await fs.readFile(target, "utf8"), "C");
+    assert.deepEqual(await fs.readdir(dir), ["source.ans", "target.ans"]);
+});
+
 test("failed ANSI Save on Close preserves bytes, unsaved state and Undo/Redo for retry", async t => {
     let fail = true;
     const {dir, session, run} = await fixture(t, {...fs, async rename(...args) {
@@ -146,6 +227,166 @@ test("an opened ANSI cannot overwrite a byte-identical file through a redirected
     assert.equal((await session.dispatch({type: "save"})).error?.code, "ANSI_DESTINATION_CHANGED");
     assert.equal(session.snapshot().dirty, true);
     for (const folder of [first, second]) assert.equal(await fs.readFile(path.join(folder, "art.ans"), "utf8"), "A");
+});
+
+test("Save recreates a missing ANSI in its original folder", async t => {
+    const {dir, run} = await fixture(t);
+    const destination = path.join(dir, "art.ans");
+    await fs.writeFile(destination, "A");
+    await run(open(destination));
+    await run(edit(66));
+    await fs.unlink(destination);
+    await run({type: "save", confirmOverwrite: () => assert.fail("unexpected conflict")});
+    assert.deepEqual((await read(destination)).cells[0].bytes, [66]);
+});
+
+test("explicit Save recreates a missing ANSI even without unsaved edits", async t => {
+    const {dir, run} = await fixture(t);
+    const destination = path.join(dir, "art.ans");
+    await fs.writeFile(destination, "A");
+    await run(open(destination));
+    await fs.unlink(destination);
+    await run({type: "save"});
+    assert.deepEqual((await read(destination)).cells[0].bytes, [65]);
+});
+
+for (const appeared of ["A", "C"]) {
+    test(`Save prompts if a new file containing ${appeared} appears while recreating a missing ANSI`, async t => {
+        let destination;
+        const {dir, run} = await fixture(t, {...fs, async link(...args) {
+            await fs.writeFile(destination, appeared, {flag: "wx"});
+            return fs.link(...args);
+        }});
+        destination = path.join(dir, "art.ans");
+        await fs.writeFile(destination, "A");
+        await run(open(destination));
+        await run(edit(66));
+        await fs.unlink(destination);
+        const result = await run({type: "save", confirmOverwrite: async () => "cancel"});
+        assert.equal(result.canceled, true);
+        assert.equal(await fs.readFile(destination, "utf8"), appeared);
+        assert.deepEqual(await fs.readdir(dir), ["art.ans"]);
+    });
+}
+
+test("Save does not stage a missing ANSI in a newly redirected folder", async t => {
+    let alias, second, resolving = 0;
+    const stages = [];
+    const {dir, run, session} = await fixture(t, {...fs, async realpath(directory) {
+        if (directory === alias && ++resolving === 3) {
+            await fs.unlink(alias);
+            await fs.symlink(second, alias);
+        }
+        return fs.realpath(directory);
+    }, async open(file, flags, mode) {
+        if (flags === "wx") stages.push(path.dirname(file));
+        return fs.open(file, flags, mode);
+    }});
+    const first = path.join(dir, "first");
+    second = path.join(dir, "second");
+    alias = path.join(dir, "alias");
+    await fs.mkdir(first);
+    await fs.mkdir(second);
+    await fs.symlink(first, alias);
+    await fs.writeFile(path.join(first, "art.ans"), "A");
+    await run(open(path.join(alias, "art.ans")));
+    await run(edit(66));
+    await fs.unlink(path.join(first, "art.ans"));
+    assert.equal((await session.dispatch({type: "save"})).error?.code, "ANSI_DESTINATION_CHANGED");
+    assert.deepEqual(stages, []);
+});
+
+test("Save accepts an identical sync replacement during the destination read", async t => {
+    let destination, identical, reads = 0;
+    const {dir, run} = await fixture(t, {...fs, async lstat(file) {
+        if (file === destination && ++reads === 2) await fs.rename(identical, destination);
+        return fs.lstat(file);
+    }});
+    destination = path.join(dir, "art.ans");
+    identical = path.join(dir, "synced.ans");
+    await fs.writeFile(destination, "A");
+    await fs.writeFile(identical, "A");
+    await run(open(destination));
+    await run(edit(66));
+    await run({type: "save", confirmOverwrite: () => assert.fail("unexpected conflict")});
+    assert.deepEqual((await read(destination)).cells[0].bytes, [66]);
+});
+
+test("Save accepts a byte-identical replacement while the new artwork is being staged", async t => {
+    let destination, identical;
+    const {dir, run} = await fixture(t, {...fs, async open(file, flags, mode) {
+        const handle = await fs.open(file, flags, mode);
+        if (flags !== "wx") return handle;
+        return {
+            writeFile: bytes => handle.writeFile(bytes),
+            close: () => handle.close(),
+            async sync() {
+                await handle.sync();
+                await fs.rename(identical, destination);
+            }
+        };
+    }});
+    destination = path.join(dir, "art.ans");
+    identical = path.join(dir, "synced.ans");
+    await fs.writeFile(destination, "A");
+    await fs.writeFile(identical, "A");
+    await run(open(destination));
+    await run(edit(66));
+    await run({type: "save", confirmOverwrite: () => assert.fail("unexpected conflict")});
+    assert.deepEqual((await read(destination)).cells[0].bytes, [66]);
+});
+
+test("canceling a save conflict during Close leaves the artwork open and dirty", async t => {
+    const {dir, run, session} = await fixture(t);
+    const destination = path.join(dir, "art.ans");
+    await fs.writeFile(destination, "A");
+    await run(open(destination));
+    await run(edit(66));
+    await fs.writeFile(destination, "C");
+    const result = await run({type: "close", confirm: async () => "save", confirmOverwrite: async () => "cancel"});
+    assert.equal(result.closed, false);
+    assert.equal(session.snapshot().dirty, true);
+    assert.equal(await fs.readFile(destination, "utf8"), "C");
+});
+
+for (const choice of ["overwrite", "saveAs", "cancel"]) {
+    test(`Save conflict: ${choice}`, async t => {
+        const {dir, run, session} = await fixture(t);
+        const destination = path.join(dir, "art.ans");
+        const copy = path.join(dir, "copy.ans");
+        await fs.writeFile(destination, "A");
+        await run(open(destination));
+        await run(edit(66));
+        await fs.writeFile(destination, "C");
+        const result = await run({type: "save", confirmOverwrite: async () => choice,
+            chooseDestination: async () => copy});
+        assert.equal(session.snapshot().dirty, choice === "cancel");
+        if (choice === "cancel") assert.equal(result.canceled, true);
+        if (choice === "saveAs") assert.equal(session.snapshot().savePath, copy);
+        if (choice !== "overwrite") assert.equal(await fs.readFile(destination, "utf8"), "C");
+        if (choice !== "cancel") assert.deepEqual((await read(result.path)).cells[0].bytes, [66]);
+    });
+}
+
+test("Save asks again if another version appears while the overwrite dialog is open", async t => {
+    const {dir, run, session} = await fixture(t);
+    const destination = path.join(dir, "art.ans");
+    await fs.writeFile(destination, "A");
+    await run(open(destination));
+    await run(edit(66));
+    await fs.writeFile(destination, "C");
+    let prompts = 0;
+    const result = await run({type: "save", confirmOverwrite: async () => {
+        if (++prompts === 1) {
+            await fs.writeFile(destination, "D");
+            return "overwrite";
+        }
+        return "cancel";
+    }});
+    assert.equal(prompts, 2);
+    assert.equal(result.canceled, true);
+    assert.equal(session.snapshot().dirty, true);
+    assert.equal(await fs.readFile(destination, "utf8"), "D");
 });
 
 test("Save As adopts the ANSI actually written even if the selected parent alias moves", async t => {

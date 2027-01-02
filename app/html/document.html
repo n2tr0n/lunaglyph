@@ -7,13 +7,7 @@
         <title>Untitled</title>
         <script>require("../controller.js");</script>
     </head>
-    <body>
-        <script>
-            const scheme = matchMedia("(prefers-color-scheme: dark)");
-            const updateTheme = () => document.body.classList.toggle("dark", scheme.matches);
-            scheme.addEventListener("change", updateTheme);
-            updateTheme();
-        </script>
+    <body class="dark">
         <div id = "sidebar"></div>
         <div id= "preview">
             <div id = "view_frame" class = "hidden"></div>

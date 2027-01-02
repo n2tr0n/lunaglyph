@@ -26,7 +26,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         const expected = supplementIdentityFor(bytes);
         return profile.lookup(bytes)?.unicode !== expected || !supplement.hasGlyph(expected);
     })) fail("RESOURCE_MISMATCH", "Supplement requires the verified Big5 pair identities");
-    let revision = 0;
+    let revision = 0, stairPreviewRevision = 0;
     const masks = new Map(), ramps = new Map();
     let display = {smoothAnsiArt: false, smoothText: true};
     const blinkCounts = new WeakMap();
@@ -230,10 +230,7 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         preview.getContext("2d").drawImage(base, 0, 0);
         return preview;
     }
-    function blockPreviewThumbnail(state, scale, colors, glyphMasks, mode, read, changes) {
-        if (mode.smoothAnsiArt) return thumbnail(state, scale, colors, new Map(), mode, read);
-        const preview = copyThumbnail(baseThumbnail(state, scale, colors, new Map(), mode));
-        const ctx = preview.getContext("2d");
+    function changedRowSpans(state, read, changes) {
         const rows = new Map();
         for (const index of changes.keys()) {
             const row = Math.floor(index / state.columns);
@@ -248,6 +245,13 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
                 span.right = Math.max(span.right, right);
             } else rows.set(row, {left, right});
         }
+        return rows;
+    }
+    function blockPreviewThumbnail(state, scale, colors, glyphMasks, mode, read, changes) {
+        if (mode.smoothAnsiArt) return thumbnail(state, scale, colors, new Map(), mode, read);
+        const preview = copyThumbnail(baseThumbnail(state, scale, colors, new Map(), mode));
+        const ctx = preview.getContext("2d");
+        const rows = changedRowSpans(state, read, changes);
         // Include the nearest samples on both sides to cover rounding at a
         // cell boundary, and include the clamped sample at the far edge.
         const sampleBoundary = pixel => Math.ceil(pixel / scale - 0.5);
@@ -291,23 +295,53 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
         for (const [index, cell] of changes) count += Number(cell.blink) - Number(state.cells[index].blink);
         return count > 0;
     }
-    async function renderArtwork(state, textBase, changes) {
-        const requested = ++revision;
+    async function renderArtwork(state, textBase, changes, stairPreview = false, baseRender) {
+        const requested = stairPreview ? ++stairPreviewRevision : ++revision;
         const mode = display;
         state = captureState(state, profile);
         validateRendering(state.rendering);
         // Yield before painting so superseded requests cannot publish stale canvases.
         await Promise.resolve();
-        if (requested !== revision) fail("STALE_RENDER", "A newer render superseded this revision");
+        if (requested !== (stairPreview ? stairPreviewRevision : revision)) fail("STALE_RENDER", "A newer render superseded this revision");
         const r = state.rendering, width = state.columns * 10, height = state.rows * 20;
         const colors = colorsFor(r);
         const read = changes && (index => changes.get(index) ?? state.cells[index]);
         const hasBlink = changes ? previewHasBlink(state, changes) : state.cells.some(cell => cell.blink);
         const lazy = state.cells.length > EAGER_CELLS || (state.rows > 300 && height * 260 / width > 2600);
-        const artwork = {revision: requested, ...(changes ? {} : {state}), width, height, hasBlink, bandRows: lazy ? BAND_ROWS : EAGER_BAND_ROWS};
+        const artwork = {revision: requested, ...(changes ? {} : {state}), width, height, hasBlink, displayMode: mode, bandRows: lazy ? BAND_ROWS : EAGER_BAND_ROWS};
         if (lazy) {
             artwork.previewScale = Math.max(width / 260, height / 2600);
             artwork.paintBand = row => paintBand(state, row, Math.min(BAND_ROWS, state.rows - row), colors, hasBlink, mode, 0, state.columns, read);
+        }
+        if (stairPreview && !lazy && baseRender?.state === state && baseRender.displayMode === mode && baseRender.canvases &&
+            baseRender.hasBlink === hasBlink) {
+            const changedRows = changedRowSpans(state, read, changes);
+            let rows = changedRows;
+            if (mode.smoothAnsiArt) {
+                rows = new Map();
+                // Smoothing joins can reach adjacent rows and nearby
+                // glyphs in the same row. Repaint those rows in full.
+                for (const row of changedRows.keys()) {
+                    for (let y = Math.max(0, row - 1); y < Math.min(state.rows, row + 2); y++) {
+                        rows.set(y, {left: 0, right: state.columns});
+                    }
+                }
+            }
+            const canvases = [...baseRender.canvases], hiddenCanvases = hasBlink ? [...baseRender.hiddenCanvases] : null;
+            const copied = new Set();
+            for (const [row, {left, right}] of rows) {
+                const band = Math.floor(row / artwork.bandRows);
+                if (!copied.has(band)) {
+                    canvases[band] = copyThumbnail(canvases[band]);
+                    if (hasBlink) hiddenCanvases[band] = copyThumbnail(hiddenCanvases[band]);
+                    copied.add(band);
+                }
+                const {visible, hidden} = paintBand(state, row, 1, colors, hasBlink, mode, left, right, read);
+                const y = (row % artwork.bandRows) * 20;
+                canvases[band].getContext("2d").drawImage(visible, left * 10, y);
+                if (hasBlink) hiddenCanvases[band].getContext("2d").drawImage(hidden, left * 10, y);
+            }
+            return {...artwork, canvases, hiddenCanvases};
         }
         function full() {
             const canvases = [], hiddenCanvases = hasBlink ? [] : null;
@@ -402,8 +436,14 @@ function createRenderer({profile, font, supplement, observedGlyphFonts, geometry
     return Object.freeze({
         render: (state, textBase) => renderArtwork(state, textBase),
         renderBlockPreview: (base, changes) => renderArtwork(base, undefined, changes),
+        renderStairPreview: (base, changes, baseRender) => renderArtwork(base, undefined, changes, true, baseRender),
         setDisplay: ({smoothAnsiArt, smoothText}) => { display = {smoothAnsiArt, smoothText}; },
-        exportPng, glyphStatus, renderGlyph
+        exportPng, glyphStatus, renderGlyph,
+        glyphMask(bytes, rendering) {
+            if (!glyphStatus(bytes).available) return null;
+            validateRendering(rendering);
+            return maskFor(profile.lookup(bytes), rendering, bytes, display.smoothText).slice();
+        }
     });
 }
 module.exports = {createRenderer};

@@ -135,6 +135,8 @@ function createPreview({layer, outline, showArtwork, viewport}) {
         }
     }
     return {update, refreshViewport(top, bottom) { refreshBands?.(top, bottom); },
+        showStairPath(render) { install(render || committed); },
+        committedArtwork() { return committed; },
         setBlinkPhase(visible) { floating.dataset.phase = visible ? "visible" : "hidden"; },
         commit(render, status) { committed = render; update(status); }, dispose() { floating.remove(); spills.remove(); contour.remove(); }};
 }

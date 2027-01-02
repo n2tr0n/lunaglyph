@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
     }
     const before = await snapshot();
     if (['all', 'layout'].includes(check)) {
-         const pagerPositions = () => js(`['[data-bank-previous]','[data-bank-next]','[data-browse-favorites]']
+         const pagerPositions = () => js(`['[data-bank-previous]','[data-bank-next]','[data-browse-chooser]','[data-browse-favorites]']
              .map(selector=>document.querySelector(selector)?.getBoundingClientRect().left ?? null)`);
          await click('[data-bank-slot="0"] [data-slot-label]');
          await change('[data-bank-group]', 'all');
@@ -79,8 +79,9 @@ app.whenReady().then(async () => {
          const positions = await pagerPositions();
          await change('[data-bank-page-input]', '10');
          assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), '10');
-         assert.ok(positions.every(Number.isFinite), 'all three controls are visible');
-         assert.deepEqual(await pagerPositions(), positions, 'bank digit count does not move the arrows or Favorites');
+         assert.ok(positions.every(Number.isFinite), 'the arrows, Chooser and Favorites are visible');
+         assert.ok(positions[1] < positions[2] && positions[2] < positions[3], 'Chooser sits between the pager and Favorites');
+         assert.deepEqual(await pagerPositions(), positions, 'bank digit count does not move the arrows or buttons');
          const arrowAlignment = await js(`['[data-bank-previous]','[data-bank-next]']
              .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundPositionX)`);
          assert.deepEqual(arrowAlignment, ['100%', '0%'], 'arrow icons sit on the inner edges of their click areas');
@@ -118,29 +119,7 @@ app.whenReady().then(async () => {
                 fs.writeFileSync(path.join(directory, `select-${width}.png`), (await win.webContents.capturePage(rect)).toPNG());
             }
         }
-        for (const dark of [false, true]) {
-            await js(`document.body.classList.toggle('dark',${dark});true`);
-            await frame();
-            assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
-            if (!dark) {
-                const contrasts=await js(`(()=>{
-                    const channels=s=>s.match(/[\\d.]+/g).map(Number);
-                    const background=channels(getComputedStyle(document.getElementById('toolbar')).backgroundColor);
-                    const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
-                    return ['[data-slot-label]','[data-bank-page-input]','[data-bank-page-total]'].map(selector=>{
-                        const fg=channels(getComputedStyle(document.querySelector(selector)).color),alpha=fg[3]??1;
-                        const actual=fg.slice(0,3).map((v,i)=>v*alpha+background[i]*(1-alpha));
-                        const a=luminance(actual),b=luminance(background);
-                        return {selector,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
-                    });
-                })()`);
-                for (const item of contrasts) assert.ok(item.contrast>=3, `compact light-theme ${item.selector} stays readable: ${item.contrast}`);
-            }
-            if (process.env.MOEB5_SELECT_ARTIFACTS) {
-                const rect=await js("(()=>{const r=document.getElementById('toolbar').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
-                fs.writeFileSync(path.join(path.resolve(process.env.MOEB5_SELECT_ARTIFACTS), `select-${dark?'dark':'light'}.png`), (await win.webContents.capturePage(rect)).toPNG());
-            }
-        }
+        assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
         win.webContents.setZoomFactor(1.5); await frame();
          const zoomLayout = await js(`Object.fromEntries(
              ['#big5-panel','.big5-bank-strip','.big5-bank-slots','.big5-bank-controls'].map(selector=>{
@@ -160,7 +139,7 @@ app.whenReady().then(async () => {
                 assert.equal(result.height, ['fill','eyedropper','freehand','draw-colorize','line','rectangle','ellipse'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
             }
         }
-        console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');
+        console.log('PASS: compact Select/Text native layout, narrow widths and 150% zoom');
     }
     if (['all', 'chooser'].includes(check)) {
          const favorites = '[data-browse-favorites]';
@@ -179,7 +158,25 @@ app.whenReady().then(async () => {
          assert.deepEqual(await favoritesState(), {manager:true, picker:false, tool:'freehand'});
          await click('[data-personal-close]');
          await js(`require(${JSON.stringify(path.resolve('test/electron/tool-controls.js'))}).selectTool('select', {idle:()=>${controller}.then(ui=>ui.idle())})`);
-         assert.equal(await js("document.querySelector('[data-chooser-open]') === null"), true, 'obsolete chooser button removed');
+         const chooserButton = '[data-browse-chooser]';
+         const pickedKey = () => js("document.querySelector('[data-grid-entry].chosen')?.dataset.key ?? null");
+         const toolbarKey = () => js("document.querySelector('[data-glyph].chosen')?.dataset.key ?? null");
+         await change('[data-bank-page-input]', '10');
+         const availableKeys = await js("[...document.querySelectorAll('[data-glyph]:not([disabled])')].map(glyph=>glyph.dataset.key)");
+         assert.ok(availableKeys.length >= 2);
+         assert.equal(await toolbarKey(), null, 'the new bank row has no selected glyph');
+         await click(chooserButton);
+         assert.equal(await pickedKey(), availableKeys[0], 'Chooser highlights the first available glyph on the current bank row');
+         await click('[data-chooser-cancel]');
+         assert.equal(await toolbarKey(), null, 'cancel does not select the fallback glyph in the toolbar');
+         assert.equal(await js("document.querySelector('[data-bank-page-input]').value"), '10');
+         await click(chooserButton);
+         await click(`[data-grid-entry][data-key="${availableKeys[1]}"]`);
+         await click(chooserButton);
+         assert.equal(await pickedKey(), availableKeys[1], 'Chooser highlights the current selection instead of the first glyph');
+         await click('[data-chooser-cancel]');
+         assert.equal(await toolbarKey(), availableKeys[1]);
+         await change('[data-bank-page-input]', '1');
         await click('[data-bank-slot="0"] [data-slot-label]');
         assert.equal(await js("document.querySelector('[data-bank-group]').disabled"), false, 'collection selector is usable inside chooser');
         assert.equal(await js("document.getElementById('big5-personal-manage').closest('[data-chooser]') !== null"), true, 'management entry belongs inside chooser');
@@ -209,8 +206,12 @@ app.whenReady().then(async () => {
         await click('[data-grid-entry][data-key="20"]');
         await click('[data-bank-slot="0"] [data-slot-label]');
         await js(`require(${JSON.stringify(path.resolve('test/electron/chooser-controls.js'))}).toggleFavourite('20');true`); await idle();
-        await click('[data-chooser-cancel]');
-        assert.equal(await js("document.querySelectorAll('[data-empty-slot]').length"), 12);
+         await click('[data-chooser-cancel]');
+         assert.equal(await js("document.querySelectorAll('[data-empty-slot]').length"), 12);
+         await click(chooserButton);
+         assert.equal(await js("document.querySelector('[data-bank-group]').value"), 'personal:favourites', 'Chooser stays on an empty Favorites bank');
+         assert.equal(await pickedKey(), null);
+         await click('[data-chooser-cancel]');
         await click('[data-bank-slot="0"] [data-slot-label]');
         assert.equal(await js("document.querySelector('[data-chooser]').hidden"), false, 'empty labels preserve chooser access');
         await click('[data-chooser-cancel]');

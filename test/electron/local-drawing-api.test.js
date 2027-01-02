@@ -111,6 +111,46 @@ test("stdio launches an editor whose artwork is readable and has shared undo his
     await call("draw", {actions: [{type: "text", x: 0, y: 0, text: "A"}, {type: "text", x: 2, y: 0, text: "B"}]});
     const drawn = await call("canvas", region);
     assert.deepEqual(drawn.units.map(unit => unit.bytes), [[65], [32], [66]]);
+
+    const displayItems = ["ptt_style", "smooth_ansi_art", "smooth_artwork_text"];
+    async function displayChecks() {
+        const {menus} = await call("controls");
+        return displayItems.map(id => menus.find(item => item.id === id).checked);
+    }
+    const displayBefore = await displayChecks();
+    assert.deepEqual(displayBefore, [false, false, true]);
+    const actions = [
+        ["ptt_style", "pttStyle", [true, true, true]],
+        ["smooth_ansi_art", "smoothAnsiArt", [false, false, true]],
+        ["smooth_artwork_text", "smoothText", [false, false, false]]
+    ];
+    for (const [id, expectedOption, checks] of actions) {
+        const {action, option, disabled} = inventory.menus.find(item => item.id === id);
+        assert.equal(disabled, false);
+        assert.equal(action, "setArtworkDisplay");
+        assert.equal(option, expectedOption);
+        const result = await call("editor", {action, option});
+        assert.equal(result.changed, false);
+        assert.deepEqual(await displayChecks(), checks);
+    }
+    await call("editor", {action: "setArtworkDisplay", option: "unknown"}, "INVALID_COMMAND");
+    await call("editor", {action: "setArtworkDisplay", option: "smoothText"});
+    assert.deepEqual(await displayChecks(), displayBefore);
+    const afterDisplay = await call("canvas", region);
+    assert.deepEqual(afterDisplay.units, drawn.units);
+    for (const key of ["dirty", "canUndo", "canRedo"]) assert.equal(afterDisplay[key], drawn[key]);
+
+    const favoritesMenu = inventory.menus.find(item => item.id === "open_favorites_manager");
+    assert.equal(favoritesMenu.desktopOnly, true);
+    assert.equal(favoritesMenu.action, undefined);
+    const favorites = (await call("controls")).controls.find(item => item.label === "Open Favorites Manager (Ctrl+F)");
+    assert.ok(favorites);
+    await call("controls", {id: favorites.id});
+    const manager = (await call("controls")).controls;
+    assert.ok(manager.some(item => item.label === "+ New favorite"));
+    await call("controls", {id: manager.find(item => item.label === "Close").id});
+    assert.ok(!(await call("controls")).controls.some(item => item.label === "+ New favorite"));
+
     const fillTool = inventory.controls.find(control => control.name === "big5-tool-fill");
     await call("controls", {id: fillTool.id});
     const refused = await request("tools/call", {name: "draw", arguments: {actions: [

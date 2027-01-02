@@ -13,7 +13,7 @@ header {
     justify-content: space-between;
     gap: 16px;
     padding: 16px 24px;
-    background: light-dark(#e3e8ef, var(--dark-view-color));
+    background: var(--dark-view-color);
 }
 
 h1 {

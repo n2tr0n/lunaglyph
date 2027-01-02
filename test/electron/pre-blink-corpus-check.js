@@ -6,7 +6,7 @@ const {assessCorpus} = require("../../scripts/big5-corpus");
 const {verifySnapshot} = require("../../scripts/big5-compare");
 const {importAnsi} = require("../../app/big5/import");
 const {parseJson,readBounded,hash} = require("../../app/big5/util");
-const electron45Approval = require("./fixtures/approved-electron-45.8.2.json");
+const electron45Approval = require("./fixtures/approved-electron-45.8.3.json");
 
 // The approved runtime update replaces only the reviewed pixel hashes.
 // The original manifest still defines inputs, geometry and exclusions.
@@ -61,11 +61,15 @@ async function verify({acceptancePath, manifestPath=path.resolve(".local-corpus/
             } else {
                 assert.deepEqual(row.diagnostics,prior.diagnostics);
                 const bytes=await readBounded(row.candidatePath,16*1024*1024),png=UPNG.decode(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
-                verifySnapshot(new Uint8Array(UPNG.toRGBA8(png)[0]), row, {
-                    ...prior,
-                    runtimeFingerprint: electron45Approval.runtimeFingerprint,
-                    rgbaHash: electron45Approval.rgbaSha256ById[row.id]
-                });
+                try {
+                    verifySnapshot(new Uint8Array(UPNG.toRGBA8(png)[0]), row, {
+                        ...prior,
+                        runtimeFingerprint: electron45Approval.runtimeFingerprint,
+                        rgbaHash: electron45Approval.rgbaSha256ById[row.id]
+                    });
+                } catch (cause) {
+                    throw new Error(`${row.id}: ${cause.message} (${row.candidatePath})`, {cause});
+                }
                 row.visualStatus="reviewed-exact-match";
             }
         }

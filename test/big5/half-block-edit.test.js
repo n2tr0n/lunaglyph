@@ -4,6 +4,7 @@ const {test} = require("node:test");
 const {createBlank} = require("../../app/big5/model");
 const {createEditorSnapshot} = require("../../app/big5/edit-cursor");
 const {createProfile} = require("../../app/big5/profile");
+const {PTT_DRAWING_GEOMETRY} = require("../../app/big5/geometry");
 const {profile, profileData, rendering} = require("./helpers");
 let api = {};
 try { api = require("../../app/big5/half-block-edit"); }
@@ -13,7 +14,92 @@ function work(base, color, p) {
     assert.equal(typeof api.createHalfBlockWork, "function", "Half Block planner API is not implemented");
     return api.createHalfBlockWork(base, color, p);
 }
+test("overwrite covers an isolated ASCII cell and a complete adjoining Big5 glyph", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const state = structuredClone(blank(p, 3).state);
+    state.cells[0] = {...state.cells[0], bytes: [65], bg: 1};
+    state.cells[1] = {...state.cells[1], bytes: [0xa4, 0x40], bg: 2};
+    state.cells[2] = {...state.cells[2], bytes: null, owner: 1, bg: 3};
+    const snapshot = createEditorSnapshot(state, {}, p);
+    const target = {x: 0, hy: 1};
+    assert.equal(api.previewHalfBlock(api.createHalfBlockWork(snapshot, 4, p), target).reason, "PROTECTED_CONTENT");
+    const enabled = api.createHalfBlockWork(snapshot, 4, p, undefined, undefined, true);
+    const preview = api.previewHalfBlock(enabled, target);
+    const result = api.planHalfBlockBatch(enabled, [target]);
+    assert.equal(result.changed, true);
+    assert.deepEqual(preview, result.outcomes[0]);
+    assert.deepEqual(result.snapshot.state.cells[2], {...state.cells[2], bytes: [32], owner: 2});
+    assert.deepEqual(result.snapshot.state.cells.map(cell => cell.bg), [1, 2, 3]);
+    assert.equal(result.snapshot.state.cells[0].fg, 4);
+});
+test("overwrite can pair the last column inward without touching the next row", () => {
+    const p = profile();
+    const state = structuredClone(createBlank({columns: 3, rows: 2, profile: p, rendering: rendering()}));
+    state.cells[2].bytes = [65];
+    state.cells[3].bytes = [66];
+    const snapshot = createEditorSnapshot(state, {}, p);
+    const work = api.createHalfBlockWork(snapshot, 4, p, undefined, undefined, true);
+    const result = api.planHalfBlockBatch(work, [{x: 2, hy: 1}]);
+    assert.equal(result.changed, true);
+    assert.equal(result.snapshot.state.cells[2].owner, 1);
+    assert.equal(result.snapshot.state.cells[2].fg, 4);
+    assert.deepEqual(result.snapshot.state.cells.slice(3), snapshot.state.cells.slice(3));
+});
 const targets = mask => [0, 1, 2, 3].filter(q => mask & (1 << q)).map(q => ({x: q % 2, hy: q >> 1}));
+test("stair steps follow the pointer and reverse colours for the opposite edge", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    for (const [edge, target, glyph, channel, colors] of [
+        ["bottom", {x: 0, hy: 1, pixelX: 0, pixelY: 15}, "▂", "fg", [4, 4]],
+        ["top", {x: 0, hy: 0, pixelX: 0, pixelY: 4}, "▆", "bg", [4, 4]],
+        ["left", {x: 0, hy: 0, pixelX: 5, pixelY: 0}, "▍", "fg", [4, 7]],
+        ["right", {x: 1, hy: 0, pixelX: 3, pixelY: 0}, "▊", "bg", [0, 4]],
+    ]) {
+        const work = api.createHalfBlockWork(base, 4, p, {edge, step: false});
+        const preview = api.previewHalfBlock(work, target);
+        const result = api.planHalfBlockBatch(work, [target]);
+        assert.deepEqual(preview, result.outcomes[0]);
+        const [left, right] = result.snapshot.state.cells;
+        assert.equal(p.lookup(left.bytes).unicode, glyph);
+        assert.deepEqual([left[channel], right[channel]], colors);
+    }
+});
+test("H Half Block Step can paint just one column of a Big5 pair", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    const work = api.createHalfBlockWork(base, 4, p, {edge: "bottom", step: true});
+    const result = api.planHalfBlockBatch(work, [{x: 1, hy: 1, pixelX: 0, pixelY: 15}]);
+    assert.equal(result.outcomes[0].status, "exact");
+    assert.equal(result.snapshot.state.cells[0].fg, 0);
+    assert.equal(result.snapshot.state.cells[0].bg, 0);
+    assert.equal(result.snapshot.state.cells[1].fg, 4);
+});
+test("V Half Block Step can paint an exact upper-left quarter in either geometry", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const base = blank(p);
+    for (const geometryVersion of [base.state.rendering.geometryVersion, PTT_DRAWING_GEOMETRY]) {
+        const state = {...base.state, rendering: {...base.state.rendering, geometryVersion}};
+        const snapshot = createEditorSnapshot(state, {}, p);
+        const work = api.createHalfBlockWork(snapshot, 4, p, {edge: "left", step: true});
+        const result = api.planHalfBlockBatch(work, [{x: 0, hy: 0, pixelX: 9, pixelY: 0}]);
+        assert.equal(result.outcomes[0].status, "exact");
+        const [left, right] = result.snapshot.state.cells;
+        assert.equal(p.lookup(left.bytes).unicode, "▄");
+        assert.deepEqual([left.fg, left.bg, right.fg, right.bg], [0, 4, 0, 0]);
+    }
+});
+test("H Stair Step protects a typed fullwidth overline", () => {
+    const p = createProfile(require("../../app/big5/data/ruby-uao-v1.json"));
+    const state = structuredClone(blank(p).state);
+    state.cells[0].bytes = [0xa1, 0xc3];
+    state.cells[1].bytes = null;
+    state.cells[1].owner = 0;
+    const snapshot = createEditorSnapshot(state, {}, p);
+    const work = api.createHalfBlockWork(snapshot, 4, p, {edge: "top", step: false});
+    const result = api.planHalfBlockBatch(work, [{x: 0, hy: 0, pixelX: 0, pixelY: 0}]);
+    assert.equal(result.outcomes[0].reason, "PROTECTED_CONTENT");
+    assert.deepEqual(result.snapshot, snapshot);
+});
 function pixels(snapshot, p, owner = 0, hidden = false) {
     const cells = snapshot.state.cells, entry = p.lookup(cells[owner].bytes);
     const cp = entry.unicode.codePointAt(0);
@@ -71,8 +157,10 @@ function matrix(p) {
 }
 test("every subset/color/BG/Blink combination preserves both phases and uniform tips", () => matrix(profile()));
 test("full shipped repertoire obeys every subset/colour/BG/Blink constraint", () => matrix(createProfile(require('../../app/big5/data/ruby-uao-v1.json'))));
-test("mandatory configured active repertoire obeys every subset/colour/BG/Blink constraint", {skip: !process.env.MOEB5_LOCAL_CONFIG && 'Optional local config; mandatory in configured runs'}, async () => {
-    const {profile:p}=await require('../../app/big5/profile-config').loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG);matrix(p);
+test("active repertoire obeys every subset/colour/BG/Blink constraint", async () => {
+    const configPath = process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/private-slots-default-config.json';
+    const {profile: activeProfile} = await require('../../app/big5/profile-config').loadLocalConfig(configPath);
+    matrix(activeProfile);
 });
 test("source aliases and unconstrained attributes survive deterministic solving", () => {
     const data = profileData(); data.pairs.fefe = "▄";

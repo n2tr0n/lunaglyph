@@ -50,6 +50,8 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -65,14 +67,32 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y rpm rpm2cpio cpio fakeroot \
-            xvfb xauth libgtk-3-0t64 libasound2t64
-      - name: Install, audit and test
+            xvfb xauth libgtk-3-0t64 libasound2t64 x11-utils libxtst6 python3
+      - name: Install, audit and run the core tests
         run: |
           npm ci
           npm audit --package-lock-only --audit-level=high
           # The existing core tests create fixtures under this directory.
           mkdir -p /tmp/opencode
           npm run test:big5
+      - name: Test the drawing API with Electron's sandbox enabled
+        shell: bash
+        run: |
+          # Electron downloads lazily, so install the pinned runtime before setting up its helper.
+          node_modules/.bin/install-electron
+          sandbox=node_modules/electron/dist/chrome-sandbox
+          original_owner=$(stat -c '%u:%g' "$sandbox")
+          original_mode=$(stat -c '%a' "$sandbox")
+
+          restore_sandbox() {
+            sudo chown "$original_owner" "$sandbox"
+            sudo chmod "$original_mode" "$sandbox"
+          }
+          trap restore_sandbox EXIT
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+          test "$(stat -c '%u:%g:%a' "$sandbox")" = '0:0:4755'
+          npm run test:local-drawing-api
       - name: Build and check the Linux packages
         shell: bash
         run: |
@@ -101,6 +121,17 @@ jobs:
             bash scripts/headless-run.sh node scripts/smoke-local-drawing.js \
               --exe "$executable" --cwd "$scratch/smoke cwd" -- "--user-data-dir=$profile" --no-sandbox --mcp
           done
+      - id: checksums
+        name: Record the tested Linux package checksums
+        shell: bash
+        working-directory: dist
+        run: |
+          base="LunaGlyph-$VERSION-Linux-x64"
+          {
+            echo 'checksums<<EOF'
+            sha256sum -- "$base.AppImage" "$base.deb" "$base.rpm"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: packages-linux
@@ -117,6 +148,8 @@ jobs:
     needs: version
     runs-on: windows-2025
     timeout-minutes: 30
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -191,6 +224,18 @@ jobs:
           } finally {
             if (!$portableProcess.HasExited) { Stop-Process -Id $portableProcess.Id -Force }
           }
+      - id: checksums
+        name: Record the tested Windows package checksums
+        shell: pwsh
+        working-directory: dist
+        run: |
+          $base = "LunaGlyph-${env:VERSION}-Windows-x64"
+          'checksums<<EOF' >> $env:GITHUB_OUTPUT
+          foreach ($name in "${base}-Setup.exe", "${base}-Portable.zip") {
+            $digest = (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $name" >> $env:GITHUB_OUTPUT
+          }
+          'EOF' >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: packages-windows
@@ -206,6 +251,8 @@ jobs:
     needs: version
     runs-on: macos-15-intel
     timeout-minutes: 30
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -224,6 +271,13 @@ jobs:
           npm ci
           npm run build-mac -- --universal --publish never
           bash scripts/smoke-release-dmg.sh "dist/LunaGlyph-$VERSION-macOS-universal.dmg" x86_64
+      - id: checksums
+        name: Record the tested macOS package checksum
+        shell: bash
+        working-directory: dist
+        run: |
+          checksum=$(shasum -a 256 "LunaGlyph-$VERSION-macOS-universal.dmg")
+          printf 'checksums=%s\n' "$checksum" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: packages-macos
@@ -254,9 +308,14 @@ jobs:
           name: packages-macos
           path: dist
       - shell: bash
-        run: bash scripts/smoke-release-dmg.sh "dist/LunaGlyph-$VERSION-macOS-universal.dmg" arm64
+        env:
+          DMG_CHECKSUM: ${{ needs.macos.outputs.checksums }}
+        run: |
+          (cd dist && printf '%s\n' "$DMG_CHECKSUM" | shasum -a 256 -c -)
+          bash scripts/smoke-release-dmg.sh "dist/LunaGlyph-$VERSION-macOS-universal.dmg" arm64
 
   review:
+    if: ${{ needs.version.outputs.kind == 'rehearsal' }}
     needs: [version, linux, windows, macos, macos-arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -269,9 +328,14 @@ jobs:
           pattern: packages-*
           path: review
           merge-multiple: true
-      - name: Check the six filenames and write checksums
+      - name: Verify the six packages against the build checksums
         shell: bash
         working-directory: review
+        env:
+          BUILD_SHA256SUMS: |
+            ${{ needs.linux.outputs.checksums }}
+            ${{ needs.windows.outputs.checksums }}
+            ${{ needs.macos.outputs.checksums }}
         run: |
           prefix="LunaGlyph-$VERSION"
           files=(
@@ -285,13 +349,67 @@ jobs:
           diff -u <(printf '%s\n' "${files[@]}" | LC_ALL=C sort) \
             <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
           for file in "${files[@]}"; do test -f "$file" && test -s "$file" || exit 1; done
-          sha256sum -- "${files[@]}" | tee SHA256SUMS
-          printf 'Source: `%s` (%s)\n' "$SOURCE_COMMIT" "$GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          # Windows job outputs can contain CRLF line endings.
+          diff -u --label 'Build checksums' --label 'Rehearsal checksums' \
+            <(printf '%s' "$BUILD_SHA256SUMS" | sed 's/\r$//') SHA256SUMS
+          {
+            printf '**All six packages verified.**\n\n'
+            printf 'Source: `%s` (%s)\n\n' "$SOURCE_COMMIT" "$GITHUB_REF"
+            printf '| Package | Bytes | SHA-256 |\n| --- | ---: | --- |\n'
+            while read -r digest file; do
+              printf '| %s | %s | `%s` |\n' "$file" "$(stat -c '%s' -- "$file")" "$digest"
+            done < SHA256SUMS
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: ${{ needs.version.outputs.kind }}-review-${{ env.VERSION }}
+          name: rehearsal-review-${{ env.VERSION }}
           path: review/
           if-no-files-found: error
           overwrite: true
           retention-days: 7
           compression-level: 0
+
+  prepare-release:
+    name: Prepare draft release
+    if: ${{ github.ref_type == 'tag' && !github.event.deleted && needs.version.outputs.kind == 'release' }}
+    needs: [version, linux, windows, macos, macos-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: lunaglyph-draft-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: packages-*
+          path: ${{ runner.temp }}/release-packages
+      - name: Upload and verify the draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_SHA256SUMS: |
+            ${{ needs.linux.outputs.checksums }}
+            ${{ needs.windows.outputs.checksums }}
+            ${{ needs.macos.outputs.checksums }}
+        run: node scripts/prepare-release.js "$RUNNER_TEMP/release-packages" SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('SHA256SUMS') != '' }}
+        with:
+          name: release-checksums-${{ env.VERSION }}
+          path: SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

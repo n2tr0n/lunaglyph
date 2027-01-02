@@ -2,13 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const {loadLocalConfig} = require("../../app/big5/profile-config");
-const {importAnsi} = require("../../app/big5/import");
-const {unitAt} = require("../../app/big5/model");
-const {rendering} = require("./helpers");
+const {loadLocalConfig} = require("../../../app/big5/profile-config");
+const {importAnsi} = require("../../../app/big5/import");
+const {unitAt} = require("../../../app/big5/model");
+const {rendering} = require("../helpers");
 
-test("authentic ordinary and split fixtures retain inventory identities, source hashes and grid", {skip: !process.env.MOEB5_LOCAL_CONFIG && "local fixtures not requested; set MOEB5_LOCAL_CONFIG for mandatory local verification"}, async () => {
-    const config = await loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG);
+test("authentic ordinary and split fixtures retain inventory identities, source hashes and grid", async () => {
+    const configPath = process.env.MOEB5_LOCAL_CONFIG || "app/big5/data/private-slots-default-config.json";
+    const config = await loadLocalConfig(configPath);
     const manifest = JSON.parse(await fs.readFile(path.resolve(".local-corpus/intake-manifest.json"), "utf8"));
     for (const id of ["B5-0021", "B5-0012"]) {
         const record = manifest.files.find(f => f.sample_id === id);

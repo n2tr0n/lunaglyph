@@ -275,17 +275,27 @@ exports.run = async ({scratch}) => {
     const beforeConflict = snap(), goodBytes = fs.readFileSync(file), external = Buffer.from('External ANSI edit');
     fs.writeFileSync(file, external);
     try {
-        const conflict = await ui.handleCommand({type: 'save'});
-        assert.equal(conflict.ok, false); assert.equal(conflict.error.code, 'ANSI_DESTINATION_CHANGED');
+        const saving = ui.handleCommand({type: 'save'});
+        const dialog = await Promise.race([
+            saving.then(() => null),
+            (async () => {
+                while (!$('big5-save-conflict')?.open) await frames();
+                return $('big5-save-conflict');
+            })()
+        ]);
+        assert.ok(dialog, 'Save opens the overwrite dialog');
+        assert.match(dialog.textContent, new RegExp(`“${path.basename(file)}” changed since you last opened, or saved it\\.`));
+        assert.equal(document.activeElement.textContent, 'Cancel');
+        dialog.querySelector('button[value=cancel]').click();
+        assert.equal((await saving).canceled, true);
         assert.deepEqual(fs.readFileSync(file), external);
         assert.deepEqual(snap(), beforeConflict);
         assert.equal(save.textContent, 'Unsaved');
-        assert.match($('big5-notification-list').textContent, /ANSI_DESTINATION_CHANGED/);
     } finally { fs.writeFileSync(file, goodBytes); }
     assert.equal((await ui.handleCommand({type: 'close'})).closed, false);
     await ui.idle();
     assert.equal(strip.isConnected, true); assert.equal(save.textContent, 'Unsaved');
     assert.deepEqual(snap(), beforeConflict);
-    console.log('PASS single window-owned status strip across ANSI activations / disk-conflict refusal / canceled Close');
+    console.log('PASS single window-owned status strip across ANSI activations / canceled Overwrite / canceled Close');
     return 'PASS compact status production';
 };

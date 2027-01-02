@@ -9,6 +9,26 @@ function catalog(p = profile(), glyphStatus = () => ({available: true, reason: n
     return banks.createCharacterCatalog({profile: p, glyphStatus});
 }
 
+test("picker types expose shared Han forms and previously hidden symbols", () => {
+    const {chooserGroups} = catalog(createProfile(require("../../app/big5/data/ruby-uao-v1.json")));
+    for (const [id, characters] of Object.entries({
+        traditional: "學國山", simplified: "学国山", kanji: "峠働学山",
+        cantonese: "嘅冇佢", hokkien: "袂毋佮", hakka: "佢係恁毋", "han-shapes": "口田井川",
+        greek: "αΩ", cyrillic: "ЖЯ", "accented-latin": "éü", numbers: "①⑴㈠Ⅳ",
+        radicals: "⺀⺗", bopomofo: "ㄅˊˇˋ˙"
+    })) {
+        const glyphs = new Set((chooserGroups[id] ?? []).map(entry => entry.unicode));
+        for (const glyph of characters) assert.ok(glyphs.has(glyph), `${id} contains ${glyph}`);
+    }
+    assert.ok(!chooserGroups.other.some(entry => "αЖé①⺗".includes(entry.unicode)));
+    assert.ok(!chooserGroups.han.some(entry => entry.unicode === "𠊎"));
+    assert.ok(chooserGroups.han.some(entry => entry.unicode === "〇"));
+    for (const type of ["simplified", "kanji"]) {
+        const aliases = chooserGroups[type].filter(entry => entry.unicode === "学").map(entry => entry.key);
+        assert.deepEqual(aliases, ["88d4", "9261"]);
+    }
+});
+
 test("enumeration retains aliases, ASCII widths and frozen byte identities without changing fingerprints", () => {
     const data = profileData(), p = createProfile(data), fingerprint = p.fingerprint;
     assert.equal(typeof p.entries, "function", "profile must enumerate encoded identities");

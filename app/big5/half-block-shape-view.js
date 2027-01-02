@@ -54,7 +54,8 @@ function createHalfBlockShapeView({layer, statusRoot, columns, viewport}) {
             marks.get(hy).push(o);
             if (o.status === "refused") reasons.add(o.reason);
         }
-        const labels = {PROTECTED_CONTENT: 'protected text or unsupported shape', PAIR_EDGE: 'no complete pair at edge', NOT_REPRESENTABLE: 'cannot preserve artwork in both Blink phases', BLOCK_UNAVAILABLE: 'active resources lack half/full blocks'};
+        const labels = {PROTECTED_CONTENT: 'protected text or unsupported shape', PAIR_EDGE: 'no complete pair at edge',
+            PAIR_CONFLICT: 'overlaps another replacement in this shape', NOT_REPRESENTABLE: 'cannot preserve artwork in both Blink phases', BLOCK_UNAVAILABLE: 'active resources lack half/full blocks'};
         const messages = [];
         if (summary.approximated) messages.push(`${summary.approximated} quarter(s) approximated ${color} → ${color - 8}`);
         if (summary.skipped) messages.push(`${summary.skipped} quarter(s) skipped: ${[...reasons].map(r => labels[r] || 'unavailable representation').join('; ')}`);

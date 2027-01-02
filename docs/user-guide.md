@@ -1,195 +1,135 @@
-# LunaGlyph artist’s guide
+# LunaGlyph User Guide
 
-[First drawing](#make-your-first-drawing) · [Characters and colours](#characters-and-colours) ·
-[Drawing tools](#drawing-tools) · [Split colours](#split-colours) ·
-[Editing](#edit-text-and-selections) · [Colour tools](#colour-tools) ·
-[File formats](#save-reopen-and-export) · [Preferences](#preferences) ·
-[Shortcuts](#keyboard-shortcuts) · [Common questions](#common-questions)
+## Getting started
 
-## Make your first drawing
+Choose **File → New** to start a document or **File → Open…** to open a
+Big5 ANSI file (`.ans`). To change the number of columns or rows, choose
+**Edit → Set Canvas Size…**.
 
-Draw a row of yellow stars on blue:
+- **File → Save** saves your work as an editable `.ans` file.
+- **File → Save As…** saves a copy and switches to that file.
+- **File → Export PNG…** saves a still image for sharing. Keep the `.ans`
+  file for further editing.
 
-1. Choose **File → New**. Use 80 columns for an 80-column viewer.
-2. Select **Draw** (the brush on the left). Click the character preview
-   in the top bar.
-3. Set **Collection** to **All characters**. Under **Type**, choose
-   **Decorative symbols** and click **★**.
-4. In the left palette, click yellow for the star and right-click blue
-   for the background.
-5. Click to draw one star or drag to draw a row. **Ctrl+Z** undoes the
-   stroke (**Cmd+Z** on macOS).
-6. Choose **File → Save** and name the drawing `stars.ans`.
-   Reopen it with **File → Open…**.
+## The workspace
 
-## Characters and colours
-
-Each **cell** holds one English letter. Most Big5 characters span two
-adjacent cells. At the right edge, move left one cell or start a new row
-to fit a two-cell character.
-
-In **Select/Text**, the top strip holds twelve characters:
-
-- Click an **F1–F12 label** to open the picker. Under **Type**, choose
-  **Drawing glyphs** for blocks, lines, corners and diagonals, or
-  **Han characters** for Chinese text. Click a character to load its row into
-  the strip. Use the arrows to browse rows.
-- Click a strip **character** to place it at the cursor, or press its
-  function key with the canvas focused.
-- Right-click a character in the picker to add it to **Favorites**.
-  Right-click it there to remove it.
-
-Click for foreground (**fg.**, the character), right-click or **Ctrl+click**
-for background (**bg.**). When idle, press **Esc**, choose with the arrow
-keys and press **Enter**.
-
-ANSI stores 16 foregrounds and eight backgrounds. For ordinary characters
-and background **Colorize**, bright background selections (8–15) set
-the corresponding dark colour plus blink.
+- **Left toolbox:** Select a tool to draw, type or edit.
+- **Left colour palette:** Choose the character and background colours.
+- **Top bar:** Set options for the current tool. The controls change when
+  you switch tools.
+- **Canvas:** Draw or type on a grid of cells. An English letter uses one
+  cell. Most Big5 characters need two cells side by side.
+- **Right preview:** See a smaller view of the document. Click in the
+  preview to move to that part of the canvas.
 
 ## Drawing tools
 
-Choose a tool on the left, then set its options in the top bar.
+Select a tool on the left:
 
-- **Draw:** Click or drag to paint with the chosen character. Increase
-  brush width for broader strokes.
-- **Line:** Drag between endpoints.
-- **Rectangle:** Drag between opposite corners.
+- **Draw:** Click the character preview in the top bar to choose a
+  character. Click once or drag to paint. Use **‹** and **›** in the top
+  bar to adjust the brush width (1–9).
+- **Line:** Drag from the start point to the end point.
+- **Rectangle:** Drag from one corner to the opposite corner.
 - **Ellipse:** Drag outwards from the centre.
+- **Blocks:** Draw stepped edges with **Freehand**, **Line** or **Curve**.
+  **Auto** chooses horizontal or vertical steps. Use **Triangles** for
+  diagonal edges. For a curve, drag between the endpoints, then drag the
+  handle to adjust the bend. Press **Enter** to finish or **Esc** to cancel.
+- **Fill:** Click to recolour a connected area of matching colour. Fill
+  works on spaces and rectangular blocks. Other characters stop the fill.
+- **Eyedropper:** Click a character to pick up its shape and colours.
 
-Right-click **Rectangle** or **Ellipse** to switch between outline and
-filled shapes. Release to finish a shape or press **Esc** mid-drag to cancel.
+Right-click **Rectangle** or **Ellipse** in the toolbox to switch between
+outlined and filled shapes.
 
-With any of these tools, choose **Half Block** in the top bar to paint
-the upper or lower half of a cell. Left-click for foreground, right-click
-for background. Start on spaces: this mode skips characters it can’t
-reshape into blocks.
+With **Draw**, **Line**, **Rectangle** or **Ellipse**, select **Half Block**
+in the top bar to paint the upper or lower half of a cell. The left mouse
+button paints with the foreground colour and the right with the background.
 
-Use **View → Drawing Grids** or **View → Open Reference Image…** for guides.
-**Ctrl+Tab** toggles the reference. Neither appears in PNG exports.
-**View → Show Preview** toggles the right-hand preview in this window
-(**Ctrl+Alt+P**, **Ctrl+Option+P** on macOS).
+**Half Block** and **Blocks** can overwrite existing characters. To protect
+them, turn off **Allow Half Block and Blocks to overwrite artwork** under
+**Edit → Settings… → Tools**.
 
-Use **View → Display → PTT-style** to turn on both smoothing controls in
-this window. PTT-style is checked whenever both controls are on.
-**Smooth ANSI art** softens steps between matching blocks;
-**Smooth text** softens glyph edges. Turn off ANSI art smoothing to inspect
-the original block shapes. PNG exports follow the current display controls.
-Saving ANSI preserves the artwork's cells and colours.
+## Characters and colours
 
-## Split colours
+### Choose a character
 
-Split colour (雙色字) gives each half of a two-cell character its own
-colours. To light a star from the left:
+Select **Select/Text** and click the canvas to position the cursor.
+Click **Chooser** in the top bar. Use **Type** to browse groups of
+characters. Click a character to load its row into the top bar.
 
-1. In **Draw**, choose **★**. Set the sidebar foreground to yellow and
-   the background to blue.
-2. Turn on **Split color**. Under **Right**, set **fg.** to red and
-   **bg.** to blue.
-3. Click the canvas. The star is yellow on the left and red on the right,
-   with a continuous blue background.
+Click a character in that row or press its **F1–F12** key to place it at
+the cursor. Clicking the key label opens the chooser again.
 
-The backgrounds can also differ. Turn off **Split color** to use the
-sidebar colours throughout. One-cell characters always use those colours.
-Split colour uses the eight normal backgrounds and adds no blink.
-**Colorize** in split mode preserves existing blink.
+Right-click a character in the chooser to add it to or remove it from
+your favourites. Click **Favorites** in the top bar or press **Ctrl+F** to
+organise characters into named banks. Use **Ctrl+F1** through **Ctrl+F12**
+to switch banks.
 
-## Edit text and selections
+### Set colours
 
-Choose **Select/Text** and click to position the cursor. Type letters and
-numbers or use the character strip. **Insert** toggles overwrite and insert
-mode. When **Ins** appears, typing pushes text to the right.
+In the left palette, click a colour for the foreground (**fg.**, the
+character itself). Right-click or **Ctrl+click** for the background
+(**bg.**). ANSI supports eight background colours. Choosing a bright
+background for ordinary text sets the darker colour and turns on blink.
 
-**One character:** With no selection, press **Ctrl+C** at the cursor.
-Move to the destination and press **Ctrl+V**. This overwrites immediately,
-even in insert mode. Both halves, colours and blink travel together.
-One Undo reverses the paste.
+With **Draw** or a shape tool, use the top bar to change existing artwork:
 
-**A block:** Drag a rectangle. Press **M** to move or **C** to copy.
-Use **Ctrl+C** or **Ctrl+X** to copy or cut to the clipboard, then
-**Ctrl+V** to preview the paste. Use **Cmd** for clipboard shortcuts on
-macOS. **Delete** clears a selected rectangle.
+- **Colorize:** Change the foreground, background or both. **Draw** can
+  recolour one half of a character. Shapes recolour whole characters.
+- **Replace:** Where you paint, replace the colour selected as the
+  background with the colour selected as the foreground.
+- **Blink:** Drag with the left button to add blink or the right to remove it.
 
-Position a floating block with the arrow keys. Use **Selection** to flip
-it or choose how it covers existing artwork.
+### Split colours
 
-- **Enter** places the block and finishes.
-- **S** (Stamp) places the block and keeps a copy floating. During a move,
-  the first stamp clears the original location. Later stamps make copies.
-- **Esc** cancels only the preview. It keeps any stamped move or copies.
+With **Draw**, **Line**, **Rectangle** or **Ellipse**, turn on **Split color**
+to set each half of a two-cell character separately. Use the left palette
+for the left half and **Right** in the top bar for the right half.
+Drawing this way adds no blink. **Colorize** changes both halves and
+preserves existing blink.
 
-If **Draw** is unavailable, finish or cancel the block and clear the selection.
+In **Select/Text**, click a character and open **Split Colour Studio** in
+the top bar (**Ctrl+D**, or **Cmd+D** on macOS). Check the row and column
+shown: Studio may select another character if the cursor is on a blank.
+Choose a layout and colours. Press **Ctrl+R** (**Cmd+R** on macOS) to
+reverse the foreground and background in the preview. Press **Enter** to
+apply or **Esc** to cancel.
 
-## Colour tools
+## Editing
 
-On the left:
+With **Select/Text**, click to position the cursor and type. Use
+**Edit → Toggle Insert Mode** to switch between overwriting characters
+and pushing them to the right as you type.
 
-- **Fill** follows adjoining areas of the same colour in spaces and
-  supported rectangular blocks. Other characters stop the fill, even
-  when their foreground and background match. Try a closed outline.
-- **Eyedropper** samples a character and its colours. Click either half
-  to pick up both sides of a split-colour character.
+Drag to select a rectangle. Press **Delete** to clear it, **M** to move
+it or **C** to copy it. For clipboard operations, use **Cut**, **Copy**
+and **Paste** in the **Edit** menu.
 
-In the top bar with **Draw**, **Line**, **Rectangle** or **Ellipse**:
+When a selection floats above the canvas, use the arrow keys to position it.
+The **Selection** menu lets you flip it or change how it covers existing work.
 
-- **Colorize** changes colours without replacing characters. Select
-  **fg.**, **bg.** or both. With **Split color** off, **Draw** can
-  recolour one half. Shapes recolour whole characters they touch.
-- **Replace** finds the exact sidebar background colour wherever you
-  paint and replaces it with the foreground. Check bright-colour warnings:
-  backgrounds support only the eight normal colours.
-- **Blink** makes characters flash. Drag with the left button to add
-  blink or the right to remove it. Each half can blink independently.
+- **Enter** places the selection.
+- **S** stamps it and keeps a copy ready to place again.
+- **Esc** cancels the preview. Stamped copies remain on the canvas.
 
-## Save, reopen and export
+Use **Edit → Undo** to reverse a change or **Edit → Redo** to restore it.
 
-**Big5 ANSI (`.ans`)** is the only editable format. It preserves character
-codes, colours and blink on each side. Reopening starts a new undo history.
+## View and settings
 
-- **File → Save** updates the current file or asks for a name.
-- **File → Save As…** switches to a new file. Choose an unused name.
-  Use it after recovery of an incomplete Big5 character or if the original
-  changed, is a symbolic link or has external SAUCE metadata. The original
-  keeps its metadata; the new file omits author details and comments.
-- **File → Export PNG…** writes a still image to an unused filename.
-  Place or cancel any floating block first. Blinking characters appear
-  visible; selection outlines and guides are omitted. Keep the `.ans`
-  file for editing.
+In the **View** menu:
 
-New ANSI and PNG files require a drive that supports hard links.
-ANSI input is limited to 5 MiB. **Edit → Set Canvas Size…** allows
-up to 300 columns and 1,000 rows. Widths above 80 save intact but may wrap
-in other viewers.
+- **Zoom In**, **Zoom Out** and **Actual Size** change the canvas scale.
+- **Show Preview** shows or hides the right panel.
+- **Drawing Grids** and **Open Reference Image…** add guides to the canvas.
+  Guides stay out of PNG exports.
+- **Display** controls smoothing for blocks and text. **PTT-style** enables
+  both. Smoothing affects PNG exports and leaves the `.ans` file unchanged.
 
-## Preferences
-
-Under **Edit → Settings…**, enable **Show glyph preview borders** and choose
-a border colour. Borders, favourites and custom banks stay on your computer.
+Open **Edit → Settings…** to change preview borders and tool
+behaviour.
 
 ## Keyboard shortcuts
 
-| Task | Linux shortcut |
-| --- | --- |
-| New / Open | Ctrl+N / Ctrl+O |
-| Save / Save As | Ctrl+S / Ctrl+Shift+S |
-| Export PNG | Ctrl+Shift+E |
-| Undo / Redo | Ctrl+Z / Ctrl+Y |
-| Select all | Ctrl+A |
-| Zoom in / out / actual size | Ctrl+= / Ctrl+− / Ctrl+0 |
-| Settings | Ctrl+, |
-
-See **Help → Keyboard Shortcuts** for illustrated shortcuts.
-
-## Common questions
-
-**Why are some characters blank?** The 151 **Private-use slots** show
-only cell colours in LunaGlyph and PNGs. Place a slot, save as `.ans` and
-open it in a viewer whose font assigns your glyph to that Big5 code.
-
-**Can I use any character or font?** LunaGlyph uses Big5-UAO and bundled
-fonts. Look in the picker for symbols you can’t type. Unsupported pasted
-characters can become `?`. You can’t import fonts.
-
-**Will my work look the same on PTT?** Fonts, character codes and line
-widths vary by viewer. Live PTT posting remains unverified. Share a PNG
-for a consistent still image.
+Open **Help → Keyboard Shortcuts** for the illustrated shortcut list.

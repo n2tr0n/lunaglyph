@@ -11,7 +11,7 @@ const {createReplaceWork, planReplaceWorkBatch} = require("./replace-work");
 
 // Unlike Freehand, Lines/Rectangles/Ellipses are replaceable endpoint candidates. Only commit mutates
 // history; cancellation invalidates in-flight renders synchronously at receipt.
-function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, guard, inputAllowed, publish, feedback}) {
+function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, allowBlockOverwrite, guard, inputAllowed, publish, feedback}) {
     let active = null, lastId = 0, ended = null;
     const family = command => command.type.replace(/^(begin|update|commit|cancel)/, "");
     const same = (a, b) => a && b && family(a) === family(b) && a.lineId === b.lineId && a.documentEpoch === b.documentEpoch && a.profileHash === b.profileHash;
@@ -42,7 +42,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
             const completion = new Promise(resolve => { settle = resolve; });
             active = {command, endpoint: command.origin, version: 0, paintedVersion: -1, open: true, updateQueued: false,
                 profile: getProfile(), renderer: getRenderer(), history: getHistory(), base: ["half-block", "replace"].includes(command.mode) ? getHistory().snapshot() : null,
-                result: null, render: null, warned: false, completion, settle};
+                 overwrite: command.mode === "half-block" && allowBlockOverwrite(), result: null, render: null, warned: false, completion, settle};
         } else {
             if (same(ended, command) && (command.type.startsWith("cancel") || command.type.startsWith("commit"))) return null;
             if (!same(active?.command, command)) fail("INVALID_LINE", "Line no longer owns input");
@@ -94,7 +94,7 @@ function createLineCoordinator({getHistory, getProfile, getRenderer, getEpoch, g
                     working = result.snapshot; skipped.push(...result.skipped);
                 }
                 const halfResult = halfBlock ? planHalfBlockShape(line.base, {family: shape, origin: line.command.origin, endpoint: line.endpoint,
-                    color: line.command.color, fill: line.command.fill}, line.profile) : null;
+                    color: line.command.color, fill: line.command.fill, overwrite: line.overwrite}, line.profile) : null;
                 if (halfResult) working = halfResult.snapshot;
                 const changed = !isDeepStrictEqual(line.base, working);
                 const render = changed ? await line.renderer.render(working.state) : null;
