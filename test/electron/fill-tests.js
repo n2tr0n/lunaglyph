@@ -347,16 +347,12 @@ async function hover(){
           else assert.ok(layout.toolbar.height>=58,"narrow Fill toolbar keeps its compact minimum while allowing whole-field wrapping");
      }
      await ipcRenderer.invoke("fill_test_hover",{width:1280});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-     for(const dark of [false,true]){
-         await ipcRenderer.invoke("fill_test_hover",{dark});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-         for(const name of ["code","foreground","background"]){
-             const ink=getComputedStyle($("big5-fill-hover-"+name)).color,caption=getComputedStyle($("big5-fill-hover-"+name+"-caption")).color;
-             assert.equal(ink,caption,name+" value and subdued caption use exactly matching theme ink");
-             assert.equal(ink,dark?"rgba(255, 255, 255, 0.45)":"rgba(0, 0, 0, 0.55)",name+" ink remains subdued and theme-appropriate");
-         }
-         assert.ok($("big5-fill-hover-code").title.includes("encoded bytes"),"code tooltip explains exact encoded-byte meaning");
-     }
-     await ipcRenderer.invoke("fill_test_hover",{dark:false});
+      for(const name of ["code","foreground","background"]){
+          const ink=getComputedStyle($("big5-fill-hover-"+name)).color,caption=getComputedStyle($("big5-fill-hover-"+name+"-caption")).color;
+          assert.equal(ink,caption,name+" value and subdued caption use exactly matching ink");
+          assert.equal(ink,"rgba(255, 255, 255, 0.45)",name+" ink remains subdued");
+      }
+      assert.ok($("big5-fill-hover-code").title.includes("encoded bytes"),"code tooltip explains exact encoded-byte meaning");
      await move(0);assert.deepEqual(read(),["41","7","0"]);await checkGlyph([65],[{fg:7,bg:0}]);checkSwatches(7,0);await move(1);assert.deepEqual(read(),["A262","12","3"]);await checkGlyph([162,98],[{fg:12,bg:3},{fg:9,bg:5}]);checkSwatches(12,3);const fullGlyph=glyph();await move(2);await ui.idle();assert.deepEqual(read(),["A262","9","5"]);assert.equal(glyph(),fullGlyph,"crossing physical halves reuses identical full-glyph preview");checkSwatches(9,5);
     document.removeEventListener("pointermove",observeMotion);assert.ok(motions.length>=3,"trusted CDP pointer motions reached production artwork");assert.ok(motions.every(e=>e.trusted&&!e.prevented),"hover does not prevent native pointer default");
     assert.deepEqual(ui.session.snapshot(),before,"hover leaves entire session snapshot unchanged");assert.equal(document.activeElement,focus,"hover never steals focus");assert.deepEqual([...document.querySelectorAll("#ice_color_container canvas")],canvases,"hover does not rerender artwork");

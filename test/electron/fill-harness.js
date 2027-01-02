@@ -24,10 +24,9 @@ app.whenReady().then(async()=>{
     assert.equal(identity.profileHash,JSON.parse(fs.readFileSync(configPath)).profileHash);assert.equal(identity.rendering.fontHash,"fe952e55617275142d9cefd4d79eade4df446517b0478b2567d9bc7df49f70e2");assert.equal(identity.rendering.faceIndex,0);assert.equal(identity.rendering.runtimeFingerprint,"linux-electron-45.8.3-chrome-156.0.8078.159-software");console.log(`PASS: Fill pinned resource identity ${JSON.stringify(identity)}`);
     const config=JSON.parse(fs.readFileSync(configPath));assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.resolve(path.dirname(configPath),config.fontPath))).digest("hex"),config.fontHash);
     assert.equal(identity.rendering.cellWidth,10);assert.equal(identity.rendering.cellHeight,20);assert.deepEqual(identity.rendering.palette,require("../big5/helpers").palette);
-    ipcMain.handle("fill_test_hover",async(event,{x,y,composition,focus,dark,width,zoom})=>{
+    ipcMain.handle("fill_test_hover",async(event,{x,y,composition,focus,width,zoom})=>{
         const win=BrowserWindow.fromWebContents(event.sender);
         assert.ok(owned.has(win));assert.equal(event.senderFrame,event.sender.mainFrame);
-        if(dark!==undefined){ await event.sender.executeJavaScript(`document.body.classList.toggle('dark',${!!dark})`);return; }
         if(width!==undefined){ const win=BrowserWindow.fromWebContents(event.sender);win.setContentSize(Number(width)+348,900);return; }
         if(zoom!==undefined){event.sender.setZoomFactor(Number(zoom));return;}
         if(focus!==undefined){

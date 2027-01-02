@@ -126,34 +126,6 @@ app.whenReady().then(async () => {
         }
         if (BrowserWindow.getAllWindows().length > 1) { win.destroy(); owned.delete(win); }
     };
-    if (process.env.MOEB5_SETTINGS_REGRESSION === 'theme') {
-        const {nativeTheme} = require('electron');
-        const first = await create(configPath), second = await create(configPath);
-        await invoke(first, 'openPanel');
-        assert.equal(nativeTheme.themeSource, 'system');
-        assert.equal((await invoke(first, 'themeState')).choice, 'system');
-        const artwork = await invoke(first, 'themeArtwork');
-        const schemes = {};
-        for (const theme of ['dark', 'light']) {
-            await invoke(first, 'chooseTheme', theme);
-            await wait(() => nativeTheme.themeSource === theme);
-            await invoke(second, 'checkThemeScheme', theme);
-            await invoke(first, 'checkThemeScheme', theme);
-            schemes[theme] = await invoke(first, 'themeState');
-            assert.equal(schemes[theme].choice, theme);
-        }
-        assert.notEqual(schemes.dark.toolbar, schemes.light.toolbar);
-        assert.notEqual(schemes.dark.panel, schemes.light.panel);
-        assert.deepEqual(await invoke(first, 'themeArtwork'), artwork);
-        await invoke(first, 'chooseTheme', 'dark');
-        await wait(() => nativeTheme.themeSource === 'dark');
-        await invoke(first, 'resetTheme');
-        await wait(() => nativeTheme.themeSource === 'system');
-        assert.equal((await invoke(first, 'themeState')).choice, 'system');
-        console.log('PASS: theme choices, live updates across editor windows, unchanged PNG and reset');
-        for (const win of BrowserWindow.getAllWindows()) win.destroy();
-        clearTimeout(timer); app.exit(0); return;
-    }
     if (process.env.MOEB5_SETTINGS_REGRESSION === 'panel-focus') {
         await panelFocusChecks();
         for (const window of BrowserWindow.getAllWindows()) window.destroy();

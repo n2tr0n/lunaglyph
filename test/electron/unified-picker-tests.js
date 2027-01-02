@@ -190,10 +190,7 @@ async function run({catalog, profile, renderer, rendering}) {
     const allButton = root.querySelector('[data-collection-choice="all"]');
     const favoritesButton = root.querySelector('[data-collection-choice="personal:favourites"]');
     assert.equal(allButton.getAttribute("aria-pressed"), "true");
-    const wasDark = document.body.classList.contains("dark");
-    document.body.classList.remove("dark");
-    assert.equal(getComputedStyle(allButton).backgroundColor, "rgb(52, 80, 100)", "the selected collection remains legible in light mode");
-    document.body.classList.toggle("dark", wasDark);
+    assert.equal(getComputedStyle(allButton).backgroundColor, "rgb(52, 80, 100)", "the selected collection is highlighted");
     const focusedGlyph = grid.querySelector('[data-grid-entry][data-key="41"]');
     focusedGlyph.focus();
     typeOption("drawing").dispatchEvent(new Event("pointerenter"));

@@ -3,7 +3,7 @@ const {captureGlyphBorders} = require("./big5/glyph-border-settings");
 const registered = new WeakSet();
 const fail = (code, message) => Object.assign(Error(message), {code});
 
-function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, remember, modalChanged, getWelcome = () => null, settingsCommitted = () => {}}) {
+function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, remember, modalChanged, getWelcome = () => null}) {
     if (!ipcMain || typeof ipcMain.handle !== "function" || [getDocument, listDocuments, read, remember, modalChanged].some(fn => typeof fn !== "function")) throw TypeError("Invalid settings IPC dependencies");
     if (registered.has(ipcMain)) return;
     registered.add(ipcMain);
@@ -54,10 +54,7 @@ function registerBig5SettingsIPC({ipcMain, getDocument, listDocuments, read, rem
             // Reserve before invoking persistence or yielding: the OS close guard reads this flag.
             savingDoc = doc; doc.settingsSaving = true; changed(doc);
             const snapshot = await remember({expectedRevision: request.expectedRevision, settings: request.settings}, authorized);
-            if (snapshot.revision > request.expectedRevision) {
-                settingsCommitted(snapshot);
-                broadcast(snapshot);
-            }
+            if (snapshot.revision > request.expectedRevision) broadcast(snapshot);
             check();
             return {ok: true, snapshot};
         } catch (error) {

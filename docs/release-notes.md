@@ -15,7 +15,7 @@
 - Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells.
 - Half Block and Blocks can overwrite artwork. Disable this in **Settings → Tools**.
 - Cycle through tools with Ctrl+Up/Down (Cmd+Up/Down on macOS).
-- Choose Light or Dark in Settings, or follow the OS theme by default.
+- LunaGlyph uses Dark mode, like the original Moebius.
 - Improved performance with ANSI smoothing enabled.
 - Save can recreate missing files. If a file changed on disk, choose Overwrite or Save As.
 - Save As asks before replacing an existing file.

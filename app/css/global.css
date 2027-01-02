@@ -1,20 +1,17 @@
 :root {
-    color-scheme: light dark;
-    --app-surface: light-dark(#f4f5f7, #25282e);
-    --app-text: light-dark(#25282e, #eee);
-    --app-muted: light-dark(#536070, #bdc1c6);
-    --app-border: light-dark(#9aa5b2, #505762);
-    --app-divider: light-dark(#c7cdd5, #3b4049);
-    --app-control: light-dark(#fff, #30343c);
-    --app-hover: light-dark(#e3e8ef, #303134);
-    --app-accent: light-dark(#245f9d, #8ab4f8);
-    --app-error: light-dark(#9b2525, #ffaaaa);
-    --app-warning: light-dark(#805500, #ffd080);
-    --mid-color: rgb(208, 208, 208);
+    color-scheme: dark;
+    --app-surface: #25282e;
+    --app-text: #eee;
+    --app-muted: #bdc1c6;
+    --app-border: #505762;
+    --app-divider: #3b4049;
+    --app-control: #30343c;
+    --app-hover: #303134;
+    --app-accent: #8ab4f8;
+    --app-error: #ffaaaa;
+    --app-warning: #ffd080;
     --dark-mid-color: rgb(41, 44, 51);
-    --border-color: rgb(165, 165, 165);
     --dark-border-color: rgb(30, 31, 35);
-    --view-color: rgb(128, 128, 128);
     --dark-view-color: rgb(34, 37, 43);
     --scaling-type: pixelated;
     --scrollbar-width: 8px;
@@ -42,11 +39,11 @@ canvas {
 }
 
 ::-webkit-scrollbar-corner {
-    background: light-dark(var(--mid-color), var(--dark-view-color));
+    background: var(--dark-view-color);
 }
 
 ::-webkit-scrollbar-thumb {
     border-radius: 2px;
-    background: light-dark(#0006, #fff5);
+    background: #fff5;
     opacity: 0.5;
 }

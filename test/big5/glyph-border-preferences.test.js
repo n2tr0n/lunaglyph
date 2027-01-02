@@ -6,18 +6,20 @@ const settings = {version: 1, visible: false, color: "#123456"};
 const request = () => ({expectedRevision: 0, settings: {...settings}});
 function ready(store) { assert.equal(typeof store.readGlyphBorderSettings, "function", "glyph settings snapshot contract missing"); assert.equal(typeof store.rememberGlyphBorderSettings, "function"); }
 
-test("theme overrides persist without changing existing display or tool preferences", async () => {
+test("legacy theme choices are ignored without losing display or tool preferences", async () => {
     const saved = fixture(), {store} = saved;
     const original = {version: 1, visible: true, color: "#123456", revealSampledGlyph: false};
-    await store.rememberGlyphBorderSettings({expectedRevision: 0, settings: original});
-    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 1, settings: {...original, theme: "dark"}}),
-        {revision: 2, settings: {...original, theme: "dark"}});
-    const reopened = createBig5PreferenceStore({file: "unused", preferences: JSON5.parse(saved.disk)});
-    assert.deepEqual(reopened.readGlyphBorderSettings().settings, {...original, theme: "dark"});
-    await assert.rejects(store.rememberGlyphBorderSettings({expectedRevision: 2, settings: {...original, theme: "auto"}}),
+    for (const theme of ["light", "dark", "system"]) {
+        saved.preferences.big5_glyph_borders = {...original, theme};
+        assert.deepEqual(store.readGlyphBorderSettings(), {revision: 0, settings: original});
+    }
+    assert.equal(saved.disk, "original");
+    await assert.rejects(store.rememberGlyphBorderSettings({expectedRevision: 0, settings: {...original, theme: "light"}}),
         {code: "GLYPH_BORDER_INVALID"});
-    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 2, settings: {...original, theme: "system"}}),
-        {revision: 3, settings: original});
+    const updated = {...original, visible: false};
+    assert.deepEqual(await store.rememberGlyphBorderSettings({expectedRevision: 0, settings: updated}),
+        {revision: 1, settings: updated});
+    assert.deepEqual(JSON5.parse(saved.disk).big5_glyph_borders, updated);
 });
 test("glyph writes merge queued bank/config/personal and synchronous legacy writes, reconstruct without persisted revision", async t => {
     const dir = await fs.mkdtemp("/tmp/opencode/glyph-prefs-"); t.after(() => fs.rm(dir, {recursive: true, force: true}));

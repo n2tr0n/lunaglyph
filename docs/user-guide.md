@@ -125,7 +125,7 @@ In the **View** menu:
 - **Display** controls smoothing for blocks and text. **PTT-style** enables
   both. Smoothing affects PNG exports and leaves the `.ans` file unchanged.
 
-Open **Edit → Settings…** to change the theme, preview borders and tool
+Open **Edit → Settings…** to change preview borders and tool
 behaviour.
 
 ## Keyboard shortcuts

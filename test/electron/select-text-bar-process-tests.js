@@ -119,29 +119,7 @@ app.whenReady().then(async () => {
                 fs.writeFileSync(path.join(directory, `select-${width}.png`), (await win.webContents.capturePage(rect)).toPNG());
             }
         }
-        for (const dark of [false, true]) {
-            await js(`document.body.classList.toggle('dark',${dark});true`);
-            await frame();
-            assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
-            if (!dark) {
-                const contrasts=await js(`(()=>{
-                    const channels=s=>s.match(/[\\d.]+/g).map(Number);
-                    const background=channels(getComputedStyle(document.getElementById('toolbar')).backgroundColor);
-                    const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
-                    return ['[data-slot-label]','[data-bank-page-input]','[data-bank-page-total]'].map(selector=>{
-                        const fg=channels(getComputedStyle(document.querySelector(selector)).color),alpha=fg[3]??1;
-                        const actual=fg.slice(0,3).map((v,i)=>v*alpha+background[i]*(1-alpha));
-                        const a=luminance(actual),b=luminance(background);
-                        return {selector,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
-                    });
-                })()`);
-                for (const item of contrasts) assert.ok(item.contrast>=3, `compact light-theme ${item.selector} stays readable: ${item.contrast}`);
-            }
-            if (process.env.MOEB5_SELECT_ARTIFACTS) {
-                const rect=await js("(()=>{const r=document.getElementById('toolbar').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
-                fs.writeFileSync(path.join(path.resolve(process.env.MOEB5_SELECT_ARTIFACTS), `select-${dark?'dark':'light'}.png`), (await win.webContents.capturePage(rect)).toPNG());
-            }
-        }
+        assert.equal(await js("document.querySelector('[data-slot-label]').getBoundingClientRect().height > 0"), true);
         win.webContents.setZoomFactor(1.5); await frame();
          const zoomLayout = await js(`Object.fromEntries(
              ['#big5-panel','.big5-bank-strip','.big5-bank-slots','.big5-bank-controls'].map(selector=>{
@@ -161,7 +139,7 @@ app.whenReady().then(async () => {
                 assert.equal(result.height, ['fill','eyedropper','freehand','draw-colorize','line','rectangle','ellipse'].includes(tool) ? 58 : 264, `tool-specific height: ${tool}`);
             }
         }
-        console.log('PASS: compact Select/Text native layout, both themes, narrow widths and 150% zoom');
+        console.log('PASS: compact Select/Text native layout, narrow widths and 150% zoom');
     }
     if (['all', 'chooser'].includes(check)) {
          const favorites = '[data-browse-favorites]';

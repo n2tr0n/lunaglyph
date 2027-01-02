@@ -1,5 +1,5 @@
 body {
-    background: light-dark(#f4f5f7, #000);
+    background: #000;
     color: var(--app-text);
 }
 
@@ -23,7 +23,7 @@ body {
     text-align: center;
 }
 .help-art-footer p { margin: 0; }
-.help-art-footer a { color: light-dark(#245f9d, #8fe9ff); }
+.help-art-footer a { color: #8fe9ff; }
 .about-window { display: flow-root; }
 .about-card {
     box-sizing: border-box;
@@ -38,12 +38,12 @@ body {
     padding: 5px 11px;
     border: 1px solid #657680;
     border-radius: 3px;
-    background: light-dark(#fff, #1e2930);
-    color: light-dark(#25282e, #dffaff);
+    background: #1e2930;
+    color: #dffaff;
     font: inherit;
     cursor: pointer;
 }
 .help-art-footer :focus-visible, #third-party-notices button:focus-visible {
-    outline: 2px solid light-dark(#245f9d, #ffff00);
+    outline: 2px solid #ffff00;
     outline-offset: 2px;
 }
