@@ -68,13 +68,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y rpm rpm2cpio cpio fakeroot \
             xvfb xauth libgtk-3-0t64 libasound2t64 x11-utils libxtst6 python3
-      - name: Install, audit and test
+      - name: Install, audit and run the core tests
         run: |
           npm ci
           npm audit --package-lock-only --audit-level=high
           # The existing core tests create fixtures under this directory.
           mkdir -p /tmp/opencode
           npm run test:big5
+      - name: Test the drawing API with Electron's sandbox enabled
+        shell: bash
+        run: |
+          # Electron downloads lazily, so install the pinned runtime before setting up its helper.
+          node_modules/.bin/install-electron
+          sandbox=node_modules/electron/dist/chrome-sandbox
+          original_owner=$(stat -c '%u:%g' "$sandbox")
+          original_mode=$(stat -c '%a' "$sandbox")
+
+          restore_sandbox() {
+            sudo chown "$original_owner" "$sandbox"
+            sudo chmod "$original_mode" "$sandbox"
+          }
+          trap restore_sandbox EXIT
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+          test "$(stat -c '%u:%g:%a' "$sandbox")" = '0:0:4755'
           npm run test:local-drawing-api
       - name: Build and check the Linux packages
         shell: bash
