@@ -46,7 +46,10 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
     }
     const original = sample("Original");
     const reverse = add("button", hero, null, "split-colour-reverse");
-    reverse.title = "Reverse foreground and background";
+    const isMac = process.platform === "darwin";
+    const reverseShortcut = isMac ? "Cmd+R" : "Ctrl+R";
+    reverse.title = `Reverse foreground and background (${reverseShortcut})`;
+    reverse.setAttribute("aria-keyshortcuts", isMac ? "Meta+R" : "Control+R");
     const reverseIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     reverseIcon.setAttribute("viewBox", "0 0 14 14");
     reverseIcon.setAttribute("width", "14");
@@ -229,7 +232,12 @@ function createSplitColourStudio({root, renderer, rendering, apply, focusArtwork
         if (event.isComposing) return;
         const key = /^F([1-9]|1[0-2])$/.exec(event.key);
         const unmodified = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-        if (unmodified && Object.hasOwn(directions, event.key)) {
+        const primaryOnly = !event.altKey && !event.shiftKey && event.metaKey === isMac && event.ctrlKey !== isMac;
+        if (primaryOnly && event.key.toLowerCase() === "r") {
+            event.preventDefault();
+            heldKeys.add(event.code || event.key);
+            if (!event.repeat) reverse.click();
+        } else if (unmodified && Object.hasOwn(directions, event.key)) {
             event.preventDefault();
             heldKeys.add(event.code || event.key);
             if (!busy) moveFocus(...directions[event.key]);

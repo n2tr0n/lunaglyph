@@ -10,6 +10,7 @@
 - Use **Chooser** to browse favourite banks and preview characters by type.
 - Closing **Chooser** after selecting a type loads its first row.
 - Recolour a character in Split Colour Studio with the mouse or keyboard. On a blank, Studio may select another character.
+- Reverse colours in Split Colour Studio with Ctrl+R (Cmd+R on macOS).
 - Draw stair steps freehand or along lines and curves with Blocks. Auto switches step direction as you draw.
 - Use Triangles for joined corners and split-colour diagonal edges.
 - Sped up Blocks previews and fixed gaps in Half-width Steps on blank cells while preserving artwork rendered with the historical converter profile.

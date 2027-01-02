@@ -259,6 +259,9 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
     assert.equal(reverseButton.text, "Reverse");
     await key(" ", []);
     assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').getAttribute('aria-pressed')"), "true");
+    await key("r");
+    assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F1 ·\"]').getAttribute('aria-pressed')"), "true",
+        "Studio Reverse shortcut toggles the preview back to the original layout");
     await key("Escape", []);
     assert.deepEqual((await snapshot(win)).state, placedState, "Studio previews and Cancel leave the placed glyph alone");
     await evalInEditor(`require(${controller}).ready.then(ui => ui.command({type: "select", x: 10, y: 0}).then(({ok}) => ok))`);
@@ -273,12 +276,15 @@ async function run(win, {idle, snapshot, evalInEditor, showNotification, tryOpen
     await dispatch("dispatchMouseEvent", {type: "mousePressed", button: "right", buttons: 2, clickCount: 1, ...brightSwatch});
     await dispatch("dispatchMouseEvent", {type: "mouseReleased", button: "right", buttons: 0, clickCount: 1, ...brightSwatch});
     assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F3 ·\"]').disabled"), true);
+    await key("r");
+    assert.equal(await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label^=\"F1 ·\"]').getAttribute('aria-pressed')"), "true",
+        "Studio Reverse shortcut respects the bright-background restriction");
     await evalInEditor("document.querySelector('#big5-split-colour-studio button[aria-label=\"Left foreground 3\"]').focus()");
     await key("ArrowDown", []);
     assert.equal(await evalInEditor("document.activeElement.getAttribute('aria-label')"), "Left foreground 4");
     await key(" ", []);
     assert.equal(await evalInEditor("document.activeElement.getAttribute('aria-pressed')"), "true");
-    await key("F3", []);
+    await key("r");
     await evalInEditor("document.querySelector('#big5-split-colour-studio footer button').focus()");
     await key("ArrowRight", []);
     assert.equal(await evalInEditor("document.activeElement.textContent"), "Apply");

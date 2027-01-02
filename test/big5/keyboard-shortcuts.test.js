@@ -51,7 +51,7 @@ test("Editable Big5 shortcut pages retain their dimensions and show the current 
         ["floating", 3, ["FLOATING BLOCKS", "Stamp; keep floating", "Switch to Underneath", "Return to Over"]],
         ["workspace", 4, ["Ctrl+Alt+P", "Toggle artwork preview", "Ctrl+Tab", "Enter           Finish curve"]],
         ["dialogs", 5, ["DIALOGS & macOS", "Cmd+Option+H", "SPLIT COLOUR STUDIO",
-            "F1-F2", "F1-F12", "Enter / Esc", "Preview type", "Esc (Favorites)"]],
+            "F1-F2", "F1-F12", "P+R             Reverse colours", "Enter / Esc", "Preview type", "Esc (Favorites)"]],
     ]) {
         const file = path.join(root, "assets", "ansi", "shortcuts", `${page}.ans`);
         const state = importAnsi(fs.readFileSync(file), profile, rendering());

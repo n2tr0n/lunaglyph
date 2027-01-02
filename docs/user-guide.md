@@ -93,7 +93,9 @@ preserves existing blink.
 In **Select/Text**, click a character and open **Split Colour Studio** in
 the top bar (**Ctrl+D**, or **Cmd+D** on macOS). Check the row and column
 shown: Studio may select another character if the cursor is on a blank.
-Choose a layout and colours. Press **Enter** to apply or **Esc** to cancel.
+Choose a layout and colours. Press **Ctrl+R** (**Cmd+R** on macOS) to
+reverse the foreground and background in the preview. Press **Enter** to
+apply or **Esc** to cancel.
 
 ## Editing
 
