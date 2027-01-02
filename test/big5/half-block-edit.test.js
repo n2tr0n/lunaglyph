@@ -157,8 +157,10 @@ function matrix(p) {
 }
 test("every subset/color/BG/Blink combination preserves both phases and uniform tips", () => matrix(profile()));
 test("full shipped repertoire obeys every subset/colour/BG/Blink constraint", () => matrix(createProfile(require('../../app/big5/data/ruby-uao-v1.json'))));
-test("mandatory configured active repertoire obeys every subset/colour/BG/Blink constraint", {skip: !process.env.MOEB5_LOCAL_CONFIG && 'Optional local config; mandatory in configured runs'}, async () => {
-    const {profile:p}=await require('../../app/big5/profile-config').loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG);matrix(p);
+test("active repertoire obeys every subset/colour/BG/Blink constraint", async () => {
+    const configPath = process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/private-slots-default-config.json';
+    const {profile: activeProfile} = await require('../../app/big5/profile-config').loadLocalConfig(configPath);
+    matrix(activeProfile);
 });
 test("source aliases and unconstrained attributes survive deterministic solving", () => {
     const data = profileData(); data.pairs.fefe = "▄";

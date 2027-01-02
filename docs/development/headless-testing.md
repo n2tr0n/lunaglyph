@@ -10,8 +10,8 @@ scripts/headless-run.sh npm run test:big5-runtime
 npm run test:local-drawing-api
 ```
 
-- **Core:** In a fresh clone, leave `MOEB5_LOCAL_CONFIG` unset. Tests
-  requiring a configured profile skip. The runtime check needs no private corpus.
+- **Core:** In a fresh clone, leave `MOEB5_LOCAL_CONFIG` unset to test
+  the bundled profile. Core and runtime checks need no private corpus.
 - **Shared window:** `test:local-drawing-api` invokes the wrapper itself.
   It tests stdio and desktop Undo using `xwininfo`, Python 3 and X11/XTest.
   Headless results cover neither native desktop interaction in full nor
@@ -19,14 +19,15 @@ npm run test:local-drawing-api
 
 ## Private fixtures and full suite
 
-The wrapper supplies the packaged profile. Configured core and workflow
-checks also need `.local-corpus/intake-manifest.json` and original artwork
+The wrapper supplies the packaged profile. The private import and authentic
+workflow checks also need `.local-corpus/intake-manifest.json` and original artwork
 under `.local-corpus/intake/`, including `ANS/503.ans` for the authentic
 workflow. Under `.local-corpus/moebius-experiment/`, the renderer defaults
 to `profile-v1/config.json`. Editing also needs `profile-p1a-v1/config.json`,
 both profiles’ resources and `accepted-p1a-v1/acceptance.json`.
 
 ```sh
+npm run test:big5-private-import
 scripts/headless-run.sh npm run test:big5-authentic-workflow
 npm run test:big5-all
 ```
@@ -52,7 +53,7 @@ baselines separate and pass their matching configuration with `--config`.
 
 1. `test:big5` — configured core.
 2. `test:big5-electron` — nine scripts, ten Electron launches (selection runs twice).
-3. `test:big5-workflows` — local and authentic workflows.
+3. `test:big5-workflows` — private ANSI imports, then local and authentic workflows.
 
 Run the aggregate directly, without a 240-second outer timeout.
 `test:big5-tools` combines core and Electron only. Individual harnesses

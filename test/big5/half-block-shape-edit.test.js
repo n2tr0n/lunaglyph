@@ -51,8 +51,10 @@ function matrix(profiles){
     }
 }
 test("all subset/colour/BG/Blink combinations preserve both phases and uniform quarters",()=>matrix([profile(),createProfile(require('../../app/big5/data/ruby-uao-v1.json'))]));
-test('mandatory configured shape repertoire preserves complete pair masks and both phases',{skip:!process.env.MOEB5_LOCAL_CONFIG&&'Optional local config; mandatory in configured runs'},async()=>{
-    const {profile:p}=await require('../../app/big5/profile-config').loadLocalConfig(process.env.MOEB5_LOCAL_CONFIG);matrix([p]);
+test("active shape repertoire preserves complete pair masks and both phases", async () => {
+    const configPath = process.env.MOEB5_LOCAL_CONFIG || 'app/big5/data/private-slots-default-config.json';
+    const {profile: activeProfile} = await require('../../app/big5/profile-config').loadLocalConfig(configPath);
+    matrix([activeProfile]);
 });
 test("batch boundaries, deduplication, immutable work and strict collection cannot affect decisions",()=>{
     const p=profile(),b=blank(p,80,2),filler=Array.from({length:127},(_,i)=>({x:2+i%78,hy:Math.floor(i/78)}));
