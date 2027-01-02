@@ -18,6 +18,7 @@
 - Save can recreate missing files. If a file changed on disk, choose Overwrite or Save As.
 - Save As asks before replacing an existing file.
 - Updated **Help → User Guide** and **Help → Keyboard Shortcuts** for quick reference.
+- Drawing clients can change PTT-style and smoothing settings in the shared window.
 - Updated dependencies to address security issues.
 
 ## v0.1.0-beta.2

@@ -174,6 +174,7 @@ drawing cannot use `new`, `open` or `revert`. It can still use `close`.
 | `positionPreview`, `transformPreview`, `setPreviewPlacementMode` | Position: `x`, `y`. Transform: `direction` (`x` or `y`). Placement: `mode` (`over`, `underneath`, `transparent`). |
 | `placePreview`, `stampPreview`, `centerPreview`, `cancelPreview` | No fields. |
 | `zoomIn`, `zoomOut`, `actualSize`, `setDrawingGrid` | The grid takes `presetId` (`4x2`, `6x3`, `8x4`, `12x6`, `16x8`, or `null` to hide). Zoom actions take no fields. |
+| `setArtworkDisplay` | Supply `option`: `pttStyle` enables both smoothing settings, `smoothAnsiArt` toggles ANSI art smoothing, and `smoothText` toggles text smoothing. This changes the display without editing the artwork. |
 | `referenceOpen`, `referenceVisible`, `referenceOpacity`, `increaseReferenceOpacity`, `decreaseReferenceOpacity` | `path` (PNG or JPEG), `shown` (boolean), `opacity` (integer 0–100), or no fields for the incremental actions. |
 | `showSettings`, `dismissInputFeedback`, `artistGuide`, `sourceCode`, `acknowledgements`, `keyboardShortcuts`, `about` | No additional fields. Settings opens the editor’s settings controls. `artistGuide` returns the local path to the User Guide. `sourceCode` returns a URL. |
 
@@ -189,7 +190,8 @@ Refresh IDs after changing tools or opening popups.
 
 For menus, pass the returned `action` and required fields to `editor`.
 Skip `unmapped` and `desktopOnly` items, including sharing, Show Preview,
-window management and developer tools.
+window management, developer tools and the Favorites Manager menu item.
+To open Favorites Manager, use `controls` to click the toolbar’s Favorites button.
 
 ## Example
 

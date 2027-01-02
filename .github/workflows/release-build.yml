@@ -65,7 +65,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y rpm rpm2cpio cpio fakeroot \
-            xvfb xauth libgtk-3-0t64 libasound2t64
+            xvfb xauth libgtk-3-0t64 libasound2t64 x11-utils libxtst6 python3
       - name: Install, audit and test
         run: |
           npm ci
@@ -73,6 +73,7 @@ jobs:
           # The existing core tests create fixtures under this directory.
           mkdir -p /tmp/opencode
           npm run test:big5
+          npm run test:local-drawing-api
       - name: Build and check the Linux packages
         shell: bash
         run: |
