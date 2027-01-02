@@ -21,7 +21,7 @@
 - The preview outline stays aligned with the artwork when the viewport resizes.
 - Save can recreate missing files. If a file changed on disk, choose Overwrite or Save As.
 - Save As asks before replacing an existing file.
-- Updated **Help → User Guide** and **Help → Keyboard Shortcuts** for quick reference.
+- Updated **Help → User Guide** and expanded the illustrated **Help → Keyboard Shortcuts** to six pages.
 - Drawing clients can change PTT-style and smoothing settings in the shared window.
 - Updated dependencies to address security issues.
 

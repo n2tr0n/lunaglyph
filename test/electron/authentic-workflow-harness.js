@@ -242,7 +242,7 @@ app.whenReady().then(async () => {
     const pageText = "document.getElementById('shortcut-page').textContent";
     const currentImage = "document.querySelector('#shortcut-art img:not([hidden])')";
     const expectPage = (page, name) => waitForHelp(
-        `${pageText}.startsWith('${page} / 5') && ${currentImage}?.src.endsWith('/${name}.png')`);
+        `${pageText}.startsWith('${page} / 6') && ${currentImage}?.src.endsWith('/${name}.png')`);
     assert.ok(await readHelp("document.querySelector('#shortcut-art')"),
         "Help contains the illustrated reference");
     await waitForHelp("!document.getElementById('shortcut-art-view').hidden");
@@ -254,7 +254,7 @@ app.whenReady().then(async () => {
         canvas.width = 800; canvas.height = 560;
         const context = canvas.getContext('2d');
         context.drawImage(artwork, 0, 0);
-        return [76, 133].map(x => [340, 354].map(y => {
+        return [76, 133].map(x => [380, 394].map(y => {
             const stroke = context.getImageData(x, y, 1, 5).data;
             return [0, 4, 8, 12, 16].some(offset => stroke[offset] > 100 && stroke[offset + 1] > 100);
         }));
@@ -271,18 +271,18 @@ app.whenReady().then(async () => {
     };
     helpKey("Right");
     await expectPage(2, "editing");
-    for (const [page, name] of [[3, "floating"], [4, "workspace"], [5, "dialogs"]]) {
+    for (const [page, name] of [[3, "floating"], [4, "workspace"], [5, "dialogs"], [6, "studio"]]) {
         await readHelp("document.getElementById('shortcut-next').click()");
         await expectPage(page, name);
     }
     assert.equal(await readHelp("document.getElementById('shortcut-next').disabled"), true);
     helpKey("Left");
-    await expectPage(4, "workspace");
+    await expectPage(5, "dialogs");
     await readHelp(`${currentImage}.src = 'missing-shortcut-page.png'`);
     await waitForHelp("!document.getElementById('shortcut-art-error').hidden");
     assert.equal(await readHelp(`${currentImage} === null`), true);
     helpKey("Left");
-    await expectPage(3, "floating");
+    await expectPage(4, "workspace");
     assert.equal(await readHelp("document.getElementById('shortcut-art-error').hidden"), true);
     if (!keeper.isFocused()) {
         const focused = new Promise(resolve => keeper.once("focus", resolve));
