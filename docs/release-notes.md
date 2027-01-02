@@ -3,7 +3,7 @@
 ## v0.1.0-beta.3
 
 - Switch between up to 12 named banks in Favorites with Ctrl+F1 through Ctrl+F12. Reorder or clear favourites in Favorites Manager.
-- Browse favourite banks and preview characters by type in **Chooser**.
+- Browse favourite banks and preview characters by type in **Chooser**. Corner stars mark favourites in the character grid.
 - Recolour characters in Split Colour Studio with the mouse or keyboard. Reverse colours with Ctrl+R (Cmd+R on macOS).
 - Draw stair steps freehand or along lines and curves with Blocks. Auto switches step direction as you draw.
 - Use Triangles for joined corners and split-colour diagonal edges.
